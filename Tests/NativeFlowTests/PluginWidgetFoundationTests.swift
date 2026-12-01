@@ -1021,5 +1021,24 @@ struct PluginWidgetFoundationTests {
     #expect(annotations[0].text == "我要橘子🍊")
     #expect(annotations[0].targetCardID == card.id)
     #expect(annotations[0].relation == "overlap")
+
+    // Regression guard: calling `board.marks` through AtlasAgentService must never re-enter GRDB.DatabaseQueue.
+    let ipcRoot = URL(fileURLWithPath: "/private/tmp/la-marks-" + UUID().uuidString.prefix(8))
+    try FileManager.default.createDirectory(at: ipcRoot, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: ipcRoot) }
+    let suite = "atlas.marks.test." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let service = AtlasAgentService(paths: AgentPaths(directory: ipcRoot), preferences: defaults)
+    service.attach(store: store)
+    let marksReply = try service.dispatch(
+      AgentRequest(method: "board.marks", workspace: store.workspaceID, params: ["unresolved": .bool(true)], capability: ""),
+      store: store,
+      grant: .full
+    )
+    let sketches: [AgentValue] = if case .list(let items) = marksReply.fields?["sketch_annotations"] { items } else { [] }
+    #expect(sketches.count == 1)
+    #expect(sketches[0].fields?["text"]?.text == "我要橘子🍊")
+    #expect(sketches[0].fields?["target_card_id"]?.text == card.id)
   }
 }

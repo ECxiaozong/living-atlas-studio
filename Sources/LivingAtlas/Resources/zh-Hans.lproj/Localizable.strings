@@ -1,3 +1,5 @@
+"changelog.0.26.4.headline" = "修复外部 CLI 读取画板批注与文字贴纸时的闪退";
+"changelog.0.26.4.marksCrash" = "修复外部 Agent 调用 atlas board marks 读取手绘文字标注时触发数据库重入导致的闪退，并按画板授权范围过滤贴纸。";
 "changelog.0.26.3.headline" = "插件坐标批注、局部高清截图与卡片状态标签";
 "changelog.0.26.3.plugins" = "「插件」设为独立设置页，为插件市场打下基础。可用本地命令查看交互协议和诊断安装。";
 "changelog.0.26.3.sketch" = "手绘工具支持 Excalidraw 风格快捷键，可快速切换画笔、图形和橡皮擦。";

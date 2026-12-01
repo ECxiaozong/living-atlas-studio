@@ -2,6 +2,13 @@
 
 本文件记录 Living Atlas Studio 每个发行版本的主要变化。应用内也会在发现新版本时展示更新摘要，并在升级重启后首次启动时自动展示本次更新内容（可在「设置 → 通用与操控 → 更新日志」随时回看）。
 
+## [v0.26.4] - 2026-12-01
+
+### 热修复：外部 CLI 读取画板批注与文字贴纸时的闪退
+
+- 修复外部 Agent 调用 `atlas board marks` 读取手绘文字标注（`sketch_annotations`）时在 `GRDB.DatabaseQueue` 读闭包内触发数据库重入断言导致应用闪退的问题。
+- 按当前图谱授权范围与目标画板精确过滤 `sketch_annotations`，并补强 `AtlasAgentService` 端到端回归测试。
+
 ## [v0.26.3] - 2026-12-01
 
 ### 通用交互插件生态、Excalidraw 快捷键、2× Retina 零模糊导航与会议批注闭环

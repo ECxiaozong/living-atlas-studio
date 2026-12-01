@@ -631,7 +631,8 @@ extension AtlasAgentService {
     guard req.params["kind"] == nil || kind != nil else { throw AgentFault.invalid }
     let offset = req.params["offset"]?.integer ?? 0, limit = req.params["limit"]?.integer ?? 32
     guard offset >= 0, (1...32).contains(limit) else { throw AgentFault.invalid }
-    return try store.canvasDatabase.read { db in
+    let snapshot = try store.canvasDatabase.read { db -> (results: [AgentValue], total: Int, placements: Set<String>, regions: Set<String>, canvasID: String) in
+      let scope = try allowedScope(store: store, db: db, grant: grant)
       let marks = try visible(db).filter { mark, target in
         (req.params["canvas"]?.text == nil || req.params["canvas"]?.text == target.canvasID) && (board == nil || target.boardID == board) && (!unresolved || !mark.resolved) && (kind == nil || mark.kind == kind)
       }
@@ -651,34 +652,40 @@ extension AtlasAgentService {
         guard size < 900_000 else { break }
         results.append(row)
       }
-      let sketchEntries: [AgentValue] = (try? {
-        let (map, regions, cards) = try store.boardSnapshotScene(fullText: false)
-        let annotations = BoardMarkdownSpecExporter.sketchAnnotations(
-          sketches: (try? store.canvasSketches()) ?? [],
-          entries: map.entries,
-          regions: regions,
-          cards: cards
-        )
-        return annotations.map { note in
-          AgentValue.object([
-            "id": .string(note.id),
-            "text": .string(note.text),
-            "ink": .string(note.ink),
-            "x": .number(note.x),
-            "y": .number(note.y),
-            "width": .number(note.width),
-            "height": .number(note.height),
-            "target_card_id": note.targetCardID.map(AgentValue.string) ?? .null,
-            "target_card_title": note.targetCardTitle.map(AgentValue.string) ?? .null,
-            "region_title": note.regionTitle.map(AgentValue.string) ?? .null,
-            "relation": .string(note.relation),
-          ])
-        }
-      }()) ?? []
-      return .object(["marks": .list(results), "total": .number(Double(marks.count)),
-        "sketch_annotations": .list(sketchEntries),
-        "next_offset": offset + results.count < marks.count ? .number(Double(offset + results.count)) : .null])
+      let targetCanvasID = req.params["canvas"]?.text ?? marks.first?.1.canvasID ?? store.canvasID
+      return (results, marks.count, scope.placements, scope.regions, targetCanvasID)
     }
+
+    // Run board scene & sketch reads outside the GRDB read closure above to avoid DatabaseQueue re-entrancy.
+    let sketchEntries: [AgentValue] = (try? CanvasScope.$id.withValue(snapshot.canvasID) {
+      let (map, regions, cards) = try store.boardSnapshotScene(fullText: false)
+      let permittedEntries = map.entries.filter { snapshot.placements.contains($0.id) }
+      let permittedRegions = regions.filter { snapshot.regions.contains($0.id) }
+      let annotations = BoardMarkdownSpecExporter.sketchAnnotations(
+        sketches: (try? store.canvasSketches()) ?? [],
+        entries: permittedEntries,
+        regions: permittedRegions,
+        cards: cards
+      )
+      return annotations.map { note in
+        AgentValue.object([
+          "id": .string(note.id),
+          "text": .string(note.text),
+          "ink": .string(note.ink),
+          "x": .number(note.x),
+          "y": .number(note.y),
+          "width": .number(note.width),
+          "height": .number(note.height),
+          "target_card_id": note.targetCardID.map(AgentValue.string) ?? .null,
+          "target_card_title": note.targetCardTitle.map(AgentValue.string) ?? .null,
+          "region_title": note.regionTitle.map(AgentValue.string) ?? .null,
+          "relation": .string(note.relation),
+        ])
+      }
+    }) ?? []
+    return .object(["marks": .list(snapshot.results), "total": .number(Double(snapshot.total)),
+      "sketch_annotations": .list(sketchEntries),
+      "next_offset": offset + snapshot.results.count < snapshot.total ? .number(Double(offset + snapshot.results.count)) : .null])
   }
 
   private func allowedScope(store: AtlasStore, db: Database, grant: AtlasAgentGrant) throws -> (
