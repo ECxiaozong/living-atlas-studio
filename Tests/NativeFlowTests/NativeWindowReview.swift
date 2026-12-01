@@ -270,7 +270,7 @@ struct NativeWindowReview {
       window.contentView = nil
       window.close()
     }
-    func capture(_ name: String) async throws {
+    let capture: (String) async throws -> Void = { name in
       try await pause(0.8)
       let content = try #require(window.contentView)
       #expect(content.bounds.size == frame.size)
@@ -480,12 +480,13 @@ struct NativeWindowReview {
     final class Pinch: NSEvent {
       var amount: CGFloat = 0, point = CGPoint.zero, testPhase: NSEvent.Phase = .began
       weak var testWindow: NSWindow?
+      var testWindowNumber = 0
       override var type: NSEvent.EventType { .magnify }
       override var subtype: NSEvent.EventSubtype { .init(rawValue: 0)! }
       override var phase: NSEvent.Phase { testPhase }
       override var magnification: CGFloat { amount }
       override var locationInWindow: NSPoint { point }
-      override var windowNumber: Int { testWindow?.windowNumber ?? 0 }
+      override var windowNumber: Int { testWindowNumber }
       override var window: NSWindow? { testWindow }
       override var timestamp: TimeInterval { ProcessInfo.processInfo.systemUptime }
       override var modifierFlags: NSEvent.ModifierFlags { [] }
@@ -509,16 +510,16 @@ struct NativeWindowReview {
     let item = try store.publishWriting(store.saveWritingDraft(store.createWriting(.markdown), body: body),
       blocks: WrittenMarkdown.parse(body).blocks.map(\.content))
     let targets = [item.id, run.turnID, file.id]
-    func entry(_ id: String) throws -> MapEntry {
+    let lookupEntry: (String) throws -> MapEntry = { id in
       try #require(try store.atlasMap().entries.first { $0.target == id })
     }
     for id in targets {
-      let original = try entry(id)
+      let original = try lookupEntry(id)
       try store.resizeMapEntry(original, width: 370, height: 440)
-      if !original.expanded { try store.toggleMapEntry(entry(id)) }
+      if !original.expanded { try store.toggleMapEntry(lookupEntry(id)) }
     }
     for (index, id) in targets.enumerated() {
-      let card = try entry(id)
+      let card = try lookupEntry(id)
       try store.moveMapEntries([card], dx: Double(16 + index * 400) - card.x, dy: 40 - card.y)
     }
     try store.saveViewState(Camera(), key: "map.camera")
@@ -551,7 +552,7 @@ struct NativeWindowReview {
     }
     let markdown = try #require(writing), question = try #require(answer)
     let pdf = try #require(find(PDFView.self, in: host)), surface = try #require(find(MapSurface.self, in: host))
-    func camera() throws -> Camera { try #require(try store.readViewState(Camera.self, key: "map.camera")) }
+    let camera: () throws -> Camera = { try #require(try store.readViewState(Camera.self, key: "map.camera")) }
     func pinch(_ view: NSView, deltas: [CGFloat]) async throws -> CGPoint {
       let rect = view.visibleRect
       try #require(!rect.isEmpty)
@@ -560,17 +561,23 @@ struct NativeWindowReview {
       try #require(hit === view || hit?.isDescendant(of: view) == true, "reader \(type(of:view)) origin \(view.convert(view.bounds, to:nil)) hit \(String(describing: hit)) point \(point)")
       // PDFKit ends a tracking loop during live magnification. Dispatch each phase
       // inside a local event loop, as in an AppKit application's event pump.
-      func dispatch(_ event: NSEvent) {
+      @MainActor func dispatch(_ phase: NSEvent.Phase, amount: CGFloat) {
         let loop = RunLoop.current
-        loop.perform { window.sendEvent(event) }
+        loop.perform {
+          MainActor.assumeIsolated {
+            let event = Pinch()
+            event.testWindow = window
+            event.testWindowNumber = window.windowNumber
+            event.point = point
+            event.testPhase = phase
+            event.amount = amount
+            window.sendEvent(event)
+          }
+        }
         loop.run(until: Date(timeIntervalSinceNow: 0.04))
       }
       let phases = [(NSEvent.Phase.began, CGFloat.zero)] + deltas.map { (.changed, $0) } + [(.ended, 0)]
-      for (phase, amount) in phases {
-        let event = Pinch()
-        event.testWindow = window; event.point = point; event.testPhase = phase; event.amount = amount
-        dispatch(event)
-      }
+      for (phase, amount) in phases { dispatch(phase, amount: amount) }
       try await pause(0.24)
       return surface.convert(point, from: nil)
     }

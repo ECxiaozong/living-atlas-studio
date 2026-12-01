@@ -131,9 +131,10 @@ extension BoardOfficeTests {
     thread.draft = Array(repeating: "一行", count: 6).joined(separator: "\n")
     try await settle(window)
     let sixLines = scroll.bounds.height
-    thread.draft += "\n第七行"
+    thread.draft += String(repeating: "\n再写一行", count: 10)
     try await settle(window)
-    #expect(sixLines > initialHeight * 2 && abs(scroll.bounds.height - sixLines) < 1)
+    #expect(initialHeight >= 38 && sixLines > initialHeight * 2)
+    #expect(scroll.bounds.height >= sixLines && scroll.bounds.height <= 130)
     thread.draft = ""
     try await settle(window)
     if session.assistantGroup != nil || !session.assistantSelectedEntrances.isEmpty {

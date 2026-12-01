@@ -201,7 +201,6 @@ struct PluginWidgetStage: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .environment(\.colorScheme, .light)
   }
 }
 
@@ -254,7 +253,6 @@ struct PluginWidgetInlineView: View {
       }
     }
     .clipShape(RoundedRectangle(cornerRadius: 8))
-    .environment(\.colorScheme, .light)
   }
 }
 
@@ -306,6 +304,7 @@ final class PluginWidgetFocusableWebView: WKWebView {
 }
 
 private struct PluginWidgetWebView: NSViewRepresentable {
+  @Environment(\.colorScheme) private var colorScheme
   let card: PluginWidgetCard
   let store: AtlasStore
   let url: URL
@@ -316,7 +315,7 @@ private struct PluginWidgetWebView: NSViewRepresentable {
 
   func makeCoordinator() -> PluginWidgetBridge {
     PluginWidgetBridge(card: card, store: store, url: url, presentation: presentation,
-      focusTarget: focusTarget, status: status)
+      appearance: AtlasAppearance(colorScheme), focusTarget: focusTarget, status: status)
   }
 
   func makeNSView(context: Context) -> WKWebView {
@@ -324,11 +323,10 @@ private struct PluginWidgetWebView: NSViewRepresentable {
   }
 
   func updateNSView(_ webView: WKWebView, context: Context) {
-    if presentation == .workspace {
-      context.coordinator.updateWorkbench(card: card, store: store, isActive: isActive, web: webView)
-    }
     context.coordinator.status = status
     context.coordinator.focusTarget = focusTarget
+    context.coordinator.update(card: card, store: store, isActive: isActive,
+      appearance: AtlasAppearance(colorScheme), web: webView)
   }
 
   static func dismantleNSView(_ webView: WKWebView, coordinator: PluginWidgetBridge) {
@@ -346,16 +344,19 @@ private struct PluginWidgetWebView: NSViewRepresentable {
   let url: URL
   private(set) var boundFile: URL?
   let presentation: PluginWidgetPresentation
+  private var appearance: AtlasAppearance
   var focusTarget: (String) -> Void
   var status: (PluginWidgetStatus) -> Void
 
   init(card: PluginWidgetCard, store: AtlasStore, url: URL, presentation: PluginWidgetPresentation = .sheet,
+       appearance: AtlasAppearance? = nil,
        focusTarget: @escaping (String) -> Void = { _ in }, status: @escaping (PluginWidgetStatus) -> Void) {
     self.card = card
     self.store = store
     self.url = url
     self.boundFile = card.boundFile(in: store.directory)
     self.presentation = presentation
+    self.appearance = appearance ?? AtlasAppearance(NSApp?.effectiveAppearance)
     self.focusTarget = focusTarget
     self.status = status
   }
@@ -366,19 +367,37 @@ private struct PluginWidgetWebView: NSViewRepresentable {
   private var ready = false
   private var active = true
 
-  /// Rebind the existing JS realm. Only a change of project needs a fresh file payload.
-  func updateWorkbench(card next: PluginWidgetCard, store nextStore: AtlasStore, isActive: Bool, web: WKWebView) {
-    (web as? PluginWidgetFocusableWebView)?.stageIsActive = isActive
-    do { dispatch(try workbenchUpdates(card: next, store: nextStore, isActive: isActive), to: web) }
-    catch {
+  func update(card next: PluginWidgetCard, store nextStore: AtlasStore, isActive: Bool,
+              appearance nextAppearance: AtlasAppearance, web: WKWebView) {
+    if appearance != nextAppearance { web.appearance = nextAppearance.appKitAppearance }
+    do {
+      let updates: [[String: Any]]
+      if presentation == .workspace {
+        (web as? PluginWidgetFocusableWebView)?.stageIsActive = isActive
+        updates = try workbenchUpdates(card: next, store: nextStore, isActive: isActive, appearance: nextAppearance)
+      } else {
+        updates = try appearanceUpdates(nextAppearance)
+      }
+      dispatch(updates, to: web)
+    } catch {
       DispatchQueue.main.async { [weak self] in self?.status(.error(AtlasL10n.Plugins.widgetReadFailed)) }
     }
   }
 
-  func workbenchUpdates(card next: PluginWidgetCard, store nextStore: AtlasStore, isActive: Bool) throws -> [[String: Any]] {
+  func appearanceUpdates(_ next: AtlasAppearance) throws -> [[String: Any]] {
+    guard appearance != next else { return [] }
+    appearance = next
+    return ready ? [try contextMessage()] : []
+  }
+
+  /// Rebind the existing JS realm. Only a change of project needs a fresh file payload.
+  func workbenchUpdates(card next: PluginWidgetCard, store nextStore: AtlasStore, isActive: Bool,
+                        appearance nextAppearance: AtlasAppearance? = nil) throws -> [[String: Any]] {
     let resumed = !active
     active = isActive
-    guard isActive else { return [] }
+    let themeChanged = nextAppearance.map { $0 != appearance } ?? false
+    if let nextAppearance { appearance = nextAppearance }
+    guard isActive else { return ready && themeChanged ? [try contextMessage()] : [] }
     let launched = next.launchID != card.launchID
     let file = launched ? next.boundFile(in: nextStore.directory) : boundFile
     let changedFile = boundFile != file
@@ -386,7 +405,7 @@ private struct PluginWidgetWebView: NSViewRepresentable {
     boundFile = file
     card = next
     store = nextStore
-    guard ready, launched || resumed else { return [] }
+    guard ready, launched || resumed || themeChanged else { return [] }
     var updates: [[String: Any]]
     if changedFile {
       // Require a successful handshake before accepting writes to the new project.
@@ -394,9 +413,7 @@ private struct PluginWidgetWebView: NSViewRepresentable {
       updates = [try initPayload()]
       ready = true
     } else {
-      var context = try contextFields()
-      context["type"] = WidgetProtocolSpec.HostMessage.contextChanged.rawValue
-      updates = [envelope(context)]
+      updates = [try contextMessage()]
     }
     if launched, let match = next.initialFocusTarget, !match.isEmpty {
       updates.append(envelope(["type": WidgetProtocolSpec.HostMessage.focusTarget.rawValue, "match": match]))
@@ -415,6 +432,7 @@ private struct PluginWidgetWebView: NSViewRepresentable {
     config.userContentController.addUserScript(.init(source: Self.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     config.userContentController.add(self, name: Self.handlerName)
     let web = PluginWidgetFocusableWebView(frame: .zero, configuration: config)
+    web.appearance = appearance.appKitAppearance
     web.navigationDelegate = self
     web.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
     return web
@@ -543,8 +561,14 @@ private struct PluginWidgetWebView: NSViewRepresentable {
     if presentation == .workspace, params["mode"] == nil {
       params["mode"] = card.plugin.sidebarDefaultMode
     }
-    return ["cardId": card.id, "params": params, "hostTheme": AtlasTheme.current.widgetTheme,
+    return ["cardId": card.id, "params": params, "hostTheme": AtlasTheme.current.widgetTheme(for: appearance),
       "marks": try reviewMarks().map(Self.markPayload)]
+  }
+
+  private func contextMessage() throws -> [String: Any] {
+    var context = try contextFields()
+    context["type"] = WidgetProtocolSpec.HostMessage.contextChanged.rawValue
+    return envelope(context)
   }
 
   func initPayload() throws -> [String: Any] {

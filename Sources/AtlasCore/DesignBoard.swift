@@ -38,7 +38,9 @@ public struct BoardTag: Codable, Equatable, Hashable, Sendable {
   public var isStatus: Bool { Self.statuses.contains { $0.name == name } || Self.lifecycleGroup.contains(name) }
 
   /// Mutually exclusive decision-lifecycle tags (a card can only hold one at a time).
-  public static let lifecycleGroup: Set<String> = ["待定", "未定稿", "待确认", "已定稿", "已确认", "砍项"]
+  public static let pendingStatuses: Set<String> = ["待定", "未定稿", "待确认"]
+  public static let finalizedStatuses: Set<String> = ["已定稿", "已确认"]
+  public static let lifecycleGroup = pendingStatuses.union(finalizedStatuses).union(["砍项"])
   public var isLifecycleStatus: Bool { Self.lifecycleGroup.contains(name) }
 
   /// Applies a tag while keeping lifecycle statuses mutually exclusive (`待定` ↔ `已定稿` ↔ `砍项`)
@@ -59,6 +61,10 @@ public struct BoardTag: Codable, Equatable, Hashable, Sendable {
     }
     if existing.contains(where: { $0.name == tag.name }) { return existing }
     return existing + [tag]
+  }
+
+  static func normalized(_ tags: [BoardTag]) -> [BoardTag] {
+    tags.reduce([]) { applying($1, to: $0) }
   }
 
   /// Parses a standalone table cell like `[已定稿]` or `待定` into a semantic status pill tag.
@@ -137,7 +143,7 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     presentation = try c.decode(BoardPresentation.self, forKey: .presentation)
-    tags = try c.decodeIfPresent([BoardTag].self, forKey: .tags) ?? []
+    tags = BoardTag.normalized(try c.decodeIfPresent([BoardTag].self, forKey: .tags) ?? [])
     parent = try c.decodeIfPresent(String.self, forKey: .parent)
     sourceKey = try c.decodeIfPresent(String.self, forKey: .sourceKey)
     documentID = try c.decodeIfPresent(String.self, forKey: .documentID)
@@ -156,7 +162,7 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
   public func encode(to encoder: Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
     try c.encode(presentation, forKey: .presentation)
-    try c.encode(tags, forKey: .tags)
+    try c.encode(BoardTag.normalized(tags), forKey: .tags)
     try c.encodeIfPresent(parent, forKey: .parent)
     try c.encodeIfPresent(sourceKey, forKey: .sourceKey)
     try c.encodeIfPresent(documentID, forKey: .documentID)
@@ -305,7 +311,9 @@ public struct BoardStructure: Codable, Equatable, Sendable {
         !relation.explanation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
         relation.explanation.count <= 800 else { throw AtlasStoreError.invalid(CoreL10n.Errors.画板关系无效) }
     }
-    return self
+    var structure = self
+    for index in structure.nodes.indices { structure.nodes[index].tags = BoardTag.normalized(nodes[index].tags) }
+    return structure
   }
 
   public static func decodeModel(_ data: Data, source: BoardSource) throws -> Self {

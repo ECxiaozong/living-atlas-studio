@@ -1,0 +1,77 @@
+import AtlasCore
+import Foundation
+
+extension CanvasCommandPalette {
+  static func boardTourItems(isActive: Bool, toggle: @escaping () -> Void, byRegion: @escaping () -> Void) -> [Item] {
+    [
+      .init(id: "cmd.tour.toggle", group: .command, title: isActive ? AtlasL10n.Tour.exit : AtlasL10n.Tour.start,
+        subtitle: nil, icon: "play.rectangle", shortcut: "⇧⌘P",
+        keywords: "开始画板巡演 演示 start board tour presentation", run: toggle),
+      .init(id: "cmd.tour.regions", group: .command, title: AtlasL10n.Tour.byRegion,
+        subtitle: nil, icon: "point.3.connected.trianglepath.dotted", shortcut: nil,
+        keywords: "按大区巡演 分组 tour by region groups", run: byRegion),
+    ]
+  }
+
+  static func canvasItems(_ canvases: [AtlasCanvasView], current: String, open: @escaping (String) -> Void) -> [Item] {
+    canvases.filter { $0.id != current }.map { canvas in
+      .init(id: "canvas." + canvas.id, group: .canvas, title: canvas.title, subtitle: AtlasL10n.Boards.switchBoard,
+        icon: "rectangle.on.rectangle", shortcut: nil, keywords: "画板 canvas board", searchOnly: true,
+        run: { open(canvas.id) })
+    }
+  }
+
+  static func markItems(_ marks: [BoardReviewMark], targetTitle: (String) -> String?,
+                        open: @escaping (BoardReviewMark) -> Void) -> [Item] {
+    marks.filter { !$0.resolved }.map { mark in
+      let summary = mark.note.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+      return .init(id: "mark." + mark.id, group: .mark, title: targetTitle(mark.targetID) ?? mark.targetTitle,
+        subtitle: String(summary.prefix(160)), icon: "pin", shortcut: nil,
+        keywords: [summary, mark.kind.label, "批注 未解决 mark review unresolved"].joined(separator: " "),
+        searchOnly: true, run: { open(mark) })
+    }
+  }
+
+  static func sketchItems(_ sketches: [CanvasSketchElement], entries: [MapEntry], regions: [CanvasRegion],
+                          cards: [String: BoardCard], targetTitle: (String) -> String? = { _ in nil },
+                          open: @escaping (CGRect) -> Void) -> [Item] {
+    let text = sketches.filter { $0.kind == .text && $0.isValid }
+    let byID = Dictionary(text.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    return BoardMarkdownSpecExporter.sketchAnnotations(sketches: text, entries: entries, regions: regions, cards: cards)
+      .compactMap { annotation in
+        guard let bounds = byID[annotation.id]?.bounds else { return nil }
+        let neighbor = annotation.targetCardID.flatMap(targetTitle) ?? annotation.targetCardTitle
+        return .init(id: "sketch." + annotation.id, group: .sketch, title: annotation.text,
+          subtitle: neighbor ?? annotation.regionTitle, icon: "pencil.and.scribble", shortcut: nil,
+          keywords: "贴纸 手绘 sketch sticker", searchOnly: true, run: { open(bounds) })
+      }
+  }
+
+  static func workbenchItems(_ sidebarPlugins: [LocalPlugin], open: @escaping (LocalPlugin) -> Void) -> [Item] {
+    sidebarPlugins.map { plugin in
+      .init(id: "workbench." + plugin.id, group: .command, title: AtlasL10n.Spotlight.openWorkbench(plugin.sidebarLabel),
+        subtitle: nil, icon: plugin.sidebarIcon, shortcut: nil,
+        keywords: [plugin.name, plugin.keywords, "工作台 插件 workbench"].joined(separator: " "),
+        searchOnly: true, run: { open(plugin) })
+    }
+  }
+
+  static func spotlightItems(isOpen: Bool, toggle: @escaping () -> Void, clear: @escaping () -> Void,
+                             apply: @escaping (BoardSpotlightFilter.Preset) -> Void) -> [Item] {
+    let icon = "line.3.horizontal.decrease"
+    let presets: [(BoardSpotlightFilter.Preset, String, String)] = [
+      (.pending, AtlasL10n.Spotlight.filterPending, "筛选待定 未定稿 待确认 filter pending"),
+      (.risk, AtlasL10n.Spotlight.filterRisk, "筛选风险 filter risk"),
+      (.unresolved, AtlasL10n.Spotlight.filterUnresolved, "筛选未解决批注 filter unresolved open marks"),
+    ]
+    return [
+      .init(id: "cmd.spotlight.toggle", group: .command, title: isOpen ? AtlasL10n.Spotlight.hide : AtlasL10n.Spotlight.show,
+        subtitle: nil, icon: icon, shortcut: "⇧⌘L", keywords: "聚焦 筛选 spotlight filter", run: toggle),
+      .init(id: "cmd.spotlight.clear", group: .command, title: AtlasL10n.Spotlight.clear, subtitle: nil,
+        icon: icon, shortcut: nil, keywords: "清除筛选 clear filter", searchOnly: true, run: clear),
+    ] + presets.map { preset, title, keywords in
+      .init(id: "cmd.spotlight." + preset.rawValue, group: .command, title: title, subtitle: nil,
+        icon: icon, shortcut: nil, keywords: keywords, searchOnly: true, run: { apply(preset) })
+    }
+  }
+}

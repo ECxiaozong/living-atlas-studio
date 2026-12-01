@@ -152,7 +152,7 @@ struct PluginWidgetFoundationTests {
     let result = try await LocalPluginRegistry.run(plugin, context: context)
 
     #expect(result.exitCode == 0)
-    #expect(result.displayMessage == "当前画板共 1 个结构、1 个分组、2 张卡片。")
+    #expect(result.displayMessage == CoreL10n.Plugins.summaryResult("1", "1", "2"))
   }
 
   private func makePluginFolder(in root: URL) throws -> URL {
@@ -463,7 +463,7 @@ struct PluginWidgetFoundationTests {
     let outside = fixture.root.appendingPathComponent("outside.png")
     let redirect = store.directory.appendingPathComponent("redirect")
     try FileManager.default.createSymbolicLink(at: redirect, withDestinationURL: fixture.root)
-    let fault = AgentFault("OUTPUT_PATH_OUTSIDE_WORKSPACE", "输出路径必须位于当前已授权图谱目录内：\(store.directory.path)")
+    let fault = AgentFault("OUTPUT_PATH_OUTSIDE_WORKSPACE", CoreL10n.Boards.outputOutsideWorkspace(store.directory.path))
     for path in [outside.path, redirect.appendingPathComponent("outside.png").path, fixture.root.appendingPathComponent("outside.md").path] {
       #expect(throws: fault) { try AgentWorkspaceAuthorization.outputURL(path, in: store.directory) }
     }
@@ -717,7 +717,7 @@ struct PluginWidgetFoundationTests {
     var highlighted: String?
     var status: PluginWidgetStatus?
     let bridge = PluginWidgetBridge(card: card, store: store, url: url, presentation: .inline,
-      focusTarget: { highlighted = $0 }, status: { status = $0 })
+      appearance: .light, focusTarget: { highlighted = $0 }, status: { status = $0 })
 
     @discardableResult
     func send(_ type: String, _ fields: [String: Any] = [:]) -> [String: Any]? {
@@ -727,13 +727,17 @@ struct PluginWidgetFoundationTests {
       return bridge.reply(to: payload)
     }
 
-    let initPayload = try #require(send("ready"))
+    let initPayload = try #require(bridge.replies(to: ["protocol": PluginWidgetBridge.protocolVersion, "type": "ready"]).first)
     #expect(initPayload["theme"] as? String == "light")
     #expect(initPayload["presentation"] as? String == "inline")
     #expect((initPayload["params"] as? [String: String])?["mode"] == "edit")
     let hostTheme = try #require(initPayload["hostTheme"] as? [String: String])
     #expect(Set(hostTheme.keys) == ["appearance", "canvasBg", "surfaceBg", "ink", "accent", "brass", "fontFamily"])
     #expect(hostTheme["appearance"] == "light" && hostTheme["fontFamily"]?.contains("PingFang SC") == true)
+    let darkUpdate = try #require(bridge.appearanceUpdates(.dark).first)
+    #expect(darkUpdate["type"] as? String == "contextChanged")
+    #expect(darkUpdate["hostTheme"] as? [String: String] == AtlasTheme.current.widgetTheme(for: .dark))
+    #expect(try bridge.appearanceUpdates(.dark).isEmpty)
     let marks = try #require(initPayload["marks"] as? [[String: Any]])
     #expect(Set(marks.compactMap { $0["id"] as? String }) == [mark.id, regionMark.id])
     #expect(marks.first { $0["id"] as? String == mark.id }?["kind"] as? String == "todo")
@@ -895,17 +899,12 @@ struct PluginWidgetFoundationTests {
     window.orderFront(nil)
     defer { window.orderOut(nil); window.contentView = nil; window.close() }
 
-    func waitUntil(_ label: String, timeout: TimeInterval = 6, _ condition: () async throws -> Bool) async throws {
-      let end = Date.now.addingTimeInterval(timeout)
-      while Date.now < end {
-        if try await condition() { return }
-        try await Task.sleep(for: .milliseconds(50))
-      }
-      Issue.record("Timed out waiting for \(label)")
-    }
-
     // 1. Wait for ES module app.js to boot over atlas-plugin://, send ready, receive init, and enable #save
-    try await waitUntil("ready->init handshake") {
+    try await waitForWorkbench("widget navigation") {
+      if case .error(let message) = lastStatus { throw AtlasStoreError.invalid(message) }
+      return !web.isLoading && web.url == entryURL && web.estimatedProgress == 1
+    }
+    try await waitForWorkbench("ready->init handshake") {
       let enabled = try? await web.evaluateJavaScript("document.querySelector('#save') && !document.querySelector('#save').disabled") as? Bool
       return enabled == true
     }
@@ -916,7 +915,7 @@ struct PluginWidgetFoundationTests {
       window.LivingAtlasWidget.send({protocol: window.LivingAtlasWidget.version, type: 'ready'});
       true;
       """)
-    try await waitUntil("init followed by focusTarget inside WebKit") {
+    try await waitForWorkbench("init followed by focusTarget inside WebKit") {
       let types = try? await web.evaluateJavaScript("window.atlasTestMessages.map(m => m.type)") as? [String]
       return types == ["init", "focusTarget"]
     }
@@ -930,7 +929,7 @@ struct PluginWidgetFoundationTests {
     // 2. Toggle cell 1 and click Save -> triggers atlas-widget-v1 save with content + thumbnailDataUrl + params
     _ = try await web.evaluateJavaScript("document.querySelectorAll('#grid button')[1].click(); document.querySelector('#save').click();")
 
-    try await waitUntil("save completion") {
+    try await waitForWorkbench("save completion") {
       if case .saved = lastStatus { return true }
       return false
     }
@@ -1034,15 +1033,36 @@ struct PluginWidgetFoundationTests {
     defer { defaults.removePersistentDomain(forName: suite) }
     let service = AtlasAgentService(paths: AgentPaths(directory: ipcRoot), preferences: defaults)
     service.attach(store: store)
-    let marksReply = try service.dispatch(
-      AgentRequest(method: "board.marks", workspace: store.workspaceID, params: ["unresolved": .bool(true)], capability: ""),
-      store: store,
-      grant: .full
-    )
-    let sketches: [AgentValue] = if case .list(let items) = marksReply.fields?["sketch_annotations"] { items } else { [] }
-    #expect(sketches.count == 1)
-    #expect(sketches[0].fields?["text"]?.text == "我要橘子🍊")
-    #expect(sketches[0].fields?["target_card_id"]?.text == card.id)
+    func sketches(on canvas: String, grant: AtlasAgentGrant = .full) throws -> [AgentValue] {
+      let reply = try service.dispatch(
+        AgentRequest(method: "board.marks", workspace: store.workspaceID,
+          params: ["unresolved": .bool(true), "canvas": .string(canvas)], capability: ""),
+        store: store, grant: grant)
+      guard case .list(let items) = reply.fields?["sketch_annotations"] else {
+        Issue.record("Missing sketch_annotations array")
+        return []
+      }
+      return items
+    }
+    let second = try store.canvas(store.createCanvasView(title: "复核").id)
+    let other = try second.addBoardNote(at: CGPoint(x: 100, y: 100), body: "另一张表")
+    try second.appendCanvasSketch(.init(id: "sk-other", kind: .text, points: [.init(x: 130, y: 120)],
+      ink: .red, strokeWidth: 2, text: "复核", fontSize: 18))
+    for (canvas, text, target) in [(store, "我要橘子🍊", card.id), (second, "复核", other.id)] {
+      let result = try sketches(on: canvas.canvasID)
+      #expect(result.count == 1)
+      #expect(result.first?.fields?["text"]?.text == text)
+      #expect(result.first?.fields?["target_card_id"]?.text == target)
+    }
+    _ = try store.addBoardNote(at: CGPoint(x: 480, y: 100), body: "旁注", exact: true)
+    try store.appendCanvasSketch(.init(id: "sk-neighbor", kind: .text, points: [.init(x: 500, y: 120)],
+      ink: .red, strokeWidth: 2, text: "旁注", fontSize: 18))
+    var limited = AtlasAgentGrant()
+    limited.objects = [card.target]
+    let permitted = try sketches(on: store.canvasID, grant: limited)
+    #expect(permitted.compactMap { $0.fields?["id"]?.text } == ["sk-orange"])
+    #expect(try sketches(on: second.canvasID, grant: limited).isEmpty)
+    #expect(try sketches(on: "missing-canvas").isEmpty)
   }
 }
 
@@ -1314,6 +1334,7 @@ extension PluginWidgetFoundationTests {
     let initialMark = try f.store.addBoardReviewMark(targetID: second.id, note: "检查")
     let s = sidebarSession(f)
     let (host, window) = workbenchWindow(s)
+    window.appearance = NSAppearance(named: .aqua)
     defer { window.orderOut(nil); window.contentView = nil; window.close() }
     #expect(mountedWebView(host) == nil)
     s.openSidebarPlugin(plugin)
@@ -1324,7 +1345,7 @@ extension PluginWidgetFoundationTests {
     #expect(first["presentation"] as? String == "workspace" && first["cardId"] as? String == main.id)
     #expect((first["params"] as? [String: String])?["mode"] == "edit")
     #expect((first["file"] as? [String: String])?["content"] == "{}")
-    #expect((first["hostTheme"] as? [String: String]) == AtlasTheme.current.widgetTheme)
+    #expect((first["hostTheme"] as? [String: String]) == AtlasTheme.current.widgetTheme(for: .light))
     #expect((first["marks"] as? [[String: Any]])?.first?["id"] as? String == initialMark.id)
     let png = try png(.blue)
     _ = try await web.callAsyncJavaScript("""
@@ -1340,6 +1361,12 @@ extension PluginWidgetFoundationTests {
     s.area = .overview
     try await waitForWorkbench("hidden WebView to release focus") { !PluginWidgetFocusableWebView.hasFocus(in: window) }
     #expect(mountedWebView(host) === web)
+    window.appearance = NSAppearance(named: .darkAqua)
+    try await waitForWorkbench("hidden WebView to receive dark hostTheme") {
+      (try? await web.evaluateJavaScript("messages.at(-1)?.hostTheme?.appearance") as? String) == "dark"
+    }
+    #expect(try await web.evaluateJavaScript("messages.at(-1).type") as? String == "contextChanged")
+    #expect(try await web.evaluateJavaScript("messages.at(-1).hostTheme.canvasBg") as? String == "#171B1F")
     let descriptor = try #require(try f.store.boardWidgetDescriptor(entry: second))
     #expect(s.openAnchoredWorkbench(.init(entry: second, title: "", descriptor: descriptor, plugin: plugin,
       initialFocusTarget: mark.anchor), in: f.store))

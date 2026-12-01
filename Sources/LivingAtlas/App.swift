@@ -1,4 +1,5 @@
 import AtlasCore
+import AtlasIPC
 import SwiftUI
 
 @main
@@ -10,12 +11,14 @@ enum LivingAtlasMain {
       } catch { exit(EXIT_FAILURE) }
       return
     }
-    if CommandLine.arguments.contains("--verify-localizations") {
+    if let index = CommandLine.arguments.firstIndex(of: "--verify-localizations") {
       do {
         guard let resources = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
-        let ui = try AtlasL10n.verifyResources(inside: resources)
-        let core = try CoreL10n.verifyResources(inside: resources)
-        print("LivingAtlas \(ui), AtlasCore \(core) · \(AtlasL10n.Canvas.搜索或执行命令) · \(MapRelation.related_to.label)")
+        let expected = CommandLine.arguments.dropFirst(index + 1).first.flatMap { $0.hasPrefix("-") ? nil : $0 }
+        let ipc = try BoardCLIHelp.verifyResources(inside: resources, language: expected)
+        let ui = try AtlasL10n.verifyResources(inside: resources, language: expected)
+        let core = try CoreL10n.verifyResources(inside: resources, language: expected)
+        print("LivingAtlas \(ui), AtlasCore \(core), AtlasIPC \(ipc) · \(AtlasL10n.Canvas.搜索或执行命令) · \(MapRelation.related_to.label)")
       } catch {
         FileHandle.standardError.write(Data("\(error)\n".utf8))
         exit(EXIT_FAILURE)
@@ -27,7 +30,7 @@ enum LivingAtlasMain {
 }
 
 struct LivingAtlasApp: App {
-  @StateObject private var session = Session(defaults: launchPreferences())
+  @StateObject private var session = Session(defaults: launchPreferences(), application: NSApplication.shared)
 
   private static func launchPreferences() -> UserDefaults {
     let env = ProcessInfo.processInfo.environment
@@ -46,7 +49,8 @@ struct LivingAtlasApp: App {
   }
   var body: some Scene {
     Window("Living Atlas", id: "workspace") {
-      Workspace().environmentObject(session).defaultAppStorage(session.defaults).preferredColorScheme(.light)
+      Workspace().environmentObject(session).defaultAppStorage(session.defaults)
+        .preferredColorScheme(session.appearancePreference.colorScheme)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in session.agentAccess.attach(store:nil) }
         .background {
           ProjectCloseObserver { session.saveRecoveryPointsOnClose() }
@@ -75,6 +79,8 @@ struct LivingAtlasApp: App {
           .keyboardShortcut("l", modifiers: [.command, .option])
         Button(AtlasL10n.Navigation.搜索或执行命令) { session.openCanvasPalette() }
           .disabled(session.store == nil).keyboardShortcut("k", modifiers: .command)
+        Button(session.boardTourActive ? AtlasL10n.Tour.exit : AtlasL10n.Tour.start) { session.boardTourRequest = UUID() }
+          .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(session.store == nil || session.area != .overview)
         Button(session.assistantPresentation ? AtlasL10n.Review.退出投屏 : AtlasL10n.Review.投屏演示) {
           session.presentationRequest = UUID()
         }.keyboardShortcut("p", modifiers: [.command, .option]).disabled(session.store == nil || session.area != .overview)

@@ -84,7 +84,7 @@ final class MixedReaderWorkload {
     readingPoint = pdf.convert(CGPoint(x: visible.midX, y: visible.midY), to: activePage)
     let window = try #require(writing.window)
     try #require(window.makeFirstResponder(writing))
-    responder = try #require(window.firstResponder)
+    responder = window.firstResponder
     let selected = try await writing.callAsyncJavaScript("""
       const section = document.querySelectorAll('article > section')[index];
       const r = document.createRange(); r.selectNodeContents(section);

@@ -64,7 +64,7 @@ Living Atlas 提供三种零侵入扩展方式：
 ```
 
 - **安全边界**：`command` 与 `widget.entry` 解析后必须严格位于该插件解析后的根目录之内；`devUrl` 仅允许 `http://127.0.0.1` 或 `http://localhost`。
-- 可在 **设置 → 外部 Agent 与 CLI** 一键安装官方零依赖示例命令插件与示例交互插件（`sample-grid-widget`）。
+- 可在 **设置 → 插件 → 插件商店** 一键安装官方零依赖示例命令插件与示例交互插件（`sample-grid-widget`）。
 
 ---
 
@@ -173,7 +173,44 @@ window.LivingAtlasWidget.send({ protocol: 'atlas-widget-v1', type: 'notify', mes
 
 ---
 
-## 4. 本地命令插件环境变量（`⌘K`）
+## 4. 打包分发与上架插件市场（`plugins-registry.json`）
+
+1. 在插件目录内运行以下命令。ZIP 根目录应包含 `manifest.json`，也支持在 ZIP 顶层包一层发布目录。将 HTML、JS、CSS、字体和其他所需文件放进包内。归档只接受普通文件与目录，复制实际资源后再打包。
+2. 用单独的测试目录离线安装。成功时 CLI 返回插件 ID、版本和体检结果。把 ZIP 上传到支持 HTTPS 的静态站点或 Release 附件，将实际下载地址和摘要填入清单。
+3. 用户在「设置 → 插件 → 插件商店 → 社区清单地址」保存清单的 HTTPS 地址，即可发现并安装插件。也可在「已安装 → 安装插件」直接选择 ZIP 或粘贴下载链接。
+
+```sh
+zip -r ../meeting-timer.zip manifest.json index.html assets/
+atlas widget install ../meeting-timer.zip --plugins-dir "$(mktemp -d)"
+shasum -a 256 ../meeting-timer.zip
+```
+
+公开清单示例（将示例地址替换为实际地址，并添加 `sha256` 字段，其值为上一步生成的 64 位十六进制摘要）：
+
+```json
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-02",
+  "plugins": [{
+    "id": "meeting-timer",
+    "name": "议题计时器",
+    "version": "1.0.0",
+    "author": "示例作者",
+    "summary": "在议题卡片上倒计时并记录评分。",
+    "icon": "timer",
+    "tags": ["会议", "评审"],
+    "downloadUrl": "https://example.org/releases/meeting-timer.zip",
+    "homepage": "https://example.org/plugins/meeting-timer",
+    "capabilities": ["inline", "sheet", "workspace"]
+  }]
+}
+```
+
+清单中的 `id`、`version` 必须与包内 manifest 一致。升级时发布新的版本号，更新下载地址、摘要和 `updatedAt`。能力标签可用 `inline`（原位）、`sheet`（独立窗口）、`workspace`（工作台）和 `command`（命令）。`homepage`、`sha256` 可省略。单包上限为 50 MiB，展开后最多 200 MiB、8192 项，清单最多 1 MiB。内置精选可离线安装。
+
+内置会议评审计时器可从左栏直接计时和打分。要把结论记到某张卡片，在「已安装」复制计时器片段，粘贴到该卡片，然后从卡片或绑定该卡片的工作台点击「记到画板」。
+
+## 5. 本地命令插件环境变量（`⌘K`）
 
 命令插件执行时，Living Atlas 自动注入：
 - `LIVING_ATLAS_WORKSPACE_ID`：当前图谱 ID

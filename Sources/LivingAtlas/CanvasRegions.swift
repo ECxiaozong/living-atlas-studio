@@ -39,6 +39,7 @@ struct CanvasRegionChrome: View {
   var ungroup: (() -> Void)? = nil
   var resize: ((CanvasRegionEdges, CGSize, Bool) -> Void)? = nil
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.colorScheme) private var colorScheme
 
   var mineral: AtlasPalette.RegionStyle? = nil
   private var style: AtlasPalette.RegionStyle { mineral ?? AtlasPalette.regionStyle(for: region.topicID ?? region.id) }
@@ -101,7 +102,7 @@ struct CanvasRegionChrome: View {
           collapsedShape.stroke(ink.opacity(selected ? 0.80 : 0.44), lineWidth: selected ? 1.55 : 1.0)
         } else {
           organic.fill(AtlasPalette.cream.opacity(0.42))
-          RegionWash.image(for: style.fill)
+          RegionWash.image(for: style.fill, colorScheme: colorScheme)
             .resizable().frame(width: size.width, height: size.height).clipShape(organic)
           if size.width > 120, size.height > 90 {
             AtlasArt.regionContour
@@ -175,7 +176,7 @@ struct CanvasRegionChrome: View {
       if canAccept && size.width >= 120 {
         Text(accepting ? AtlasL10n.Groups.松开加入 : AtlasL10n.Groups.归入分组)
           .font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(accepting ? Color.white : ink)
+          .foregroundStyle(accepting ? AtlasPalette.adaptive(0xFFFFFF, WarmObsidian.cream) : ink)
           .frame(width: 90, height: min(26, size.height))
           .background(
             accepting ? AtlasPalette.blueInk : AtlasPalette.paper,
@@ -199,10 +200,14 @@ struct CanvasRegionChrome: View {
 /// The wash has no detail at paper resolution. Reuse a small, normalized gradient
 /// instead of shading a multi-megapixel group on the main thread at every new zoom.
 @MainActor private enum RegionWash {
-  private static var images = [Color: Image]()
+  private static var images = [Color.Resolved: Image]()
 
-  static func image(for color: Color) -> Image {
-    if let saved = images[color] { return saved }
+  static func image(for color: Color, colorScheme: ColorScheme) -> Image {
+    var environment = EnvironmentValues()
+    environment.colorScheme = colorScheme
+    let resolved = color.resolve(in: environment)
+    if let saved = images[resolved] { return saved }
+    let color = Color(resolved)
     let wash = EllipticalGradient(stops: [
       .init(color: color.opacity(0.045), location: 0),
       .init(color: color.opacity(0.068), location: 0.52),
@@ -211,7 +216,7 @@ struct CanvasRegionChrome: View {
     let renderer = ImageRenderer(content: Rectangle().fill(wash).frame(width: 128, height: 128))
     guard let bitmap = renderer.cgImage else { return Image(nsImage: NSImage()) }
     let image = Image(decorative: bitmap, scale: 1)
-    images[color] = image
+    images[resolved] = image
     return image
   }
 }

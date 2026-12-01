@@ -242,7 +242,10 @@ public enum LocalPluginRegistry {
       }
       return try install(at: target, in: root, replacing: !link) { staged in
         if link { try fs.createSymbolicLink(at: staged, withDestinationURL: source) }
-        else { try fs.copyItem(at: source, to: staged) }
+        else {
+          try fs.copyItem(at: source, to: staged)
+          try WidgetPluginDoctor.diagnose(at: staged, expectedID: plugin.id).requireHealthy()
+        }
       }
     }
   }
@@ -252,8 +255,10 @@ public enum LocalPluginRegistry {
       let location = plugin.installLocation
       let parent = location.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
       let fs = FileManager.default
-      guard parent.path == plugin.installRoot.path,
-        let attributes = try itemAttributes(at: location),
+      guard parent.path == plugin.installRoot.path else { throw InstallationError.installationChanged }
+      let lock = try lockInstallDirectory(parent)
+      defer { close(lock) }
+      guard let attributes = try itemAttributes(at: location),
         attributes[.type] as? FileAttributeType == (plugin.isSymlink ? .typeSymbolicLink : .typeDirectory),
         (attributes[.systemFileNumber] as? NSNumber)?.uint64Value == plugin.installFileNumber else {
         throw InstallationError.installationChanged
@@ -318,36 +323,49 @@ public enum LocalPluginRegistry {
     catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile { return nil }
   }
 
+  // The CLI and the app can publish or uninstall simultaneously. Lock the directory inode
+  // during the identity check, rename and possible rollback without creating a visible lock file.
+  private static func lockInstallDirectory(_ root: URL) throws -> Int32 {
+    let descriptor = open(root.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
+    guard descriptor >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+    guard flock(descriptor, LOCK_EX) == 0 else {
+      let error = errno
+      close(descriptor)
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(error))
+    }
+    return descriptor
+  }
+
   private static func install(at target: URL, in root: URL, replacing: Bool, prepare: (URL) throws -> Void) throws -> LocalPlugin {
     let fs = FileManager.default
     let staging = root.appendingPathComponent(".plugin-install-\(UUID().uuidString)")
     let candidate = staging.appendingPathComponent("candidate")
-    let previous = staging.appendingPathComponent("previous")
-    try fs.createDirectory(at: staging, withIntermediateDirectories: false)
+    try fs.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     var keepPrevious = false
     defer { if !keepPrevious { try? fs.removeItem(at: staging) } }
     try prepare(candidate)
     guard try validatedPlugin(at: candidate, in: staging).id == target.lastPathComponent else {
       throw InstallationError.invalidPlugin
     }
-    if replacing, let attributes = try itemAttributes(at: target) {
-      guard let type = attributes[.type] as? FileAttributeType,
+    let lock = try lockInstallDirectory(root)
+    defer { close(lock) }
+    let attributes = try itemAttributes(at: target)
+    if let attributes {
+      guard replacing, let type = attributes[.type] as? FileAttributeType,
         type == .typeDirectory || type == .typeSymbolicLink else { throw CocoaError(.fileWriteFileExists) }
-      try fs.moveItem(at: target, to: previous)
-      keepPrevious = true
     }
-    var placed = false
+    // Both names are on the same volume. Swap the directory entries themselves, including dangling links.
+    let flags = attributes == nil ? RENAME_EXCL : RENAME_SWAP
+    guard renamex_np(candidate.path, target.path, UInt32(flags)) == 0 else {
+      throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+    }
     do {
-      try fs.moveItem(at: candidate, to: target)
-      placed = true
-      let plugin = try validatedPlugin(at: target, in: root)
-      keepPrevious = false
-      return plugin
+      return try validatedPlugin(at: target, in: root)
     } catch {
-      if placed { try? fs.removeItem(at: target) }
-      if keepPrevious {
-        // Leave the original in staging if it cannot be restored to its former location.
-        if (try? fs.moveItem(at: previous, to: target)) != nil { keepPrevious = false }
+      if attributes != nil {
+        keepPrevious = renamex_np(candidate.path, target.path, UInt32(RENAME_SWAP)) != 0
+      } else {
+        try? fs.removeItem(at: target)
       }
       throw error
     }
@@ -441,14 +459,18 @@ public enum LocalPluginRegistry {
                                    writeFiles: (URL) throws -> Void) throws -> LocalPlugin {
     try installationLock.withLock {
       let root = try createInstallRoot(directory)
-      if let existing = discover(in: root).first(where: { $0.id == manifest.id }) { return existing }
+      let existing = discover(in: root).first { $0.id == manifest.id }
+      if let existing,
+        let current = SemanticVersion(existing.version), let offered = SemanticVersion(manifest.version ?? ""),
+        current >= offered { return existing }
       let target = root.appendingPathComponent(manifest.id, isDirectory: false)
-      return try install(at: target, in: root, replacing: false) { folder in
+      return try install(at: target, in: root, replacing: existing?.installLocation == target) { folder in
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(manifest).write(to: folder.appendingPathComponent("manifest.json"))
         try writeFiles(folder)
+        try WidgetPluginDoctor.diagnose(at: folder, expectedID: manifest.id).requireHealthy()
       }
     }
   }

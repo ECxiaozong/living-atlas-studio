@@ -17,7 +17,7 @@ extension LocalPluginRegistry {
   private static var sampleHTML: String {
     """
     <!doctype html>
-    <html lang="zh-Hans">
+    <html lang="\(CoreL10n.language)">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="./style.css">

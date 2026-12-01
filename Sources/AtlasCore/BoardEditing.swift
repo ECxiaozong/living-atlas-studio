@@ -273,7 +273,7 @@ extension AtlasStore {
       edits.append(try Self.boardContentEdit(db, id: entry.target, title: name, body: body, imageAsset: meta.imageAsset, actor: actor))
     }
     let previousTags = meta.tags
-    if let tags, tags != meta.tags { meta.tags = tags }
+    if let tags { meta.tags = BoardTag.normalized(tags) }
     guard !edits.isEmpty || meta.tags != previousTags else { return ([], false) }
     meta.pinnedByUser = true
     meta.layoutPinOnly = nil

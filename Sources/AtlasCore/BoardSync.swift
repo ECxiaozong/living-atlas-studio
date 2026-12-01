@@ -34,6 +34,7 @@ public struct BoardSyncPlan: Identifiable, Equatable, Sendable {
     public let before, after: BoardNode?
     public let oldRelation, newRelation: BoardRelation?
     public let protected: Bool
+    var tagsOnly = false
     public var title: String { after?.title ?? before?.title ?? newRelation?.explanation ?? oldRelation?.explanation ?? "" }
     public var selectedByDefault: Bool { !protected && kind != .removed }
   }
@@ -47,6 +48,7 @@ public struct BoardSyncPlan: Identifiable, Equatable, Sendable {
   var destination: BoardDestination?
   let snapshot: [String: String]
   public var layoutOnly: Bool { synchronizing && relayout != nil && changes.allSatisfy(\.protected) }
+  var pruneProtected = false
   var relayout: BoardRelayout?
   let preservesManualLayout, replacesRelations: Bool
 }
@@ -55,7 +57,7 @@ private struct ExistingBoardNode {
   let entry: MapEntry
   let node: BoardNode
   let head: String
-  let edited: Bool
+  let edited, hasDraft: Bool
 }
 
 extension AtlasStore {
@@ -221,7 +223,8 @@ extension AtlasStore {
       return ExistingBoardNode(entry: entry,
         node: BoardNode(key: key, parent: meta.parent.flatMap { reverse[$0] }, role: role,
           title: row["title"], body: row["body_markdown"], tags: meta.tags, anchor: anchor, imageReference: nil),
-        head: row["current_version_id"], edited: (row["draft_id"] as String?) != nil || (meta.pinnedByUser && !(preservesManualLayout && meta.layoutPinOnly == true)))
+        head: row["current_version_id"], edited: (row["draft_id"] as String?) != nil || (meta.pinnedByUser && !(preservesManualLayout && meta.layoutPinOnly == true)),
+        hasDraft: (row["draft_id"] as String?) != nil)
     }
   }
 
@@ -255,7 +258,7 @@ extension AtlasStore {
 
   static func planBoard(_ db: Database, source: BoardSource, boardID: String, syncing: Bool,
                         structure: BoardStructure, id: String, preservesManualLayout: Bool = false,
-                        replacesRelations: Bool = false, relayout: BoardRelayout? = nil) throws -> BoardSyncPlan {
+                        replacesRelations: Bool = false, relayout: BoardRelayout? = nil, pruneProtected: Bool = false) throws -> BoardSyncPlan {
     let entries = try mapEntries(db)
     let existing = try boardNodes(db, board: boardID, entries: entries, preservesManualLayout: preservesManualLayout)
     guard syncing == !existing.isEmpty else {
@@ -263,7 +266,8 @@ extension AtlasStore {
     }
     var byKey: [String: ExistingBoardNode] = [:]
     for item in existing { byKey[item.node.key] = item }
-    let ids = Set(structure.nodes.map(\.key))
+    let incoming = Dictionary(uniqueKeysWithValues: structure.nodes.map { ($0.key, $0) })
+    let ids = Set(incoming.keys)
     let parents = Set(entries.compactMap { entry in entry.board?.sourceKey == nil ? entry.board?.parent : nil })
     var changes: [BoardSyncPlan.Change] = []
     var stamp: [String: String] = [:]
@@ -279,6 +283,15 @@ extension AtlasStore {
         item.node.parent != node.parent || item.node.role != node.role ||
         node.imageReference.flatMap { source.images[$0] } != item.entry.board?.imageAsset
       } ?? true
+      if let old, old.edited {
+        var retained = old.node
+        retained.tags = BoardTag.normalized(old.node.tags + node.tags)
+        if retained.tags != old.node.tags {
+          changes.append(.init(id: node.key, kind: .updated, placement: old.entry.id,
+            before: old.node, after: retained, oldRelation: nil, newRelation: nil, protected: false, tagsOnly: true))
+          continue
+        }
+      }
       if different {
         changes.append(.init(id: node.key, kind: old == nil ? .added : .updated, placement: old?.entry.id,
           before: old?.node, after: node, oldRelation: nil, newRelation: nil, protected: old?.edited ?? false))
@@ -287,23 +300,33 @@ extension AtlasStore {
     let byID = Dictionary(uniqueKeysWithValues: existing.map { ($0.entry.id, $0) })
     let reviewTargets = Set(try boardReviewMarks(db).filter { !$0.resolved }.map(\.targetID))
     var protectedAncestors = parents.union(reviewTargets)
-    for item in existing where item.edited || item.entry.board?.pinnedByUser == true || ids.contains(item.node.key)
-      || (item.node.role == .module && item.entry.regionID.map(reviewTargets.contains) == true) { protectedAncestors.insert(item.entry.id) }
+    for item in existing {
+      let emptyHeading = item.node.role == .outline && item.node.anchor.quote.hasPrefix("#") && item.node.body.isEmpty && !item.hasDraft
+      let keepEdited = !pruneProtected && !emptyHeading && (item.edited || item.entry.board?.pinnedByUser == true)
+      let markedRegion = item.node.role == .module && item.entry.regionID.map(reviewTargets.contains) == true
+      if keepEdited || markedRegion || ids.contains(item.node.key) { protectedAncestors.insert(item.entry.id) }
+    }
     for start in Array(protectedAncestors) {
       var current = start
-      while let parent = byID[current]?.entry.board?.parent, protectedAncestors.insert(parent).inserted { current = parent }
+      while let item = byID[current], let parent = item.entry.board?.parent {
+        // A source node moving to a new branch no longer needs its former ancestors.
+        if !item.edited, let next = incoming[item.node.key], next.parent != item.node.parent { break }
+        guard protectedAncestors.insert(parent).inserted else { break }
+        current = parent
+      }
     }
+    // Include hidden and hand-added placements: removing their container would
+    // violate its foreign key even though these placements are absent from the plan.
+    let occupiedRegions = Set(try String.fetchAll(db, sql: """
+      SELECT parent_region_id FROM placement WHERE view_id=atlas_canvas_id() AND parent_region_id IS NOT NULL
+        AND id NOT IN (SELECT value FROM json_each(?))
+      UNION SELECT parent_region_id FROM region WHERE view_id=atlas_canvas_id() AND parent_region_id IS NOT NULL
+      """, arguments: [try writingJSON(existing.map { $0.entry.id })]))
     for old in existing.reversed() where !ids.contains(old.node.key) {
       let region = old.node.role == .module ? old.entry.regionID : nil
-      let manualObjects = region.map { id in
-        entries.contains { $0.regionID == id && ($0.board?.boardID != boardID || $0.board?.sourceKey == nil) }
-      } ?? false
-      let nestedRegions = try region.map { id in
-        try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM region WHERE parent_region_id=?)", arguments: [id]) == true
-      } ?? false
       changes.append(.init(id: old.node.key, kind: .removed, placement: old.entry.id, before: old.node,
         after: nil, oldRelation: nil, newRelation: nil,
-        protected: protectedAncestors.contains(old.entry.id) || manualObjects || nestedRegions))
+        protected: protectedAncestors.contains(old.entry.id) || region.map(occupiedRegions.contains) == true))
     }
     let relations = try boardRelations(db, board: boardID)
     var relationByKey: [String: SavedBoardRelation] = [:]
@@ -326,7 +349,7 @@ extension AtlasStore {
           oldRelation: old.relation, newRelation: nil, protected: old.protected))
       }
     }
-    return .init(id: id, boardID: boardID, source: source, structure: structure, changes: changes, synchronizing: syncing, snapshot: stamp, relayout: relayout, preservesManualLayout: preservesManualLayout, replacesRelations: replacesRelations)
+    return .init(id: id, boardID: boardID, source: source, structure: structure, changes: changes, synchronizing: syncing, snapshot: stamp, pruneProtected: pruneProtected, relayout: relayout, preservesManualLayout: preservesManualLayout, replacesRelations: replacesRelations)
   }
 
   @discardableResult public func applyBoard(_ plan: BoardSyncPlan, selected: Set<String>, at origin: CGPoint, accepting proposalID: String? = nil, newCanvasID: String? = nil) throws -> String? {
@@ -351,7 +374,7 @@ extension AtlasStore {
     let source = plan.source
     let fresh = try Self.planBoard(db, source: source, boardID: plan.boardID, syncing: plan.synchronizing,
                                    structure: plan.structure, id: plan.id, preservesManualLayout: plan.preservesManualLayout,
-                                   replacesRelations: plan.replacesRelations)
+                                   replacesRelations: plan.replacesRelations, pruneProtected: plan.pruneProtected)
     guard fresh.snapshot == plan.snapshot, fresh.changes == plan.changes,
       selected.isSubset(of: Set(fresh.changes.filter { !$0.protected }.map(\.id))) else {
       throw AtlasStoreError.invalid(CoreL10n.Errors.预览后画板已改变)
@@ -363,7 +386,10 @@ extension AtlasStore {
     let already = Set(byKey.keys)
     let pending = fresh.changes.filter { selected.contains($0.id) }
     let removed = Set(pending.filter { $0.kind == .removed }.compactMap { $0.before?.key })
-    for node in existing where !removed.contains(node.node.key) && node.node.parent.map(removed.contains) == true {
+    let changeByKey = Dictionary(uniqueKeysWithValues: pending.compactMap { change in
+      change.after.map { ($0.key, change) }
+    })
+    for node in existing where !removed.contains(node.node.key) && (changeByKey[node.node.key]?.after ?? node.node).parent.map(removed.contains) == true {
       throw AtlasStoreError.invalid(CoreL10n.Errors.请先保留仍有子条目的父条目)
     }
     let additions = pending.filter { $0.kind == .added }.compactMap(\.after)
@@ -375,7 +401,7 @@ extension AtlasStore {
     }
     let locked = Set(entries.filter { entry in
       if plan.preservesManualLayout && entry.board?.boardID != plan.boardID { return true }
-      return (plan.synchronizing || plan.preservesManualLayout) && entry.board?.pinnedByUser == true
+      return plan.relayout != .all && (plan.synchronizing || plan.preservesManualLayout) && entry.board?.pinnedByUser == true
     }.map(\.id))
     let lockedRegions = Set(entries.filter { locked.contains($0.id) }.compactMap(\.regionID))
     let newRoots = Set(additions.filter { $0.parent == nil }.map(\.key))
@@ -391,9 +417,6 @@ extension AtlasStore {
     }
     // A placement must exist before its children can resolve their IDs and region.
     let topologicalKeys = topology.preorder
-    let changeByKey = Dictionary(uniqueKeysWithValues: pending.compactMap { change in
-      change.after.map { ($0.key, change) }
-    })
     func aspect(_ node: BoardNode) -> Double? { node.imageReference.flatMap { source.images[$0] }.flatMap { imageSizes[$0] } }
     func size(_ node: BoardNode) -> CGSize {
       guard let a = aspect(node) else { return node.preferredSize }
@@ -450,7 +473,10 @@ extension AtlasStore {
       guard let node = change.after else { continue }
       let previous = byKey[node.key]
       let parent = node.parent.flatMap { byKey[$0] }
-      var region = (previous?.board?.pinnedByUser == true ? previous?.regionID : parent?.regionID) ?? previous?.regionID ?? parent?.regionID
+      if change.tagsOnly { continue }
+      let keepPinnedRegion = plan.relayout != .all && previous?.board?.pinnedByUser == true
+        && previous?.board?.parent == parent?.id && previous?.board?.moduleKey == modules[node.key]
+      var region = keepPinnedRegion ? previous?.regionID ?? parent?.regionID : parent?.regionID ?? previous?.regionID
       if newRoots.contains(node.key), let rect = layout.modules[node.key] {
         let regionID = writingID()
         insertedRegions[node.key] = (regionID, writingID(), node.key)
@@ -548,6 +574,28 @@ extension AtlasStore {
       }
       byKey[node.key] = entry
     }
+    // Carry unchanged descendants of a reparented branch with their parent. Use the
+    // installed tree for retained children, which may no longer occur in the source.
+    let oldByKey = Dictionary(uniqueKeysWithValues: existing.map { ($0.node.key, $0) })
+    let oldTree = CanvasForest(items: existing.map { .init(id: $0.node.key, parent: $0.node.parent, size: .zero) })
+    for key in oldTree.preorder where !removed.contains(key) {
+      guard let old = oldByKey[key], var entry = byKey[key], var meta = entry.board,
+        changeByKey[key] == nil || changeByKey[key]?.tagsOnly == true else { continue }
+      var fields = Fields()
+      if let parent = old.node.parent, let next = byKey[parent], next.regionID != oldByKey[parent]?.entry.regionID,
+        let region = next.regionID, entry.regionID != region {
+        entry.topic = region
+        meta.moduleKey = next.board?.moduleKey
+        fields["parent_region_id"] = region
+      }
+      if changeByKey[key]?.tagsOnly == true, let tags = changeByKey[key]?.after?.tags { meta.tags = tags }
+      guard meta != entry.board || !fields.isEmpty else { continue }
+      let raw = try Self.placementState(db, entry.id)["reader_state_json"] as? String ?? "{}"
+      fields["reader_state_json"] = try Self.mergedBoardState(raw, meta)
+      journal.append(try .patch(db, .placement, entry.id, fields))
+      entry.board = meta
+      byKey[key] = entry
+    }
     for key in syncFrames.keys.sorted() where changeByKey[key] == nil {
       guard let previous = byKey[key], let frame = syncFrames[key], frame != CanvasFootprint.reserved(previous) else { continue }
       journal.append(try .patch(db, .placement, previous.id, ["x": Double(frame.minX), "y": Double(frame.minY),
@@ -563,26 +611,16 @@ extension AtlasStore {
         regionEdits.append(try .patch(db, .region, id, try Self.regionGeometry(frame)))
       }
     }
-    for change in pending where change.kind == .removed {
-      guard let id = change.placement, let entry = byKey[change.id] else { continue }
-      journal.append(.init(.placement, id, try Self.placementState(db, id), nil))
-      if !entries.contains(where: { $0.target == entry.target && $0.id != id }) {
-        journal.append(try .patch(db, .content_node, entry.target, ["deleted_at": writingDate()]))
-      }
+    let removedPlacements = pending.filter { $0.kind == .removed }.compactMap(\.placement)
+    let removedRegions = pending.filter { $0.kind == .removed && $0.before?.role == .module }
+      .compactMap { byKey[$0.id]?.regionID }
+    for region in removedRegions {
+      guard !occupied.contains(where: { entry in
+        guard entry.board?.boardID == plan.boardID, let key = entry.board?.sourceKey else { return entry.regionID == region }
+        return !removed.contains(key) && byKey[key]?.regionID == region
+      }) else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组内仍有条目) }
     }
-    for change in pending where change.kind == .removed && change.before?.role == .module {
-      guard let key = change.before?.key, let region = byKey[key]?.regionID else { continue }
-      guard !occupied.contains(where: { $0.regionID == region && $0.board?.sourceKey.map(removed.contains) != true })
-      else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组内仍有条目) }
-      journal += try BoardSpatialLayout.setting(db, key: "region.pin." + region, value: nil)
-      let titleKey = "region.title." + region
-      if let title = try RegionTable.workspace_settings.image(db, id: titleKey, keys: RegionTable.workspace_settings.columns) {
-        journal.append(.init(.workspace_settings, titleKey, title, nil))
-      }
-      if let state = try RegionTable.region.image(db, id: region, keys: RegionTable.region.columns) {
-        journal.append(.init(.region, region, state, nil))
-      }
-    }
+    journal += try Self.boardRemovalEdits(db, placements: removedPlacements, regions: removedRegions, force: false)
     let saved = try Self.boardRelations(db, board: plan.boardID)
     for change in pending where change.oldRelation != nil || change.newRelation != nil {
       let old = saved.first { $0.relation.key == change.id }

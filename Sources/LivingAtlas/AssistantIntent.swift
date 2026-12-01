@@ -20,6 +20,14 @@ struct AssistantIntent: Decodable, Equatable {
       text = String(text.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
       break
     }
+    if let match = text.wholeMatch(of: #/(?i)(open|organize)\s+(.+)/#) {
+      return Self(action: match.1.lowercased() == "open" ? .open : .organize, object: String(match.2))
+    }
+    if let match = text.wholeMatch(of: #/(?i)move\s+(.+?)\s+(above|below|to the left of|to the right of)\s+(.+)/#) {
+      let directions: [String: AtlasRelativePosition] = ["above": .above, "below": .below,
+        "to the left of": .left, "to the right of": .right]
+      return Self(action: .move, object: String(match.1), relativeTo: String(match.3), position: directions[match.2.lowercased()])
+    }
     if let match = text.wholeMatch(of: #/(?:把|将)(.+?)(?:移动到|挪到|放到|移到|排在|放在)(.+?)(?:的)?(下面|下方|上面|上方|左边|左侧|右边|右侧)/#) {
       let directions: [String: AtlasRelativePosition] = ["下面":.below,"下方":.below,"上面":.above,"上方":.above,
         "左侧":.left,"左边":.left,"右侧":.right,"右边":.right]
@@ -59,7 +67,8 @@ struct AssistantIntent: Decodable, Equatable {
   }
 
   static func refersToCurrent(_ term: String) -> Bool {
-    ["这个","这篇","它","当前","这个节点","这个问题","这篇笔记","这篇文章","这份文档","当前笔记","当前文章","当前节点","所选节点"].contains(term.trimmingCharacters(in: .whitespaces))
+    ["这个","这篇","它","当前","这个节点","这个问题","这篇笔记","这篇文章","这份文档","当前笔记","当前文章","当前节点","所选节点",
+      "this card", "this article", "this note", "this document", "the selected card"].contains(term.trimmingCharacters(in: .whitespaces).lowercased())
   }
 
   static func matches(_ name: String, in choices: [AtlasStore.OrganizationChoice], current: Set<String>) -> [AtlasStore.OrganizationChoice] {

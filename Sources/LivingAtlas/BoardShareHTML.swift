@@ -222,7 +222,13 @@ extension BoardShareExporter {
     }
     let groups = plan.sections.filter { selected.contains($0.id) }
     let sketches = plan.exportSketches(in: groups)
-    let bounds = groups.map(\.bounds) + sketches.map(\.bounds)
+    let marks = try store.boardReviewMarks(viewID: store.canvasID)
+    let markedTargets = Set(marks.map(\.targetID))
+    let groupIDs = Set(groups.map(\.id))
+    let entireBoard = groups.count == plan.sections.count
+    let reviewedEmptyRegions = entireBoard
+      ? plan.regions.filter { markedTargets.contains($0.id) && !groupIDs.contains($0.id) } : []
+    let bounds = groups.map(\.bounds) + sketches.map(\.bounds) + reviewedEmptyRegions.map(\.frame)
     let area = bounds.reduce(CGRect.null) { $0.union($1) }
     let originX: CGFloat = area.isNull ? 40 : -area.minX + 40
     let originY: CGFloat = area.isNull ? 50 : -area.minY + 50
@@ -235,12 +241,16 @@ extension BoardShareExporter {
       return "left:\(box.minX + originX)px;top:\(box.minY + originY)px;width:\(box.width)px;\(hRule)"
     }
     let colors = ["#467491", "#407e74", "#a6743d", "#73608e", "#ae6456"]
+    let presets = BoardSpotlightFilter.Preset.allCases.filter { !$0.requiredTags.isEmpty }
+    var statusCounts: [BoardSpotlightFilter.Preset: Int] = [:]
+    var reviewTargets: [String: String] = [:]
     var visible = Set<String>()
     for (i, group) in groups.enumerated() {
       let label = String(format: "%02d", i + 1), title = escape(group.title)
       nav += "<button data-group=\"g\(i)\"><i>\(label)</i><span>\(title)</span><small>\(group.count)</small></button>"
       let style = "--mineral:\(colors[group.mineral]);"
       content += "<section class=\"region\" id=\"g\(i)\" style=\"\(style)\(regionPosition(bounds[i]))\"><header><span class=\"region-num\">\(label)</span>\(title)</header></section>"
+      reviewTargets[group.id] = "g\(i)"
       for entry in group.tiles.flatMap(\.entries) {
         try Task.checkCancellation()
         guard let box = plan.frames[entry.id] else { continue }
@@ -249,6 +259,12 @@ extension BoardShareExporter {
         let body: String
         if let card { body = try await material(entry, card: card) } else { body = "" }
         let tags = entry.board?.tags ?? []
+        let names = Set(tags.map(\.name))
+        let statuses = presets.filter { !names.isDisjoint(with: $0.requiredTags) }
+        for status in statuses { statusCounts[status, default: 0] += 1 }
+        let statusList = statuses.map(\.rawValue).joined(separator: " ")
+        let cardID = "card-" + entry.id
+        reviewTargets[entry.id] = cardID
         let stampsHTML = tags.map { tag in
           "<span class=\"stamp\" style=\"--stamp:\(tagColorHex(tag))\">\(escape(tag.displayName))</span>"
         }.joined()
@@ -257,9 +273,28 @@ extension BoardShareExporter {
         let displayTitle = card.map { BoardReadingText(title: $0.title, body: $0.body).title } ?? AtlasL10n.Canvas.材料
         let classes = cardClasses(for: entry)
         let isFixedMedia = entry.board?.imageAsset != nil || entry.board?.role == .diagram
-        content += "<article class=\"\(classes)\" tabindex=\"0\" data-section=\"g\(i)\" style=\"\(style)\(cardPosition(box, fixedHeight: isFixedMedia))\"><div class=\"card-head\"><h3>\(BoardInlineMarkdown.html(displayTitle))</h3>\(inlineStamps)</div>\(extraStamps)\(body)</article>"
+        content += "<article class=\"\(classes)\" id=\"\(escape(cardID))\" tabindex=\"0\" data-section=\"g\(i)\" data-status=\"\(statusList)\" style=\"\(style)\(cardPosition(box, fixedHeight: isFixedMedia))\"><div class=\"card-head\"><h3>\(BoardInlineMarkdown.html(displayTitle))</h3>\(inlineStamps)</div>\(extraStamps)\(body)</article>"
       }
     }
+    for (i, region) in reviewedEmptyRegions.enumerated() {
+      let id = "review-region-\(i)"
+      reviewTargets[region.id] = id
+      content += """
+        <section class="region" id="\(id)" style="--mineral:\(colors[0]);\(regionPosition(region.frame))"><header>\(escape(region.title))</header></section>
+        """
+    }
+    statusCounts[.all] = visible.count
+    let filters = ([BoardSpotlightFilter.Preset.all] + presets).compactMap { preset -> String? in
+      guard let count = statusCounts[preset] else { return nil }
+      return """
+        <button type="button" data-filter="\(preset.rawValue)" data-match-label="\(escape(AtlasL10n.Spotlight.matches(count)))" aria-pressed="\(preset == .all)">\(escape(preset.label)) <span>\(count)</span></button>
+        """
+    }.joined()
+    let sketchNotes = BoardMarkdownSpecExporter.sketchAnnotations(
+      sketches: sketches, entries: plan.map.entries.filter { visible.contains($0.id) },
+      regions: entireBoard ? plan.regions : plan.regions.filter { groupIDs.contains($0.id) }, cards: plan.cards
+    )
+    let annotations = annotationDrawer(marks: marks, targets: reviewTargets, sketches: sketchNotes, origin: CGPoint(x: originX, y: originY))
     let paths = plan.topology.links.compactMap { a, b, style -> String? in
       guard visible.contains(a), visible.contains(b), let l = plan.frames[a], let r = plan.frames[b] else { return nil }
       return linkSVGPath(from: l, to: r, style: style, offsetX: originX, offsetY: originY)
@@ -299,18 +334,49 @@ extension BoardShareExporter {
     let ridge = Bundle.module.url(forResource: "top-mountains", withExtension: "png", subdirectory: "Art")
     let art = try ridge.map { try Data(contentsOf: $0).base64EncodedString() } ?? ""
     let document = """
-      <!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <!doctype html><html lang="\(AtlasL10n.language)"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
       <title>\(title)</title><style>\(try resource("BoardShare", "css"))
-      .bar{background-image:linear-gradient(90deg,#1f3141 0%,#263c4d 42%,rgba(49,70,87,.72) 68%,rgba(232,223,205,.88) 100%),url(data:image/png;base64,\(art));background-size:auto,auto 100%;background-position:right;background-repeat:no-repeat}</style></head><body>
+      .bar{background-image:var(--bar-gradient),url(data:image/png;base64,\(art));background-size:auto,auto 100%;background-position:right;background-repeat:no-repeat}</style></head><body>
       <header class="bar"><button id="menu" aria-label="\(AtlasL10n.Share.directory)" aria-expanded="true">☰</button><em>Living Atlas</em><strong>\(title)</strong><button id="fit">\(AtlasL10n.Canvas.全图)</button></header>
-      <main><aside><h2>\(AtlasL10n.Share.directory)</h2><input type="search" id="search" placeholder="\(AtlasL10n.Share.search)" aria-label="\(AtlasL10n.Share.search)">
-      <nav>\(nav)</nav><div id="results" aria-live="polite"></div></aside>
+      <main><aside><div class="sidebar-head"><h2>\(AtlasL10n.Share.directory)</h2>
+      <button type="button" id="theme-toggle" aria-label="\(escape(AtlasL10n.Share.darkMode))" title="\(escape(AtlasL10n.Share.darkMode))" data-dark-label="\(escape(AtlasL10n.Share.darkMode))" data-light-label="\(escape(AtlasL10n.Share.lightMode))"><span class="theme-icon" aria-hidden="true"></span></button></div>
+      <input type="search" id="search" placeholder="\(AtlasL10n.Share.search)" aria-label="\(AtlasL10n.Share.search)">
+      <div id="status-filters" role="group" aria-label="\(escape(AtlasL10n.Spotlight.title))">\(filters)</div><p id="status-count" role="status">\(escape(AtlasL10n.Spotlight.matches(visible.count)))</p>
+      <nav>\(nav)</nav><div id="results" aria-live="polite"></div>\(annotations)</aside>
       <div id="viewport"><div id="world" style="width:\(area.isNull ? 640 : area.width + 80)px;height:\(area.isNull ? 400 : area.height + 100)px">
       \(content)<svg class="links">\(paths)</svg>\(sketchPaths.isEmpty ? "" : "<svg class=\"sketches\">\(sketchPaths)</svg>")</div><output></output></div></main>
       <dialog><button id="close" aria-label="\(AtlasL10n.Center.done)">×</button><div id="reader"></div></dialog>
       <script>\(try resource("BoardShare", "js"))</script></body></html>
       """
     try Data(document.utf8).write(to: file, options: .atomic)
+  }
+
+  private func annotationDrawer(marks: [BoardReviewMark], targets: [String: String],
+                                sketches: [BoardSketchAnnotation], origin: CGPoint) -> String {
+    let reviews = marks.compactMap { mark -> String? in
+      guard let target = targets[mark.targetID] else { return nil }
+      let resolution = mark.resolution.map { " data-resolution=\"\(escape($0))\"" } ?? ""
+      return """
+        <li data-resolved="\(mark.resolved)"\(resolution)\(mark.resolved ? " hidden" : "")><button type="button" data-target="\(escape(target))"><strong>\(escape(mark.note))</strong><small>\(escape(mark.kind.label)) · \(escape(mark.targetTitle))</small></button></li>
+        """
+    }
+    let stickers = sketches.map { note in
+      let context = (note.targetCardTitle ?? note.regionTitle).map { "<small>\(escape($0))</small>" } ?? ""
+      return """
+        <li><button type="button" data-ink="\(escape(note.ink))" data-x="\(note.x + origin.x)" data-y="\(note.y + origin.y)" data-width="\(note.width)" data-height="\(note.height)"><strong>\(escape(note.text))</strong>\(context)</button></li>
+        """
+    }
+    guard !reviews.isEmpty || !stickers.isEmpty else { return "" }
+    func section(_ id: String, _ label: String, _ items: [String], hidden: Bool = false) -> String {
+      guard !items.isEmpty else { return "" }
+      return "<section id=\"\(id)\"\(hidden ? " hidden" : "")><h3>\(escape(label))</h3><ul>\(items.joined())</ul></section>"
+    }
+    let hasOpenReviews = marks.contains { !$0.resolved && targets[$0.targetID] != nil }
+    let reviewSection = section("review-marks", AtlasL10n.Spotlight.marks, reviews, hidden: !hasOpenReviews)
+    let sketchSection = section("sketch-stickers", AtlasL10n.Spotlight.sketches, stickers)
+    return """
+      <details id="annotations"\(hasOpenReviews || !stickers.isEmpty ? " open" : " hidden")><summary>\(escape(AtlasL10n.Share.annotations))</summary>\(reviewSection)\(sketchSection)</details>
+      """
   }
 }

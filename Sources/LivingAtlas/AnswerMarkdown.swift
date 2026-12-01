@@ -11,7 +11,7 @@ enum AnswerMarkdown {
       ? "AtlasWenKai,\"Songti SC\",Georgia,serif"
       : "-apple-system,BlinkMacSystemFont,\"PingFang SC\",sans-serif"
     return """
-    <!doctype html><html lang="\(Bundle.module.preferredLocalizations.first ?? "zh-Hans")"\(wrapCodeBlocks ? " class=\"wrap-code\"" : "")><meta charset="utf-8">
+    <!doctype html><html lang="\(AtlasL10n.language)"\(wrapCodeBlocks ? " class=\"wrap-code\"" : "")><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src atlas-font:; base-uri 'none'; form-action 'none';">
     <style>
       @font-face{font-family:AtlasWenKai;src:url("atlas-font://bundle/LXGWWenKaiLite-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
@@ -59,6 +59,29 @@ enum AnswerMarkdown {
       #latest{position:sticky;bottom:4px;float:right;margin:3px 4px;padding:4px 11px;
         font:500 12px var(--atlas-reading,AtlasWenKai),-apple-system,sans-serif;color:var(--atlas-accent,#2a4c5d);background:#fcf9f2;border:1px solid var(--atlas-line,#bfa88b);border-radius:999px;box-shadow:0 2px 6px rgba(30,24,16,0.12);cursor:pointer;transition:background-color .14s ease,border-color .14s ease}
       #latest:hover{background:#f3ecde;border-color:#9e8667}
+      @media (prefers-color-scheme:dark){
+        :root{
+          color-scheme:dark;
+          --atlas-ink:\(WarmObsidian.hex(WarmObsidian.ink));
+          --atlas-secondaryInk:\(WarmObsidian.hex(WarmObsidian.umber));
+          --atlas-accent:\(WarmObsidian.hex(WarmObsidian.blueInk));
+          --atlas-line:\(WarmObsidian.hex(WarmObsidian.line));
+          --atlas-paper:\(WarmObsidian.hex(WarmObsidian.paper));
+          --atlas-inset:\(WarmObsidian.hex(WarmObsidian.paperHeader));
+          --atlas-selection:\(WarmObsidian.hex(WarmObsidian.selection));
+          --atlas-on-accent:\(WarmObsidian.hex(WarmObsidian.cream));
+          --atlas-brass:\(WarmObsidian.hex(WarmObsidian.gold));
+        }
+        a{color:var(--atlas-accent)}
+        blockquote,pre{border-inline-start-color:var(--atlas-brass)}
+        .callout{--accent:var(--atlas-accent);background:var(--atlas-inset)}
+        .callout-tip{--accent:\(WarmObsidian.hex(WarmObsidian.sage))}
+        .callout-warning{--accent:\(WarmObsidian.hex(WarmObsidian.ochre))}
+        .callout-question{--accent:\(WarmObsidian.hex(WarmObsidian.plum))}
+        .diagram button,.diagram small,#latest{color:var(--atlas-accent);background:var(--atlas-inset);border-color:var(--atlas-line)}
+        #latest:hover{background:var(--atlas-paper);border-color:var(--atlas-accent)}
+        #ask-fragment{color:var(--atlas-on-accent)}
+      }
       @media (prefers-reduced-motion:reduce){#ask-fragment,#latest{transition:none}}
     </style><article id="answer"></article><button id="latest" type="button" hidden></button></html>
     """

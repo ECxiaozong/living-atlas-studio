@@ -28,6 +28,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 struct SettingsCenterView: View {
   @EnvironmentObject private var session: Session
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.colorScheme) private var colorScheme
   @ViewState private var busy = false
   @AppStorage("writing.smoothCaret") private var smoothCaret = true
   @AppStorage(AtlasTypeface.readingStyleKey) private var readingFontStyleRaw = AtlasReadingFontStyle.wenkai.rawValue
@@ -45,7 +46,8 @@ struct SettingsCenterView: View {
             session.settingsSection = section
           } label: {
             HStack(spacing: 11) {
-              Image(systemName: section.icon).frame(width: 19).foregroundStyle(selected ? AtlasPalette.gold : AtlasPalette.umber)
+              Image(systemName: section.icon).frame(width: 19)
+                .foregroundStyle(selected ? (colorScheme == .dark ? AtlasPalette.cream : AtlasPalette.gold) : AtlasPalette.umber)
               Text(section.title).fixedSize(horizontal: true, vertical: false).font(.system(size: 14, weight: selected ? .semibold : .regular))
               Spacer(minLength: 0)
             }.padding(.horizontal, 12).frame(height: 40)
@@ -86,7 +88,7 @@ struct SettingsCenterView: View {
     }.frame(minWidth: 760, idealWidth: 820, maxWidth: .infinity, minHeight: 540, idealHeight: 580, maxHeight: .infinity)
       .background {
         AtlasPalette.barFill
-        AtlasArt.paper.resizable().opacity(0.09).accessibilityHidden(true)
+        AtlasArt.paper.resizable().opacity(colorScheme == .dark ? 0.035 : 0.09).accessibilityHidden(true)
       }.foregroundStyle(AtlasPalette.ink)
       .interactiveDismissDisabled(busy)
   }
@@ -140,6 +142,16 @@ struct SettingsCenterView: View {
       shortcut(AtlasL10n.Craft.sketchText, "T / 8")
       shortcut(AtlasL10n.Craft.sketchEraser, "E / 0")
       shortcut(AtlasL10n.Craft.sketchSelect, "V / 1 / Esc")
+    }
+    AtlasSectionCard(title: AtlasL10n.Center.appearance) {
+      Picker(AtlasL10n.Center.appearance, selection: $session.appearancePreference) {
+        ForEach(AtlasAppearancePreference.allCases, id: \.self) { preference in
+          Text(preference.title).tag(preference)
+        }
+      }
+      .labelsHidden()
+      .pickerStyle(.segmented)
+      .frame(maxWidth: 400)
     }
     AtlasSectionCard(title: AtlasL10n.Center.preferences) {
       HStack(alignment: .center, spacing: 12) {

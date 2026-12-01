@@ -11,7 +11,7 @@ request.recognitionLevel = .accurate
 do {
   try VNImageRequestHandler(url: input).perform([request])
 } catch {
-  request.revision = VNRecognizeTextRequestRevision2
+  request.revision = VNRecognizeTextRequestRevision3
   for (stage, devices) in try request.supportedComputeStageDevices {
     if let cpu = devices.first(where: { if case .cpu = $0 { return true }; return false }) {
       request.setComputeDevice(cpu, for: stage)

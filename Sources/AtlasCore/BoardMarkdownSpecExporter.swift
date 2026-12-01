@@ -97,7 +97,8 @@ public enum BoardMarkdownSpecExporter {
     store: AtlasStore,
     selectedRegionIDs: Set<String>? = nil,
     assetsRelativeDir: String? = nil,
-    writeAssetsTo assetsDirURL: URL? = nil
+    writeAssetsTo assetsDirURL: URL? = nil,
+    actionItemsOnly: Bool = false
   ) throws -> BoardMarkdownSpecResult {
     let canvasTitle = try store.canvasViews().first { $0.id == store.canvasID }?.title ?? CoreL10n.Titles.未命名内容
     let (map, regions, cards) = try store.boardSnapshotScene(fullText: true)
@@ -163,13 +164,20 @@ public enum BoardMarkdownSpecExporter {
     let cutTags: Set<String> = ["砍项"]
     let lockedTags: Set<String> = ["已定稿", "已确认", "核心", "核心机制", "P0"]
     let pendingTags: Set<String> = ["待定", "风险"]
+    let actionTags = pendingTags.union(["未定稿"])
 
     let cutEntries = includedEntries.filter { !rawTags(for: $0).isDisjoint(with: cutTags) }
     let lockedEntries = includedEntries.filter { !rawTags(for: $0).isDisjoint(with: lockedTags) && rawTags(for: $0).isDisjoint(with: cutTags) }
-    let pendingEntries = includedEntries.filter { !rawTags(for: $0).isDisjoint(with: pendingTags) && rawTags(for: $0).isDisjoint(with: cutTags) }
+    let pendingEntries = includedEntries.filter { entry in
+      if actionItemsOnly { return entry.board?.tags.contains { actionTags.contains($0.name) } == true }
+      let names = rawTags(for: entry)
+      return !names.isDisjoint(with: pendingTags) && names.isDisjoint(with: cutTags)
+    }
 
+    let includesAllReviews = selectedRegionIDs == nil
+      || (actionItemsOnly && Set(membersByRegion.keys).isSubset(of: selectedRegionIDs ?? []))
     let relevantMarks = marks.filter { mark in
-      selectedRegionIDs == nil || includedEntryIDs.contains(mark.targetID) || keptRegionIDs.contains(mark.targetID)
+      includesAllReviews || includedEntryIDs.contains(mark.targetID) || keptRegionIDs.contains(mark.targetID)
     }
     let openMarks = relevantMarks.filter { !$0.resolved }
     let resolvedMarks = relevantMarks.filter(\.resolved)
@@ -190,7 +198,12 @@ public enum BoardMarkdownSpecExporter {
     lines.append("# \(canvasTitle)")
     lines.append("")
 
-    if !cutEntries.isEmpty {
+    if actionItemsOnly {
+      lines.append("## \(CoreL10n.ActionBrief.title)")
+      lines.append("")
+    }
+
+    if !actionItemsOnly && !cutEntries.isEmpty {
       lines.append("## 已砍项（请勿实现）")
       lines.append("")
       for entry in cutEntries {
@@ -201,7 +214,7 @@ public enum BoardMarkdownSpecExporter {
       lines.append("")
     }
 
-    if !lockedEntries.isEmpty {
+    if !actionItemsOnly && !lockedEntries.isEmpty {
       lines.append("## 已定稿与核心约束")
       lines.append("")
       for entry in lockedEntries {
@@ -214,25 +227,44 @@ public enum BoardMarkdownSpecExporter {
     }
 
     if !pendingEntries.isEmpty {
-      lines.append("## 待定与风险项")
+      lines.append(actionItemsOnly ? "### \(CoreL10n.ActionBrief.decisions)" : "## 待定与风险项")
       lines.append("")
       for entry in pendingEntries {
-        let groupName = entry.regionID.flatMap { regionTitleByID[$0] } ?? "其他卡片"
-        let badge = tags(for: entry).map { "[\($0)]" }.joined(separator: " ")
-        let desc = snippet(body(for: entry))
-        lines.append("- **\(title(for: entry))** \(badge)（分组：\(groupName)）\(desc.isEmpty ? "" : "：\(desc)")")
+        let group = entry.regionID.flatMap { regionTitleByID[$0] }
+        if actionItemsOnly {
+          let badge = (entry.board?.tags ?? []).map { tag in
+            "[\(tag.name == "未定稿" ? CoreL10n.ActionBrief.draftTag : tag.displayName)]"
+          }.joined(separator: " ")
+          let location = group.map { " · \($0)" } ?? ""
+          lines.append("- **\(title(for: entry))** \(badge)\(location)")
+          let details = body(for: entry)
+          if !details.isEmpty {
+            lines.append("")
+            lines.append(contentsOf: details.components(separatedBy: .newlines).map { $0.isEmpty ? "" : "  " + $0 })
+          }
+          lines.append("")
+        } else {
+          let badge = tags(for: entry).map { "[\($0)]" }.joined(separator: " ")
+          let desc = snippet(body(for: entry))
+          lines.append("- **\(title(for: entry))** \(badge)（分组：\(group ?? "其他卡片")）\(desc.isEmpty ? "" : "：\(desc)")")
+        }
       }
-      lines.append("")
+      if !actionItemsOnly { lines.append("") }
     }
 
-    if !relevantMarks.isEmpty {
-      lines.append("## 会议评审记录")
+    if actionItemsOnly ? !openMarks.isEmpty : !relevantMarks.isEmpty {
+      lines.append(actionItemsOnly ? "### \(CoreL10n.ActionBrief.openReviews)" : "## 会议评审记录")
       lines.append("")
       for mark in openMarks {
         let area = mark.regionTitle.map { "（\($0)）" } ?? ""
-        lines.append("- [ ] **[\(mark.kind.label)]** \(mark.targetTitle)\(area)：\(mark.note)")
+        if actionItemsOnly {
+          let note = mark.note.replacingOccurrences(of: "\n", with: "\n  ")
+          lines.append("- [ ] **[\(mark.kind.label)]** \(mark.targetTitle)\(area) — \(note)")
+        } else {
+          lines.append("- [ ] **[\(mark.kind.label)]** \(mark.targetTitle)\(area)：\(mark.note)")
+        }
       }
-      for mark in resolvedMarks {
+      for mark in resolvedMarks where !actionItemsOnly {
         let area = mark.regionTitle.map { "（\($0)）" } ?? ""
         let res = mark.resolution.map { " → 结论：\($0)" } ?? ""
         lines.append("- [x] **[\(mark.kind.label)]** \(mark.targetTitle)\(area)：\(mark.note)\(res)")
@@ -349,7 +381,7 @@ public enum BoardMarkdownSpecExporter {
       }
     }
 
-    for (index, region) in orderedRegions.enumerated() {
+    for (index, region) in orderedRegions.enumerated() where !actionItemsOnly {
       let groupEntries = membersByRegion[region.id] ?? []
       lines.append("## \(index + 1). \(region.title)")
       lines.append("<!-- region_id: \(region.id) -->")
@@ -357,7 +389,7 @@ public enum BoardMarkdownSpecExporter {
       emitTree(entries: groupEntries, startLevel: 3)
     }
 
-    if includeUngrouped, let loose = membersByRegion[ungroupedID], !loose.isEmpty {
+    if !actionItemsOnly, includeUngrouped, let loose = membersByRegion[ungroupedID], !loose.isEmpty {
       lines.append("## 其他卡片")
       lines.append("")
       emitTree(entries: loose, startLevel: 3)
@@ -365,7 +397,7 @@ public enum BoardMarkdownSpecExporter {
 
     let entryByTarget = Dictionary(includedEntries.map { ($0.target, $0) }, uniquingKeysWith: { first, _ in first })
     let visibleEdges = map.edges.filter { includedTargetIDs.contains($0.from) && includedTargetIDs.contains($0.to) }
-    if !visibleEdges.isEmpty {
+    if !actionItemsOnly && !visibleEdges.isEmpty {
       lines.append("## 跨卡片连线关系")
       lines.append("")
       for edge in visibleEdges {
@@ -388,9 +420,15 @@ public enum BoardMarkdownSpecExporter {
       cards: cards
     )
     if !sketchNotes.isEmpty {
-      lines.append("## 画板手绘文字标注（Sketches）")
+      lines.append(actionItemsOnly ? "### \(CoreL10n.ActionBrief.stickers)" : "## 画板手绘文字标注（Sketches）")
       lines.append("")
       for note in sketchNotes {
+        if actionItemsOnly {
+          let text = note.text.replacingOccurrences(of: "\n", with: "\n  ")
+          let location = (note.targetCardTitle ?? note.regionTitle).map { " — \($0)" } ?? ""
+          lines.append("- \(text)\(location) (`x=\(Int(note.x)), y=\(Int(note.y))`)")
+          continue
+        }
         let loc: String
         if let cardTitle = note.targetCardTitle {
           let whereText = note.relation == "overlap" ? "叠放在卡片" : "紧邻卡片"
@@ -423,7 +461,8 @@ public enum BoardMarkdownSpecExporter {
   public static func export(
     store: AtlasStore,
     to destination: URL,
-    selectedRegionIDs: Set<String>? = nil
+    selectedRegionIDs: Set<String>? = nil,
+    actionItemsOnly: Bool = false
   ) throws -> BoardMarkdownSpecResult {
     let stem = destination.deletingPathExtension().lastPathComponent
     let relDir = stem + "_assets"
@@ -432,7 +471,8 @@ public enum BoardMarkdownSpecExporter {
       store: store,
       selectedRegionIDs: selectedRegionIDs,
       assetsRelativeDir: relDir,
-      writeAssetsTo: assetsURL
+      writeAssetsTo: assetsURL,
+      actionItemsOnly: actionItemsOnly
     )
     try Data(result.markdown.utf8).write(to: destination, options: .atomic)
     return result
@@ -445,7 +485,8 @@ public enum BoardMarkdownSpecExporter {
     store: AtlasStore,
     to folder: URL,
     fileName: String? = nil,
-    selectedRegionIDs: Set<String>? = nil
+    selectedRegionIDs: Set<String>? = nil,
+    actionItemsOnly: Bool = false
   ) throws -> BoardMarkdownSpecResult {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let rawStem = (fileName ?? folder.lastPathComponent).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -457,7 +498,8 @@ public enum BoardMarkdownSpecExporter {
       store: store,
       selectedRegionIDs: selectedRegionIDs,
       assetsRelativeDir: relDir,
-      writeAssetsTo: assetsURL
+      writeAssetsTo: assetsURL,
+      actionItemsOnly: actionItemsOnly
     )
     try Data(result.markdown.utf8).write(to: mdURL, options: .atomic)
     return result

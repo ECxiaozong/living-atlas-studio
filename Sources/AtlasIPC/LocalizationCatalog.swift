@@ -16,6 +16,8 @@ public struct LocalizationCatalog {
     fallback = chinese
   }
 
+  package var language: String { bundle.preferredLocalizations.first ?? "zh-Hans" }
+
   public func text(_ key: String, arguments: [CVarArg] = []) -> String {
     let value = bundle.localizedString(forKey: key, value: nil, table: "Localizable")
     let format = value == key ? fallback.localizedString(forKey: key, value: nil, table: "Localizable") : value
@@ -24,7 +26,7 @@ public struct LocalizationCatalog {
   }
 
   /// The Release self-check also rejects a bundle resolved from the build directory.
-  public func verify(inside resources: URL? = nil) throws -> Int {
+  public func verify(inside resources: URL? = nil, language: String? = nil) throws -> Int {
     if let resources, bundle.bundleURL.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL.path
       != resources.resolvingSymlinksInPath().standardizedFileURL.path {
       throw CocoaError(.fileReadInvalidFileName, userInfo: [NSFilePathErrorKey: bundle.bundlePath])
@@ -32,6 +34,14 @@ public struct LocalizationCatalog {
     guard let url = fallback.url(forResource: "Localizable", withExtension: "strings"),
       let entries = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: String],
       !entries.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+    if let language {
+      // Explicit paths prevent Foundation from silently falling back to Chinese.
+      guard let url = bundle.resourceURL?.appendingPathComponent("\(language).lproj/Localizable.strings"),
+        let translated = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: String],
+        entries.keys == translated.keys,
+        translated.allSatisfy({ text($0.key) == $0.value })
+      else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: bundle.bundlePath]) }
+    }
     for key in entries.keys {
       let value = text(key)
       guard !value.isEmpty, value != key else { throw CocoaError(.fileReadCorruptFile) }

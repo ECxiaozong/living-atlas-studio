@@ -27,7 +27,7 @@ do {
     let info: [String: [String]] = [
       "commands": [
         "mcp", "workspace list", "canvas list", "canvas create", "read", "search", "content create", "proposal submit", "batch diff",
-        "batch apply", "batch rollback", "board layout", "board move", "board export", "canvas snapshot", "board list", "board submit", "board create", "board sync", "board marks", "board mark-resolve", "widget open", "widget spec", "widget doctor",
+        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "canvas snapshot", "board list", "board submit", "board create", "board sync", "board marks", "board mark-resolve", "widget open", "widget spec", "widget doctor", "widget install",
       ],
       "options": [
         "--workspace ID", "--request-id ID", "--id ID", "--version ID", "--query WORDS",
@@ -39,9 +39,10 @@ do {
         "board list [--id BOARD_ID]",
         "canvas create --title TITLE [--focus]",
         "board create --title TITLE (--markdown FILE|- | --json FILE|-) [--canvas ID | --new-canvas | --into-current] [--apply] [--focus]",
-        "board sync --board BOARD_ID (--markdown FILE|- | --json FILE|-) [--relayout auto|all|keep] [--apply] [--focus]",
+        "board sync --board BOARD_ID (--markdown FILE|- | --json FILE|-) [--relayout auto|all|keep] [--prune-protected] [--apply] [--focus]",
         "board layout --board BOARD_ID [--mode auto|all]",
         "board move --board BOARD_ID --key REGION_KEY_OR_ID --x X --y Y",
+        "board delete-region --board BOARD_ID --key REGION_KEY_OR_ID [--workspace ID] [--canvas ID] [--force]",
         "board export [--canvas ID] --format atlas|pdf|html|markdown --output PATH",
         "canvas snapshot [--canvas ID] --output FILE.png [--region QUERY | --card QUERY] [--width PX]",
         "board marks [--canvas ID] [--board BOARD_ID] [--unresolved] [--kind question|risk|todo|approved] [--offset N] [--limit N]",
@@ -49,6 +50,7 @@ do {
         "batch diff|apply|rollback --id BATCH_ID",
         "widget open [--card QUERY] [--plugin ID] [--presentation sheet|workspace] [--mode play|edit] [--workspace ID] [--canvas ID]",
         "widget spec",
+        "widget install ZIP_OR_FOLDER [--plugins-dir PATH]",
         "widget doctor --plugin ID [--plugins-dir PATH]",
       ],
       "examples": [
@@ -68,7 +70,7 @@ do {
     let help = JSONEncoder()
     help.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     let command = args.dropLast().joined(separator: " ")
-    let details = ["board list": [BoardCLIHelp.warnings], "board sync": [BoardCLIHelp.layout, BoardCLIHelp.warnings],
+    let details = ["board list": [BoardCLIHelp.warnings], "board delete-region": [BoardCLIHelp.deleteRegion], "board sync": [BoardCLIHelp.prune, BoardCLIHelp.layout, BoardCLIHelp.warnings],
       "board layout": [BoardCLIHelp.layout, BoardCLIHelp.warnings], "board move": [BoardCLIHelp.move, BoardCLIHelp.warnings],
       "canvas snapshot": [BoardCLIHelp.snapshot], "widget open": [BoardCLIHelp.openWidget]]
     var response = info
@@ -99,6 +101,26 @@ do {
     "rollback": "batch.rollback",
   ]
   method = aliases[method] ?? method
+  if method == "widget.install" {
+    guard let path = args.first, !path.hasPrefix("--"), args.count == 1 || (args.count == 3 && args[1] == "--plugins-dir") else {
+      throw AgentFault.invalid
+    }
+    let source = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+    let directory = args.count == 3 ? URL(fileURLWithPath: (args[2] as NSString).expandingTildeInPath) : LocalPluginRegistry.defaultDirectory
+    struct Receipt: Encodable { let pluginId, version: String; let doctor: WidgetPluginDoctor }
+    do {
+      let plugin: LocalPlugin
+      if try source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+        plugin = try LocalPluginRegistry.installFromFolder(source, link: false, in: directory)
+      } else {
+        plugin = try PluginPackageInstaller().installFromZip(source, into: directory)
+      }
+      let result = Receipt(pluginId: plugin.id, version: plugin.version,
+        doctor: WidgetPluginDoctor.inspect(pluginID: plugin.id, in: directory))
+      FileHandle.standardOutput.write(try JSONEncoder().encode(result) + Data("\n".utf8))
+      exit(0)
+    } catch { throw AgentFault("PLUGIN_INSTALL", error.localizedDescription) }
+  }
   if method == "widget.spec" || method == "widget.doctor" {
     if method == "widget.spec" {
       guard args.isEmpty else { throw AgentFault.invalid }
@@ -127,7 +149,7 @@ do {
   var params: [String: AgentValue] = [:]
   let boardWrite = ["board.create", "board.sync"].contains(method)
   let switches: [String: Set<String>] = [
-    "canvas.create": ["--focus"], "board.sync": ["--apply", "--focus"],
+    "canvas.create": ["--focus"], "board.sync": ["--apply", "--focus", "--prune-protected"], "board.delete-region": ["--force"],
     "board.create": ["--apply", "--focus", "--into-current", "--new-canvas"], "board.marks": ["--unresolved"]
   ]
   while !args.isEmpty {

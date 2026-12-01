@@ -14,6 +14,15 @@ public struct WidgetPluginDoctor: Encodable, Sendable {
   public let checks: [Check]
 
   public static func inspect(pluginID: String, in directory: URL = LocalPluginRegistry.defaultDirectory) -> Self {
+    guard LocalPluginRegistry.safeID(pluginID) else {
+      return .init(ok: false, pluginId: pluginID, isSymlink: false,
+        checks: [.init(name: "pluginId", status: .fail, detail: CoreL10n.Plugins.doctorInvalidID)])
+    }
+    return diagnose(at: directory.appendingPathComponent(pluginID), expectedID: pluginID)
+  }
+
+  public static func diagnose(at location: URL, expectedID: String? = nil) -> Self {
+    var pluginID = expectedID ?? ""
     let fs = FileManager.default
     var checks: [Check] = []
     var symlink = false
@@ -23,11 +32,6 @@ public struct WidgetPluginDoctor: Encodable, Sendable {
     func report() -> Self {
       .init(ok: !checks.contains { $0.status == .fail }, pluginId: pluginID, isSymlink: symlink, checks: checks)
     }
-    guard LocalPluginRegistry.safeID(pluginID) else {
-      record("pluginId", false, CoreL10n.Plugins.doctorInvalidID)
-      return report()
-    }
-    let location = directory.appendingPathComponent(pluginID)
     symlink = (try? fs.destinationOfSymbolicLink(atPath: location.path)) != nil
     let root = location.resolvingSymlinksInPath().standardizedFileURL
     var isDirectory: ObjCBool = false
@@ -41,6 +45,10 @@ public struct WidgetPluginDoctor: Encodable, Sendable {
       let manifest = try? JSONDecoder().decode(LocalPluginManifest.self, from: data) else {
       record("manifest", false, CoreL10n.Plugins.doctorManifest)
       return report()
+    }
+    pluginID = expectedID ?? manifest.id
+    if !LocalPluginRegistry.safeID(manifest.id) {
+      record("pluginId", false, CoreL10n.Plugins.doctorInvalidID)
     }
     record("manifest", true, file.path)
     record("manifest.id", manifest.id == pluginID, CoreL10n.Plugins.doctorManifestID(manifest.id, pluginID))
@@ -94,6 +102,13 @@ public struct WidgetPluginDoctor: Encodable, Sendable {
       }
     }
     return report()
+  }
+
+  func requireHealthy() throws {
+    let failures = checks.filter { $0.status == .fail }
+    guard failures.isEmpty else {
+      throw AtlasStoreError.invalid(failures.map { "\($0.name) · \($0.detail)" }.joined(separator: "\n"))
+    }
   }
 
   private static func references(in html: String) -> [String] {

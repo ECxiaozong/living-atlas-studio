@@ -1,56 +1,20 @@
 import AppKit
 import AtlasCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension Notification.Name {
   static let atlasLocalPluginsChanged = Notification.Name("AtlasLocalPluginsChanged")
 }
 
-struct PluginMarketplaceItem: Identifiable {
-  enum Category {
-    case widget, command
-
-    var title: String {
-      switch self {
-      case .widget: AtlasL10n.Plugins.widgetType
-      case .command: AtlasL10n.Plugins.commandType
-      }
-    }
-  }
-
-  enum Source {
-    case builtInCommandSample, builtInWidgetSample, remote(URL)
-
-    var installer: (@Sendable () throws -> Void)? {
-      switch self {
-      case .builtInCommandSample: { _ = try LocalPluginRegistry.installSamplePlugin() }
-      case .builtInWidgetSample: { _ = try LocalPluginRegistry.installSampleWidgetPlugin() }
-      case .remote: nil
-      }
-    }
-  }
-
-  let id: String
-  let name: String
-  let tagline: String
-  let category: Category
-  let icon: String
-  let author: String
-  let version: String
-  let source: Source
-
-  static let featured: [Self] = [
-    .init(id: "sample-grid-widget", name: CoreL10n.Plugins.sampleWidgetName,
-      tagline: CoreL10n.Plugins.sampleWidgetDescription, category: .widget, icon: "square.grid.3x3",
-      author: AtlasL10n.Plugins.sampleAuthor, version: "1.0.0", source: .builtInWidgetSample),
-    .init(id: "board-summary", name: CoreL10n.Plugins.sampleCommandName,
-      tagline: CoreL10n.Plugins.sampleCommandDescription, category: .command, icon: "chart.bar.doc.horizontal",
-      author: AtlasL10n.Plugins.sampleAuthor, version: "1.0.0", source: .builtInCommandSample),
-  ]
-}
-
 struct PluginManagerPanel: View {
   private enum Tab { case installed, discovery }
+
+  private enum AddressForm: String, Identifiable {
+    case package, registry
+    var id: Self { self }
+  }
+  private static let registryKey = "plugins.marketplaceURL"
 
   private enum Filter: CaseIterable {
     case all, widget, command
@@ -86,7 +50,15 @@ struct PluginManagerPanel: View {
   @ViewState private var disabledIDs: Set<String> = []
   @ViewState private var pendingRemoval: LocalPlugin?
   @ViewState private var copied: CopyFeedback?
-  @ViewState private var working = false
+  @ViewState private var catalog = PluginMarketplaceRegistry.featured
+  @ViewState private var catalogRevision = 0
+  @ViewState private var catalogIssue: String?
+  @ViewState private var fetching = false
+  @ViewState private var form: AddressForm?
+  @ViewState private var address = ""
+  @ViewState private var digest = ""
+  @ViewState private var phase: String?
+  private var working: Bool { phase != nil }
   @ViewState private var problem: String?
 
   private var filtered: [LocalPlugin] {
@@ -107,8 +79,9 @@ struct PluginManagerPanel: View {
         AtlasPillOption(title: AtlasL10n.Plugins.discovery, icon: "sparkle.magnifyingglass",
           selected: tab == .discovery) { tab = .discovery }
         Spacer()
-        if working {
-          ProgressView().controlSize(.small).accessibilityLabel(AtlasL10n.Plugins.updating)
+        if let phase {
+          ProgressView().controlSize(.small)
+          detail(phase)
         }
       }
       PaperRule()
@@ -125,6 +98,8 @@ struct PluginManagerPanel: View {
       }.disabled(working)
     }
     .onAppear(perform: reload)
+    .task(id: catalogRevision) { await refreshCatalog() }
+    .sheet(item: $form) { addressForm($0) }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in reload() }
     .onReceive(NotificationCenter.default.publisher(for: .atlasLocalPluginsChanged)) { _ in reload() }
     .task(id: copied) {
@@ -189,10 +164,13 @@ struct PluginManagerPanel: View {
 
   private var installMenu: some View {
     Menu {
+      Button(AtlasL10n.Plugins.zipInstall, action: chooseZip)
+      Button(AtlasL10n.Plugins.urlInstall) { openForm(.package) }
+      Divider()
       Button(AtlasL10n.Plugins.copyInstall) { chooseFolder(link: false) }
       Button(AtlasL10n.Plugins.linkFolder) { chooseFolder(link: true) }
     } label: {
-      Label(AtlasL10n.Plugins.installFolder, systemImage: "folder.badge.plus")
+      Label(AtlasL10n.Plugins.installMenu, systemImage: "folder.badge.plus")
     }
     .menuStyle(.borderlessButton)
     .fixedSize()
@@ -270,7 +248,14 @@ struct PluginManagerPanel: View {
 
   private var discoveryPanel: some View {
     VStack(alignment: .leading, spacing: 12) {
-      ForEach(PluginMarketplaceItem.featured) { item in
+      HStack(spacing: 8) {
+        if fetching { ProgressView().controlSize(.small) }
+        Spacer()
+        Button(AtlasL10n.Plugins.registryAddress) { openForm(.registry) }
+        Button(AtlasL10n.Plugins.refreshCatalog) { catalogRevision += 1 }.disabled(fetching)
+      }.buttonStyle(PaperButton(compact: true))
+      if let catalogIssue { detail(catalogIssue) }
+      ForEach(catalog) { item in
         AtlasSectionCard {
           HStack(alignment: .top, spacing: 12) {
             badgeIcon(item.icon)
@@ -280,19 +265,31 @@ struct PluginManagerPanel: View {
                 versionLabel(item.version)
               }
               HStack(spacing: 7) {
-                AtlasStamp(title: item.category.title, ink: AtlasPalette.blueInk)
                 Text(item.author).font(.caption).foregroundStyle(AtlasPalette.umber)
               }
-              detail(item.tagline)
+              detail(item.summary)
+              AtlasFlowLayout(spacing: 5) {
+                ForEach(Array(item.capabilities.enumerated()), id: \.offset) { _, capability in
+                  AtlasStamp(title: capabilityLabel(capability), ink: AtlasPalette.blueInk)
+                }
+              }
             }
             Spacer(minLength: 8)
-            if plugins.contains(where: { $0.id == item.id }) {
-              AtlasStamp(title: AtlasL10n.Plugins.installed, ink: AtlasPalette.sage)
-            } else if let installer = item.source.installer {
-              Button(AtlasL10n.Center.install) {
-                perform(AtlasL10n.Plugins.installFailed, action: installer)
-              }.buttonStyle(PaperButton(primary: true, compact: true))
-                .accessibilityLabel(AtlasL10n.Plugins.installNamed(item.name))
+            VStack(alignment: .trailing, spacing: 8) {
+              let installed = plugins.first { $0.id == item.id }
+              if let installed, !item.offersUpdate(to: installed.version) {
+                AtlasStamp(title: AtlasL10n.Plugins.installed, ink: AtlasPalette.sage)
+              } else {
+                Button(installed == nil ? AtlasL10n.Center.install : AtlasL10n.Plugins.updatePlugin) {
+                  perform(AtlasL10n.Plugins.installFailed, initial: item.downloadUrl == nil
+                    ? AtlasL10n.Plugins.verifying : AtlasL10n.Plugins.downloading) {
+                    _ = try await item.install { await verifying() }
+                  }
+                }.buttonStyle(PaperButton(primary: true, compact: true))
+              }
+              if let homepage = item.homepage {
+                Link(AtlasL10n.Plugins.homepage, destination: homepage).font(.caption)
+              }
             }
           }
         }
@@ -310,6 +307,87 @@ struct PluginManagerPanel: View {
           }
         }
       }
+    }
+  }
+
+  private func capabilityLabel(_ capability: String) -> String {
+    switch capability {
+    case "inline": AtlasL10n.Plugins.capInline
+    case "sheet": AtlasL10n.Plugins.capSheet
+    case "workspace": AtlasL10n.Plugins.workbench
+    case "command": AtlasL10n.Plugins.commandType
+    default: capability
+    }
+  }
+
+  private func openForm(_ kind: AddressForm) {
+    problem = nil
+    address = kind == .registry ? defaults.string(forKey: Self.registryKey) ?? "" : ""
+    digest = ""
+    form = kind
+  }
+
+  private func addressForm(_ kind: AddressForm) -> some View {
+    VStack(alignment: .leading, spacing: 14) {
+      heading(kind == .registry ? AtlasL10n.Plugins.registryAddress : AtlasL10n.Plugins.urlInstall)
+      AtlasTextField(kind == .registry ? AtlasL10n.Plugins.registryPlaceholder : AtlasL10n.Plugins.packageURL,
+        text: $address, icon: "link")
+      if kind == .package { AtlasTextField(AtlasL10n.Plugins.packageSHA, text: $digest) }
+      if let problem { detail(problem) }
+      HStack {
+        if let phase { ProgressView().controlSize(.small); detail(phase) }
+        Spacer()
+        Button(AtlasL10n.Center.cancel) { form = nil; problem = nil }
+        Button(kind == .registry ? AtlasL10n.Center.save : AtlasL10n.Center.install) { submit(kind) }
+          .keyboardShortcut(.defaultAction)
+      }.buttonStyle(PaperButton(compact: true))
+    }
+    .disabled(working).interactiveDismissDisabled(working)
+    .padding(22).frame(width: 460).background(AtlasPalette.paperHeader)
+  }
+
+  private func submit(_ kind: AddressForm) {
+    let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+    let url = URL(string: trimmed)
+    if !(kind == .registry && trimmed.isEmpty),
+      url?.scheme?.lowercased() != "https" || url?.host?.isEmpty != false || url?.user != nil || url?.password != nil {
+      problem = AtlasL10n.Plugins.invalidURL
+      return
+    }
+    if kind == .registry {
+      defaults.set(trimmed, forKey: Self.registryKey)
+      catalogRevision += 1
+      problem = nil
+      form = nil
+    } else if let url {
+      let sha = digest.trimmingCharacters(in: .whitespacesAndNewlines)
+      perform(AtlasL10n.Plugins.installFailed, initial: AtlasL10n.Plugins.downloading) {
+        _ = try await PluginPackageInstaller().installFromURL(url, expectedSHA256: sha.isEmpty ? nil : sha,
+          into: LocalPluginRegistry.defaultDirectory) { await verifying() }
+      }
+    }
+  }
+
+  @MainActor private func refreshCatalog() async {
+    catalog = PluginMarketplaceRegistry.featured
+    catalogIssue = nil
+    fetching = false
+    guard let saved = defaults.string(forKey: Self.registryKey), !saved.isEmpty, let url = URL(string: saved) else { return }
+    fetching = true
+    let result = await PluginMarketplaceRegistry.catalog(from: url)
+    guard !Task.isCancelled else { return }
+    fetching = false
+    catalog = result.items
+    catalogIssue = result.loadError.map { AtlasL10n.Plugins.registryOffline + " " + $0 }
+  }
+
+  private func chooseZip() {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.zip]
+    panel.canChooseDirectories = false
+    guard panel.runModal() == .OK, let zip = panel.url else { return }
+    perform(AtlasL10n.Plugins.installFailed, initial: AtlasL10n.Plugins.verifying) {
+      _ = try PluginPackageInstaller().installFromZip(zip, into: LocalPluginRegistry.defaultDirectory)
     }
   }
 
@@ -410,19 +488,23 @@ struct PluginManagerPanel: View {
     }
   }
 
-  private func perform(_ failure: String, action: @escaping @Sendable () throws -> Void) {
-    working = true
+  @MainActor private func verifying() { phase = AtlasL10n.Plugins.verifying }
+
+  private func perform(_ failure: String, initial: String = AtlasL10n.Plugins.updating,
+                       action: @escaping @Sendable () async throws -> Void) {
+    guard !working else { return }
+    phase = initial
     problem = nil
     Task { @MainActor in
-      defer { working = false; publishChanges() }
+      defer { phase = nil }
       do {
         try await Task.detached(priority: .userInitiated, operation: action).value
-      } catch let error as LocalPluginRegistry.InstallationError {
-        problem = failure + " " + error.localizedDescription
+        form = nil
+        publishChanges()
       } catch CocoaError.fileWriteFileExists {
         problem = failure + " " + AtlasL10n.Plugins.locationOccupied
       } catch {
-        problem = failure
+        problem = failure + " " + error.localizedDescription
       }
     }
   }

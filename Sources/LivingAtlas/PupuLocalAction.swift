@@ -6,7 +6,7 @@ enum PupuLocalAction: Equatable {
   static func match(_ phrase: String) -> Self? {
     let text = phrase.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
     if ["怎么", "如何", "解释", "为什么", "能否", "可以吗"].contains(where: text.contains) { return nil }
-    if (text.contains("导出") || text.contains("生成开发规格")) {
+    if text.contains("导出") || text.contains("生成开发规格") || text.hasPrefix("export ") {
       if text.contains("markdown") || text.contains("md") || text.contains("文档") || text.contains("开发规格") { return .markdown }
       if text.contains("html") || text.contains("网页") { return .share("html") }
       if text.contains("pdf") || text.contains("画册") { return .share("pdf") }

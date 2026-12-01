@@ -33,11 +33,17 @@ if os.environ.get("LIVING_ATLAS_VERSION"):
     info["CFBundleShortVersionString"] = os.environ["LIVING_ATLAS_VERSION"]
 if os.environ.get("LIVING_ATLAS_BUILD"):
     info["CFBundleVersion"] = os.environ["LIVING_ATLAS_BUILD"]
-info["CFBundleLocalizations"] = sorted(path.stem for path in catalog.glob("*.lproj"))
+languages = {path.stem for path in catalog.glob("*.lproj")}
+development = info["CFBundleDevelopmentRegion"]
+if not {development, "en"} <= languages:
+    sys.exit(f"Missing packaged localization in {catalog}: {sorted(languages)}")
+info["CFBundleLocalizations"] = [development, *sorted(languages - {development})]
 with (contents / "Info.plist").open("wb") as stream:
     plistlib.dump(info, stream)
 PYTHON
 codesign --force --sign "$SIGN_ID" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
-"$app/Contents/MacOS/LivingAtlas" --verify-localizations
+for language in zh-Hans en; do
+    "$app/Contents/MacOS/LivingAtlas" --verify-localizations "$language" -AppleLanguages "($language)"
+done
 printf '%s\n' "$app"

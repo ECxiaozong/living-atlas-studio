@@ -9,13 +9,18 @@ enum PupuCompatibility: Error {
   }
 }
 
-public struct PupuStep: Identifiable, Sendable {
+public struct PupuStep: Codable, Identifiable, Sendable {
+  public struct Annotations: Codable, Sendable {
+    public let marks, stickers: Int
+  }
+
   public let id: String
   public let name: String
   public var query: String?
   public var cards = [String: String]()
   public var canvasID: String?
-  public var annotations: (marks: Int, stickers: Int)?
+  public var annotations: Annotations?
+  public var document: PupuDocumentStep?
   public var complete = false
   public var failed = false
 }
@@ -27,12 +32,14 @@ public enum PupuEvent: Sendable {
   case checkpoint(PupuConversation)
 }
 
-public struct PupuConversation: Sendable {
+public struct PupuConversation: Codable, Sendable {
   private var outline: PupuOutline?
   private var history = [PupuItem]()
   private var profile: ProviderProfile?
   private var native = true
   public init() {}
+
+  public mutating func appendQuestion(_ question: String) { history.append(.user(question)) }
 
   public mutating func appendLocal(question: String, answer: String) {
     history.append(.user(question))
@@ -113,11 +120,19 @@ public struct PupuConversation: Sendable {
         let args = try? JSONSerialization.jsonObject(with: Data(call.arguments.utf8)) as? [String: Any]
         let canonical = try args.map { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) }
         let signature = call.name + "|" + atlasHash(canonical ?? Data(call.arguments.utf8))
-        var step = PupuStep(id: call.id, name: call.name, query: args?["query"] as? String)
+        var step = PupuStep(id: "\(iterations)/" + call.id, name: call.name, query: args?["query"] as? String)
         if let ids = args?["ids"] as? [String], (args?["canvas_id"] as? String ?? snapshot.context.canvas) == snapshot.context.canvas {
           let wanted = Set(ids)
           step.cards = Dictionary(uniqueKeysWithValues: snapshot.context.cards.filter { wanted.contains($0.id) }.map { ($0.id, $0.title) })
           step.canvasID = snapshot.context.canvas
+        }
+        var reading: Result<PupuTools.DocumentRead, Error>?
+        if call.name == "read_document_pages", !seen.contains(signature) {
+          reading = Result {
+            let args = try JSONDecoder().decode(PupuTools.Arguments.self, from: Data(call.arguments.utf8))
+            return try tools.prepareDocument(args)
+          }
+          step.document = try? reading?.get().step
         }
         try await event(.step(step))
         let output: String
@@ -126,11 +141,12 @@ public struct PupuConversation: Sendable {
           final = true; step.failed = true
         } else {
           do {
-            let result = try tools.execute(call.name, arguments: call.arguments)
+            let result = try reading?.get().read() ?? tools.execute(call.name, arguments: call.arguments)
             output = result.text
             if result.edits != nil { proposal = result }
             step.cards = result.cards; step.canvasID = result.canvasID
             step.annotations = result.annotations
+            step.document = result.document
           } catch is CancellationError { throw CancellationError() } catch {
             output = "Tool error: " + error.localizedDescription
             step.failed = true

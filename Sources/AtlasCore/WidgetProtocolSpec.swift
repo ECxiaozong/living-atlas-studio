@@ -42,7 +42,7 @@ public enum WidgetProtocolSpec {
       description: "A base64 PNG or JPEG data URL.")
     let thumbnails = field("object<string, string>", .object(["room_02": thumbnail.example]), required: false)
     let theme = object([
-      "appearance": field("string", .string("light")),
+      "appearance": field("string", .string("light"), values: ["light", "dark"]),
       "canvasBg": field("string", .string("#F7F3E8")),
       "surfaceBg": field("string", .string("#FAF6ED")),
       "ink": field("string", .string("#252C31")),

@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import PDFKit
 
 func pupuJSON<T: Encodable>(_ value: T) throws -> String {
   let encoder = JSONEncoder()
@@ -7,8 +8,8 @@ func pupuJSON<T: Encodable>(_ value: T) throws -> String {
   return String(decoding: try encoder.encode(value), as: UTF8.self)
 }
 
-public struct PupuOutline: Sendable {
-  struct Row: Equatable, Sendable {
+public struct PupuOutline: Codable, Sendable {
+  struct Row: Equatable, Codable, Sendable {
     let id, line, fingerprint: String
     var region: String? = nil
   }
@@ -117,7 +118,7 @@ extension AtlasStore {
       guard selected.isSubset(of: Set(entries.map(\.id))), group.map({ groupsByID[$0] != nil }) ?? true else {
         throw AtlasStoreError.invalid(CoreL10n.Collaborator.stale)
       }
-      let parents = try Self.collaboratorParents(db, entries: entries, history: true)
+      let graph = try Self.collaboratorGraph(db, entries: entries)
       let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
       // Pinned readers retain their published version. A live draft has no immutable
       // version to reopen, so capture its bytes alongside the catalog metadata.
@@ -160,14 +161,14 @@ extension AtlasStore {
         let editable = entry.board != nil || (!version.isEmpty && !(row["has_draft"] as Bool) &&
           OrganizationObject.mayRewrite(kind: entry.kind, nodeKind: row["node_kind"]))
         catalog.append(.init(id: id, title: row["title"], body: row["draft_body"], version: version,
-          group: entry.regionID, parent: parents[id], quote: entry.board?.anchor?.quote,
+          group: entry.regionID, parent: graph.parents[id], quote: entry.board?.anchor?.quote,
           tags: entry.board?.tags ?? [], editable: editable, supportsTags: entry.board != nil,
           inScope: whole || selected.contains(id) || (group != nil && group == entry.regionID), layoutRevision: row["layout_revision"]))
       }
       let context = try CollaboratorContext(workspace: workspaceID, canvas: canvasID,
         title: String.fetchOne(db, sql: "SELECT title FROM canvas_view WHERE id=?", arguments: [canvasID]) ?? "",
         selected: selected.sorted(), group: group, groups: groupsByID,
-        groupRevisions: Dictionary(uniqueKeysWithValues: groups.map { ($0.id, $0.revision) }), cards: catalog)
+        connections: graph.connections, groupRevisions: Dictionary(uniqueKeysWithValues: groups.map { ($0.id, $0.revision) }), cards: catalog)
       let cards = Dictionary(uniqueKeysWithValues: context.cards.map { ($0.id, $0) })
       let titles = Dictionary(entries.compactMap { entry in
         cards[entry.id].map { (entry.target, BoardCard(title: $0.title, body: "", ocr: nil)) }
@@ -216,11 +217,13 @@ public struct PupuTools: Sendable {
     public var canvasID: String?
     public var edits: [CollaboratorEdit]?
     public var scope: CollaboratorContext?
-    public var annotations: (marks: Int, stickers: Int)?
+    public var annotations: PupuStep.Annotations?
+    public var document: PupuDocumentStep?
   }
   var store: AtlasStore { snapshot.store }
   let snapshot: PupuSnapshot
   let searchCache: URL?
+  private let documents = DocumentSources()
 
   public init(snapshot: PupuSnapshot, searchCache: URL? = nil) {
     self.snapshot = snapshot; self.searchCache = searchCache
@@ -229,7 +232,8 @@ public struct PupuTools: Sendable {
   struct Arguments: Decodable {
     var ids: [String]?
     var query, canvas_id: String?
-    var limit, offset: Int?
+    var document_id: String?
+    var limit, offset, start_page, end_page: Int?
     var unresolved_only: Bool?
   }
 
@@ -255,6 +259,10 @@ public struct PupuTools: Sendable {
       try canvas == store.canvasID ? snapshot : store.canvas(canvas).pupuSnapshot()
     }
     switch name {
+    case "list_documents":
+      return try Result(text: pupuJSON(listDocuments()))
+    case "read_document_pages":
+      return try prepareDocument(args).read()
     case "read_cards":
       guard let ids = args.ids, (1...8).contains(ids.count), Set(ids).count == ids.count else {
         return Result(text: "Request 1–8 distinct card IDs per batch.")
@@ -300,7 +308,7 @@ public struct PupuTools: Sendable {
       let targets = Set(marks.map(\.targetID) + board.sketches.compactMap(\.targetCardID))
       let links = Dictionary(uniqueKeysWithValues: board.context.cards.filter { targets.contains($0.id) }.map { ($0.id, $0.title) })
       return try Result(text: pupuJSON(Annotations(marks: marks.map { Mark(mark: $0, targetFrame: board.frames[$0.targetID]) },
-        sketches: board.sketches)), cards: links, canvasID: canvas, annotations: (marks.count, board.sketches.count))
+        sketches: board.sketches)), cards: links, canvasID: canvas, annotations: .init(marks: marks.count, stickers: board.sketches.count))
     case "list_canvases":
       return try Result(text: pupuJSON(store.canvasViews().map { ["canvas_id": $0.id, "title": $0.title] }))
     case "read_canvas_outline":
@@ -309,6 +317,196 @@ public struct PupuTools: Sendable {
     case "propose_board_edits":
       return try preview(arguments)
     default: throw invalid
+    }
+  }
+}
+
+public struct PupuDocumentStep: Codable, Sendable {
+  public let title: String
+  public var pages: ClosedRange<Int>?
+}
+
+extension PupuTools {
+  private struct DocumentSummary: Encodable {
+    let id, title, kind: String
+    let on_canvas: Bool
+    var total_chars, total_pages: Int?
+  }
+
+  // Keep drafts and published bodies in the same precedence order as the readers.
+  // Scope placement to the current board, while materials belong to the entire atlas.
+  private static let documentsSQL = """
+    SELECT d.id,d.title,d.kind,d.current_version_id AS version,
+      json_extract(v.source_metadata_json,'$.page_count') AS page_count,
+      coalesce(draft.body_text,v.markdown_text,v.plain_text,'') AS body,
+      EXISTS(SELECT 1 FROM placement WHERE view_id=atlas_canvas_id() AND document_id=d.id) AS placed
+    FROM document d LEFT JOIN document_version v ON v.id=d.current_version_id
+    LEFT JOIN draft ON draft.document_id=d.id
+    WHERE d.deleted_at IS NULL AND d.kind IN ('pdf','markdown')
+    UNION ALL
+    SELECT n.id,n.title,'markdown',n.current_version_id,NULL,coalesce(draft.body_text,v.body_markdown,''),
+      EXISTS(SELECT 1 FROM placement WHERE view_id=atlas_canvas_id() AND content_id=n.id)
+    FROM content_node n LEFT JOIN content_version v ON v.id=n.current_version_id
+    LEFT JOIN draft ON draft.content_id=n.id
+    WHERE n.deleted_at IS NULL AND (n.kind IN ('idea','note') OR
+      (n.kind='question' AND NOT EXISTS(SELECT 1 FROM inquiry_turn WHERE question_node_id=n.id)))
+    """
+
+  private func documentTitle(_ row: Row) -> String {
+    let title: String = row["title"]
+    guard title.isEmpty else { return title }
+    return WritingItem(id: row["id"], kind: .markdown, title: title, currentVersionID: row["version"],
+      draft: row["body"], editSerial: nil).displayTitle
+  }
+
+  private func listDocuments() throws -> [DocumentSummary] {
+    let rows = try store.canvasDatabase.read { db in
+      let cursor = try Row.fetchCursor(db, sql: Self.documentsSQL)
+      var result = [(DocumentSummary, String?)]()
+      while let row = try cursor.next() {
+        try Task.checkCancellation()
+        let kind: String = row["kind"]
+        result.append((DocumentSummary(id: row["id"], title: documentTitle(row), kind: kind, on_canvas: row["placed"],
+          total_chars: kind == "markdown" ? (row["body"] as String).count : nil, total_pages: row["page_count"]), row["version"]))
+      }
+      return result
+    }
+    return try rows.sorted { ($0.0.title, $0.0.id) < ($1.0.title, $1.0.id) }.map { summary, version in
+      try Task.checkCancellation()
+      var item = summary
+      if item.kind == "pdf", item.total_pages == nil, let version {
+        // A locked or missing attachment must not hide the other library records.
+        item.total_pages = try? store.readablePDF(store.pdfInfo(versionID: version)).pageCount
+      }
+      return item
+    }
+  }
+
+  // Each tool set belongs to one turn. A draft edit or PDF replacement during a
+  // multi-call read must not splice two different texts together at the cursor.
+  private final class DocumentSources: @unchecked Sendable {
+    enum Source {
+      case pdf(String, AtlasPDF)
+      case markdown(String, String)
+    }
+    private let lock = NSLock()
+    private var sources = [String: Source]()
+
+    func source(for id: String, load: () throws -> Source) rethrows -> Source {
+      try lock.withLock {
+        if let source = sources[id] { return source }
+        let source = try load()
+        sources[id] = source
+        return source
+      }
+    }
+  }
+
+  func prepareDocument(_ args: Arguments) throws -> DocumentRead {
+    let invalid = AtlasStoreError.invalid(CoreL10n.Collaborator.invalid)
+    guard let id = args.document_id, (args.offset ?? 0) >= 0 else { throw invalid }
+    let source = try documents.source(for: id) {
+      guard let row = try store.canvasDatabase.read({ db in
+        try Row.fetchOne(db, sql: "SELECT * FROM (\(Self.documentsSQL)) WHERE id=?", arguments: [id])
+      }) else { throw invalid }
+      if row["kind"] as String == "pdf" {
+        guard let version: String = row["version"] else { throw invalid }
+        return try .pdf(row["title"], store.pdfInfo(versionID: version))
+      }
+      return .markdown(documentTitle(row), row["body"])
+    }
+    switch source {
+    case let .pdf(title, file):
+      guard args.limit == nil else { throw invalid }
+      let bytes = try store.verifiedPDFBytes(file)
+      let pdf = try AtlasStore.unlockedDocument(PDFDocument(data: bytes),
+        password: store.pdfPasswords.password(for: file.sourceSHA256))
+      let first = args.start_page ?? 1
+      let last = args.end_page ?? pdf.pageCount
+      guard (1...pdf.pageCount).contains(first), last >= first else { throw invalid }
+      let end = first + min(4, min(last, pdf.pageCount) - first)
+      return .pdf(title, pdf, first...end, args.offset ?? 0)
+    case let .markdown(title, body):
+      guard args.start_page == nil, args.end_page == nil, (args.limit ?? 1) > 0 else { throw invalid }
+      return .markdown(title, body, args.offset ?? 0, min(8192, args.limit ?? 8192))
+    }
+  }
+
+  enum DocumentRead {
+    case pdf(String, PDFDocument, ClosedRange<Int>, Int)
+    case markdown(String, String, Int, Int)
+
+    var step: PupuDocumentStep {
+      switch self {
+      case let .pdf(title, _, pages, _): .init(title: title, pages: pages)
+      case let .markdown(title, _, _, _): .init(title: title)
+      }
+    }
+
+    func read() throws -> Result {
+      switch self {
+      case let .markdown(title, body, offset, limit):
+        struct Segment: Encodable {
+          let document_title, text: String
+          let total_chars: Int
+          let next_offset: Int?
+        }
+        guard let start = body.index(body.startIndex, offsetBy: offset, limitedBy: body.endIndex)
+        else { throw AtlasStoreError.invalid(CoreL10n.Collaborator.invalid) }
+        let part = body[start...].prefix(limit)
+        let next = part.endIndex < body.endIndex ? offset + part.count : nil
+        return try Result(text: pupuJSON(Segment(document_title: title, text: String(part), total_chars: body.count,
+          next_offset: next)), document: step)
+      case let .pdf(title, pdf, range, offset):
+        return try readPDF(title, pdf, range, offset)
+      }
+    }
+
+    private func readPDF(_ title: String, _ pdf: PDFDocument, _ range: ClosedRange<Int>, _ offset: Int) throws -> Result {
+      struct Pages: Encodable {
+        let document_title: String
+        let total_pages: Int
+        var pages = [String]()
+        var next_page, next_offset: Int?
+      }
+      let budget = 24 * 1024
+      var packet = Pages(document_title: title, total_pages: pdf.pageCount)
+      var last = range.lowerBound
+      for number in range {
+        try Task.checkCancellation()
+        guard let page = pdf.page(at: number - 1) else { throw AtlasStoreError.invalid(CoreL10n.Errors.无法解析PDF) }
+        let body = page.string ?? ""
+        let skip = number == range.lowerBound ? offset : 0
+        guard let start = body.index(body.startIndex, offsetBy: skip, limitedBy: body.endIndex)
+        else { throw AtlasStoreError.invalid(CoreL10n.Collaborator.invalid) }
+        let marker = CoreL10n.Collaborator.pageMarker(number) + "\n"
+        let remaining = body[start...]
+        var candidate = packet
+        candidate.next_page = number < pdf.pageCount ? number + 1 : nil
+        if remaining.utf8.count <= budget {
+          candidate.pages.append(marker + remaining)
+          if try pupuJSON(candidate).utf8.count <= budget {
+            packet = candidate
+            last = number
+            continue
+          }
+        }
+        // Prefer whole pages. Only split a page if it cannot fit by itself.
+        if !packet.pages.isEmpty { break }
+        packet.next_page = number
+        var low = 0, high = remaining.prefix(budget).count
+        while low < high {
+          let mid = low + (high - low + 1) / 2
+          packet.pages = [marker + remaining.prefix(mid)]
+          packet.next_offset = skip + mid
+          if try pupuJSON(packet).utf8.count <= budget { low = mid } else { high = mid - 1 }
+        }
+        guard low > 0 else { throw ServiceError.outputBudget }
+        packet.pages = [marker + remaining.prefix(low)]
+        packet.next_offset = skip + low
+        break
+      }
+      return try Result(text: pupuJSON(packet), document: .init(title: title, pages: range.lowerBound...last))
     }
   }
 }

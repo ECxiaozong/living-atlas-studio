@@ -14,6 +14,7 @@ struct ProjectZIP {
   struct Member {
     let path: String
     let directory: Bool
+    let executable: Bool
     let size: Int
     fileprivate let reader: OpaquePointer
     func stream(_ update: (Data) throws -> Void) throws {
@@ -59,7 +60,7 @@ struct ProjectZIP {
         }),
         seen.insert(plain.precomposedStringWithCanonicalMapping).inserted
       else { throw AtlasStoreError.invalid(CoreL10n.Errors.ZIP路径2(path)) }
-      try read(Member(path: plain, directory: isDir, size: Int(sz), reader: reader))
+      try read(Member(path: plain, directory: isDir, executable: archive_entry_perm(e) & 0o111 != 0, size: Int(sz), reader: reader))
       guard archive_read_data_skip(reader) == 0 else { throw archiveFailure(reader) }
     }
   }

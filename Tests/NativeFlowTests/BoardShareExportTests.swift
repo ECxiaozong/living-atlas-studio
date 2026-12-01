@@ -10,7 +10,7 @@ import WebKit
 @MainActor @Suite(.serialized) struct BoardShareExportTests {
   typealias Fixture = BoardOfficeTests.Fixture
 
-  private func seed(_ f: Fixture, dense: Bool) throws -> AtlasStore {
+  private func seed(_ f: Fixture, dense: Bool, throughCLI: Bool = true) throws -> AtlasStore {
     let coast = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
       .deletingLastPathComponent().appendingPathComponent("Sources/LivingAtlas/Art/world-cape.png")
     let activities = [
@@ -21,13 +21,16 @@ import WebKit
     let lanes = activities.map { name, items in
       "## " + name + "\n" + items.map { "- " + $0 }.joined(separator: "\n")
     }.joined(separator: "\n")
-    let markdown = """
-      # 潮汐与航路
-      - 港湾目标：在落潮前找到通往灯塔的第一条航路。
+    let artwork = throughCLI ? """
       ~~~mermaid
       flowchart LR
         A[观潮] --> B[辨向] --> C[归港]
       ~~~
+      """ : "![沿岸航路](<\(coast.path)>)"
+    let markdown = """
+      # 潮汐与航路
+      - 港湾目标：在落潮前找到通往灯塔的第一条航路。
+      \(artwork)
       # 三项能力与去重
       \(dense ? lanes : "- 浮升：复核潮石的安全落点。")
       # 海岸地貌
@@ -42,9 +45,22 @@ import WebKit
       # 试玩记录
       - 返航：从码头走到灯塔，记录首次迷失方向的位置。
       """.replacingOccurrences(of: "~~~", with: String(repeating: "\u{60}", count: 3))
-    try f.authorize()
-    _ = try f.call(["board","create","--title","潮汐海岸 · 航线手册","--markdown","-","--apply"], input: markdown)
-    return f.store.canvas(try f.store.activeCanvasID())
+    let title = "潮汐海岸 · 航线手册"
+    if throughCLI {
+      try f.authorize()
+      _ = try f.call(["board","create","--title",title,"--markdown","-","--apply"], input: markdown)
+      return f.store.canvas(try f.store.activeCanvasID())
+    }
+    let store = f.store
+    let image = try BoardImage.decode(Data(contentsOf: coast), extensionHint: "png")
+    let asset = try store.stageAsset(image.bytes, mime: image.mime)
+    let source = try store.canvasDatabase.write { db in
+      try AtlasStore.createAgentBoardSource(markdown, title: title, db: db, images: [coast.path: asset])
+    }
+    let structure = try BoardDocumentParser.parse(source, moduleHeadingLevel: 1)
+    let plan = try store.planBoard(source: source, structure: structure)
+    try store.applyBoard(plan, selected: Set(plan.changes.filter(\.selectedByDefault).map(\.id)), at: .zero)
+    return store
   }
 
   private func bitmap(_ url: URL) throws -> NSBitmapImageRep {
@@ -167,7 +183,8 @@ import WebKit
     }
   }
 
-  private func inspectWeb(_ url: URL, groupCount: Int, cards: Int) async throws {
+  private func inspectWeb(_ url: URL, groupCount: Int, cards: Int,
+                          additionalChecks: ((WKWebView) async throws -> Void)? = nil) async throws {
     let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1200, height: 760))
     let window = NSWindow(contentRect: web.frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
@@ -215,6 +232,199 @@ import WebKit
       try #require(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: output)
         .appendingPathComponent("05-交互HTML画板渲染预览.png"))
     }
+    try await additionalChecks?(web)
+  }
+
+  private func taggedNote(_ store: AtlasStore, at x: CGFloat, title: String, body: String, tag: String) throws -> MapEntry {
+    let entry = try store.addBoardNote(at: CGPoint(x: x, y: -640), body: body, exact: true)
+    try store.editBoardCard(entry, title: title, body: body, tags: [.init(tag, .ochre)])
+    return entry
+  }
+
+  private func exportV2Sample(_ f: Fixture) async throws -> (file: URL, exporter: BoardShareExporter, sticker: CanvasSketchElement) {
+    let store = try seed(f, dense: false, throughCLI: false)
+    let pending = try taggedNote(store, at: -700, title: "待定航线", body: "复测航线", tag: "待定")
+    let approved = try taggedNote(store, at: -250, title: "定稿航线", body: "确认靠岸点", tag: "已定稿")
+    _ = try taggedNote(store, at: 200, title: "风险航线", body: "检查晚间水位", tag: "风险")
+    _ = try store.addBoardReviewMark(targetID: pending.id, kind: .question, note: "核对 <潮位>")
+    let resolved = try store.addBoardReviewMark(targetID: approved.id, kind: .todo, note: "已处理的批注")
+    _ = try store.resolveBoardReviewMark(resolved, resolution: "已完成")
+    let emptyRegion = try store.createMapRegion(title: "待补分组", frame: CGRect(x: -1200, y: -450, width: 150, height: 150))
+    _ = try store.addBoardReviewMark(targetID: emptyRegion, note: "预留路线分组")
+    let sticker = CanvasSketchElement(kind: .text, points: [.init(x: -1100, y: -870)],
+      ink: .red, text: "会后重测 <北岸>")
+    try store.appendCanvasSketch(sticker)
+    let exporter = try BoardShareExporter(store)
+    let all = Set(exporter.plan.sections.map(\.id))
+    let file = f.root.appendingPathComponent("offline-v2.html")
+    try await exporter.html(to: file, selected: all)
+    return (file, exporter, sticker)
+  }
+
+  @Test func htmlV2EmbedsOfflineDataAndRespectsSelectedGroups() async throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    let (file, exporter, sticker) = try await exportV2Sample(f)
+    let source = try String(contentsOf: file, encoding: .utf8)
+    #expect(!source.contains("https://") && !source.contains("http://"))
+    #expect(source.components(separatedBy: "<img ").count == 3)
+    #expect(source.contains("default-src 'none'") && source.contains(":root[data-theme=\"dark\"]"))
+    #expect(source.contains("id=\"theme-toggle\"") && source.contains("--canvas:"))
+    #expect(source.contains("id=\"status-filters\"") && source.contains("opacity:.22"))
+    for status in ["all", "pending", "risk", "finalized"] {
+      #expect(source.contains("data-filter=\"\(status)\""))
+    }
+    #expect(source.contains("data-resolved=\"true\" data-resolution=\"已完成\" hidden"))
+    #expect(source.contains("核对 &lt;潮位&gt;") && source.contains("会后重测 &lt;北岸&gt;"))
+    #expect(source.contains("data-target=\"review-region-0\""))
+    #expect(source.contains("fill=\"\(sticker.ink.hex)\""))
+
+    let other = try #require(exporter.plan.sections.first { $0.id != BoardMarkdownSpecExporter.ungroupedID })
+    let partial = f.root.appendingPathComponent("offline-v2-selected.html")
+    try await exporter.html(to: partial, selected: [other.id])
+    let selectedSource = try String(contentsOf: partial, encoding: .utf8)
+    #expect(!selectedSource.contains("核对 &lt;潮位&gt;") && !selectedSource.contains("会后重测 &lt;北岸&gt;"))
+    #expect(!selectedSource.contains("data-filter=\"pending\""))
+  }
+
+  @Test(.timeLimit(.minutes(1))) func htmlV2SpotlightAnnotationsAndThemesWorkOffline() async throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    let (file, exporter, _) = try await exportV2Sample(f)
+    let all = Set(exporter.plan.sections.map(\.id))
+    try await inspectWeb(file, groupCount: all.count, cards: exporter.plan.map.entries.count) { web in
+      func js(_ code: String) async throws -> Bool { try await web.evaluateJavaScript(code) as? Bool == true }
+      func waitFor(_ code: String) async throws -> Bool {
+        for _ in 0..<40 {
+          if try await js(code) { return true }
+          try await Task.sleep(for: .milliseconds(50))
+        }
+        return false
+      }
+
+      #expect(try await js("""
+        (() => {
+          const filters = [...document.querySelectorAll('#status-filters button')];
+          const pending = filters.find(b => b.dataset.filter === 'pending');
+          if (filters.map(b => b.dataset.filter).join(',') !== 'all,pending,risk,finalized') return false;
+          pending.click();
+          return pending.getAttribute('aria-pressed') === 'true' &&
+            document.querySelector('#status-count').textContent === pending.dataset.matchLabel &&
+            pending.querySelector('span').textContent === '1' &&
+            document.querySelectorAll('article.status-match').length === 1 &&
+            document.querySelector('article.status-match h3').textContent === '待定航线' &&
+            document.querySelectorAll('article.status-dim').length === \(exporter.plan.map.entries.count - 1);
+        })()
+        """))
+      #expect(try await waitFor("getComputedStyle(document.querySelector('article.status-dim')).opacity === '0.22'"))
+      #expect(try await js("""
+        (() => {
+          const finalized = document.querySelector('[data-filter="finalized"]');
+          finalized.click();
+          const match = document.querySelector('article.status-match h3')?.textContent === '定稿航线';
+          const risk = document.querySelector('[data-filter="risk"]');
+          risk.click();
+          const riskMatch = document.querySelector('article.status-match h3')?.textContent === '风险航线';
+          document.querySelector('[data-filter="all"]').click();
+          return match && riskMatch && !document.querySelector('article.status-dim, article.status-match');
+        })()
+        """))
+      #expect(try await js("""
+        (() => {
+          const root = document.documentElement, button = document.querySelector('#theme-toggle');
+          const viewport = document.querySelector('#viewport'), card = document.querySelector('article');
+          const light = [getComputedStyle(viewport).backgroundColor, getComputedStyle(card).backgroundColor];
+          button.click();
+          const dark = root.dataset.theme === 'dark' && getComputedStyle(root).colorScheme === 'dark' &&
+            getComputedStyle(viewport).backgroundColor !== light[0] && getComputedStyle(card).backgroundColor !== light[1] &&
+            button.getAttribute('aria-label') === button.dataset.lightLabel;
+          button.click();
+          return dark && !root.dataset.theme && getComputedStyle(viewport).backgroundColor === light[0] &&
+            button.getAttribute('aria-label') === button.dataset.darkLabel;
+        })()
+        """))
+      #expect(try await js("""
+        (() => {
+          const open = document.querySelector('#review-marks li:not([hidden]) button[data-target^="card-"]');
+          const resolved = document.querySelector('#review-marks [data-resolved="true"]');
+          const groupMark = document.querySelector('#review-marks button[data-target^="review-region-"]');
+          const sticker = document.querySelector('#sketch-stickers button');
+          if (!document.querySelector('#annotations').open || !open || !resolved?.hidden ||
+              resolved.dataset.resolution !== '已完成' || open.querySelector('strong').textContent !== '核对 <潮位>' ||
+              document.getElementById(open.dataset.target).querySelector('h3').textContent !== '待定航线' ||
+              !groupMark || document.getElementById(groupMark.dataset.target).querySelector('header').textContent !== '待补分组' ||
+              sticker?.dataset.ink !== 'red' || sticker.querySelector('strong').textContent !== '会后重测 <北岸>') return false;
+          open.click();
+          return true;
+        })()
+        """))
+      #expect(try await waitFor("""
+        (() => {
+          const button = document.querySelector('#review-marks li:not([hidden]) button[data-target^="card-"]');
+          const v = document.querySelector('#viewport').getBoundingClientRect();
+          const b = document.getElementById(button.dataset.target).getBoundingClientRect();
+          return Math.abs(v.x+v.width/2-b.x-b.width/2)<2 && Math.abs(v.y+v.height/2-b.y-b.height/2)<2;
+        })()
+        """))
+      _ = try await web.evaluateJavaScript("document.querySelector('#sketch-stickers button').click()")
+      #expect(try await waitFor("""
+        (() => {
+          const v = document.querySelector('#viewport');
+          const w = new DOMMatrix(getComputedStyle(document.querySelector('#world')).transform);
+          const {x, y, width, height} = document.querySelector('#sketch-stickers button').dataset;
+          const center = w.transformPoint(new DOMPoint(+x + +width/2, +y + +height/2));
+          return Math.abs(v.clientWidth/2-center.x)<2 && Math.abs(v.clientHeight/2-center.y)<2;
+        })()
+        """))
+    }
+  }
+
+  @Test func meetingActionBriefFiltersMarkdownAndFileExport() throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    let store = f.store
+    _ = try taggedNote(store, at: 0, title: "待定航线", body: "核对夹角\n\n保留第二段行动细节", tag: "待定")
+    let risk = try taggedNote(store, at: 460, title: "风险航线", body: "检查晚间水位", tag: "风险")
+    _ = try taggedNote(store, at: 920, title: "未定稿标识", body: "重画方向标", tag: "未定稿")
+    _ = try taggedNote(store, at: 1380, title: "定稿背景", body: "已完成的背景细节", tag: "已定稿")
+    let reviewed = try taggedNote(store, at: 1840, title: "评审目标", body: "正文不需要带入纪要", tag: "已定稿")
+    _ = try store.addBoardReviewMark(targetID: reviewed.id, kind: .todo, note: "周五前核对障碍")
+    let emptyRegion = try store.createMapRegion(title: "待补分组", frame: CGRect(x: -500, y: -450, width: 150, height: 150))
+    _ = try store.addBoardReviewMark(targetID: emptyRegion, note: "补充分组的入口图")
+    let closed = try store.addBoardReviewMark(targetID: risk.id, note: "已关闭批注")
+    _ = try store.resolveBoardReviewMark(closed, resolution: "已确认")
+    try store.appendCanvasSketch(CanvasSketchElement(kind: .text, points: [.init(x: -1200, y: -970)],
+      ink: .red, text: "自由区域的红字贴纸"))
+
+    let brief = try BoardMarkdownSpecExporter.render(store: store, actionItemsOnly: true)
+    let legacy = try BoardMarkdownSpecExporter.render(store: store)
+    #expect(brief.pendingOrRiskCount == 3 && brief.openReviewCount == 2)
+    #expect(brief.cardCount == legacy.cardCount && brief.regionCount == legacy.regionCount)
+    let parts = brief.markdown.components(separatedBy: "---\n")
+    let title = try #require(store.canvasViews().first { $0.id == store.canvasID }?.title)
+    try #require(parts.count == 3)
+    #expect(parts[2].hasPrefix("\n# \(title)\n"))
+    for field in ["title:", "canvas_id:", "exported_at:", "region_count:", "card_count:", "cut_count:", "pending_or_risk_count:", "open_review_count:"] {
+      #expect(parts[1].contains(field))
+    }
+    for wanted in [CoreL10n.ActionBrief.title, "[\(BoardTag("待定", .ochre).displayName)]", "保留第二段行动细节",
+                   "[\(BoardTag("风险", .terracotta).displayName)]", "[\(CoreL10n.ActionBrief.draftTag)]",
+                   "- [ ]", "评审目标", "周五前核对障碍", "补充分组的入口图", "自由区域的红字贴纸"] {
+      #expect(brief.markdown.contains(wanted), "\(wanted)")
+    }
+    for excluded in ["定稿背景", "已完成的背景细节", "正文不需要带入纪要", "已关闭批注", "- [x]"] {
+      #expect(!brief.markdown.contains(excluded), "\(excluded)")
+    }
+    #expect(legacy.markdown.contains("定稿背景") && legacy.markdown.contains("已关闭批注"))
+
+    let exporter = try BoardShareExporter(store)
+    let all = Set(exporter.plan.sections.map(\.id))
+    let folder = f.root.appendingPathComponent("ActionBrief", isDirectory: true)
+    let saved = try exporter.markdownPackage(to: folder, selected: all, actionItemsOnly: true)
+    #expect(saved.assetsDir == nil && saved.exportedAssets.isEmpty)
+    let written = try String(contentsOf: folder.appendingPathComponent("ActionBrief.md"), encoding: .utf8)
+    #expect(written == saved.markdown)
+    #expect(written.components(separatedBy: "---\n").last == parts.last)
   }
 
   @Test func agentMarkdownSpecExportsCutGuardMermaidImagesMarksAndClipboard() async throws {

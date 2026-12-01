@@ -145,7 +145,7 @@ extension AtlasStore {
       arguments: [s.kind == "content" ? s.target : nil, s.kind == "document" ? s.target : nil])
       ?? false
   }
-  private func reference(_ db: Database, _ s: OrganizationObject) throws -> String {
+  func reference(_ db: Database, _ s: OrganizationObject) throws -> String {
     guard !s.version.isEmpty else { throw organizationError(CoreL10n.Errors.这份资料还没有可引用的版本) }
     let type = s.kind == "document" ? "document" : "content"
     let pdfText = s.pdfTextByFilePage?.compactMap { $0 }.joined(separator: "\n\n")

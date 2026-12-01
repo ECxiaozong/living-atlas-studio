@@ -611,10 +611,18 @@ public final class AtlasStore: Sendable {
     let hash = atlasHash(bytes)
     let parsed = try Self.unlockedDocument(
       PDFDocument(data: bytes), password: password ?? pdfPasswords.password(for: hash))
+    let doc = documentID ?? uid()
+    let version = uid()
+    // Placement can consult the store and AppKit. Resolve it on the caller before entering GRDB.
+    var placement: MapEntry?
+    if documentID == nil, let canvasPlacement {
+      let file = AtlasPDF(id: doc, versionID: version, ordinal: 1, title: source.lastPathComponent, sourceSHA256: hash, url: source)
+      let entry = try canvasPlacement(file, parsed)
+      guard entry.target == doc, entry.kind == "document" else { throw AtlasStoreError.invalid(CoreL10n.Errors.PDF卡片来源无效) }
+      placement = entry
+    }
     let asset = try stageAsset(bytes, mime: "application/pdf", digest: hash)
     let versionID = try canvasDatabase.write { db -> String in
-      let doc = documentID ?? uid()
-      let version = uid()
       let stamp = now()
       if let documentID {
         guard
@@ -631,10 +639,10 @@ public final class AtlasStore: Sendable {
         try db.execute(
           sql: "INSERT INTO document(id,kind,title,created_at) VALUES (?,'pdf',?,?)",
           arguments: [doc, source.lastPathComponent, stamp])
-        if deferPlacement || canvasPlacement != nil || (canvasOrigin == nil && canvasID != "atlas") {
+        if deferPlacement || placement != nil || (canvasOrigin == nil && canvasID != "atlas") {
           try db.execute(sql: "INSERT INTO workspace_settings VALUES (?, 'true', 1, ?)", arguments: ["map.seed.map.document." + doc, stamp])
         }
-        if let canvasOrigin, !deferPlacement, canvasPlacement == nil { try Self.placeNewMaterial(db, kind: "document", target: doc, at: canvasOrigin) }
+        if let canvasOrigin, !deferPlacement, placement == nil { try Self.placeNewMaterial(db, kind: "document", target: doc, at: canvasOrigin) }
       }
       try asset.register(db)
       let ordinal =
@@ -650,17 +658,12 @@ public final class AtlasStore: Sendable {
       ])
       try db.execute(
         sql:
-          "INSERT INTO document_version(id,document_id,ordinal,original_asset_sha256,renderer_version,source_metadata_json,created_at) VALUES (?,?,?,?,'PDFKit',?,?)",
-        arguments: [version, doc, ordinal, hash, metadata, stamp])
+          "INSERT INTO document_version(id,document_id,ordinal,original_asset_sha256,renderer_version,source_metadata_json,created_at) VALUES (?,?,?,?,'PDFKit',json_set(?,'$.page_count',?),?)",
+        arguments: [version, doc, ordinal, hash, metadata, parsed.pageCount, stamp])
       try db.execute(
         sql: "UPDATE document SET current_version_id=?, revision=? WHERE id=?",
         arguments: [version, ordinal, doc])
-      if let canvasPlacement, documentID == nil {
-        let file = AtlasPDF(id: doc, versionID: version, ordinal: ordinal, title: title, sourceSHA256: hash, url: source)
-        let entry = try canvasPlacement(file, parsed)
-        guard entry.target == doc, entry.kind == "document" else { throw AtlasStoreError.invalid(CoreL10n.Errors.PDF卡片来源无效) }
-        try Self.putCanvasEntries(db, [entry])
-      }
+      if let placement { try Self.putCanvasEntries(db, [placement]) }
       return version
     }
     if parsed.isEncrypted, let password { pdfPasswords.remember(password, for: hash) }

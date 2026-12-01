@@ -53,6 +53,10 @@ ATLAS
 
 For a revision, pass the full revised plan to `atlas board sync --board BOARD_ID --markdown - --apply --focus`. Keep stable keys and include unchanged sections. Sync keeps manually arranged cards, hand-added images and sticky notes, and unresolved questions. Use `--workspace ID` when targeting a known workspace.
 
+With the user’s agreement, add `--prune-protected` to a full revision to remove obsolete source cards with manual edits. Sync preserves unresolved review targets and their required parents. Use `--relayout all` to repack retained cards together with their group.
+
+To remove a specific group and its cards, run `atlas board delete-region --board BOARD_ID --key REGION_KEY_OR_ID [--workspace ID] [--canvas ID]`. If the command reports unresolved marks, inspect them with `atlas board marks --board BOARD_ID --unresolved`. Add `--force` only when the user agrees to remove those marks with the group. Use the returned `batch_id` for rollback.
+
 Read `result.status` and keep the `canvas_id`, `canvas_title`, `board_id` and `batch_id`. `applied` means the canvas changed. `reviewable` means the proposal is awaiting approval in Living Atlas. `unchanged` means no permitted board changes were needed. If a write needs retrying after a lost response, reuse the same `--request-id` and the same input. `atlas batch diff --id BATCH_ID` inspects a proposal and `atlas batch rollback --id BATCH_ID` reverts an authorized batch when dependencies allow.
 
 ## Check the layout

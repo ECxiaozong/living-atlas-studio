@@ -139,7 +139,7 @@ final class SubscriptionCallback: @unchecked Sendable {
         && !items.contains { $0.name == "error" }
       let title = success ? CoreL10n.OAuth.callbackReceived : CoreL10n.OAuth.callbackInvalid
       let body = """
-        <!doctype html><html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+        <!doctype html><html lang="\(CoreL10n.language)"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
         <title>Living Atlas</title><style>body{margin:12vh auto;padding:2rem;max-width:34rem;color:#21394b;background:#f5eedf;font:16px system-ui}main{padding:2rem;border:1px solid #b59a6b;border-radius:12px}h1{font:24px Georgia,serif}</style>
         <main><small>Living Atlas</small><h1>\(title)</h1><p>\(CoreL10n.OAuth.callbackReturn)</p></main></html>
         """

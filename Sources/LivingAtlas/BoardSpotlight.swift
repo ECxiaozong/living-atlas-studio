@@ -1,0 +1,215 @@
+import AppKit
+import AtlasCore
+import SwiftUI
+
+struct BoardSpotlightFilter: Equatable {
+  enum Preset: String, CaseIterable {
+    case all, pending, risk, finalized, core, cut, unresolved
+
+    var label: String {
+      switch self {
+      case .all: AtlasL10n.Review.全部
+      case .pending: BoardTag("待定", .ochre).displayName
+      case .risk: BoardTag("风险", .terracotta).displayName
+      case .finalized: BoardTag("已定稿", .sage).displayName
+      case .core: BoardTag("核心", .slate).displayName
+      case .cut: BoardTag("砍项", .plum).displayName
+      case .unresolved: AtlasL10n.Spotlight.unresolved
+      }
+    }
+
+    var requiredTags: Set<String> {
+      switch self {
+      case .pending: BoardTag.pendingStatuses
+      case .risk: ["风险"]
+      case .finalized: BoardTag.finalizedStatuses
+      case .core: ["核心"]
+      case .cut: ["砍项"]
+      case .all, .unresolved: []
+      }
+    }
+  }
+
+  var preset: Preset = .all
+  var query = ""
+
+  var isActive: Bool { preset != .all || query.contains { !$0.isWhitespace } }
+
+  func matchingIDs(in entries: [MapEntry], marks: [BoardReviewMark],
+                   title: (MapEntry) -> String, body: (MapEntry) -> String) -> [String] {
+    let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+    let requiredTags = preset.requiredTags
+    let unresolved = preset == .unresolved ? Set(marks.lazy.filter { !$0.resolved }.map(\.targetID)) : []
+    return entries.filter { entry in
+      if preset == .unresolved && !unresolved.contains(entry.id) { return false }
+      if !requiredTags.isEmpty, entry.board?.tags.contains(where: { requiredTags.contains($0.name) }) != true {
+        return false
+      }
+      guard !words.isEmpty else { return true }
+      let heading = title(entry), content = body(entry)
+      return words.allSatisfy { heading.localizedStandardContains($0) || content.localizedStandardContains($0) }
+    }.sorted { ($0.y, $0.x, $0.id) < ($1.y, $1.x, $1.id) }.map(\.id)
+  }
+
+  enum Step { case previous, next }
+
+  static func nextIndex(count: Int, current: Int?, step: Step) -> Int? {
+    guard count > 0 else { return nil }
+    guard let current, (0..<count).contains(current) else { return step == .next ? 0 : count - 1 }
+    switch step {
+    case .next: return current == count - 1 ? 0 : current + 1
+    case .previous: return current == 0 ? count - 1 : current - 1
+    }
+  }
+}
+
+struct BoardSpotlightBar: View {
+  @Binding var filter: BoardSpotlightFilter
+  let keywordFocused: FocusState<Bool>.Binding
+  let count: Int
+  let step: (BoardSpotlightFilter.Step) -> Void
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 10) { presets; keyword; navigation(compact: false) }
+        .fixedSize(horizontal: true, vertical: false)
+      VStack(spacing: 6) {
+        ScrollView(.horizontal) { presets.fixedSize() }.scrollIndicators(.hidden)
+        HStack(spacing: 10) { keyword; Spacer(minLength: 0); navigation(compact: true) }
+      }
+    }
+    .padding(6)
+    .atlasFloatingBar()
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(AtlasL10n.Spotlight.title)
+    .accessibilityIdentifier("canvas.spotlight.bar")
+  }
+
+  private var presets: some View {
+    HStack(spacing: 2) {
+      ForEach(BoardSpotlightFilter.Preset.allCases, id: \.self) { preset in
+        let selected = filter.preset == preset
+        Button(preset.label) { filter.preset = preset }
+          .buttonStyle(AtlasChipButtonStyle(emphasized: selected))
+          .accessibilityAddTraits(selected ? .isSelected : [])
+      }
+    }
+  }
+
+  private var keyword: some View {
+    HStack(spacing: 5) {
+      Image(systemName: "magnifyingglass").font(.system(size: 10)).accessibilityHidden(true)
+      TextField(AtlasL10n.Spotlight.keyword, text: $filter.query)
+        .textFieldStyle(.plain)
+        .font(.system(size: 12))
+        .focused(keywordFocused)
+        .accessibilityLabel(AtlasL10n.Spotlight.keyword)
+        .accessibilityIdentifier("canvas.spotlight.keyword")
+    }
+    .foregroundStyle(AtlasPalette.umber)
+    .padding(.horizontal, 7)
+    .frame(width: 124, height: 25)
+    .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 6))
+  }
+
+  private func navigation(compact: Bool) -> some View {
+    HStack(spacing: 3) {
+      Text(AtlasL10n.Spotlight.matches(count))
+        .font(.system(size: 11)).monospacedDigit()
+        .foregroundStyle(AtlasPalette.umber)
+        .fixedSize()
+        .padding(.trailing, 4)
+      stepButton(.previous, title: AtlasL10n.Spotlight.previous, icon: "arrow.up", compact: compact)
+      stepButton(.next, title: AtlasL10n.Spotlight.next, icon: "arrow.down", compact: compact)
+    }
+  }
+
+  private func stepButton(_ direction: BoardSpotlightFilter.Step, title: String, icon: String, compact: Bool) -> some View {
+    Button { step(direction) } label: {
+      if compact { Label(title, systemImage: icon).labelStyle(.iconOnly) }
+      else { Text(title) }
+    }
+      .buttonStyle(AtlasChipButtonStyle())
+      .help(title)
+      .disabled(count == 0)
+  }
+}
+
+extension View {
+  func boardSpotlight(_ match: Bool?) -> some View {
+    overlay {
+      if match == true {
+        RoundedRectangle(cornerRadius: 7)
+          .strokeBorder(AtlasPalette.linkGold.opacity(0.84), lineWidth: 1.5)
+          .shadow(color: AtlasPalette.gold.opacity(0.34), radius: 5)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+    }
+    .opacity(match == false ? 0.22 : 1)
+  }
+}
+
+extension MapOverview {
+  var showsSpotlight: Bool { spotlightOpen.wrappedValue && canUseSpotlight }
+  var canUseSpotlight: Bool { isVisible && !presentationMode.wrappedValue && boardReview == nil && canvasDiffPreview == nil }
+  var spotlightActive: Bool { showsSpotlight && spotlightFilter.isActive }
+
+  var spotlightMatches: [String] {
+    guard showsSpotlight else { return [] }
+    return spotlightFilter.matchingIDs(in: entries, marks: reviewMarks, title: title) { entry in
+      boardCards[entry.target]?.body ?? run(entry)?.answer ?? item(entry)?.draft ?? webPages[entry.target]?.body
+        ?? projections[entry.target]?.body ?? writingFragments[entry.id] ?? ""
+    }
+  }
+
+  func toggleSpotlight() {
+    guard canUseSpotlight else { return }
+    if spotlightOpen.wrappedValue { closeSpotlight() }
+    else { spotlightOpen.wrappedValue = true }
+  }
+
+  func applySpotlight(_ preset: BoardSpotlightFilter.Preset) {
+    guard canUseSpotlight else { return }
+    spotlightFilter = .init(preset: preset)
+    spotlightCursor = nil
+    spotlightOpen.wrappedValue = true
+  }
+
+  func closeSpotlight() {
+    spotlightOpen.wrappedValue = false
+    resetSpotlight()
+  }
+
+  func resetSpotlight() {
+    let wasEditing = spotlightKeywordFocused
+    spotlightFilter = .init()
+    spotlightCursor = nil
+    spotlightKeywordFocused = false
+    if wasEditing { focusLayout() }
+  }
+
+  func stepSpotlight(_ step: BoardSpotlightFilter.Step) {
+    let matches = spotlightMatches
+    let current = spotlightCursor.flatMap { matches.firstIndex(of: $0) }
+    guard let index = BoardSpotlightFilter.nextIndex(count: matches.count, current: current, step: step),
+      let entry = entries.first(where: { $0.id == matches[index] }) else { return }
+    spotlightCursor = entry.id
+    if regionTree.collapsedOwner(of: entry.regionID) != nil { revealAncestors(of: entry.regionID) }
+    focusEntry(entry)
+  }
+
+  func handleSpotlightShortcut(_ event: NSEvent) -> Bool {
+    guard showsSpotlight, let surface = coordinates.surface,
+      event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty,
+      (surface.window?.firstResponder as? NSTextInputClient)?.hasMarkedText() != true,
+      spotlightKeywordFocused || CanvasHistoryRoute.canvas(in: surface.window) === surface else { return false }
+    switch event.keyCode {
+    case 53: closeSpotlight()
+    case 125: stepSpotlight(.next)
+    case 126: stepSpotlight(.previous)
+    default: return false
+    }
+    return true
+  }
+}

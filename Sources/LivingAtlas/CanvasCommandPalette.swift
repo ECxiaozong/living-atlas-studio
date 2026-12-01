@@ -5,13 +5,16 @@ import SwiftUI
 struct CanvasCommandPalette: View {
   struct Item: Identifiable {
     enum Group {
-      case command, region, entry, passage
+      case command, region, entry, passage, canvas, mark, sketch
       var label: String {
         switch self {
         case .command: AtlasL10n.Canvas.命令
         case .region: AtlasL10n.Canvas.分组
         case .entry: AtlasL10n.Canvas.画布卡片
         case .passage: AtlasL10n.Canvas.正文
+        case .canvas: AtlasL10n.Spotlight.canvases
+        case .mark: AtlasL10n.Spotlight.marks
+        case .sketch: AtlasL10n.Spotlight.sketches
         }
       }
     }
@@ -22,6 +25,7 @@ struct CanvasCommandPalette: View {
     let icon: String
     let shortcut: String?
     let keywords: String
+    var searchOnly = false
     let run: () -> Void
   }
 
@@ -35,21 +39,11 @@ struct CanvasCommandPalette: View {
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @ViewState private var query = ""
-  @ViewState private var highlighted = 0
+  @ViewState private var highlightedID: String?
   @FocusState private var searchFocused: Bool
 
   private var filtered: [Item] {
-    let words = query.split(whereSeparator: \.isWhitespace)
-    guard !words.isEmpty else { return items }
-    let matches = items.filter { item in
-      let label = [item.title, item.subtitle ?? "", item.keywords, item.group.label].joined(separator: " ")
-      return words.allSatisfy { word in
-        let term = String(word)
-        let synonym = Self.boardSearchTerm(term)
-        return label.localizedStandardContains(term) || label.localizedStandardContains(synonym) ||
-          Self.fuzzyTitle(item.title, matches: synonym)
-      }
-    }
+    let matches = Self.matchingItems(items, query: query)
     if let openHit {
       return matches + hits.map { hit in
         Item(id: "passage." + hit.id, group: .passage, title: hit.title, subtitle: hit.preview,
@@ -57,6 +51,16 @@ struct CanvasCommandPalette: View {
       }
     }
     return matches
+  }
+
+  static func matchingItems(_ items: [Item], query: String) -> [Item] {
+    let words = query.split(whereSeparator: \.isWhitespace).map { boardSearchTerm(String($0)) }
+    guard !words.isEmpty else { return items.filter { !$0.searchOnly } }
+    return items.filter { item in
+      let title = boardSearchTerm(item.title)
+      let label = boardSearchTerm([item.title, item.subtitle ?? "", item.keywords, item.group.label].joined(separator: " "))
+      return words.allSatisfy { label.localizedStandardContains($0) || fuzzyTitle(title, matches: $0) }
+    }
   }
 
   static func boardSearchTerm(_ term: String) -> String {
@@ -100,6 +104,7 @@ struct CanvasCommandPalette: View {
 
   var body: some View {
     let matches = filtered
+    let highlighted = highlightedID.flatMap { id in matches.firstIndex { $0.id == id } } ?? 0
     return VStack(alignment: .leading, spacing: 0) {
       // Search header
       HStack(spacing: 10) {
@@ -233,17 +238,15 @@ struct CanvasCommandPalette: View {
                 .accessibilityLabel(item.group == .command ? item.title :
                   [item.title, item.subtitle].compactMap { $0 }.joined(separator: " · "))
                 .id(item.id)
-                .onHover { inside in if inside { highlighted = index } }
+                .onHover { inside in if inside { highlightedID = item.id } }
                 .animation(AtlasMotion.micro(reduceMotion), value: active)
               }
             }
             .padding(8)
           }
           .frame(maxHeight: 380)
-          .onChange(of: highlighted) { _, idx in
-            if matches.indices.contains(idx) {
-              proxy.scrollTo(matches[idx].id, anchor: .center)
-            }
+          .onChange(of: highlightedID) { _, id in
+            if let id { proxy.scrollTo(id, anchor: .center) }
           }
         }
       }
@@ -268,19 +271,19 @@ struct CanvasCommandPalette: View {
     .frame(width: 520)
     .paperSheet(cornerRadius: 14, elevated: true)
     .onAppear {
-      highlighted = 0
+      highlightedID = nil
       searchFocused = true
     }
-    .onChange(of: query) { _, _ in highlighted = 0 }
+    .onChange(of: query) { _, _ in highlightedID = nil }
     .task(id: query) { await search(query) }
     .onKeyPress(.upArrow) {
       guard !matches.isEmpty else { return .ignored }
-      highlighted = (highlighted - 1 + matches.count) % matches.count
+      highlightedID = matches[(highlighted - 1 + matches.count) % matches.count].id
       return .handled
     }
     .onKeyPress(.downArrow) {
       guard !matches.isEmpty else { return .ignored }
-      highlighted = (highlighted + 1) % matches.count
+      highlightedID = matches[(highlighted + 1) % matches.count].id
       return .handled
     }
     .onKeyPress(.escape) {

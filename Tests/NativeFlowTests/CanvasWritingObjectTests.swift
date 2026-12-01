@@ -73,7 +73,7 @@ struct CanvasWritingObjectTests {
     editor.setMarkedText(
       "yuan", selectedRange: NSRange(location: 4, length: 0), replacementRange: end)
     let unset = NSRange(location: NSNotFound, length: 0)
-    func pan(_ dx: Int32) throws {
+    let pan: (Int32) throws -> Void = { dx in
       let point = NSPoint(x: 970, y: 95)
       let target = try #require(host.hitTest(host.superview?.convert(point, from: nil) ?? point))
       let wheel = try #require(
@@ -173,7 +173,7 @@ struct CanvasWritingObjectTests {
     func js(_ web: WKWebView, _ code: String) async throws -> Any? {
       try await web.callAsyncJavaScript(code, arguments: [:], in: nil, contentWorld: .defaultClient)
     }
-    func fold() async throws {
+    let fold: () async throws -> Void = {
       let border: RegionHitSurface = try await awaitValue {
         descendants(RegionHitSurface.self, of: host).first { $0.chrome?.region.id == region }
       }

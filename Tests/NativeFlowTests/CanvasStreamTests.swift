@@ -145,7 +145,7 @@ struct CanvasStreamTests {
     func js(_ web: WKWebView, _ script: String, _ args: [String: Any] = [:]) async throws -> Any? {
       try await web.callAsyncJavaScript(script, arguments: args, in: nil, contentWorld: .defaultClient)
     }
-    func reader(_ title: String) async throws -> WKWebView {
+    let reader: (String) async throws -> WKWebView = { title in
       var found: WKWebView?
       try await waitFor(title) {
         guard let host = window.contentView else { return false }
@@ -183,7 +183,7 @@ struct CanvasStreamTests {
       let primary = try #require(store.atlasMap().entries.first { $0.target == first.turnID })
       let region = try store.createMapRegion(title: "对照回答", frame: .init(x: 520, y: 10, width: 510, height: 550))
       let copy = try store.copyMapEntrance(placementID: primary.id, regionID: region)
-      func entry(_ id: String) throws -> MapEntry { try #require(try store.atlasMap().entries.first { $0.id == id }) }
+      let entry: (String) throws -> MapEntry = { id in try #require(try store.atlasMap().entries.first { $0.id == id }) }
       for (id, x) in [(primary.id, 12.0), (copy, 544.0)] {
         let original = try entry(id)
         try store.moveMapEntries([original], dx: x-original.x, dy: 60-original.y)
@@ -341,7 +341,7 @@ struct CanvasStreamTests {
     }
     let other = try #require(selectedNeighbour)
     let surface = try #require(descendants(host, of: MapSurface.self).first)
-    func pan(_ dx: Int32, _ dy: Int32) throws {
+    let pan: (Int32, Int32) throws -> Void = { dx, dy in
       let input = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
       input.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
       surface.scrollWheel(with: try #require(NSEvent(cgEvent: input)))
@@ -401,7 +401,7 @@ struct CanvasStreamTests {
       #expect(selected as? Bool == true)
       try await waitFor("原位输入器冻结所选句") { try store.canvasDrafts().contains { $0.quote == sentence } }
     }
-    func submit(_ sentence: String, question: String) async throws -> AtlasRun {
+    let submit: (String, String) async throws -> AtlasRun = { sentence, question in
       try await waitFor("原生问题输入框") { !descendants(host, of: QuestionText.self).isEmpty }
       let input = try #require(descendants(host, of: QuestionText.self).first)
       input.string = question
@@ -467,12 +467,12 @@ struct CanvasStreamTests {
     let hit = host.hitTest(host.convert(hitPoint, to: host.superview))
     let hitActiveAnswer = hit === web || hit?.isDescendant(of: web) == true
     try #require(hitActiveAnswer)
-    let a = try await submit(first, question: "哪些东西会随进程释放？")
+    let a = try await submit(first, "哪些东西会随进程释放？")
     try await waitFor("第一条分支 HTTP 请求") { replay.streams.count == 2 }
     try replay.emit("先保存用户已经输入的条件。", to: 1, finish: true)
     try await waitFor("第一条分支完成") { session.runs.first { $0.id == a.id }?.status == .completed }
     try await select(repeated, last: true)
-    let b = try await submit(repeated, question: "第二次出现的这条建议在什么条件下有效？")
+    let b = try await submit(repeated, "第二次出现的这条建议在什么条件下有效？")
     try await waitFor("第二条分支 HTTP 请求") { replay.streams.count == 3 }
     try replay.emit("正在核对第二处条件。", to: 2)
     try await waitFor("一段输出") { session.runs.first { $0.id == b.id }?.answer == "正在核对第二处条件。" }

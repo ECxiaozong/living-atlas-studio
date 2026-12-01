@@ -2,7 +2,7 @@ import AtlasCore
 import SwiftUI
 
 @MainActor final class BoardConversation: ObservableObject {
-  struct Source: Identifiable, Equatable {
+  struct Source: Codable, Identifiable, Equatable {
     let id, title: String
 
     init(id: String, title: String) { self.id = id; self.title = title }
@@ -18,10 +18,36 @@ import SwiftUI
     }
   }
 
-  struct Message: Identifiable {
-    let id = UUID()
+  struct UsageSummary {
+    let input, cached, output: Int?
+    let calls: Int
+
+    init(_ messages: [Message]) {
+      let samples = messages.flatMap(\.usage)
+      func total(_ field: KeyPath<RunUsage, Int?>) -> Int? {
+        let counts = samples.compactMap { $0[keyPath: field] }.filter { $0 >= 0 }
+        guard !counts.isEmpty else { return nil }
+        var sum = 0
+        for count in counts {
+          let addition = sum.addingReportingOverflow(count)
+          guard !addition.overflow else { return nil }
+          sum = addition.partialValue
+        }
+        return sum
+      }
+      input = total(\.input)
+      cached = total(\.cachedInput)
+      output = total(\.output)
+      calls = messages.reduce(0) { $0 + $1.steps.count }
+    }
+  }
+
+  struct Message: Codable, Identifiable {
+    private(set) var id = UUID()
+    private(set) var createdAt = Date.now
     let user: Bool
     var text: String
+    var modelTurn = false
     var sources = [Source]()
     var proposal: Preview?
     var applied = false
@@ -52,16 +78,100 @@ import SwiftUI
       }
       let input = reported.reduce(0.0) { $0 + Double($1.0) }
       let cached = reported.reduce(0.0) { $0 + Double($1.1) }
-      return cached > 0 ? Int((100 * cached / input).rounded()) : nil
+      return input > 0 ? Int((100 * cached / input).rounded()) : nil
     }
   }
-  struct Preview {
+  struct Preview: Codable {
     let context: CollaboratorContext
     let edits: [CollaboratorEdit]
     var selected: Set<Int>
   }
 
-  @Published var messages = [Message]()
+  @Published var messages = [Message]() {
+    didSet { dirty = true }
+  }
+  @Published private(set) var history = [PupuThreadSummary]()
+  @Published private(set) var activeID = UUID()
+  private let store: AtlasStore?
+  private var dirty = false
+  private var receivedCheckpoint = false
+  private var pendingSave: Task<Void, Never>?
+
+  init(store: AtlasStore? = nil) {
+    self.store = store
+    do {
+      history = try store?.pupuThreads() ?? []
+      if let first = history.first { restore(try store?.pupuThread(first.id, messages: Message.self)) }
+    } catch { self.error = error.localizedDescription }
+  }
+
+  private func restore(_ record: PupuThreadRecord<Message>?) {
+    activeID = record?.id ?? UUID()
+    transcript = record?.conversation ?? PupuConversation()
+    messages = record?.messages ?? []
+    preview = messages.last.flatMap { $0.applied ? nil : $0.proposal }
+    draft = ""
+    error = ""
+    dirty = false
+  }
+
+  // A running tool loop publishes complete request boundaries. Keep those boundaries
+  // intact and attach only the visible partial reply when taking a recovery snapshot.
+  private func interruptedTranscript() -> PupuConversation {
+    var snapshot = transcript
+    if !receivedCheckpoint, let question = messages.last(where: { $0.user }) {
+      snapshot.appendQuestion(question.text)
+    }
+    if let reply = messages.last, !reply.user, !reply.text.isEmpty { snapshot.appendReply(reply.text) }
+    return snapshot
+  }
+
+  func flush() throws {
+    pendingSave?.cancel()
+    pendingSave = nil
+    guard dirty, let store, !messages.isEmpty else { return }
+    var display = messages
+    display[display.count - 1].preparing = false
+    let record = PupuThreadRecord(id: activeID, question: messages.first(where: { $0.user })?.text ?? AtlasL10n.Collaborator.chat,
+      messages: display, conversation: running ? interruptedTranscript() : transcript)
+    history = try store.savePupuThread(record)
+    dirty = false
+  }
+
+  @discardableResult private func save() -> Bool {
+    do { try flush(); return true }
+    catch { self.error = error.localizedDescription; return false }
+  }
+
+  private func scheduleSave() {
+    guard store != nil, pendingSave == nil else { return }
+    pendingSave = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(1)) } catch { return }
+      self?.save()
+    }
+  }
+
+  func select(_ id: UUID) {
+    guard id != activeID, let store else { return }
+    guard stop() else { return }
+    do {
+      guard let record = try store.pupuThread(id, messages: Message.self) else { return }
+      history = try store.selectPupuThread(id)
+      restore(record)
+    } catch { self.error = error.localizedDescription }
+  }
+
+  func delete(_ id: UUID) {
+    guard let store else { return }
+    if id == activeID { stop() }
+    do {
+      history = try store.deletePupuThread(id)
+      if id == activeID {
+        restore(try history.first.flatMap { try store.pupuThread($0.id, messages: Message.self) })
+      }
+    } catch { self.error = error.localizedDescription }
+  }
+
   @Published var draft = ""
   @Published var preview: Preview?
   @Published var error = ""
@@ -69,23 +179,32 @@ import SwiftUI
   private var generation = UUID()
   private var job: Task<Void, Never>?
 
-  private var transcript = PupuConversation()
+  private(set) var transcript = PupuConversation()
 
-  func stop() {
+  func receive(_ event: PupuEvent, at index: Int) {
+    if case .checkpoint(let checkpoint) = event {
+      transcript = checkpoint
+      receivedCheckpoint = true
+      dirty = true
+    } else { messages[index].receive(event) }
+    scheduleSave()
+  }
+
+  @discardableResult func stop() -> Bool {
     generation = UUID()
-    if running, let last = messages.last {
-      if !last.text.isEmpty { transcript.appendReply(last.text) }
+    if running {
+      transcript = interruptedTranscript()
       messages[messages.count - 1].preparing = false
     }
     job?.cancel()
     job = nil
     running = false
+    return save()
   }
 
   func reset() {
-    stop()
-    transcript = PupuConversation()
-    messages = []; draft = ""; preview = nil; error = ""
+    guard stop() else { return }
+    restore(nil)
   }
 
   func send(session: Session, store: AtlasStore) {
@@ -93,6 +212,7 @@ import SwiftUI
     guard !running, !question.isEmpty else { return }
     do {
       if let action = PupuLocalAction.match(question) {
+        defer { save() }
         messages.append(.init(user: true, text: question))
         draft = ""; error = ""
         switch action {
@@ -124,12 +244,15 @@ import SwiftUI
       let group = useSelection && selected.isEmpty ? session.assistantGroup : nil
       let runs = session.assistantVisibleRuns
       messages.append(.init(user: true, text: question))
-      messages.append(.init(user: false, text: ""))
+      messages.append(.init(user: false, text: "", modelTurn: true))
       let index = messages.count - 1
       draft = ""; error = ""; running = true; preview = nil
+      receivedCheckpoint = false
+      save()
       let token = UUID(); generation = token
       job = Task {
-        defer { if generation == token { running = false; job = nil } }
+        var transcriptNeedsPartialReply = true
+        defer { if generation == token { running = false; job = nil; dirty = true; save() } }
         do {
           let snapshot = try await Self.capture(store, selected: selected, group: group, runs: runs)
           try Task.checkCancellation()
@@ -141,12 +264,12 @@ import SwiftUI
             profile: profile, key: key) { [self] event in
               try Task.checkCancellation()
               guard generation == token else { throw CancellationError() }
-              if case .checkpoint(let checkpoint) = event { transcript = checkpoint }
-              else { messages[index].receive(event) }
+              receive(event, at: index)
           }
           guard token == generation else { return }
           let output = result.answer
           transcript = result.conversation
+          transcriptNeedsPartialReply = false
           let parsed = Self.response(output, streaming: false)
           messages[index].text = parsed.text
           messages[index].preparing = false
@@ -160,7 +283,13 @@ import SwiftUI
             !selected.contains($0.id) && (output.contains($0.id) || (!$0.title.isEmpty && output.contains("《" + $0.title + "》")))
           }
           messages[index].sources += mentioned.map(Source.init)
-        } catch { if token == generation { messages[index].preparing = false; self.error = error.localizedDescription } }
+        } catch {
+          if token == generation {
+            if transcriptNeedsPartialReply { transcript = interruptedTranscript() }
+            messages[index].preparing = false
+            self.error = error.localizedDescription
+          }
+        }
       }
     } catch { self.error = error.localizedDescription }
   }
@@ -208,6 +337,7 @@ import SwiftUI
       let notice = AtlasL10n.Collaborator.applied(edits.count)
       if index == nil { messages.append(.init(user: false, text: notice)) }
       announce(session, store, ids, origin: preview.context.selected.first, notice: notice)
+      save()
     } catch { self.error = error.localizedDescription }
   }
 

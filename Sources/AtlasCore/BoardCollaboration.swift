@@ -3,8 +3,8 @@ import GRDB
 
 /// The preview holds the same snapshot that was sent to the model. IDs in a reply
 /// can only refer to this canvas and to a writable member of the captured selection.
-public struct CollaboratorContext: Encodable, Sendable {
-  public struct Card: Encodable, Sendable {
+public struct CollaboratorContext: Codable, Sendable {
+  public struct Card: Codable, Sendable {
     public let id, title: String
     public internal(set) var body: String
     public let version: String
@@ -18,17 +18,24 @@ public struct CollaboratorContext: Encodable, Sendable {
   public let selected: [String]
   public let group: String?
   public let groups: [String: String]
+  struct Connection: Hashable, Codable {
+    let from, to, label: String
+  }
+  var connections: [Connection] = []
   let groupRevisions: [String: Int]
   public internal(set) var cards: [Card]
 }
 
 public struct CollaboratorEdit: Codable, Sendable {
-  public enum Kind: String, Codable, Sendable { case update, child, sibling, note, question }
+  public enum Kind: String, Codable, Sendable { case update, child, sibling, note, question, connect }
   public let op: Kind
   public let target, title, body: String?
+  public let from, to, label, explanation: String?
   public let tags: [BoardTag]?
 
-  public init(op: Kind, target: String?, title: String?, body: String?, tags: [BoardTag]? = nil) {
+  public init(op: Kind, target: String? = nil, title: String? = nil, body: String? = nil, tags: [BoardTag]? = nil,
+              from: String? = nil, to: String? = nil, label: String? = nil, explanation: String? = nil) {
+    self.from = from; self.to = to; self.label = label; self.explanation = explanation
     self.op = op; self.target = target; self.title = title; self.body = body; self.tags = tags
   }
 
@@ -38,7 +45,7 @@ public struct CollaboratorEdit: Codable, Sendable {
     guard data.count <= 256_000,
       let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       Set(object.keys) == ["operations"], let rows = object["operations"] as? [[String: Any]],
-      rows.allSatisfy({ Set($0.keys).isSubset(of: ["op", "target", "title", "body", "tags"]) }),
+      rows.allSatisfy({ Set($0.keys).isSubset(of: ["op", "target", "title", "body", "tags", "from", "to", "label", "explanation"]) }),
       let envelope = try? JSONDecoder().decode(Envelope.self, from: data) else { throw invalid }
     try validate(envelope.operations, in: context)
     return envelope.operations
@@ -49,7 +56,20 @@ public struct CollaboratorEdit: Codable, Sendable {
   static func validate(_ edits: [Self], in context: CollaboratorContext) throws {
     guard (1...32).contains(edits.count) else { throw invalid }
     var updated = Set<String>()
+    var connections = Set(context.connections)
+    let connectable = Set(context.cards.filter { $0.inScope && !$0.version.isEmpty }.map(\.id))
     for edit in edits {
+      if edit.op == .connect {
+        guard let from = edit.from, let to = edit.to, from != to,
+          connectable.contains(from), connectable.contains(to),
+          edit.target == nil, edit.title == nil, edit.body == nil, edit.tags == nil,
+          edit.label.map({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 40 }) ?? true,
+          (edit.explanation?.count ?? 0) <= 240,
+          connections.insert(.init(from: from, to: to, label: edit.label ?? MapRelation.related_to.label)).inserted
+        else { throw invalid }
+        continue
+      }
+      guard edit.from == nil, edit.to == nil, edit.label == nil, edit.explanation == nil else { throw invalid }
       let card = context.cards.first { $0.id == edit.target && $0.inScope }
       let group = edit.target.map { context.groups[$0] != nil } == true
       let whole = context.group == nil && context.selected.isEmpty
@@ -60,6 +80,7 @@ public struct CollaboratorEdit: Codable, Sendable {
           tags.allSatisfy { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.name.count <= 40 } }) ?? true
       else { throw invalid }
       switch edit.op {
+      case .connect: break // Validated above.
       case .update:
         guard let card, card.editable, (edit.tags == nil || card.supportsTags), updated.insert(card.id).inserted,
           edit.title.map({ $0 != card.title }) == true || edit.body.map({ $0 != card.body }) == true ||
@@ -85,16 +106,18 @@ extension AtlasStore {
     }
   }
 
-  static func collaboratorParents(_ db: Database, entries: [MapEntry], history: Bool) throws -> [String: String] {
-    var parentByID = Dictionary(uniqueKeysWithValues: entries.compactMap { entry in entry.board?.parent.map { (entry.id, $0) } })
-    if history, entries.contains(where: { $0.kind == "turn" || $0.board == nil }) {
-      let map = try Self.assembleMap(db, entries: entries)
-      let defaults = Dictionary(entries.map { ($0.target, $0) }, uniquingKeysWith: { first, _ in first })
-      for edge in map.edges where edge.history {
-        if let (parent, child) = edge.entrances(defaults: defaults) { parentByID[child.id] = parent.id }
-      }
+  static func collaboratorGraph(_ db: Database, entries: [MapEntry]) throws
+    -> (parents: [String: String], connections: [CollaboratorContext.Connection]) {
+    var parents = Dictionary(uniqueKeysWithValues: entries.compactMap { entry in entry.board?.parent.map { (entry.id, $0) } })
+    let map = try assembleMap(db, entries: entries)
+    let defaults = Dictionary(entries.map { ($0.target, $0) }, uniquingKeysWith: { first, _ in first })
+    var connections = [CollaboratorContext.Connection]()
+    for edge in (map.edges + map.citationEdges).sorted(by: { $0.id < $1.id }) {
+      guard let (from, to) = edge.entrances(defaults: defaults) else { continue }
+      if edge.history { parents[to.id] = from.id }
+      connections.append(.init(from: from.id, to: to.id, label: edge.label))
     }
-    return parentByID
+    return (parents, connections)
   }
 
   func collaboratorContext(_ db: Database, entries: [MapEntry], selected: Set<String>, group: String?,
@@ -103,7 +126,8 @@ extension AtlasStore {
     guard selected.isSubset(of: Set(entries.map(\.id))), group == nil || regions.contains(where: { $0.id == group })
     else { throw AtlasStoreError.invalid(CoreL10n.Collaborator.stale) }
     let whole = selected.isEmpty && group == nil
-    let parentByID = try Self.collaboratorParents(db, entries: entries, history: !selected.isEmpty)
+    let graph = try Self.collaboratorGraph(db, entries: entries)
+    let parentByID = graph.parents
     let parents = Set(selected.compactMap { parentByID[$0] })
     let relevant = entries.filter { entry in
       whole || selected.contains(entry.id) || (group != nil && entry.regionID == group) ||
@@ -134,9 +158,12 @@ extension AtlasStore {
     let visibleRegions = regions.filter { region in
       whole || region.id == group || cards.contains { $0.group == region.id }
     }
+    let relevantIDs = Set(cards.map(\.id))
     return try .init(workspace: workspaceID, canvas: canvasID,
       title: String.fetchOne(db, sql: "SELECT title FROM canvas_view WHERE id=?", arguments: [canvasID]) ?? "",
       selected: selected.sorted(), group: group, groups: Dictionary(uniqueKeysWithValues: visibleRegions.map { ($0.id, $0.title) }),
+      connections: graph.connections.filter { selected.isEmpty && group == nil ||
+        relevantIDs.contains($0.from) && relevantIDs.contains($0.to) },
       groupRevisions: Dictionary(uniqueKeysWithValues: visibleRegions.map { ($0.id, $0.revision) }), cards: cards)
   }
 
@@ -150,6 +177,13 @@ extension AtlasStore {
     return quotes.isEmpty ? nil : quotes.joined(separator: "\n\n")
   }
 
+  private func collaboratorReference(_ db: Database, _ card: OrganizationObject) throws -> String {
+    if card.kind == "document", card.pdfPageIndex == nil {
+      return try MapRelationMaterial.freezeWholeDocument(db, version: card.version, title: card.title)
+    }
+    return try reference(db, card)
+  }
+
   /// Apply in order inside one SQLite transaction. Later insertions see the real
   /// measured sizes and positions of earlier operations, including collision repairs.
   public func applyCollaboratorEdits(_ edits: [CollaboratorEdit], in context: CollaboratorContext) throws -> [String] {
@@ -158,10 +192,18 @@ extension AtlasStore {
     return try canvasDatabase.write { db in
       let batch = writingID()
       let groups = try Self.boardRegions(db)
-      for id in Set(edits.compactMap(\.target)) {
+      let endpoints = Set(edits.flatMap { [$0.from, $0.to].compactMap { $0 } })
+      var materials = [String: OrganizationObject]()
+      if !endpoints.isEmpty {
+        var current = context
+        current.connections = try Self.collaboratorGraph(db, entries: Self.mapEntries(db)).connections
+        try CollaboratorEdit.validate(edits, in: current)
+      }
+      for id in endpoints.union(edits.compactMap(\.target)) {
         if let card = context.cards.first(where: { $0.id == id }) {
           guard let live = try organizationObject(db, id), live.version == card.version,
             live.layoutRevision == card.layoutRevision else { throw AtlasStoreError.invalid(CoreL10n.Collaborator.stale) }
+          if endpoints.contains(id) { materials[id] = live }
         } else {
           let revision = try Int.fetchOne(db, sql: "SELECT revision FROM region WHERE view_id=atlas_canvas_id() AND id=?", arguments: [id])
           guard let revision, revision == context.groupRevisions[id] else { throw AtlasStoreError.invalid(CoreL10n.Collaborator.stale) }
@@ -174,6 +216,19 @@ extension AtlasStore {
         var operations: [RegionEdit]
         let focus: String
         switch edit.op {
+        case .connect:
+          guard let from = edit.from.flatMap({ materials[$0] }), let to = edit.to.flatMap({ materials[$0] }) else {
+            throw AtlasStoreError.invalid(CoreL10n.Collaborator.stale)
+          }
+          let (id, relation) = try Self.newCanvasRelation(db,
+            fromReference: collaboratorReference(db, from), toReference: collaboratorReference(db, to),
+            kind: .related_to, directed: true, reason: edit.explanation ?? "", actor: "ai",
+            entrances: (from.id, to.id))
+          operations = [relation]
+          if let label = edit.label {
+            operations += try BoardSpatialLayout.setting(db, key: "edge.label." + id, value: pupuJSON(label))
+          }
+          focus = to.id
         case .update:
           guard let anchor, let old = try Row.fetchOne(db, sql: """
             SELECT n.title,v.body_markdown FROM content_node n JOIN content_version v ON v.id=n.current_version_id WHERE n.id=?
@@ -228,7 +283,7 @@ extension AtlasStore {
         }
         if changed.isEmpty { try saveRegionBatch(db, operations, title: CoreL10n.Collaborator.batch, id: batch, actor: "ai") }
         else { try appendCanvasOperations(db, operations, to: batch) }
-        if edit.op != .question {
+        if edit.op != .question && edit.op != .connect {
           let layout = try Self.canvasNudge(db, cards: [focus])
           try appendCanvasOperations(db, layout, to: batch)
         }

@@ -2,6 +2,53 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Tour {
+    static let start = tr("tour.start")
+    static let byRegion = tr("tour.byRegion")
+    static let route = tr("tour.route")
+    static let empty = tr("tour.empty")
+    static let previous = tr("tour.previous")
+    static let next = tr("tour.next")
+    static let exit = tr("tour.exit")
+    static let exitShortcut = tr("tour.exitShortcut")
+    static let speakerNote = tr("tour.speakerNote")
+    static let showNotes = tr("tour.showNotes")
+    static let stopTitle = tr("tour.stopTitle")
+    static let editStop = tr("tour.editStop")
+    static let deleteStop = tr("tour.deleteStop")
+    static let moveUp = tr("tour.moveUp")
+    static let moveDown = tr("tour.moveDown")
+    static let currentViewport = tr("tour.currentViewport")
+    static let addViewport = tr("tour.addViewport")
+    static let addSelection = tr("tour.addSelection")
+    static let reset = tr("tour.reset")
+    static let confirmReset = tr("tour.confirmReset")
+    static let resetMessage = tr("tour.resetMessage")
+    static let targetUnavailable = tr("tour.targetUnavailable")
+    static let loadFailed = tr("tour.loadFailed")
+    static let saveFailed = tr("tour.saveFailed")
+    static func position(_ stop: Int, _ count: Int, _ title: String) -> String { tr("tour.position", stop, count, title) }
+  }
+
+  enum Spotlight {
+    static let title = tr("spotlight.title")
+    static let show = tr("spotlight.show")
+    static let hide = tr("spotlight.hide")
+    static let unresolved = tr("spotlight.unresolved")
+    static let keyword = tr("spotlight.keyword")
+    static let previous = tr("spotlight.previous")
+    static let next = tr("spotlight.next")
+    static let canvases = tr("spotlight.canvases")
+    static let marks = tr("spotlight.marks")
+    static let sketches = tr("spotlight.sketches")
+    static let filterPending = tr("spotlight.filterPending")
+    static let filterRisk = tr("spotlight.filterRisk")
+    static let filterUnresolved = tr("spotlight.filterUnresolved")
+    static let clear = tr("spotlight.clear")
+    static func matches(_ count: Int) -> String { tr("spotlight.matches", count) }
+    static func openWorkbench(_ name: String) -> String { tr("spotlight.openWorkbench", name) }
+  }
+
   enum Craft {
     static let invalidBookmark = tr("craft.invalidBookmark")
     static let duplicate = tr("craft.duplicate")
@@ -75,6 +122,11 @@ enum AtlasL10n {
     static let export = tr("share.export")
     static let copy = tr("share.copy")
     static let copyMarkdown = tr("share.copyMarkdown")
+    static let actionItemsOnly = tr("share.actionItemsOnly")
+    static let copiedActionBrief = tr("share.copiedActionBrief")
+    static let annotations = tr("share.annotations")
+    static let lightMode = tr("share.lightMode")
+    static let darkMode = tr("share.darkMode")
     static let exportMarkdown = tr("share.exportMarkdown")
     static let exportAll = tr("share.exportAll")
     static let exportAllZip = tr("share.exportAllZip")
@@ -132,6 +184,13 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0270Headline = tr("changelog.0.27.0.headline")
+    static let v0270DarkTheme = tr("changelog.0.27.0.darkTheme")
+    static let v0270SpotlightTour = tr("changelog.0.27.0.spotlightTour")
+    static let v0270Marketplace = tr("changelog.0.27.0.marketplace")
+    static let v0270Pupu = tr("changelog.0.27.0.pupu")
+    static let v0270BoardSync = tr("changelog.0.27.0.boardSync")
+    static let v0270ExportLocale = tr("changelog.0.27.0.exportLocale")
     static let v0266Headline = tr("changelog.0.26.6.headline")
     static let v0266Workbench = tr("changelog.0.26.6.workbench")
     static let v0266KeepAlive = tr("changelog.0.26.6.keepAlive")
@@ -162,6 +221,22 @@ enum AtlasL10n {
     static let v0260Integrations = tr("changelog.0.26.0.integrations")
   }
   enum Plugins {
+    static let zipInstall = tr("plugins.zipInstall")
+    static let urlInstall = tr("plugins.urlInstall")
+    static let installMenu = tr("plugins.installMenu")
+    static let packageURL = tr("plugins.packageURL")
+    static let packageSHA = tr("plugins.packageSHA")
+    static let registryAddress = tr("plugins.registryAddress")
+    static let registryPlaceholder = tr("plugins.registryPlaceholder")
+    static let refreshCatalog = tr("plugins.refreshCatalog")
+    static let registryOffline = tr("plugins.registryOffline")
+    static let updatePlugin = tr("plugins.updatePlugin")
+    static let homepage = tr("plugins.homepage")
+    static let capInline = tr("plugins.capInline")
+    static let capSheet = tr("plugins.capSheet")
+    static let downloading = tr("plugins.downloading")
+    static let verifying = tr("plugins.verifying")
+    static let invalidURL = tr("plugins.invalidURL")
     static let mcpTitle = tr("plugins.mcpTitle")
     static let mcpSubtitle = tr("plugins.mcpSubtitle")
     static let copyMCP = tr("plugins.copyMCP")
@@ -248,6 +323,10 @@ enum AtlasL10n {
     static let agent = tr("center.agent")
     static let backup = tr("center.backup")
     static let general = tr("center.general")
+    static let appearance = tr("center.appearance")
+    static let appearanceLight = tr("center.appearanceLight")
+    static let appearanceDark = tr("center.appearanceDark")
+    static let appearanceSystem = tr("center.appearanceSystem")
     static let account = tr("center.account")
     static let done = tr("center.done")
     static let connect = tr("center.connect")
@@ -304,6 +383,32 @@ enum AtlasL10n {
   }
 
   enum Collaborator {
+    static let history = tr("collaborator.history")
+    static let emptyHistory = tr("collaborator.emptyHistory")
+    static let justNow = tr("collaborator.justNow")
+    static func messageCount(_ count: Int) -> String { tr("collaborator.messageCount", count) }
+    static func deleteThread(_ title: String) -> String { tr("collaborator.deleteThread", title) }
+    static func relativeTime(_ date: Date) -> String {
+      if Date.now.timeIntervalSince(date) < 60 { return justNow }
+      let locale = Locale(identifier: Bundle.module.preferredLocalizations.first ?? "zh-Hans")
+      return date.formatted(.relative(presentation: .numeric).locale(locale))
+    }
+    static let usage = tr("collaborator.usage")
+    static let turn = tr("collaborator.turn")
+    static let session = tr("collaborator.session")
+    static let inputTokens = tr("collaborator.inputTokens")
+    static let cachedTokens = tr("collaborator.cachedTokens")
+    static let outputTokens = tr("collaborator.outputTokens")
+    static let toolCalls = tr("collaborator.toolCalls")
+    static let connect = tr("collaborator.connect")
+    static let listDocuments = tr("collaborator.listDocuments")
+    static let readDocumentText = tr("collaborator.readDocumentText")
+    static func connection(_ from: String, _ to: String, _ label: String) -> String { tr("collaborator.connection", from, to, label) }
+    static func documentPage(_ title: String, _ page: Int) -> String { tr("collaborator.documentPage", title, page) }
+    static func reading(_ passage: String) -> String { tr("collaborator.reading", passage) }
+    static func didRead(_ passage: String) -> String { tr("collaborator.didRead", passage) }
+    static func documentPages(_ title: String, _ first: Int, _ last: Int) -> String { tr("collaborator.documentPages", title, first, last) }
+    static func readDocument(_ title: String) -> String { tr("collaborator.readDocument", title) }
     static func annotations(_ marks: Int, _ stickers: Int) -> String { tr("collaborator.annotations", marks, stickers) }
     static func cacheHit(_ value: Int) -> String { tr("collaborator.cacheHit", value) }
     static func toolSteps(_ value: Int) -> String { tr("collaborator.toolSteps", value) }
@@ -392,12 +497,14 @@ enum AtlasL10n {
 
   private static let catalog = LocalizationCatalog(bundle: .module)
 
+  static var language: String { catalog.language }
+
   private static func tr(_ key: String, _ args: CVarArg...) -> String {
     catalog.text(key, arguments: args)
   }
 
-  public static func verifyResources(inside directory: URL? = nil) throws -> Int {
-    try catalog.verify(inside: directory)
+  public static func verifyResources(inside directory: URL? = nil, language: String? = nil) throws -> Int {
+    try catalog.verify(inside: directory, language: language)
   }
 
   enum Navigation {

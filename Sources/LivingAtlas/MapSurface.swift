@@ -4,6 +4,7 @@ import SwiftUI
 
 struct MapCamera: Codable {
   static let minimumZoom = 0.15
+  static let maximumZoom = 2.0
   var x = 16.0, y = 24.0, zoom = 0.82
   struct ReadingPlace: Codable {
     let x, y, zoom: Double
@@ -22,7 +23,7 @@ struct MapCamera: Codable {
     didSet { if !overview { readingPlace = nil; overviewFloor = nil } }
   }
   mutating func scale(_ factor: Double, at p: CGPoint) {
-    let next = min(2, max(overviewFloor ?? Self.minimumZoom, zoom * factor))
+    let next = min(Self.maximumZoom, max(overviewFloor ?? Self.minimumZoom, zoom * factor))
     x = p.x - (p.x - x) * next / zoom
     y = p.y - (p.y - y) * next / zoom
     zoom = next
@@ -143,6 +144,8 @@ final class MapSurface: NSView {
   var boardCanvasMenu: ((CGPoint) -> NSMenu)?
   var replayLayout: ((Bool) -> Void)?
   var meetingShortcut: ((NSEvent) -> Bool)?
+  var spotlightShortcut: ((NSEvent) -> Bool)?
+  var tourShortcut: ((NSEvent) -> Bool)?
   var isPresenting = false
   private var windowInput: Any?
   override func viewDidMoveToWindow() {
@@ -164,10 +167,12 @@ final class MapSurface: NSView {
   }
   private func routeCanvasShortcut(_ event: NSEvent) -> Bool {
     guard participatesInCanvasCommands else { return false }
+    if tourShortcut?(event) == true { return true }
     if PluginWidgetFocusableWebView.hasFocus(in: window) {
       let modifiers = event.modifierFlags.intersection([.command, .shift, .control, .option])
       return isPresenting && modifiers.isEmpty && [53, 123, 124].contains(event.keyCode) && meetingShortcut?(event) == true
     }
+    if routeSpotlightShortcut(event) { return true }
     guard CanvasHistoryRoute.canvas(in: window) === self else { return false }
     if meetingShortcut?(event) == true { return true }
     let key = event.charactersIgnoringModifiers?.lowercased()
@@ -187,6 +192,10 @@ final class MapSurface: NSView {
       return true
     }
     return false
+  }
+
+  private func routeSpotlightShortcut(_ event: NSEvent) -> Bool {
+    !canvasOverlayOpen && window?.attachedSheet == nil && window?.isSheet == false && spotlightShortcut?(event) == true
   }
 
   @objc func copy(_ sender: Any?) { copyObjects?() }
@@ -243,6 +252,7 @@ final class MapSurface: NSView {
         self.setSpace(false)
         return nil
       }
+      if self.tourShortcut != nil { return event }
       if self.space { return nil }
       let p = self.convert(window.mouseLocationOutsideOfEventStream, from: nil)
       guard self.visibleRect.contains(p), !self.isHiddenOrHasHiddenAncestor,
@@ -300,7 +310,8 @@ final class MapSurface: NSView {
     (sender.representedObject as? () -> Void)?()
   }
   override func keyDown(with e: NSEvent) {
-    if window?.firstResponder === self, meetingShortcut?(e) == true { return }
+    if tourShortcut?(e) == true { return }
+    if window?.firstResponder === self, routeSpotlightShortcut(e) || meetingShortcut?(e) == true { return }
     if e.keyCode == 49, e.modifierFlags.intersection([.command,.option,.control]).isEmpty {
       setSpace(true); return
     }

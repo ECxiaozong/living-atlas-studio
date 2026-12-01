@@ -116,11 +116,11 @@ struct CanvasRelationFields: View {
           ForEach(MapRelation.allCases) { relation in
             Button(relation.label) { save(relation, note, false) }
           }
-          if kind.directed {
+          if edge.directed {
             Divider()
             Button(AtlasL10n.Canvas.互换方向) { save(kind, note, true) }
           }
-        } label: { Text(kind.label) }
+        } label: { Text(edge.label) }
           .fixedSize().help(AtlasL10n.Canvas.关系2)
         AtlasTextField(AtlasL10n.Canvas.关系说明, text: $note)
           .onSubmit { if note != edge.explanation { save(kind, note, false) } }
@@ -141,7 +141,7 @@ struct CanvasRelationFields: View {
       AtlasTextField(AtlasL10n.Canvas.关系说明, text: $note)
         .onSubmit { if note != edge.explanation { save(kind, note, false) } }
       HStack {
-        if kind.directed {
+        if edge.directed {
           Button(AtlasL10n.Canvas.互换方向) { save(kind, note, true) }.buttonStyle(AtlasChipButtonStyle())
         }
         Spacer()

@@ -29,13 +29,17 @@ import Testing
   private func window(_ session: Session) -> NSWindow {
     let host = NSHostingView(rootView: Workspace().environmentObject(session)
       .defaultAppStorage(session.defaults).preferredColorScheme(.light).ignoresSafeArea(.container, edges: .top))
-    let window = NSWindow(contentRect: CGRect(x: 40, y: 52, width: 1200, height: 696),
+    let frame = CGRect(x: 40, y: 52, width: 1200, height: 696)
+    let window = NSWindow(contentRect: frame,
       styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
     window.title = "Living Atlas"
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
+    host.sizingOptions = []
+    window.minSize = frame.size
     window.contentView = host
+    window.setFrame(frame, display: true)
     window.makeKeyAndOrderFront(nil)
     return window
   }
@@ -47,6 +51,27 @@ import Testing
   private func settle(_ window: NSWindow, _ milliseconds: Int = 310) async throws {
     try await Task.sleep(for: .milliseconds(milliseconds))
     window.contentView?.layoutSubtreeIfNeeded()
+  }
+
+  private func textEditor(in window: NSWindow, placeholder: String) async throws -> NSTextView {
+    @MainActor func field(in view: NSView) -> NSTextField? {
+      if let field = view as? NSTextField, field.isEditable, field.placeholderString == placeholder { return field }
+      for child in view.subviews {
+        if let input = field(in: child) { return input }
+      }
+      return nil
+    }
+    let host = try #require(window.contentView)
+    let deadline = ContinuousClock.now + .seconds(2)
+    while ContinuousClock.now < deadline {
+      host.layoutSubtreeIfNeeded()
+      if let input = field(in: host) {
+        if input.currentEditor() == nil { input.selectText(nil) }
+        if let editor = input.currentEditor() as? NSTextView { return editor }
+      }
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    throw AtlasStoreError.invalid("Missing editable field: \(placeholder)")
   }
 
   private func capture(_ window: NSWindow, _ name: String) async throws {
@@ -174,7 +199,7 @@ import Testing
       #expect(created.title == "新分组")
       #expect(try store.atlasMap().entries.filter { $0.regionID == created.id }.map(\.id).sorted() == [first.id, second.id].sorted())
       #expect(window.attachedSheet == nil)
-      let editor = try #require(window.firstResponder as? NSTextView)
+      let editor = try await textEditor(in: window, placeholder: AtlasL10n.Groups.分组名称)
       editor.selectAll(nil)
       editor.insertText("出航准备", replacementRange: NSRange(location: NSNotFound, length: 0))
       try await settle(window, 80)
@@ -205,29 +230,38 @@ import Testing
       session.openCanvasPalette()
       try await settle(window)
       try await capture(window, "03a-目录")
-      let search = try #require(window.firstResponder as? NSTextView)
+      let search = try await textEditor(in: window, placeholder: AtlasL10n.Canvas.搜索或执行命令)
       search.insertText("外部研究", replacementRange: NSRange(location: NSNotFound, length: 0))
       try await settle(window, 650)
       try await capture(window, "03b-正文与命令")
       session.commandPalette = false
       try await settle(window)
 
-      surface.box?(CGRect(x: 108, y: 174, width: 28, height: 24), false, true)
-      try await settle(window)
-      let firstRect = CGRect(x: 105, y: 162, width: CanvasFootprint.preview.width, height: CanvasFootprint.preview.height)
-      try pointer(window, in: surface, from: CGPoint(x: firstRect.maxX + 5, y: firstRect.midY),
-        to: CGPoint(x: 569, y: firstRect.midY))
+      let firstRect = try #require(surface.entranceFrame?(first.id))
+      let secondRect = try #require(surface.entranceFrame?(second.id))
+      surface.box?(CGRect(x: firstRect.midX - 4, y: firstRect.midY - 4, width: 8, height: 8), false, true)
+      let start = ConnectAnchorSide.trailing.point(on: firstRect, overhang: 5)
+      let windowPoint = surface.convert(start, to: nil)
+      @MainActor func hitHandle() -> Bool {
+        host.layoutSubtreeIfNeeded()
+        let hit = host.hitTest(host.superview?.convert(windowPoint, from: nil) ?? windowPoint)
+        return hit?.accessibilityLabel() == ConnectAnchorSide.trailing.label
+      }
+      let deadline = ContinuousClock.now + .seconds(2)
+      while !hitHandle() && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+      try #require(hitHandle(), "Expected the trailing connection handle at \(start) for \(firstRect)")
+      try pointer(window, in: surface, from: start, to: CGPoint(x: secondRect.midX, y: secondRect.midY))
       try await settle(window)
       try await capture(window, "05-拖线之后")
       let edge = try #require(try store.atlasMap().edges.first { $0.from == first.target && $0.to == second.target },
         "拖线结束后没有关系。\(session.error)")
       #expect(edge.label == "相关")
       #expect(window.attachedSheet == nil)
-      let middle = (firstRect.maxX + 545) / 2
+      let middle = (firstRect.maxX + secondRect.minX) / 2
       try pointer(window, in: surface, from: CGPoint(x: middle, y: firstRect.midY - 1))
       try await settle(window)
       try await capture(window, "05a-关系气泡")
-      try pointer(window, in: surface, from: CGPoint(x: middle + 100, y: firstRect.midY + 29))
+      try pointer(window, in: surface, from: CGPoint(x: middle + 100, y: firstRect.midY + 37))
       try await settle(window, 120)
       #expect(try store.atlasMap().edges.isEmpty)
       #expect(window.attachedSheet == nil)
@@ -405,7 +439,7 @@ import Testing
       let surface = try #require(native(MapSurface.self, in: content))
       try #require(host.backingScaleFactor == 2)
 
-      func bitmap() throws -> NSBitmapImageRep {
+      @MainActor func bitmap() throws -> NSBitmapImageRep {
         let image = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
         content.cacheDisplay(in: content.bounds, to: image)
         return image
@@ -413,7 +447,7 @@ import Testing
       func write(_ image: NSBitmapImageRep, _ name: String) throws {
         try #require(image.representation(using: .png, properties: [:])).write(to: out.appendingPathComponent(name + ".png"))
       }
-      func sequence(_ name: String, at offsets: [Int], trigger: () throws -> Void) async throws {
+      @MainActor func sequence(_ name: String, at offsets: [Int], trigger: () throws -> Void) async throws {
         let start = ContinuousClock.now
         try trigger()
         var frames = [(String, NSBitmapImageRep)]()
@@ -437,7 +471,7 @@ import Testing
         let json = try JSONSerialization.data(withJSONObject: records, options: [.prettyPrinted, .sortedKeys])
         try json.write(to: out.appendingPathComponent("镜头时间.json"), options: .atomic)
       }
-      func select(_ id: String) throws {
+      @MainActor func select(_ id: String) throws {
         let frame = try #require(surface.entranceFrame?(id))
         surface.box?(CGRect(x: frame.minX + 12, y: frame.minY + 10, width: 18, height: 19), false, true)
       }
@@ -512,7 +546,7 @@ import Testing
       try await settle(host, 600)
       let content = try #require(host.contentView)
       let surface = try #require(native(MapSurface.self, in: content))
-      func picture(_ name: String) throws {
+      @MainActor func picture(_ name: String) throws {
         let bitmap = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
         content.cacheDisplay(in: content.bounds, to: bitmap)
         try #require(bitmap.representation(using: .png, properties: [:])).write(to: out.appendingPathComponent(name + ".png"))
@@ -555,6 +589,7 @@ import Testing
         }
         try #require(document.write(to: file))
         let pdf = try store.importPDF(at: file, canvasPlacement: { original, parsed in
+          #expect(try store.pdfs().allSatisfy { $0.id != original.id })
           if parsed.pageCount == 1 {
             return try store.canvasPage(original, document: parsed, index: 0, at: .zero)
           }

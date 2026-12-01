@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 extension MapOverview {
   // MARK: - Command palette
 
-  private func commandPaletteItems() -> [CanvasCommandPalette.Item] {
+  func commandPaletteItems() -> [CanvasCommandPalette.Item] {
     var items: [CanvasCommandPalette.Item] = [
       .init(
         id: "cmd.ask", group: .command, title: AtlasL10n.Canvas.提问, subtitle: AtlasL10n.Canvas.在当前画布空白处展开问题面板,
@@ -23,6 +23,10 @@ extension MapOverview {
         run: { chooseMaterial() }
       ),
     ]
+    if canStartBoardTour {
+      items += CanvasCommandPalette.boardTourItems(
+        isActive: boardTour != nil, toggle: toggleBoardTour, byRegion: { startBoardTour(byRegion: true) })
+    }
     let disabled = LocalPluginRegistry.disabledIDs(in: s.defaults)
     for plugin in LocalPluginRegistry.discoverCommands() where !disabled.contains(plugin.id) {
       items.append(.init(
@@ -202,19 +206,39 @@ extension MapOverview {
     }
     items.append(.init(id: "cmd.canvas.create", group: .command, title: AtlasL10n.Boards.create,
       subtitle: nil, icon: "rectangle.badge.plus", shortcut: "⇧⌘N", keywords: "canvas", run: { s.canvasEditor = .create }))
-    if s.canvasViews.count > 1 {
-      for canvas in s.canvasViews where canvas.id != store.canvasID {
-        directory.append(.init(id: "canvas." + canvas.id, group: .command, title: canvas.title, subtitle: AtlasL10n.Boards.switchBoard,
-          icon: "rectangle.on.rectangle", shortcut: nil, keywords: AtlasL10n.Boards.switchBoard, run: { s.perform { try s.switchCanvas(canvas.id) } }))
-        for row in (try? store.canvasDirectory(viewID: canvas.id)) ?? [] {
-          directory.append(.init(id: row.id, group: row.isRegion ? .region : .entry, title: row.title, subtitle: canvas.title,
-            icon: row.isRegion ? "square.dashed" : "doc.text", shortcut: nil, keywords: canvas.title, run: {
-              s.perform { try s.switchCanvas(canvas.id, jump: row.isRegion ? .region(row.id) : .entry(row.id)) }
-            }))
-        }
+    let canvases = CanvasCommandPalette.canvasItems(s.canvasViews, current: store.canvasID) { id in
+      s.perform { try s.switchCanvas(id) }
+    }
+    for canvas in s.canvasViews where canvas.id != store.canvasID {
+      for row in (try? store.canvasDirectory(viewID: canvas.id)) ?? [] {
+        directory.append(.init(id: (row.isRegion ? "region." : "entry.") + row.id,
+          group: row.isRegion ? .region : .entry, title: row.title, subtitle: canvas.title,
+          icon: row.isRegion ? "square.dashed" : "doc.text", shortcut: nil, keywords: canvas.title, searchOnly: true,
+          run: { s.perform { try s.switchCanvas(canvas.id, jump: row.isRegion ? .region(row.id) : .entry(row.id)) } }))
       }
     }
-    return directory + items
+
+    let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+    func targetTitle(_ id: String) -> String? {
+      entriesByID[id].map(title) ?? regionTree.regions[id]?.title
+    }
+    let marks = CanvasCommandPalette.markItems(reviewMarks, targetTitle: targetTitle, open: jumpToReviewMark)
+    let stickers = CanvasCommandPalette.sketchItems(sketches, entries: entries, regions: regions,
+      cards: boardCards, targetTitle: targetTitle, open: jumpToSketch)
+    items += CanvasCommandPalette.workbenchItems(s.sidebarPlugins, open: s.openSidebarPlugin)
+    if canUseSpotlight {
+      items += CanvasCommandPalette.spotlightItems(isOpen: showsSpotlight, toggle: toggleSpotlight,
+        clear: resetSpotlight, apply: applySpotlight)
+    }
+    return canvases + marks + stickers + directory + items
+  }
+
+  private func jumpToSketch(_ bounds: CGRect) {
+    returnFromSearch()
+    if sourceReturn != nil { returnFromSource() }
+    guard let target = framedCamera(bounds, inset: 48, maxZoom: 1.15) else { return }
+    rememberLocation()
+    glideCamera(to: target)
   }
 
   @ViewBuilder var paletteOverlay: some View {
@@ -235,6 +259,7 @@ extension MapOverview {
         .onReceive(NotificationCenter.default.publisher(for: .atlasLocalPluginsChanged)) { _ in
           paletteItems = commandPaletteItems()
         }
+        .onChange(of: s.sidebarPlugins) { _, _ in paletteItems = commandPaletteItems() }
         .onDisappear { paletteItems = [] }
         .padding(.top, 64)
         .transition(AtlasMotion.surfaceTransition(reduceMotion, offsetY: -6))
@@ -255,7 +280,7 @@ extension MapOverview {
   private func configureSurface(_ v: MapSurface, area: @escaping (CGPoint) -> String) {
       coordinates.surface = v
       #if DEBUG
-      v.navigationTilesReady = { navigationTiles.isComplete }
+      v.navigationTilesReady = { navigationTiles.covers(gestureCamera.target ?? camera, viewport: canvasSize) }
       v.replayHover = trackHover
       #endif
       v.participatesInCanvasCommands = isVisible
@@ -305,6 +330,8 @@ extension MapOverview {
       }
       v.isPresenting = presentationMode.wrappedValue
       v.meetingShortcut = handleMeetingShortcut
+      v.spotlightShortcut = handleSpotlightShortcut
+      v.tourShortcut = boardTour == nil ? nil : handleBoardTourShortcut
       v.boardCanvasMenu = { [weak v] point in
         let menu = NSMenu()
         guard let v else { return menu }

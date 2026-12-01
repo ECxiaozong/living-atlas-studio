@@ -13,7 +13,9 @@ struct PresentationState {
   let selection: [String]
   let selectedRegions: Set<String>
   let unfolded: Set<String>
+  let foldedThreads: Set<String>
   let thread: String?
+  let preFocusCamera: MapCamera?
   let sketch: (tool: CanvasSketchTool, open: Bool)
   var index = 0
 }
@@ -242,7 +244,7 @@ extension MapOverview {
       if !event.isARepeat { togglePresentation() }
       return true
     }
-    guard modifiers.isEmpty else { return false }
+    guard modifiers.isEmpty, boardTour == nil else { return false }
     if presentationMode.wrappedValue {
       if (key == "k" || key == "l"), !event.isARepeat {
         sketchTool = (sketchTool == .laser) ? .select : .laser
@@ -336,7 +338,7 @@ extension MapOverview {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .zIndex(16)
     }
-    if presentationMode.wrappedValue {
+    if presentationMode.wrappedValue && boardTour == nil {
       let stops = presentationStops
       let index = min(presentation?.index ?? 0, max(0, stops.count - 1))
       HStack(spacing: 8) {
@@ -573,6 +575,11 @@ extension MapOverview {
     widgetReviewAction(mark)?()
   }
 
+  func jumpToReviewMark(_ mark: BoardReviewMark) {
+    if let openAnchor = widgetReviewAction(mark) { openAnchor() }
+    else { locateReviewMark(mark) }
+  }
+
   func locateReviewMark(_ mark: BoardReviewMark) {
     if let target = try? store.boardReviewTarget(mark.targetID), target.canvasID != store.canvasID {
       s.perform { try s.switchCanvas(target.canvasID, jump: .mark(mark)) }
@@ -723,23 +730,34 @@ extension MapOverview {
       restorePresentation()
       return
     }
-    interruptCameraGlide()
-    settleGestureCamera()
-    closeMeetingReview()
-    presentation = .init(camera: camera, selection: selection, selectedRegions: selectedRegions,
-      unfolded: directoryUnfolded, thread: focusedThread, sketch: (sketchTool, sketchBarOpen))
-    setThreadFocus(nil)
+    beginPresentation()
     selection = []
     selectedRegions = []
-    withAnimation(AtlasMotion.surface(reduceMotion)) { presentationMode.wrappedValue = true }
     framePresentationStep()
     focusLayout()
+  }
+
+  func beginPresentation() {
+    interruptCameraGlide(save: false)
+    settleGestureCamera()
+    persist()
+    closeMeetingReview()
+    presentation = .init(camera: camera, selection: selection, selectedRegions: selectedRegions,
+      unfolded: directoryUnfolded, foldedThreads: foldedThreads, thread: focusedThread,
+      preFocusCamera: preFocusCamera, sketch: (sketchTool, sketchBarOpen))
+    setThreadFocus(nil, moveCamera: false)
+    withAnimation(AtlasMotion.surface(reduceMotion)) { presentationMode.wrappedValue = true }
   }
 
   func restorePresentation() {
     guard let saved = presentation else { return }
     inlineWidgetCard = nil
     interruptCameraGlide(save: false)
+    settleGestureCamera()
+    if boardTour != nil { foldedThreads = saved.foldedThreads }
+    boardTour = nil
+    s.boardTourActive = false
+    tourError = nil
     presentation = nil
     closeMeetingReview()
     sketchTool = saved.sketch.tool
@@ -747,7 +765,8 @@ extension MapOverview {
     if sketchTool != .laser { sketchController.stopLaser() }
     directoryUnfolded = saved.unfolded
     update()
-    setThreadFocus(saved.thread)
+    setThreadFocus(saved.thread, moveCamera: false)
+    preFocusCamera = saved.preFocusCamera
     selection = saved.selection
     selectedRegions = saved.selectedRegions
     camera = saved.camera

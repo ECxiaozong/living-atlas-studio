@@ -73,7 +73,10 @@ enum MCPServer {
       if let i = arguments[key] as? Int { return Double(i) }
       return nil
     }
-    func flag(_ key: String) -> Bool? { arguments[key] as? Bool }
+    func flag(_ key: String) -> Bool? {
+      guard let value = arguments[key] as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
+      return value.boolValue
+    }
 
     switch name {
     case "list_workspaces":
@@ -98,8 +101,13 @@ enum MCPServer {
       if let f = flag("focus") { ipcParams["focus"] = .bool(f) }
     case "sync_board":
       ipcMethod = "board.sync"
+      guard ["apply", "prune_protected"].allSatisfy({ arguments[$0] == nil || flag($0) != nil }),
+        arguments["workspace"] == nil || str("workspace") != nil else {
+        return encodeError(id: id, code: -32602, message: AgentFault.invalid.message)
+      }
       if let bid = str("board_id") { ipcParams["board"] = .string(bid) }
       if let md = str("markdown") { ipcParams["markdown"] = .string(md) }
+      if let prune = flag("prune_protected") { ipcParams["prune-protected"] = .bool(prune) }
       if let r = str("relayout") { ipcParams["relayout"] = .string(r) }
       ipcParams["apply"] = .bool(flag("apply") ?? true)
       if let f = flag("focus") { ipcParams["focus"] = .bool(f) }
@@ -107,6 +115,17 @@ enum MCPServer {
       ipcMethod = "board.layout"
       if let bid = str("board_id") { ipcParams["board"] = .string(bid) }
       if let m = str("mode") { ipcParams["mode"] = .string(m) }
+    case "delete_board_region":
+      ipcMethod = "board.delete-region"
+      guard let board = str("board_id"), let key = str("key"),
+        arguments["workspace"] == nil || str("workspace") != nil,
+        arguments["canvas_id"] == nil || str("canvas_id") != nil,
+        arguments["force"] == nil || flag("force") != nil else {
+        return encodeError(id: id, code: -32602, message: AgentFault.invalid.message)
+      }
+      ipcParams = ["board": .string(board), "key": .string(key)]
+      if let canvas = str("canvas_id") { ipcParams["canvas"] = .string(canvas) }
+      if let force = flag("force") { ipcParams["force"] = .bool(force) }
     case "move_board_region":
       ipcMethod = "board.move"
       if let bid = str("board_id") { ipcParams["board"] = .string(bid) }
@@ -235,6 +254,7 @@ enum MCPServer {
       "inputSchema": schema(properties: [
         "board_id": ["type": "string"],
         "markdown": ["type": "string"],
+        "prune_protected": ["type": "boolean", "description": BoardCLIHelp.prune],
         "relayout": ["type": "string", "enum": ["auto", "all", "keep"]],
         "apply": ["type": "boolean"],
         "focus": ["type": "boolean"],
@@ -247,6 +267,14 @@ enum MCPServer {
         "board_id": ["type": "string"],
         "mode": ["type": "string", "enum": ["auto", "all"]],
       ], required: ["board_id"]),
+    ],
+    [
+      "name": "delete_board_region",
+      "description": BoardCLIHelp.deleteRegion,
+      "inputSchema": schema(properties: [
+        "board_id": ["type": "string"], "key": ["type": "string"], "canvas_id": ["type": "string"],
+        "workspace": ["type": "string"], "force": ["type": "boolean"], "request_id": ["type": "string"],
+      ], required: ["board_id", "key"]),
     ],
     [
       "name": "move_board_region",

@@ -7,59 +7,80 @@ enum AtlasPalette {
       blue: Double(rgb & 255) / 255)
   }
 
-  static let ink = AtlasTheme.current.color(.ink, default: color(0x252C31))
-  static let blueInk = AtlasTheme.current.color(.accent, default: color(0x2A4C5D))
-  static let blueInkHover = color(0x203E4E)
-  static let umber = AtlasTheme.current.color(.secondaryInk, default: color(0x776149))
-  static let line = AtlasTheme.current.color(.line, default: color(0xBEA88B))
-  static let gold = color(0xC59E5F)
-  static let brass = color(0xC59B5F)
-  static let linkGold = color(0xA67C37)
+  static func adaptive(_ light: UInt32, _ dark: UInt32, role: AtlasTheme.Role? = nil) -> Color {
+    Color(nsColor: AtlasTheme.adaptiveColor(light: role.flatMap(AtlasTheme.current.nativeColor) ?? AtlasTheme.srgb(light), dark: dark))
+  }
 
-  static let titlePaper = color(0xF4EFE6)
+  static func adaptive(red: CGFloat, green: CGFloat, blue: CGFloat, dark: UInt32) -> Color {
+    Color(nsColor: AtlasTheme.adaptiveColor(light: NSColor(srgbRed: red, green: green, blue: blue, alpha: 1), dark: dark))
+  }
+
+  static let ink = adaptive(0x252C31, WarmObsidian.ink, role: .ink)
+  static let blueInk = adaptive(0x2A4C5D, WarmObsidian.blueInk, role: .accent)
+  static let blueInkHover = adaptive(0x203E4E, 0xA4C8DD)
+  static let umber = adaptive(0x776149, WarmObsidian.umber, role: .secondaryInk)
+  static let line = adaptive(0xBEA88B, WarmObsidian.line, role: .line)
+  static let gold = adaptive(0xC59E5F, WarmObsidian.gold)
+  static let brass = adaptive(0xC59B5F, WarmObsidian.gold)
+  static let linkGold = adaptive(0xA67C37, WarmObsidian.gold)
+
+  static let titlePaper = adaptive(0xF4EFE6, WarmObsidian.paperHeader)
   static let navy = color(0x1B2735)
   static let rail = color(0x1F2B38)
   static let railActive = color(0xB8925A)
   static let railActiveText = color(0xF1DBB0)
-  static let railLine = color(0xDED6C8)
-  static let railInk = color(0x6E685E)
-  static let cardLine = color(0xD9D0C0)
+  static let railLine = adaptive(0xDED6C8, WarmObsidian.line)
+  static let railInk = adaptive(0x6E685E, WarmObsidian.umber)
+  static let cardLine = adaptive(0xD9D0C0, WarmObsidian.line)
   static let shadowInk = color(0x1C2430)
 
-  static let cream = color(0xF5EFE2)
-  static let paper = AtlasTheme.current.color(.paper, default: color(0xFFFDF8))
-  static let paperHeader = color(0xF1EADB)
-  static let paperInset = AtlasTheme.current.color(.inset, default: color(0xF5EFE1))
-  static let barFill = color(0xF9F5EB)
+  static let cream = adaptive(0xF5EFE2, WarmObsidian.cream)
+  static let paper = adaptive(0xFFFDF8, WarmObsidian.paper, role: .paper)
+  static let paperHeader = adaptive(0xF1EADB, WarmObsidian.paperHeader)
+  static let paperInset = adaptive(0xF5EFE1, WarmObsidian.paperHeader, role: .inset)
+  static let barFill = adaptive(0xF9F5EB, WarmObsidian.barFill)
+  static let paperSheen = adaptive(0xFFFFFF, 0x36414B)
+  static let historicalPaper = adaptive(red: 0.969, green: 0.945, blue: 0.898, dark: 0x2D2C2B)
+  static let earlierLeaf = adaptive(red: 0.945, green: 0.914, blue: 0.855, dark: 0x292623)
+  static let previousLeaf = adaptive(red: 0.965, green: 0.937, blue: 0.882, dark: 0x332E29)
 
   // Semantic badge inks
-  static let stickyPaper = color(0xFEF5D8)
-  static let stickyLine = color(0xDEC486)
-  static let terracotta = Color(red: 0.694, green: 0.357, blue: 0.255)   // #B15B41 PDF stamp
-  static let sage = Color(red: 0.306, green: 0.431, blue: 0.365)         // #4E6E5D idea / note stamp
+  static let stickyPaper = adaptive(0xFEF5D8, 0x332E25)
+  static let stickyLine = adaptive(0xDEC486, 0x79664A)
+  static let terracotta = adaptive(red: 0.694, green: 0.357, blue: 0.255, dark: WarmObsidian.terracotta)
+  static let sage = adaptive(red: 0.306, green: 0.431, blue: 0.365, dark: WarmObsidian.sage)
+  static let ochre = adaptive(red: 0.49, green: 0.36, blue: 0.18, dark: WarmObsidian.ochre)
+  static let plum = adaptive(red: 0.41, green: 0.33, blue: 0.47, dark: WarmObsidian.plum)
 
   struct RegionStyle {
+    // Stroke, territory fill, badge ink, badge paper, root paper.
+    typealias Colors = (UInt32, UInt32, UInt32, UInt32, UInt32)
     let fill: Color
     let stroke: Color
     let badgeBg: Color
     let badgeInk: Color
     let root: Color
 
-    init(_ stroke: UInt32, _ fill: UInt32, _ ink: UInt32, _ paper: UInt32, _ root: UInt32) {
-      self.stroke = color(stroke)
-      self.fill = color(fill)
-      self.badgeInk = color(ink)
-      self.badgeBg = color(paper)
-      self.root = color(root)
+    init(light: Colors, dark: Colors) {
+      self.stroke = adaptive(light.0, dark.0)
+      self.fill = adaptive(light.1, dark.1)
+      self.badgeInk = adaptive(light.2, dark.2)
+      self.badgeBg = adaptive(light.3, dark.3)
+      self.root = adaptive(light.4, dark.4)
     }
   }
 
   static let regionStyles = [
-    RegionStyle(0x467491, 0x5E98BA, 0x264D66, 0xECF3F6, 0xDCEAF1),
-    RegionStyle(0x407E74, 0x56A195, 0x22564E, 0xEAF3F0, 0xD9EAE4),
-    RegionStyle(0xA6743D, 0xCC9552, 0x734B1D, 0xF9F0E0, 0xF1E2C8),
-    RegionStyle(0x73608E, 0x927CB3, 0x4A3A63, 0xF2EEF6, 0xE6DFEE),
-    RegionStyle(0xAE6456, 0xCF7D6D, 0x7A3A2E, 0xF9EEE9, 0xF2DFD7),
+    RegionStyle(light: (0x467491, 0x5E98BA, 0x264D66, 0xECF3F6, 0xDCEAF1),
+                dark: (0x8BB8D4, 0x4A718B, 0xBCD6E6, 0x293A47, 0x2D4353)),
+    RegionStyle(light: (0x407E74, 0x56A195, 0x22564E, 0xEAF3F0, 0xD9EAE4),
+                dark: (0x91C4B7, 0x487D72, 0xB5DCD0, 0x263B36, 0x2B453E)),
+    RegionStyle(light: (0xA6743D, 0xCC9552, 0x734B1D, 0xF9F0E0, 0xF1E2C8),
+                dark: (0xDAB581, 0x8B673D, 0xEAD0A7, 0x3A3328, 0x453929)),
+    RegionStyle(light: (0x73608E, 0x927CB3, 0x4A3A63, 0xF2EEF6, 0xE6DFEE),
+                dark: (0xC6ADD9, 0x745D86, 0xD8C4E7, 0x372F40, 0x41354E)),
+    RegionStyle(light: (0xAE6456, 0xCF7D6D, 0x7A3A2E, 0xF9EEE9, 0xF2DFD7),
+                dark: (0xE4A08D, 0x8A554A, 0xECC0B2, 0x3E302D, 0x4C3632)),
   ]
 
   static func regionStyle(for key: String) -> RegionStyle {
@@ -406,6 +427,7 @@ extension View {
 }
 
 struct PaperSurface: ViewModifier {
+  @Environment(\.colorScheme) private var colorScheme
   var cornerRadius: CGFloat = 12
   var elevated: Bool = false
   var lifted: Bool = false
@@ -413,10 +435,7 @@ struct PaperSurface: ViewModifier {
 
   func body(content: Content) -> some View {
     let outline = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-    let basePaper: Color = {
-      if historical { return Color(red: 0.969, green: 0.945, blue: 0.898) }
-      return AtlasPalette.paper
-    }()
+    let basePaper = historical ? AtlasPalette.historicalPaper : AtlasPalette.paper
     content
       .background {
         ZStack {
@@ -424,9 +443,10 @@ struct PaperSurface: ViewModifier {
           // Tactile rag-paper fiber grain — warm book-leaf feel while keeping typography crisp
           AtlasArt.paper
             .resizable(resizingMode: .tile)
-            .opacity(historical ? 0.16 : (elevated ? 0.10 : 0.13))
+            .opacity(colorScheme == .dark ? 0.035 : (historical ? 0.16 : (elevated ? 0.10 : 0.13)))
           LinearGradient(
-            colors: [.white.opacity(elevated ? 0.42 : 0.26), .clear, AtlasPalette.line.opacity(historical ? 0.11 : 0.07)],
+            colors: [AtlasPalette.paperSheen.opacity(elevated ? 0.42 : 0.26), .clear,
+              AtlasPalette.line.opacity(historical ? 0.11 : 0.07)],
             startPoint: .top,
             endPoint: .bottom
           )
@@ -438,10 +458,11 @@ struct PaperSurface: ViewModifier {
           outline.strokeBorder(
             historical
               ? AtlasPalette.umber.opacity(0.64)
-              : Color(red: 0.655, green: 0.560, blue: 0.445).opacity(elevated ? 0.78 : 0.68),
+              : AtlasPalette.adaptive(red: 0.655, green: 0.560, blue: 0.445, dark: WarmObsidian.line)
+                .opacity(elevated ? 0.78 : 0.68),
             lineWidth: elevated ? 1.05 : 0.95
           )
-          outline.inset(by: 1).strokeBorder(.white.opacity(elevated ? 0.62 : 0.45), lineWidth: 0.75)
+          outline.inset(by: 1).strokeBorder(AtlasPalette.paperSheen.opacity(elevated ? 0.62 : 0.45), lineWidth: 0.75)
         }
         .allowsHitTesting(false)
       }
@@ -450,11 +471,11 @@ struct PaperSurface: ViewModifier {
         if historical {
           ZStack {
             outline
-              .fill(Color(red: 0.945, green: 0.914, blue: 0.855))
+              .fill(AtlasPalette.earlierLeaf)
               .overlay { outline.strokeBorder(AtlasPalette.umber.opacity(0.34), lineWidth: 0.8) }
               .offset(x: 4, y: 4)
             outline
-              .fill(Color(red: 0.965, green: 0.937, blue: 0.882))
+              .fill(AtlasPalette.previousLeaf)
               .overlay { outline.strokeBorder(AtlasPalette.umber.opacity(0.38), lineWidth: 0.8) }
               .offset(x: 2, y: 2)
           }
@@ -497,7 +518,7 @@ struct PaperButton: ButtonStyle {
         .padding(.horizontal, compact ? 10 : 13)
         .frame(minHeight: compact ? 26 : 30)
         .foregroundStyle(quietPrimary ? AtlasPalette.umber
-          : primary ? Color(red: 0.988, green: 0.976, blue: 0.949) : AtlasPalette.ink)
+          : primary ? AtlasPalette.adaptive(red: 0.988, green: 0.976, blue: 0.949, dark: WarmObsidian.cream) : AtlasPalette.ink)
         .background {
           if quietPrimary {
             shape.fill(LinearGradient(colors: [AtlasPalette.paper, AtlasPalette.paperHeader],
@@ -596,7 +617,7 @@ struct AtlasBookButtonStyle: ButtonStyle {
         .background {
           Capsule().fill(LinearGradient(colors: brass
             ? [AtlasPalette.color(active ? 0x97713D : 0x80613B), AtlasPalette.color(0x5A422B)]
-            : [AtlasPalette.paper, active ? AtlasPalette.color(0xDCE8E8) : AtlasPalette.paperHeader],
+            : [AtlasPalette.paper, active ? AtlasPalette.adaptive(0xDCE8E8, WarmObsidian.selection) : AtlasPalette.paperHeader],
             startPoint: .top, endPoint: .bottom))
         }
         .overlay {
@@ -758,7 +779,7 @@ struct AtlasGlassCapsule: View {
     Capsule().fill(AtlasPalette.barFill.opacity(opacity))
       .overlay {
         Capsule().strokeBorder(LinearGradient(
-          colors: [.white.opacity(0.98), AtlasPalette.railLine.opacity(0.8)],
+          colors: [AtlasPalette.paperSheen.opacity(0.98), AtlasPalette.railLine.opacity(0.8)],
           startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
       }
       .shadow(color: AtlasPalette.shadowInk.opacity(0.10), radius: 3, y: 1)
@@ -786,7 +807,7 @@ struct AtlasKindBadge: View {
       case .pdf:
         Text("PDF")
           .font(.system(size: 9.5, weight: .bold, design: .serif))
-          .foregroundStyle(.white)
+          .foregroundStyle(AtlasPalette.adaptive(0xFFFFFF, WarmObsidian.cream))
           .padding(.horizontal, 5.5)
           .padding(.vertical, 2)
           .background(AtlasPalette.terracotta, in: RoundedRectangle(cornerRadius: 3.5, style: .continuous))

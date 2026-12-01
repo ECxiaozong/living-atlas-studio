@@ -496,7 +496,7 @@ extension MapOverview {
     if let inspected, !showsEdge(inspected) { self.inspected = nil }
   }
 
-  func setThreadFocus(_ id: String?) {
+  func setThreadFocus(_ id: String?, moveCamera: Bool = true) {
     guard id != focusedThread else { return }
     let before = focusedScope
     if before == nil, id != nil { preFocusCamera = gestureCamera.target ?? camera }
@@ -504,7 +504,7 @@ extension MapOverview {
       focusedThread = id
       refreshThreads()
     }
-    if let scope = focusedScope ?? before {
+    if moveCamera, let scope = focusedScope ?? before {
       let subject = entries.filter { scope.contains($0.id) && showsEntrance($0.id) }
       let bounds = subject.reduce(CGRect.null) { $0.union(reserved($1)) }
       if id != nil, let target = framedCamera(bounds, inset: 70, maxZoom: 1.1) {

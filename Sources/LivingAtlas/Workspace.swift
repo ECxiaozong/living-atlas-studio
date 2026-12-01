@@ -32,6 +32,7 @@ struct Workspace: View {
   @ViewState private var canvasAction: CanvasAction?
   @ViewState private var canvasOrganization = false
   @ViewState private var canvasPresentation = false
+  @ViewState private var boardSpotlightOpen = false
   @ViewState private var libraryArea = Session.Area.library
 
   @ViewState private var pendingRelationVisit: RelationEntranceVisit?
@@ -84,7 +85,8 @@ struct Workspace: View {
             MapOverview(s: s, store: store, action: $canvasAction, importChat: { panel = .chat },
               externalResearch: { panel = .research }, canvasSearch: $s.fullCanvasSearch,
               canvasOrganization: $canvasOrganization, requestedRun: $requestedCanvasRun,
-              relationVisit: $requestedRelationVisit, isVisible: s.area == .overview, presentationMode: $canvasPresentation)
+              relationVisit: $requestedRelationVisit, isVisible: s.area == .overview, presentationMode: $canvasPresentation,
+              spotlightOpen: $boardSpotlightOpen)
               .id(store.workspaceID + "." + store.canvasID)
               .safeAreaInset(edge: .top, alignment: .leading, spacing: 0) {
                 if s.canvasViews.count > 1 && !canvasPresentation {
@@ -162,6 +164,11 @@ struct Workspace: View {
       if area != .overview { canvasPresentation = false }
     }
     .onChange(of: s.store?.workspaceID) { _, _ in canvasOrganization = false; s.commandPalette = false; canvasPresentation = false; sourceSelection = nil; requestedCanvasRun = nil; pendingRelationVisit = nil; requestedRelationVisit = nil }
+    .onChange(of: s.store.map { $0.workspaceID + "." + $0.canvasID }) { _, _ in
+      boardSpotlightOpen = false
+      canvasPresentation = false
+      s.boardTourActive = false
+    }
     .sheet(item: $s.citationList) { list in
       if let store = s.store { CanvasCitationPanel(store: store, citations: list.citations) }
     }
@@ -318,6 +325,18 @@ struct Workspace: View {
         Text(s.saving).font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
       }
       UpdateReadyBanner(updater: s.updater, compact: narrow)
+      if s.store != nil && s.area == .overview {
+        let label = boardSpotlightOpen ? AtlasL10n.Spotlight.hide : AtlasL10n.Spotlight.show
+        Button { boardSpotlightOpen.toggle() } label: {
+          Image(systemName: "line.3.horizontal.decrease")
+            .font(.system(size: 12, weight: .medium))
+        }
+        .buttonStyle(TopBarPillButtonStyle(active: boardSpotlightOpen))
+        .keyboardShortcut("l", modifiers: [.command, .shift])
+        .accessibilityLabel(label).help(label)
+        .accessibilityIdentifier("canvas.spotlight.toggle")
+        .disabled(s.commandPalette)
+      }
       if s.store != nil {
         Button { s.openCanvasPalette() } label: {
           HStack(spacing: 8) {
@@ -362,10 +381,10 @@ struct Workspace: View {
         // Luminous ink-to-parchment watercolor skyline transition (deep maritime left anchor -> sunlit parchment right sky)
         LinearGradient(
           stops: [
-            .init(color: AtlasPalette.color(0x192635), location: 0),
-            .init(color: AtlasPalette.color(0x253C50), location: 0.33),
-            .init(color: AtlasPalette.color(0x5B7382), location: 0.47),
-            .init(color: AtlasPalette.color(0xDDD3BF), location: 0.68),
+            .init(color: AtlasPalette.adaptive(0x192635, 0x1B2630), location: 0),
+            .init(color: AtlasPalette.adaptive(0x253C50, 0x263541), location: 0.33),
+            .init(color: AtlasPalette.adaptive(0x5B7382, 0x2D3C48), location: 0.47),
+            .init(color: AtlasPalette.adaptive(0xDDD3BF, WarmObsidian.paperHeader), location: 0.68),
             .init(color: AtlasPalette.cream, location: 1),
           ],
           startPoint: .leading,

@@ -1,3 +1,4 @@
+import LocalAuthentication
 import Foundation
 import Security
 import Testing
@@ -35,14 +36,12 @@ import Testing
   @Test(.enabled(if:ProcessInfo.processInfo.environment["ATLAS_PUBLIC_RESEARCH_CHECK"]=="1"))
   func publicSearchAndFetch()async throws {
     // Both opt-in cases use public documentation and the application's saved credential.
-    var previous=DarwinBoolean(true)
-    SecKeychainGetUserInteractionAllowed(&previous)
-    SecKeychainSetUserInteractionAllowed(false)
-    defer {SecKeychainSetUserInteractionAllowed(previous.boolValue)}
+    let context = LAContext()
+    context.interactionNotAllowed = true
     let item:[String:Any]=[kSecClass as String:kSecClassGenericPassword,
       kSecAttrService as String:"LivingAtlas.ModelCredential",
       kSecAttrAccount as String:"https://api.deepseek.com/chat/completions",
-      kSecReturnData as String:true,kSecUseAuthenticationUI as String:kSecUseAuthenticationUIFail]
+      kSecReturnData as String:true,kSecUseAuthenticationContext as String:context]
     var raw:CFTypeRef?
     let status=SecItemCopyMatching(item as CFDictionary,&raw)
     guard status==errSecSuccess,let data=raw as? Data,let key=String(data:data,encoding:.utf8) else {throw ServiceError.keychain(status)}

@@ -116,7 +116,7 @@ struct AssistantLocalCommands: View {
 
   private var exampleChips: [(label: String, prompt: String)] {
     guard let first = choices.first(where: { !$0.title.isEmpty }) else { return [] }
-    let title = "《" + first.title + "》"
+    let title = AtlasL10n.Collaborator.readDocument(first.title)
     var examples = [(AtlasL10n.Organize.打开(title), AtlasL10n.Organize.打开(title))]
     if let other = choices.first(where: { !$0.title.isEmpty && $0.title != first.title }) {
       let move = AtlasL10n.Organize.把移到右侧(title, other.title)

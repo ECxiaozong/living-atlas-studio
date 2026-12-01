@@ -1,3 +1,4 @@
+import LocalAuthentication
 import AppKit
 import CryptoKit
 import Foundation
@@ -253,7 +254,7 @@ private let frozenFingerprint = "8fa76fe7014a9e91dc93f47e0be903ecdf5e3e07387c2a1
     #expect(exact.map(\.id) == [archiveHit.id])
     #expect(supplemented.first?.id == archiveHit.id)
     #expect(supplemented.dropFirst().contains { $0.text.contains("ViewModel") })
-    let hash = try await store.database.read { db in
+    let hash = try await store.database.read { [archiveOnly] db in
       try #require(try store.searchEntities(db, scope: archiveOnly, version: archiveHit.versionID).first?.asset)
     }
     let asset = directory.appendingPathComponent("assets/\(hash.prefix(2))/\(hash)")
@@ -370,16 +371,14 @@ private let frozenFingerprint = "8fa76fe7014a9e91dc93f47e0be903ecdf5e3e07387c2a1
     } else {
       profile = try ProviderProfile(address: "https://api.deepseek.com", model: "deepseek-flash")
       // Test binaries are independently signed. Refuse an interactive login-keychain ACL prompt.
-      var prior = DarwinBoolean(true)
-      _ = SecKeychainGetUserInteractionAllowed(&prior)
-      SecKeychainSetUserInteractionAllowed(false)
-      defer { SecKeychainSetUserInteractionAllowed(prior.boolValue) }
+      let context = LAContext()
+      context.interactionNotAllowed = true
       var item: CFTypeRef?
       let status = SecItemCopyMatching(
         [
           kSecClass: kSecClassGenericPassword, kSecAttrService: "LivingAtlas.ModelCredential",
           kSecAttrAccount: profile.endpoint.absoluteString, kSecReturnData: true,
-          kSecUseAuthenticationUI: kSecUseAuthenticationUIFail,
+          kSecUseAuthenticationContext: context,
         ] as CFDictionary, &item)
       guard status == errSecSuccess, let keyData = item as? Data else {
         throw AtlasStoreError.invalid("无法无交互获取专属服务凭据，OSStatus \(status)。")

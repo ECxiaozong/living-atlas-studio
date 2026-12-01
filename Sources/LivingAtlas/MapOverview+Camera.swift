@@ -117,7 +117,7 @@ extension MapOverview {
       camera = next
       return
     }
-    if inlineWidgetCard == nil, highlightedWidgetCardID == nil,
+    if !spotlightActive, inlineWidgetCard == nil, highlightedWidgetCardID == nil,
        navigationTiles.covers(next, viewport: canvasSize), selection.isEmpty, selectedRegions.isEmpty,
        sketches.isEmpty, reviewByTarget.isEmpty, boardReview == nil, foldedThreads.isEmpty,
        focusedScope == nil, editingRegion == nil, boardRevealOrder.isEmpty, !sketchBarOpen,
@@ -213,15 +213,17 @@ extension MapOverview {
       })
   }
 
-  func framedCamera(_ bounds: CGRect, inset: Double, maxZoom: Double, overview: Bool = false) -> MapCamera? {
+  func framedCamera(_ bounds: CGRect, inset: Double, maxZoom: Double, overview: Bool = false,
+                    bottomClearance: Double = 0) -> MapCamera? {
+    let height = canvasSize.height - bottomClearance
     guard !bounds.isNull, bounds.width > 0, bounds.height > 0, canvasSize.width > 2 * inset,
-      canvasSize.height > 2 * inset else { return nil }
+      height > 2 * inset else { return nil }
     var next = camera
     next.overview = overview
-    next.zoom = min(maxZoom, (canvasSize.width - 2 * inset) / bounds.width, (canvasSize.height - 2 * inset) / bounds.height)
+    next.zoom = min(maxZoom, (canvasSize.width - 2 * inset) / bounds.width, (height - 2 * inset) / bounds.height)
     next.overviewFloor = next.zoom < MapCamera.minimumZoom ? next.zoom : nil
     next.x = canvasSize.width / 2 - bounds.midX * next.zoom
-    next.y = canvasSize.height / 2 - bounds.midY * next.zoom
+    next.y = height / 2 - bounds.midY * next.zoom
     return next
   }
 
@@ -263,7 +265,7 @@ extension MapOverview {
 
   func saveCamera(_ pose: MapCamera) {
     guard s.canvasViews.contains(where: { $0.id == store.canvasID }) || s.canvasViews.isEmpty else { return }
-    guard !presentationMode.wrappedValue else { return }
+    guard !presentationMode.wrappedValue, boardTour == nil else { return }
     s.perform { try store.saveViewState(pose, key: "map.camera") }
   }
 
@@ -369,7 +371,7 @@ extension MapOverview {
     glideCamera(to: next, duration: 0.42)
   }
 
-  func overviewCards(_ candidates: [MapEntry]) -> some View {
+  func overviewCards(_ candidates: [MapEntry], spotlight: Set<String>?) -> some View {
     ForEach(candidates.filter { $0.id != inlineWidgetCard?.id }) { entry in
       let rect = overviewRect(entry)
       let width = rect.width, height = rect.height
@@ -405,7 +407,8 @@ extension MapOverview {
       .buttonStyle(.plain)
       .onHover { trackHover(entry.id, inside: $0) }
       .accessibilityLabel(AtlasL10n.Canvas.locateCard(title(entry)))
-      .opacity(boardRevealOrder[entry.id] != nil ? 0 : threadOpacity(entry.id))
+      .boardSpotlight(spotlight?.contains(entry.id))
+      .opacity(boardRevealOrder[entry.id] != nil ? 0 : spotlight == nil ? threadOpacity(entry.id) : 1)
       .overlay { if highlightedWidgetCardID == entry.id { PluginWidgetFocusHalo() } }
       .overlay(alignment: .bottomTrailing) {
         if width >= 46, height >= 26, let card = presentedWidget(for: entry) {

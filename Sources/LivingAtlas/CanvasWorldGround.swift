@@ -36,7 +36,7 @@ struct CanvasWorldGround: View, Equatable {
 
       if zoom >= 0.15 {
         var paper = context
-        paper.opacity = 0.14
+        paper.opacity = context.environment.colorScheme == .dark ? 0.035 : 0.14
         paper.fill(Path(viewport), with: .tiledImage(AtlasArt.atlas, origin: projection.origin, scale: zoom))
       }
 

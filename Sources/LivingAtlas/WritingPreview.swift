@@ -360,6 +360,8 @@ struct WritingPreview: NSViewRepresentable {
     web.stopLoading()
   }
   func updateNSView(_ web: WKWebView, context: Context) {
+    let appearance = AtlasAppearance(context.environment.colorScheme).appKitAppearance
+    if web.appearance?.name != appearance?.name { web.appearance = appearance }
     if abs(web.pageZoom - zoom) > 0.001 { web.pageZoom = zoom }
     let c = context.coordinator
     let readingKey =

@@ -2,6 +2,14 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  public enum ActionBrief {
+    public static let title = tr("actionBrief.title")
+    static let decisions = tr("actionBrief.decisions")
+    static let openReviews = tr("actionBrief.openReviews")
+    static let stickers = tr("actionBrief.stickers")
+    static let draftTag = tr("actionBrief.draftTag")
+  }
+
   enum Craft {
     static let align = tr("craft.align")
     static let duplicate = tr("craft.duplicate")
@@ -51,6 +59,7 @@ public enum CoreL10n {
   }
 
   enum Collaborator {
+    static func pageMarker(_ number: Int) -> String { tr("collaborator.pageMarker", number) }
     static let toolLimit = tr("collaborator.toolLimit")
     static let invalid = tr("collaborator.invalid")
     static let stale = tr("collaborator.stale")
@@ -70,6 +79,33 @@ public enum CoreL10n {
   }
 
   public enum Plugins {
+    public static let packageFile = tr("plugins.packageFile")
+    public static let packageLimit = tr("plugins.packageLimit")
+    public static let packageDigest = tr("plugins.packageDigest")
+    public static let packageRoot = tr("plugins.packageRoot")
+    public static let packageVersion = tr("plugins.packageVersion")
+    public static let packagePath = tr("plugins.packagePath")
+    public static let expandedLimit = tr("plugins.expandedLimit")
+    public static let httpsRequired = tr("plugins.httpsRequired")
+    public static let downloadFailed = tr("plugins.downloadFailed")
+    public static let transferLimit = tr("plugins.transferLimit")
+    public static let registryInvalid = tr("plugins.registryInvalid")
+    public static let studioAuthor = tr("plugins.studioAuthor")
+    public static let timerName = tr("plugins.timerName")
+    public static let timerShort = tr("plugins.timerShort")
+    public static let timerSummary = tr("plugins.timerSummary")
+    public static let timerTopic = tr("plugins.timerTopic")
+    public static let timerDefaultTopic = tr("plugins.timerDefaultTopic")
+    public static let timerMinutes = tr("plugins.timerMinutes")
+    public static let timerStart = tr("plugins.timerStart")
+    public static let timerPause = tr("plugins.timerPause")
+    public static let timerReset = tr("plugins.timerReset")
+    public static let timerScore = tr("plugins.timerScore")
+    public static let timerConclusion = tr("plugins.timerConclusion")
+    public static let timerRecord = tr("plugins.timerRecord")
+    public static let timerUnbound = tr("plugins.timerUnbound")
+    public static let timerRecorded = tr("plugins.timerRecorded")
+    public static let timerRecordFailed = tr("plugins.timerRecordFailed")
     public static let sampleWidgetName = tr("boards.sampleWidgetName")
     public static let sampleWidgetDescription = tr("plugins.sampleWidgetDescription")
     public static let sampleCommandName = tr("plugins.sampleCommandName")
@@ -98,6 +134,9 @@ public enum CoreL10n {
   }
 
   enum Boards {
+    static let deleteRegion = tr("boards.deleteRegion")
+    static func retainedGroup(_ title: String) -> String { tr("boards.retainedGroup", title) }
+    static func unresolvedBeforeRemoval(_ count: Int) -> String { tr("boards.unresolvedBeforeRemoval", count) }
     static let widgetUnavailable = tr("boards.widgetUnavailable")
     static let widgetCardNotFound = tr("boards.widgetCardNotFound")
     static func widgetNotInstalled(_ id: String) -> String { tr("boards.widgetNotInstalled", id) }
@@ -130,12 +169,14 @@ public enum CoreL10n {
     return LocalizationCatalog(bundle: .module)
   }()
 
+  static var language: String { catalog.language }
+
   private static func tr(_ key: String, _ args: CVarArg...) -> String {
     catalog.text(key, arguments: args)
   }
 
-  public static func verifyResources(inside directory: URL? = nil) throws -> Int {
-    try catalog.verify(inside: directory)
+  public static func verifyResources(inside directory: URL? = nil, language: String? = nil) throws -> Int {
+    try catalog.verify(inside: directory, language: language)
   }
 
   enum Errors {

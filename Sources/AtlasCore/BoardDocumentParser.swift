@@ -10,8 +10,9 @@ public enum BoardDocumentParser {
     var text = raw.trimmingCharacters(in: .whitespaces), tags: [BoardTag] = []
     while let token = text.prefixMatch(of: #/^\[([^\]]+)\]\s*/#) {
       let name = token.1.uppercased() == "TODO" ? "待定" : String(token.1)
-      guard let tag = BoardTag.presets.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { break }
-      if !tags.contains(tag) { tags.append(tag) }
+      guard let tag = BoardTag.presets.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame })
+        ?? BoardTag.statusPill(forCell: name) else { break }
+      tags = BoardTag.applying(tag, to: tags)
       text = String(text[token.range.upperBound...])
     }
     return (text, tags)

@@ -127,6 +127,8 @@ final class Session: ObservableObject {
   @Published var assistantGroup: String?
   @Published var assistantUnpinned = false
   @Published var presentationRequest: UUID?
+  @Published var boardTourRequest: UUID?
+  @Published var boardTourActive = false
   @Published var assistantPresentation = false
   @Published var assistantArrival: AssistantArrival?
   var assistantWidth: CGFloat = 360
@@ -147,7 +149,7 @@ final class Session: ObservableObject {
   func conversation(for store: AtlasStore) -> BoardConversation {
     let key = ConversationKey(directory: store.directory, workspace: store.workspaceID, canvas: store.canvasID)
     if let existing = conversations[key] { return existing }
-    let thread = BoardConversation()
+    let thread = BoardConversation(store: store)
     conversations[key] = thread
     return thread
   }
@@ -207,7 +209,9 @@ final class Session: ObservableObject {
       }
       guard let oldValue, oldValue.canvasID != store?.canvasID || !oldValue.sharesWorkspace(with: store) else { return }
       let key = ConversationKey(directory: oldValue.directory, workspace: oldValue.workspaceID, canvas: oldValue.canvasID)
-      conversations[key]?.reset()
+      if let previous = conversations[key], previous.stop(), previous.messages.isEmpty {
+        conversations.removeValue(forKey: key)
+      }
     }
   }
   @Published var canvasViews = [AtlasCanvasView]()
@@ -270,23 +274,34 @@ final class Session: ObservableObject {
     settings = true
   }
   @Published var settings = false
+  @Published var appearancePreference: AtlasAppearancePreference {
+    didSet {
+      defaults.set(appearancePreference.rawValue, forKey: AtlasAppearancePreference.defaultsKey)
+      if let application { appearancePreference.apply(to: application) }
+    }
+  }
   @Published var returnToQuestion = false { didSet { persistDesktop() } }
   @Published var active: Set<String> = []
   @Published var profile: ProviderProfile?
   private var handles: [String: Task<Void, Never>] = [:]
   private var stores: [URL: AtlasStore] = [:]
-  // Only endpoint-bound public profile data goes into UserDefaults.
+  // Model credentials stay outside UserDefaults.
   let defaults: UserDefaults
+  private weak var application: NSApplication?
   private let credential: (ProviderProfile) throws -> String?
   init(
     defaults: UserDefaults = .standard,
+    application: NSApplication? = nil,
     agentAccess: AtlasAgentService? = nil,
     credential: @escaping (ProviderProfile) throws -> String? = Credentials.read
   ) {
     self.agentAccess = agentAccess ?? AtlasAgentService(preferences: defaults, snapshot: BoardSnapshotRenderer.render, export: BoardShareExporter.export)
     self.credential = credential
     self.defaults = defaults
+    self.application = application
+    self.appearancePreference = AtlasAppearancePreference(defaults: defaults)
     self.updater = AppUpdateController(defaults: defaults)
+    if let application { appearancePreference.apply(to: application) }
     self.updater.startAutomaticChecksIfNeeded()
     if let data = defaults.data(forKey: "modelProfile") {
       let saved = try? JSONDecoder().decode(ProviderProfile.self, from: data)
@@ -462,6 +477,7 @@ final class Session: ObservableObject {
   func saveRecoveryPointsOnClose() {
     do {
       try canvasQuestionBuffer.flush()
+      for thread in conversations.values { try thread.flush() }
       NotificationCenter.default.post(name:.atlasSavePDFPlace,object:store)
       NotificationCenter.default.post(name: .atlasSaveAnswerPlace, object: store)
       for openStore in stores.values {
@@ -482,6 +498,7 @@ final class Session: ObservableObject {
     NotificationCenter.default.post(name:.atlasLifecycleChanged,object:target)
   }
   func didPurgeProject(_ url:URL) {
+    conversations = conversations.filter { $0.key.directory.standardizedFileURL != url.standardizedFileURL }
     stores.removeValue(forKey:url.standardizedFileURL)
     if store?.directory==url {
       agentAccess.attach(store:nil)

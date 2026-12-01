@@ -160,7 +160,7 @@ struct CanvasSourceEditor: NSViewRepresentable {
     field.textContainer?.widthTracksTextView = true
     field.textContainer?.containerSize = .init(width: 0, height: CGFloat.greatestFiniteMagnitude)
     scroll.documentView = field
-    if let selection = AtlasTheme.current.nativeColor(.selection) {
+    if let selection = AtlasTheme.editorSelection {
       field.selectedTextAttributes[.backgroundColor] = selection
     }
     field.isRichText = false
@@ -168,8 +168,9 @@ struct CanvasSourceEditor: NSViewRepresentable {
     field.isAutomaticQuoteSubstitutionEnabled = false
     field.isAutomaticDashSubstitutionEnabled = false
     field.isAutomaticTextReplacementEnabled = false
-    if let ink = AtlasTheme.current.nativeColor(.ink) { field.textColor = ink }
-    field.insertionPointColor = NSColor(calibratedRed: 0.145, green: 0.329, blue: 0.431, alpha: 1)
+    field.textColor = AtlasTheme.adaptiveColor(light: AtlasTheme.current.nativeColor(.ink) ?? field.textColor ?? .textColor,
+      dark: WarmObsidian.ink)
+    field.insertionPointColor = AtlasTheme.editorCaret
     field.font = AtlasTypeface.code.native(14)
     field.drawsBackground = false
     field.textContainerInset = NSSize(width: 7, height: 7)

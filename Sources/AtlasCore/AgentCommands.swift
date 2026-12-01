@@ -34,7 +34,8 @@ extension AtlasAgentService {
       "board.list": ["id"],
       "board.create": ["title", "markdown", "structure", "images", "apply", "focus", "canvas", "new-canvas", "into-current"],
       "board.layout": ["board", "mode"], "board.move": ["board", "key", "x", "y"],
-      "board.sync": ["board", "relayout", "markdown", "structure", "images", "apply", "focus"],
+      "board.delete-region": ["board", "key", "canvas", "force"],
+      "board.sync": ["board", "prune-protected", "relayout", "markdown", "structure", "images", "apply", "focus"],
       "board.marks": ["board", "unresolved", "kind", "offset", "limit", "canvas"],
       "board.mark-resolve": ["id", "resolution"],
       AgentWidgetOpen.method: ["card", "plugin", "presentation", "mode", "canvas"],
@@ -104,6 +105,7 @@ extension AtlasAgentService {
         return .object(["boards": try .encoded(visible)])
       }
     }
+    if req.method == "board.delete-region" { return try deleteBoardRegion(req, store, grant) }
     if ["board.layout", "board.move"].contains(req.method) { return try layoutBoard(req, store, grant) }
     if ["board.create", "board.sync"].contains(req.method) { return try writeBoard(req, store, grant) }
     if req.method == "board.marks" || req.method == "board.mark-resolve" {
@@ -356,6 +358,68 @@ extension AtlasAgentService {
     }
   }
 
+  private func deleteBoardRegion(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant) throws -> AgentValue {
+    guard grant.apply && grant.removeEntrance else { throw AgentFault.denied }
+    guard let board = req.params["board"]?.text, let key = req.params["key"]?.text,
+      req.params["canvas"] == nil || req.params["canvas"]?.text != nil else { throw AgentFault.invalid }
+    let force = try boolean("force", in: req)
+    return try mutate(req, store, check: { db, receipt, issuer in
+      if let objects = grant.objects {
+        guard issuer == self.grantID, let id = receipt.fields?["batch_id"]?.text,
+          let batch = try BoardAgentBatch.load(db, id: id), batch.originObjects.isSubset(of: objects)
+        else { throw AgentFault.denied }
+      }
+    }) { db in
+      let destination = try BoardDestination.existing(db, board: board, fallback: store.canvasID)
+      guard req.params["canvas"]?.text.map({ $0 == destination.id }) != false else { throw AgentFault.invalid }
+      return try CanvasScope.$id.withValue(destination.id) {
+        guard let current = try AtlasStore.boardSummaries(db).first(where: { $0.id == board }),
+          let source = current.sourceIDs.first else { throw AgentFault.invalid }
+        try authorizeBoardGeometry(current, db, store, grant)
+        guard let group = current.regions.first(where: { $0.id == key || $0.key == key || $0.key == "id/" + key })
+        else { throw AgentFault("REGION_NOT_FOUND", CoreL10n.Errors.分组不存在) }
+        let regions = try AtlasStore.regionSubtree(db, root: group.id)
+        let placements = try String.fetchAll(db, sql: """
+          WITH RECURSIVE members(id) AS (
+            SELECT id FROM placement WHERE parent_region_id IN (SELECT value FROM json_each(?))
+            UNION SELECT p.id FROM placement p JOIN members m ON json_extract(p.reader_state_json,'$.board_parent')=m.id
+              WHERE p.view_id=atlas_canvas_id() AND json_extract(p.reader_state_json,'$.board_id')=?
+          ) SELECT id FROM members ORDER BY id
+          """, arguments: [try writingJSON(regions), board])
+        var edits = try AtlasStore.boardRemovalEdits(db, placements: placements, regions: regions, force: force)
+        let deletedContents = edits.filter { $0.table == .content_node }.map(\.id)
+        let links = try AtlasStore.linksForBoardRemoval(db, placements: placements, deletedContents: deletedContents)
+        var affected = Set(placements), endpointObjects = Set<String>()
+        for link in links {
+          affected.formUnion([link["lhs"] as String?, link["rhs"] as String?].compactMap { $0 })
+          let objects = [link["from_object"] as String?, link["to_object"] as String?].compactMap { $0 }
+          if let allowed = grant.objects {
+            guard objects.count == 2, Set(objects).isSubset(of: allowed) else { throw AgentFault.denied }
+          }
+          endpointObjects.formUnion(objects)
+          edits.append(try .patch(db, .semantic_relation, link["id"], ["deleted_at": writingDate()]))
+        }
+        if grant.objects != nil {
+          guard try affected.isSubset(of: allowedScope(store: store, db: db, grant: grant).placements) else { throw AgentFault.denied }
+        }
+        let origins = try Row.fetchAll(db, sql: """
+          SELECT p.content_id,p.document_id,t.question_node_id,t.answer_node_id FROM placement p
+          LEFT JOIN inquiry_turn t ON t.id=p.turn_id WHERE p.id IN (SELECT value FROM json_each(?))
+          """, arguments: [try writingJSON(affected)]).flatMap { r in
+            ["content_id","document_id","question_node_id","answer_node_id"].compactMap { r[$0] as String? }
+          }
+        edits += try BoardSpatialLayout.setting(db, key: "board.order." + board,
+          value: writingJSON(current.regions.filter { !regions.contains($0.id) }.map(\.key)))
+        let batch = writingID()
+        try saveRegionBatch(db, edits, title: CoreL10n.Boards.deleteRegion, id: batch, actor: "cli")
+        try BoardAgentBatch(board: board, source: source, destination: destination,
+          originObjects: Set(origins).union(current.sourceIDs).union(endpointObjects)).save(db, id: batch)
+        return .object(["board_id": .string(board), "canvas_id": .string(destination.id),
+          "region_id": .string(group.id), "status": .string("applied"), "batch_id": .string(batch)])
+      }
+    }
+  }
+
   private func layoutMode(_ value: AgentValue?) throws -> BoardRelayout {
     guard let value else { return .auto }
     guard let raw = value.text, let mode = BoardRelayout(rawValue: raw) else { throw AgentFault.invalid }
@@ -365,6 +429,7 @@ extension AtlasAgentService {
   private func writeBoard(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant) throws -> AgentValue {
     guard grant.create, grant.propose else { throw AgentFault.denied }
     let mode = try layoutMode(req.params["relayout"])
+    let prune = try boolean("prune-protected", in: req)
     let creating = req.method == "board.create"
     let requestedBoard = req.params["board"]?.text
     guard creating || requestedBoard?.isEmpty == false else { throw AgentFault.invalid }
@@ -415,7 +480,7 @@ extension AtlasAgentService {
       return try CanvasScope.$id.withValue(destination.id) {
         let source = try AtlasStore.createAgentBoardSource(input.body, title: title, db: db, images: images)
         let plan = try destination.plan { try AtlasStore.planBoard(db, source: source, boardID: board, syncing: !creating,
-          structure: input.structure, id: writingID(), preservesManualLayout: true, replacesRelations: input.replacesRelations, relayout: mode) }
+          structure: input.structure, id: writingID(), preservesManualLayout: true, replacesRelations: input.replacesRelations, relayout: mode, pruneProtected: prune) }
         let permitted = plan.changes.filter { !$0.protected }
         let canApply = apply && grant.apply && (grant.removeEntrance || !permitted.contains { $0.kind == .removed && $0.placement != nil })
         if creating {
@@ -444,6 +509,7 @@ extension AtlasAgentService {
           var proposal = BoardAgentProposal(id: plan.id, source: source.id, version: source.version,
             title: title, board: existing?.id, structure: input.structure, newBoardID: board, focusOnApply: focus,
             replacesRelations: input.replacesRelations)
+          proposal.pruneProtected = prune
           proposal.relayout = mode
           proposal.destination = destination
           try db.execute(sql: "INSERT INTO workspace_settings VALUES (?,?,1,?)",
@@ -577,7 +643,7 @@ extension AtlasAgentService {
       try destination.prepare(db)
       return try CanvasScope.$id.withValue(destination.id) {
         let plan = try destination.plan { try AtlasStore.planBoard(db, source: source, boardID: batch.board, syncing: proposal.board != nil,
-          structure: proposal.structure, id: id, preservesManualLayout: true, replacesRelations: proposal.replacesRelations == true, relayout: proposal.relayout) }
+          structure: proposal.structure, id: id, preservesManualLayout: true, replacesRelations: proposal.replacesRelations == true, relayout: proposal.relayout, pruneProtected: proposal.pruneProtected == true) }
         let permitted = plan.changes.filter { !$0.protected }
         guard grant.removeEntrance || !permitted.contains(where: { $0.kind == .removed && $0.placement != nil }) else {
           throw AgentFault("approval_required", CoreL10n.Errors.这项画板修改会将卡片移出画布)
@@ -631,7 +697,7 @@ extension AtlasAgentService {
     guard req.params["kind"] == nil || kind != nil else { throw AgentFault.invalid }
     let offset = req.params["offset"]?.integer ?? 0, limit = req.params["limit"]?.integer ?? 32
     guard offset >= 0, (1...32).contains(limit) else { throw AgentFault.invalid }
-    let snapshot = try store.canvasDatabase.read { db -> (results: [AgentValue], total: Int, placements: Set<String>, regions: Set<String>, canvasID: String) in
+    return try store.canvasDatabase.read { db in
       let scope = try allowedScope(store: store, db: db, grant: grant)
       let marks = try visible(db).filter { mark, target in
         (req.params["canvas"]?.text == nil || req.params["canvas"]?.text == target.canvasID) && (board == nil || target.boardID == board) && (!unresolved || !mark.resolved) && (kind == nil || mark.kind == kind)
@@ -653,21 +719,22 @@ extension AtlasAgentService {
         results.append(row)
       }
       let targetCanvasID = req.params["canvas"]?.text ?? marks.first?.1.canvasID ?? store.canvasID
-      return (results, marks.count, scope.placements, scope.regions, targetCanvasID)
-    }
-
-    // Run board scene & sketch reads outside the GRDB read closure above to avoid DatabaseQueue re-entrancy.
-    let sketchEntries: [AgentValue] = (try? CanvasScope.$id.withValue(snapshot.canvasID) {
-      let (map, regions, cards) = try store.boardSnapshotScene(fullText: false)
-      let permittedEntries = map.entries.filter { snapshot.placements.contains($0.id) }
-      let permittedRegions = regions.filter { snapshot.regions.contains($0.id) }
-      let annotations = BoardMarkdownSpecExporter.sketchAnnotations(
-        sketches: (try? store.canvasSketches()) ?? [],
-        entries: permittedEntries,
-        regions: permittedRegions,
-        cards: cards
-      )
-      return annotations.map { note in
+      let annotations: [BoardSketchAnnotation] = (try? CanvasScope.$id.withValue(targetCanvasID) {
+        try AtlasStore.requireCanvas(db, targetCanvasID)
+        let (map, regions, cards) = try AtlasStore.boardSnapshotScene(db, fullText: false)
+        let sketches = try AtlasStore.canvasSketches(db)
+        // Resolve the real card before applying the grant. Removing other cards first
+        // could associate their annotations with a nearby permitted card.
+        let entries = grant.objects == nil ? map.entries.filter { scope.placements.contains($0.id) } : map.entries
+        let notes = BoardMarkdownSpecExporter.sketchAnnotations(sketches: sketches, entries: entries,
+          regions: regions.filter { scope.regions.contains($0.id) }, cards: cards)
+        guard grant.objects != nil else { return notes }
+        return notes.filter { note in
+          if let card = note.targetCardID { return scope.placements.contains(card) }
+          return note.regionTitle != nil
+        }
+      }) ?? []
+      let sketches = annotations.map { note in
         AgentValue.object([
           "id": .string(note.id),
           "text": .string(note.text),
@@ -682,10 +749,10 @@ extension AtlasAgentService {
           "relation": .string(note.relation),
         ])
       }
-    }) ?? []
-    return .object(["marks": .list(snapshot.results), "total": .number(Double(snapshot.total)),
-      "sketch_annotations": .list(sketchEntries),
-      "next_offset": offset + snapshot.results.count < snapshot.total ? .number(Double(offset + snapshot.results.count)) : .null])
+      return .object(["marks": .list(results), "total": .number(Double(marks.count)),
+        "sketch_annotations": .list(sketches),
+        "next_offset": offset + results.count < marks.count ? .number(Double(offset + results.count)) : .null])
+    }
   }
 
   private func allowedScope(store: AtlasStore, db: Database, grant: AtlasAgentGrant) throws -> (

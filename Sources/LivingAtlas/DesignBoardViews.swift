@@ -10,9 +10,9 @@ extension BoardTag.Color {
     switch self {
     case .terracotta: AtlasPalette.terracotta
     case .sage: AtlasPalette.sage
-    case .ochre: Color(red: 0.49, green: 0.36, blue: 0.18)
+    case .ochre: AtlasPalette.ochre
     case .slate: AtlasPalette.blueInk
-    case .plum: Color(red: 0.41, green: 0.33, blue: 0.47)
+    case .plum: AtlasPalette.plum
     }
   }
   var label: String {
@@ -29,8 +29,8 @@ extension BoardTag.Color {
 private extension BoardTag {
   var stampInk: SwiftUI.Color {
     switch name {
-    case "风险", "P0": AtlasPalette.color(0x9A382B)
-    case "联动": AtlasPalette.color(0x286B70)
+    case "风险", "P0": AtlasPalette.adaptive(0x9A382B, WarmObsidian.terracotta)
+    case "联动": AtlasPalette.adaptive(0x286B70, WarmObsidian.sage)
     default: color.ink
     }
   }
@@ -85,7 +85,7 @@ struct BoardNodePaper: View {
               .frame(width: 46 * scale, height: max(1, 3 * scale)).padding(.top, 2 * scale)
           }
       case .branch:
-        shape.fill(AtlasPalette.color(0xFFFDF9))
+        shape.fill(AtlasPalette.adaptive(0xFFFDF9, WarmObsidian.paper))
           .overlay { shape.fill(mineral.stroke.opacity(0.065)) }
         Capsule().fill(mineral.stroke.opacity(0.76)).frame(width: max(1.5, 3 * scale))
           .padding(.vertical, 6 * scale).padding(.leading, 3 * scale)

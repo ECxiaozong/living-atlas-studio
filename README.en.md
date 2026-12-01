@@ -1,0 +1,80 @@
+# Living Atlas Studio for macOS
+
+[简体中文](README.md)
+
+Living Atlas keeps questions, answers, and source material together on a board. Select a passage in a PDF, a Markdown note, or a previous answer to start a follow-up beside it. Each question keeps the quotation and document version you used, so you can return to the original passage after the document changes.
+
+## Build and run
+
+Use a macOS toolchain with Swift 6.1 or later. The deployment target is macOS 14. Development and performance testing have focused on Apple Silicon. Swift Package Manager fetches the pinned GRDB dependency on the first build.
+
+From the directory containing `Package.swift`, run the packaging script to build the app and its CLI helper, copy resources, sign the bundle, and check its localizations.
+
+```sh
+./Tools/构建应用.sh
+open 'dist/Living Atlas.app'
+```
+
+The app follows your macOS language preferences. English and Simplified Chinese are included, with Simplified Chinese as the development language. To start a new instance in English for one session, run
+
+```sh
+open -n 'dist/Living Atlas.app' --args -AppleLanguages '(en)'
+```
+
+## Start an atlas
+
+1. Press **⌘N** to create an atlas in a folder of your choice, or **⌘O** to open an existing one.
+2. Write a question on the empty board or import a PDF or Markdown file. Select a passage and choose **Ask About Selection**. Press **⌘↩** to submit.
+3. Stop a streaming answer to keep the text received so far. Retry to create another answer version. Choose **Return to Cited Passage** to reopen the source as it was when you asked.
+
+Use **⌘K** to find a command, card, or group. Drag a card by its title bar and press **⌘Z** to undo a move. Use the overview to navigate a large board, then return to your previous reading position. The board’s Help menu lists gestures and keyboard shortcuts.
+
+## Models and Pupu
+
+Open **Settings → Models and AI** (**⌘,**) to choose a connection. Sign in with a ChatGPT account, enter an API key and model endpoint, or select a signed-in local Codex CLI. The CLI sends model requests to the cloud using that account’s quota. Model credentials are stored in this Mac’s keychain. The built-in Q&A and Pupu prompts currently request answers in Chinese, including when the interface is in English.
+
+Open **Pupu** with **⌘L** to ask about a board or preview changes. You can ask it to export the board as Markdown offline. When you organize materials with a model, review the selected versions and the proposed changes before applying them.
+
+## Reading, review, and sharing
+
+- **Read and annotate.** Highlight passages, add notes, and draw on a PDF page or a saved Markdown layout. Questions preserve the source version and selection. Importing chat history also keeps the original export.
+- **Review a board.** Group cards, connect related passages, and add review marks during a presentation. Record a resolution or export the meeting notes.
+- **Share a board.** Export a Markdown folder with images, an interactive HTML page, a PNG image set, or a PDF album. Choose All Formats to export them together, optionally as a ZIP archive.
+- **Back up an atlas.** Each project folder holds a SQLite database and attachments. Use **Settings → Atlases and Backups** to create a full backup or restore a separate copy with its history.
+
+## Command line and plugins
+
+```sh
+./Tools/atlas launch
+./Tools/atlas workspace list
+```
+
+Manage local client access in **Settings → External Agents and CLI**. You can install the bundled command-line tool and agent skill, disable access, or set permissions for a single atlas. **Settings → Plugins** lets you install plugins or link a development folder.
+
+## Reading theme
+
+To customize the reading surface, create `~/Library/Application Support/Living Atlas/theme.json` and reopen the app. Omitted fields use the defaults. Remove the file to restore the built-in theme.
+
+```json
+{
+  "version": 1,
+  "colors": { "paper": "#F5F5F3", "ink": "#272727", "selection": "#BBD2E5" },
+  "fonts": { "code": "Menlo-Regular" }
+}
+```
+
+Color keys include `paper`, `inset`, `ink`, `secondaryInk`, `line`, `accent`, and `selection`, using `#RRGGBB`. Use the PostScript name of an installed font for `reading` or `code`.
+
+## Development and verification
+
+The client uses SwiftUI, AppKit, PDFKit, and WebKit. AtlasCore handles persistence through GRDB. AtlasIPC shares AtlasCore’s localization source and ships its own resource bundle for the CLI.
+
+```sh
+python3 Tools/校验文案.py
+./Tools/运行测试.sh --filter LocalizationTests
+./Tools/运行测试.sh
+```
+
+The catalog check compares keys, format arguments, and escaped percent signs in both languages against the typed accessors. The packaging script launches the signed app in each language and checks the resources it actually loads.
+
+For native window smoke tests, see `./Tools/living-ui --help`. Test coverage, hardware observations, and remaining verification work are documented in the [coverage report](coverage.md) and [development notes](progress.md) (Simplified Chinese).

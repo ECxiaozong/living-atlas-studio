@@ -9,7 +9,7 @@ import AtlasIPC
 @MainActor struct SettingsCenterTests {
   @Test func pluginsSectionIsBetweenModelsAndAgent() {
     #expect(SettingsSection.allCases == [.models, .plugins, .agent, .backup, .general])
-    #expect(SettingsSection.plugins.title == "插件")
+    #expect(SettingsSection.plugins.title == AtlasL10n.Center.plugins)
     #expect(SettingsSection.plugins.icon == "puzzlepiece.extension")
   }
 
@@ -104,7 +104,8 @@ import AtlasIPC
       return scroll
     }
     _ = try await scrollToBottom()
-    try press("按图谱控制权限")
+    let advancedLabel = AtlasL10n.Center.advanced.split(separator: "·").last?.trimmingCharacters(in: .whitespaces)
+    try press(try #require(advancedLabel))
     try await layout()
     _ = try await scrollToBottom()
     try press(AtlasL10n.Center.override)

@@ -40,7 +40,13 @@ final class WrittenPage {
         ::highlight(highlight){background:#f2d891}::highlight(underline){text-decoration:underline solid #ac7945}
         ::highlight(text){text-decoration:underline dotted #735ba7}::highlight(target){background:var(--atlas-selection,#efd394)}
         .illustration{display:inline-block;font-size:.85em;color:#746349}.illustration img{display:block;max-width:100%;height:auto;border-radius:6px}
-        .missing::after{content:attr(data-missing-label)}</style><article>\(html)</article>
+        .missing::after{content:attr(data-missing-label)}
+        @media (prefers-color-scheme:dark){
+          ::highlight(highlight){background:var(--atlas-brass);color:var(--atlas-on-accent)}
+          ::highlight(underline){text-decoration-color:var(--atlas-brass)}
+          ::highlight(text){text-decoration-color:\(WarmObsidian.hex(WarmObsidian.plum))}
+          .illustration{color:var(--atlas-secondaryInk)}
+        }</style><article>\(html)</article>
         """)
 }
 

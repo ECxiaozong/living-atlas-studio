@@ -433,7 +433,7 @@ extension MapOverview {
 
   // MARK: - Card content
 
-  @ViewBuilder func placedCard(_ e: MapEntry, mounted: Bool, overlaps: Bool) -> some View {
+  @ViewBuilder func placedCard(_ e: MapEntry, mounted: Bool, overlaps: Bool, spotlight: Bool?) -> some View {
     let r = frame(e)
     let paper = size(e)
     // Lay out the entire folio in world points. The text origin, fixed paper
@@ -450,20 +450,22 @@ extension MapOverview {
       Button(AtlasL10n.Canvas.记疑问M) { openReviewBubble(e.id, mode: .add) }
         selectionActions(selection.contains(e.id) ? chosen : [e])
       }
-      .opacity(boardRevealOrder[e.id] != nil ? 0 : threadOpacity(e.id))
-      .saturation(threadOpacity(e.id) < 1 ? 0.25 : 1)
+      .opacity(boardRevealOrder[e.id] != nil ? 0 : spotlight == nil ? threadOpacity(e.id) : 1)
+      .saturation(spotlight == nil && threadOpacity(e.id) < 1 ? 0.25 : 1)
       .scaleEffect(boardRevealOrder[e.id] != nil ? 0.96 : 1, anchor: .topLeading)
       .environment(\.canvasTextCoordinates, coordinates)
       .frame(width: paper.width, height: paper.height)
       .scaleEffect(camera.zoom, anchor: .topLeading)
-    .frame(width: r.width, height: r.height, alignment: .topLeading).offset(
+    .frame(width: r.width, height: r.height, alignment: .topLeading)
+    .boardSpotlight(spotlight)
+    .offset(
       x: r.minX + previewOffset(e).width, y: r.minY + previewOffset(e).height
     )
     .allowsHitTesting(canvasDiffPreview == nil).zIndex(e.id == focusedReader ? 3 : selection.contains(e.id) ? 2 : 0)
 
   }
 
-  @ViewBuilder func pagePaper(_ e: MapEntry, _ meta: CanvasPDFPage, live: Bool) -> some View {
+  @ViewBuilder func pagePaper(_ e: MapEntry, _ meta: CanvasPDFPage, live: Bool, spotlight: Bool? = nil) -> some View {
     let rect = frame(e)
     let paper = size(e)
     let temporary = visitingPage?.id == e.id
@@ -566,7 +568,7 @@ extension MapOverview {
       }
       .padding(.horizontal, 9)
       .frame(height: CanvasPDFPage.header)
-      .background(historical ? Color(red: 0.955, green: 0.928, blue: 0.876) : AtlasPalette.paperHeader)
+      .background(historical ? AtlasPalette.adaptive(red: 0.955, green: 0.928, blue: 0.876, dark: 0x332E29) : AtlasPalette.paperHeader)
       .overlay(alignment: .bottom) { PaperRule() }
       .contentShape(Rectangle())
       if let file = file(e) {
@@ -610,10 +612,10 @@ extension MapOverview {
     .background {
       if historical {
         ZStack {
-          shape.fill(Color(red: 0.945, green: 0.914, blue: 0.855))
+          shape.fill(AtlasPalette.earlierLeaf)
             .overlay { shape.strokeBorder(AtlasPalette.umber.opacity(0.32), lineWidth: 0.75) }
             .offset(x: 4, y: 4)
-          shape.fill(Color(red: 0.965, green: 0.937, blue: 0.882))
+          shape.fill(AtlasPalette.previousLeaf)
             .overlay { shape.strokeBorder(AtlasPalette.umber.opacity(0.36), lineWidth: 0.75) }
             .offset(x: 2, y: 2)
         }.allowsHitTesting(false)
@@ -685,6 +687,7 @@ extension MapOverview {
     }
     .scaleEffect(camera.zoom, anchor: .topLeading)
     .frame(width: rect.width, height: rect.height, alignment: .topLeading)
+    .boardSpotlight(spotlight)
     .offset(x: rect.minX + previewOffset(e).width, y: rect.minY + previewOffset(e).height)
   }
 
@@ -1014,7 +1017,8 @@ extension MapOverview {
               if anchor != nil { trial.action("select-text"); focusedReader = e.id; offer(.quotation) }
             }, failure: { s.error = $0 })
           .padding(4)
-          .background(Color(red: 0.941, green: 0.910, blue: 0.855), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+          .background(AtlasPalette.adaptive(red: 0.941, green: 0.910, blue: 0.855, dark: WarmObsidian.paperHeader),
+            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
           .overlay {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
               .strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.75)
@@ -1336,7 +1340,7 @@ extension MapOverview {
     }
   }
 
-  func inlineWidget(_ card: PluginWidgetCard, entry: MapEntry) -> some View {
+  func inlineWidget(_ card: PluginWidgetCard, entry: MapEntry, spotlight: Bool?) -> some View {
     let rect = frame(entry)
     let paper = size(entry)
     let offset = previewOffset(entry)
@@ -1361,6 +1365,7 @@ extension MapOverview {
     .atlasPaperShadow(lifted: true)
     .scaleEffect(camera.zoom, anchor: .topLeading)
     .frame(width: rect.width, height: rect.height, alignment: .topLeading)
+    .boardSpotlight(spotlight)
     .overlay { if highlightedWidgetCardID == entry.id { PluginWidgetFocusHalo() } }
     .offset(x: rect.minX + offset.width, y: rect.minY + offset.height)
   }

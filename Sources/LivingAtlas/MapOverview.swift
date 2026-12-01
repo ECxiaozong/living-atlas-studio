@@ -44,6 +44,10 @@ struct MapOverview: View {
   var relationVisit: Binding<RelationEntranceVisit?> = .constant(nil)
   var isVisible = true
   var presentationMode: Binding<Bool> = .constant(false)
+  var spotlightOpen: Binding<Bool> = .constant(false)
+  @ViewState var spotlightFilter = BoardSpotlightFilter()
+  @ViewState var spotlightCursor: String?
+  @FocusState var spotlightKeywordFocused: Bool
   @ViewState var relationReturn: RelationReturn?
   @ViewState var organizationVisit: OrganizationVisit?
   @ViewState var backStack: [BackStep] = []
@@ -65,6 +69,8 @@ struct MapOverview: View {
   @ViewState var reviewMessage: String?
   @ViewState var stickyDraft: StickyDraft?
   @ViewState var presentation: PresentationState?
+  @ViewState var boardTour: BoardTourPlayback?
+  @ViewState var tourError: String?
 
   @ViewState var boardRegions: Set<String> = []
   @ViewState var boardCards = [String: BoardCard]()
@@ -92,6 +98,7 @@ struct MapOverview: View {
   @ViewState var boardProposals = [BoardAgentProposal]()
   @ViewState var boardWorking: Task<Void, Never>?
   @ViewState var navigationTiles = BoardNavigationTiles()
+  @Environment(\.colorScheme) private var colorScheme
   @AppStorage(AtlasTypeface.readingStyleKey) var boardTypeface = AtlasReadingFontStyle.wenkai.rawValue
   @ViewState var boardImages = BoardImageCache()
   @ViewState var snapshotID = UUID()
@@ -392,7 +399,7 @@ struct MapOverview: View {
     })
   }
 
-  @ViewBuilder private func scene(_ paneSize: CGSize) -> some View {
+  @ViewBuilder private func scene(_ paneSize: CGSize, spotlight: Set<String>?) -> some View {
     #if DEBUG
     let _ = coordinates.surface?.sceneEvaluated?()
     #endif
@@ -400,6 +407,10 @@ struct MapOverview: View {
     let viewport = CGRect(origin: .zero, size: paneSize)
     let overscan = CanvasHydration.gestureMargin
     let padded = viewport.insetBy(dx: -overscan, dy: -overscan)
+    let tileSource: BoardNavigationTiles.Source? = isVisible && !laneRegions.isEmpty && !BoardTileMemoryPressure.shared.elevated
+      ? .init(workspace: store.workspaceID, canvas: store.canvasID, snapshot: snapshotID,
+              typeface: boardTypeface, appearance: AtlasAppearance(colorScheme)) : nil
+    let tileRequest = BoardNavigationTiles.Request(source: tileSource, viewport: tileSource == nil ? .zero : worldViewport(viewport))
     let coverage = flightCoverage.map { padded.union(screenRect($0)) } ?? padded
     let nearby = visibility.regionCandidates(in: worldViewport(coverage))
       .filter { !regionTree.hides($0) && regionFrame($0).intersects(coverage) }
@@ -448,7 +459,7 @@ struct MapOverview: View {
         CanvasCameraLayer(flight: gestureCamera, base: camera, content:
           sceneWorld(paneSize, viewport: viewport, coverage: coverage, sourceSize: sourceSize,
             onScreen: onScreen, mounted: mounted, overlappingReader: overlappingReader,
-            papers: papers, lines: lines)
+            papers: papers, lines: lines, spotlight: spotlight)
             .frame(width: paneSize.width, height: paneSize.height, alignment: .topLeading), blend: .detail,
           keepsReaderInput: !mounted.isEmpty || onScreen.contains { $0.board?.role == .table })
       }
@@ -456,7 +467,7 @@ struct MapOverview: View {
         CanvasCameraLayer(flight: gestureCamera, base: camera, content:
           ZStack(alignment: .topLeading) {
             overviewEdges(candidates, coverage: coverage)
-            overviewCards(candidates)
+            overviewCards(candidates, spotlight: spotlight)
           }.frame(width: paneSize.width, height: paneSize.height, alignment: .topLeading),
           blend: .overview)
         CanvasCameraLayer(flight: gestureCamera, base: camera, content:
@@ -467,7 +478,7 @@ struct MapOverview: View {
         showsEntrance(entry.id), regionTree.collapsedOwner(of: entry.regionID) == nil,
         focusedScope?.contains(entry.id) != false {
         CanvasCameraLayer(flight: gestureCamera, base: camera, content:
-          inlineWidget(card, entry: entry)
+          inlineWidget(card, entry: entry, spotlight: spotlight?.contains(entry.id))
             .frame(width: paneSize.width, height: paneSize.height, alignment: .topLeading),
           keepsReaderInput: true)
           .zIndex(3.5)
@@ -490,7 +501,9 @@ struct MapOverview: View {
           reviewBadges(candidates: candidates, regions: nearby, viewport: coverage))
           .zIndex(10.5)
       }
-      BoardNavigationLayer(cache: navigationTiles, flight: gestureCamera, size: paneSize)
+      if spotlight == nil {
+        BoardNavigationLayer(cache: navigationTiles, source: tileSource, flight: gestureCamera, size: paneSize)
+      }
       sceneOverlays(paneSize)
       if sketchBarOpen && (!presentationMode.wrappedValue || sketchTool == .laser) {
         CanvasSketchLiveOverlay(
@@ -539,14 +552,15 @@ struct MapOverview: View {
       }
       meetingOverlays(paneSize)
     }
-    .task(id: isVisible ? snapshotID.uuidString + boardTypeface : "") {
-      if gestureCamera.usingBoardTiles { settleGestureCamera() }
-      navigationTiles.invalidate()
-      guard let map, !laneRegions.isEmpty, isVisible else { return }
+    .task(id: tileRequest) {
+      guard !Task.isCancelled else { return }
+      if navigationTiles.source != tileRequest.source && gestureCamera.usingBoardTiles { settleGestureCamera() }
+      navigationTiles.select(tileRequest.source)
+      guard tileRequest.source != nil, let map else { return }
       let frames = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, reserved($0)) })
       await navigationTiles.prepare(store: store, map: map, groups: regions, cards: boardCards, frames: frames,
         lanes: laneRegions, images: boardImages, flight: gestureCamera,
-        viewport: worldViewport(CGRect(origin: .zero, size: paneSize)))
+        viewport: tileRequest.viewport)
     }
     .overlay(alignment: .bottomLeading) { canvasNotice }
     .coordinateSpace(name: "atlas-region-map")
@@ -559,13 +573,14 @@ struct MapOverview: View {
     .onChange(of: paneSize) { _, size in
       canvasSize = size
       consumePageRequest()
-      if presentationMode.wrappedValue { framePresentationStep() }
+      if boardTour != nil { frameBoardTourStop() }
+      else if presentationMode.wrappedValue { framePresentationStep() }
     }
   }
 
   private func sceneWorld(_ paneSize: CGSize, viewport: CGRect, coverage: CGRect, sourceSize: CGSize,
     onScreen: [MapEntry], mounted: Set<String>, overlappingReader: String?,
-    papers: [(id: String, rect: CGRect)], lines: [Connection]
+    papers: [(id: String, rect: CGRect)], lines: [Connection], spotlight: Set<String>?
   ) -> some View {
     ZStack(alignment: .topLeading) {
       Group {
@@ -639,17 +654,19 @@ struct MapOverview: View {
         }
       }
       ForEach(onScreen.filter { $0.id != inlineWidgetCard?.id }) { e in
+        let match = spotlight?.contains(e.id)
         if let page = e.page {
-          pagePaper(e, page, live: mounted.contains(e.id))
-            .opacity(threadOpacity(e.id)).saturation(threadOpacity(e.id) < 1 ? 0.25 : 1)
+          pagePaper(e, page, live: mounted.contains(e.id), spotlight: match)
+            .opacity(match == nil ? threadOpacity(e.id) : 1)
+            .saturation(match == nil && threadOpacity(e.id) < 1 ? 0.25 : 1)
         }
         else if let source = searchVisit?.pdf ?? inlineWholePDF, source.entrance?.id == e.id {
           let rect = frame(e)
           CanvasPDFSourceSheet(source: source, store: store, returnLabel: nil, close: searchVisit?.pdf != nil ? returnFromSearch : returnFromSource)
             .frame(width: sourceSize.width, height: sourceSize.height)
-            .paperSheet().offset(x: rect.minX, y: rect.minY).zIndex(6)
+            .paperSheet().boardSpotlight(match).offset(x: rect.minX, y: rect.minY).zIndex(6)
         } else {
-          placedCard(e, mounted: mounted.contains(e.id), overlaps: overlappingReader == e.id)
+          placedCard(e, mounted: mounted.contains(e.id), overlaps: overlappingReader == e.id, spotlight: match)
         }
       }
       if !presentationMode.wrappedValue, !camera.distant, !holdingSpace, canvasDiffPreview == nil {
@@ -659,13 +676,15 @@ struct MapOverview: View {
           if e.board == nil { threadActions(e, in: viewport).zIndex(9.5) }
         }
       }
-      if let e = visitingPage, let page = e.page { pagePaper(e, page, live: true).zIndex(5) }
+      if let e = visitingPage, let page = e.page {
+        pagePaper(e, page, live: true, spotlight: spotlight?.contains(e.id)).zIndex(5)
+      }
       if let source = inlineMarkdown, let id = source.entrance?.id,
          let target = onScreen.first(where: { $0.id == id }) {
         let rect = frame(target)
         markdownSourceView(source)
           .id(source.id).frame(width: sourceSize.width, height: sourceSize.height)
-          .paperSheet().offset(x: rect.minX, y: rect.minY).zIndex(6)
+          .paperSheet().boardSpotlight(spotlight?.contains(id)).offset(x: rect.minX, y: rect.minY).zIndex(6)
       }
       if camera.overview, let place = camera.readingPlace {
         let rect = place.worldRect
@@ -781,7 +800,8 @@ struct MapOverview: View {
 
   private var mapViewport: some View {
     GeometryReader { proxy in
-      scene(proxy.size)
+      let matches = spotlightMatches
+      scene(proxy.size, spotlight: spotlightActive ? Set(matches) : nil)
         .overlay(alignment: .bottom) {
       if canvasDiffPreview != nil {
         CanvasOrganizationControlBar(
@@ -811,6 +831,24 @@ struct MapOverview: View {
           }
         }
         .overlay(alignment: .topLeading) { if !presentationMode.wrappedValue { contextCapsule.padding(8) } }
+        .overlay(alignment: .top) {
+          if showsSpotlight {
+            BoardSpotlightBar(filter: $spotlightFilter, keywordFocused: $spotlightKeywordFocused,
+              count: matches.count, step: stepSpotlight)
+              .padding(.horizontal, 12).padding(.top, focusedThread != nil || hasReturn ? 46 : 8)
+          }
+        }
+        .overlay(alignment: .bottom) {
+          if let tour = boardTour {
+            BoardPresentationHUD(tour: tour,
+              targetAvailable: tour.current.flatMap { tourBounds(for: $0.targetKind) } != nil,
+              selectionAvailable: selectedTourTarget != nil, error: tourError,
+              step: stepTour, select: selectTourStop, showNotes: showTourNotes,
+              appendViewport: appendTourViewport, appendSelection: appendTourSelection,
+              change: changeTourRoute, reset: resetTourRoute, close: finishBoardTour)
+              .transition(AtlasMotion.surfaceTransition(reduceMotion))
+          }
+        }
         .overlay(alignment: .bottomTrailing) {
           if !presentationMode.wrappedValue {
           VStack(alignment: .trailing, spacing: 8) {
@@ -946,6 +984,7 @@ struct MapOverview: View {
       }
     }
     .onChange(of: s.presentationRequest) { _, _ in if isVisible { togglePresentation() } }
+    .onChange(of: s.boardTourRequest) { _, _ in if isVisible { toggleBoardTour() } }
     .onChange(of: s.assistantArrival?.id) { _, _ in arriveAtAssistantEdit() }
     .onChange(of: s.assistantDestination) { _, _ in consumeAssistantDestination() }
     .onChange(of: requestedRun.wrappedValue) { _, _ in locateRequestedRun() }
@@ -1026,7 +1065,12 @@ struct MapOverview: View {
       if id != nil { inlineWidgetCard = nil }
     }
     .onChange(of: presentationMode.wrappedValue) { _, showing in
-      if !showing { restorePresentation() }
+      if showing { closeSpotlight() } else { restorePresentation() }
+    }
+    .onChange(of: spotlightOpen.wrappedValue) { _, open in if !open { resetSpotlight() } }
+    .onChange(of: spotlightFilter) { _, _ in spotlightCursor = nil }
+    .onChange(of: spotlightActive) { _, active in
+      if active, gestureCamera.usingBoardTiles { settleGestureCamera() }
     }
     .onReceive(NotificationCenter.default.publisher(for: .atlasWidgetOpenRequested)) { note in
       guard s.store === store, let canvas = note.object as? AtlasStore, store.sharesWorkspace(with: canvas) else { return }
@@ -1053,6 +1097,7 @@ struct MapOverview: View {
       if store.sharesWorkspace(with: note.object as? AtlasStore) { update { try reloadReviewMarks() } }
     }
     .onDisappear {
+      navigationTiles.select(nil)
       inlineWidgetCard = nil
       widgetHighlightTask?.cancel()
       highlightedWidgetCardID = nil

@@ -113,7 +113,7 @@ private final class CraftWindow: NSWindow {
       try harness.key(window, "v", code: 9, mods: .command)
     }
     func undo() throws { try harness.key(window, "z", code: 6, mods: .command) }
-    func entries() throws -> [MapEntry] { try store.atlasMap().entries }
+    let entries: () throws -> [MapEntry] = { try store.atlasMap().entries }
 
     pb.clearContents()
     pb.setString("第一行\n第二行", forType: .string)

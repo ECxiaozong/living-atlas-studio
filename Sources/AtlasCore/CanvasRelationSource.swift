@@ -57,6 +57,10 @@ public enum MapRelationMaterial {
       return try AtlasStore.insertMarkdownReference(db, versionID: version, selection: selection)
     default: break
     }
+    return try Self.freezeWholeDocument(db, version: version, title: info.title)
+  }
+
+  static func freezeWholeDocument(_ db: Database, version: String, title: String) throws -> String {
     // The title identifies the document. An object-level link grants no passage to the model.
     let ref = UUID().uuidString
     try db.execute(sql: """
@@ -65,7 +69,7 @@ public enum MapRelationMaterial {
     try db.execute(sql: """
       INSERT INTO source_anchor(id,reference_id,segment_order,selector_type,geometry_json)
       VALUES (?,?,0,'whole',json_object('origin','relation_document','title',?))
-      """, arguments: [UUID().uuidString, ref, info.title])
+      """, arguments: [UUID().uuidString, ref, title])
     return ref
   }
 }
@@ -247,13 +251,14 @@ extension AtlasStore {
             direction,epistemic_kind,explanation,actor_kind,created_at)
           SELECT ?,v.relation_id,(SELECT MAX(ordinal)+1 FROM relation_version WHERE relation_id=v.relation_id),
             CASE WHEN ? THEN v.to_reference_id ELSE v.from_reference_id END,
-            CASE WHEN ? THEN v.from_reference_id ELSE v.to_reference_id END,?,?,
+            CASE WHEN ? THEN v.from_reference_id ELSE v.to_reference_id END,?,
+            CASE WHEN v.relation_type=? THEN v.direction ELSE ? END,
             CASE WHEN v.relation_type=? THEN v.epistemic_kind WHEN ?='related_to' THEN 'exploratory' ELSE 'synthesis' END,
             ?,'user',? FROM semantic_relation r JOIN relation_version v ON v.id=r.current_version_id
           WHERE r.id=? AND v.id=? AND r.deleted_at IS NULL
           """,
         arguments: [
-          next, reverse, reverse, kind.rawValue, kind.directed ? "directed" : "undirected", kind.rawValue,
+          next, reverse, reverse, kind.rawValue, kind.rawValue, kind.directed ? "directed" : "undirected", kind.rawValue,
           kind.rawValue,
           note, Date.now.ISO8601Format(), edge.id, old,
         ])

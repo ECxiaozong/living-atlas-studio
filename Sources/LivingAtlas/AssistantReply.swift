@@ -36,13 +36,10 @@ struct AssistantReply: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
-      HStack(spacing: 5) {
-        TaskCompanion(pose: .calm, size: 20).accessibilityHidden(true)
-        Text(L.title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(AtlasPalette.blueInk)
-      }
       AnswerReader(text: message.text, streaming: streaming, zoom: 0.91,
                    measured: { height = max(22, $0) }, naturalCanvasHeight: true, wrapCodeBlocks: true)
         .frame(height: height)
+      AtlasPalette.line.opacity(0.32).frame(height: 0.5).padding(.vertical, 4)
       if let first = message.sources.first {
         HStack(spacing: 5) {
           Button { locate(first.id) } label: {
@@ -104,6 +101,13 @@ struct AssistantProposal: View {
               let ink = edit.op == .update ? AtlasPalette.terracotta : AtlasPalette.sage
               Text(kind(edit.op)).font(.system(size: 10, weight: .semibold)).foregroundStyle(ink)
                 .padding(.horizontal, 6).frame(height: 17).background(ink.opacity(0.09), in: Capsule())
+              if edit.op == .connect,
+                let from = preview.context.cards.first(where: { $0.id == edit.from }),
+                let to = preview.context.cards.first(where: { $0.id == edit.to }) {
+                Text(L.connection(BoardConversation.Source(from).title, BoardConversation.Source(to).title,
+                  edit.label ?? MapRelation.related_to.label)).font(.system(size: 13, weight: .semibold))
+                if let reason = edit.explanation { Text(reason).font(.caption) }
+              }
               if edit.op == .update, let target {
                 if edit.title != nil { old(target.title) }
                 if edit.body != nil && (edit.title == nil || target.title != target.body) { old(target.body) }
@@ -144,6 +148,7 @@ struct AssistantProposal: View {
 
   private func kind(_ kind: CollaboratorEdit.Kind) -> String {
     switch kind {
+    case .connect: L.connect
     case .update: L.update
     case .note: L.note
     case .question: L.mark

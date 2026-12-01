@@ -13,6 +13,7 @@ struct BoardShareSheet: View {
   @ViewState private var exporter: BoardShareExporter?
   @ViewState private var mode = Mode.album
   @ViewState private var packageAsZip = false
+  @ViewState private var actionItemsOnly = false
   @ViewState private var selected = Set<String>()
   @ViewState private var status = ""
   @ViewState private var busy = false
@@ -42,6 +43,7 @@ struct BoardShareSheet: View {
     case .html: return AtlasL10n.Share.webPreview(exporter.plan.sections.filter { selected.contains($0.id) }.reduce(0) { $0 + $1.count })
     case .single: return selectedRegions.isEmpty ? AtlasL10n.Share.viewport : AtlasL10n.Share.selected
     case .markdown:
+      if actionItemsOnly { return CoreL10n.ActionBrief.title }
       let chosen = exporter.plan.sections.filter { selected.contains($0.id) }
       return AtlasL10n.Share.markdownPreview(chosen.count, chosen.reduce(0) { $0 + $1.count })
     case .all:
@@ -99,6 +101,17 @@ struct BoardShareSheet: View {
           }
         }.buttonStyle(.plain)
       }
+      if mode == .markdown {
+        Toggle(AtlasL10n.Share.actionItemsOnly, isOn: $actionItemsOnly)
+          .toggleStyle(.checkbox)
+          .font(.system(size: 12.5))
+          .tint(AtlasPalette.blueInk)
+          .padding(.horizontal, 11).padding(.vertical, 8)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8))
+          .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(AtlasPalette.line.opacity(0.65)) }
+          .onChange(of: actionItemsOnly) { _, _ in status = ""; exportedURL = nil }
+      }
       if let exporter, mode != .single {
         HStack {
           Text(AtlasL10n.Share.directory).font(.headline)
@@ -155,7 +168,10 @@ struct BoardShareSheet: View {
         if mode == .markdown {
           Button(AtlasL10n.Share.copyMarkdown) {
             if let exporter {
-              run(copiedMessage: AtlasL10n.Share.copiedMarkdown) { _ = try exporter.copyMarkdown(selected: selected) }
+              let brief = actionItemsOnly
+              run(copiedMessage: brief ? AtlasL10n.Share.copiedActionBrief : AtlasL10n.Share.copiedMarkdown) {
+                _ = try exporter.copyMarkdown(selected: selected, actionItemsOnly: brief)
+              }
             }
           }
           .buttonStyle(PaperButton(compact: true))
@@ -270,7 +286,8 @@ struct BoardShareSheet: View {
       panel.nameFieldStringValue = name
       guard panel.runModal() == .OK, let rawURL = panel.url else { return }
       let folder = rawURL.pathExtension.lowercased() == "md" ? rawURL.deletingPathExtension() : rawURL
-      run(url: folder) { _ = try exporter.markdownPackage(to: folder, selected: selected) }
+      let brief = actionItemsOnly
+      run(url: folder) { _ = try exporter.markdownPackage(to: folder, selected: selected, actionItemsOnly: brief) }
     } else if mode == .all {
       let panel = NSSavePanel()
       panel.canCreateDirectories = true

@@ -39,6 +39,34 @@
     $('#menu').setAttribute('aria-expanded', String(!sidebar.hidden));
   };
   document.querySelectorAll('nav button').forEach(b => b.onclick = () => focus(document.getElementById(b.dataset.group)));
+  const filters = [...$('#status-filters').querySelectorAll('button')];
+  filters.forEach(button => button.onclick = () => {
+    const status = button.dataset.filter;
+    const filtered = status !== 'all';
+    for (const filter of filters) filter.setAttribute('aria-pressed', String(filter === button));
+    for (const card of cards) {
+      const matches = card.dataset.status.split(' ').includes(status);
+      card.classList.toggle('status-dim', filtered && !matches);
+      card.classList.toggle('status-match', filtered && matches);
+    }
+    $('#status-count').textContent = button.dataset.matchLabel;
+  });
+  $('#annotations')?.addEventListener('click', e => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    const {target, x, y, width, height} = button.dataset;
+    if (target) focus(document.getElementById(target));
+    else fly(Number(x), Number(y), Math.max(1, Number(width)), Math.max(1, Number(height)));
+  });
+  $('#theme-toggle').onclick = e => {
+    const root = document.documentElement, button = e.currentTarget;
+    const dark = root.dataset.theme !== 'dark';
+    if (dark) root.dataset.theme = 'dark';
+    else delete root.dataset.theme;
+    const label = dark ? button.dataset.lightLabel : button.dataset.darkLabel;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  };
   viewport.addEventListener('wheel', e => {
     e.preventDefault(); stopFlight();
     const box = viewport.getBoundingClientRect();

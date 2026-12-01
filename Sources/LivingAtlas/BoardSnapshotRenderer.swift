@@ -130,7 +130,8 @@ import UniformTypeIdentifiers
 
   static func layer(topology: Topology, entries: [MapEntry], groups: [CanvasRegion], cards: [String: BoardCard],
                     media: [String: NSImage], frames: [String: CGRect], world: CGRect, expandRegions: Bool = true,
-                    sketches: [CanvasSketchElement] = [], navigationLanes: Set<String>? = nil) -> some View {
+                    sketches: [CanvasSketchElement] = [], navigationLanes: Set<String>? = nil,
+                    appearance: AtlasAppearance = .light) -> some View {
     func style(_ id: String?) -> AtlasPalette.RegionStyle { AtlasPalette.regionStyles[id.flatMap { topology.colors[$0] } ?? 0] }
     return ZStack(alignment: .topLeading) {
       ForEach(groups) { region in
@@ -217,7 +218,7 @@ import UniformTypeIdentifiers
       }
     }.frame(width: world.width, height: world.height, alignment: .topLeading)
       .clipped()
-      .environment(\.colorScheme, .light)
+      .environment(\.colorScheme, appearance.colorScheme)
   }
 
   private static func expanded(_ region: CanvasRegion) -> CanvasRegion {

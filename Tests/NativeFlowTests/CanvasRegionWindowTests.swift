@@ -138,7 +138,7 @@ import Testing
     #expect(try s.canvasRegions().first { $0.id == outer }?.collapsed == false)
     #expect(try CanvasRegionTree(s.canvasRegions()).collapsedOwner(of: nested) == nil)
 
-    func doubleClick(_ point: CGPoint) throws {
+    let doubleClick: (CGPoint) throws -> Void = { point in
       let location = CGPoint(x: point.x, y: host.bounds.height - point.y)
       let target = try #require(host.hitTest(host.superview?.convert(location, from: nil) ?? location) as? MapSurface)
       let event = try #require(NSEvent.mouseEvent(

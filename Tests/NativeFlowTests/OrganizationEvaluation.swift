@@ -1,3 +1,4 @@
+import LocalAuthentication
 import Darwin
 import Foundation
 import GRDB
@@ -134,16 +135,14 @@ import Testing
   }
 
   private func noninteractiveKey(_ profile: ProviderProfile) throws -> String {
-    var previous = DarwinBoolean(true)
-    SecKeychainGetUserInteractionAllowed(&previous)
-    SecKeychainSetUserInteractionAllowed(false)
-    defer { SecKeychainSetUserInteractionAllowed(previous.boolValue) }
+    let context = LAContext()
+    context.interactionNotAllowed = true
     var item: CFTypeRef?
     let status = SecItemCopyMatching(
       [
         kSecClass: kSecClassGenericPassword, kSecAttrService: "LivingAtlas.ModelCredential",
         kSecAttrAccount: profile.endpoint.absoluteString, kSecReturnData: true,
-        kSecUseAuthenticationUI: kSecUseAuthenticationUIFail,
+        kSecUseAuthenticationContext: context,
       ] as CFDictionary, &item)
     guard status == errSecSuccess, let d = item as? Data else {
       throw AtlasStoreError.invalid("专属模型凭据不可无交互读取，OSStatus " + String(status))

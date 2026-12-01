@@ -367,13 +367,13 @@ struct BoardSharePlan {
   }
 
   @discardableResult
-  func markdown(to file: URL, selected: Set<String>) throws -> BoardMarkdownSpecResult {
-    try BoardMarkdownSpecExporter.export(store: store, to: file, selectedRegionIDs: selected)
+  func markdown(to file: URL, selected: Set<String>, actionItemsOnly: Bool = false) throws -> BoardMarkdownSpecResult {
+    try BoardMarkdownSpecExporter.export(store: store, to: file, selectedRegionIDs: selected, actionItemsOnly: actionItemsOnly)
   }
 
   @discardableResult
-  func markdownPackage(to folder: URL, selected: Set<String>) throws -> BoardMarkdownSpecResult {
-    try BoardMarkdownSpecExporter.exportPackage(store: store, to: folder, selectedRegionIDs: selected)
+  func markdownPackage(to folder: URL, selected: Set<String>, actionItemsOnly: Bool = false) throws -> BoardMarkdownSpecResult {
+    try BoardMarkdownSpecExporter.exportPackage(store: store, to: folder, selectedRegionIDs: selected, actionItemsOnly: actionItemsOnly)
   }
 
   /// Export every board format (Markdown + assets, interactive HTML, PNG album, and PDF booklet)
@@ -422,8 +422,8 @@ struct BoardSharePlan {
   }
 
   @discardableResult
-  func copyMarkdown(selected: Set<String>, to board: NSPasteboard = .general) throws -> BoardMarkdownSpecResult {
-    let result = try BoardMarkdownSpecExporter.render(store: store, selectedRegionIDs: selected)
+  func copyMarkdown(selected: Set<String>, actionItemsOnly: Bool = false, to board: NSPasteboard = .general) throws -> BoardMarkdownSpecResult {
+    let result = try BoardMarkdownSpecExporter.render(store: store, selectedRegionIDs: selected, actionItemsOnly: actionItemsOnly)
     board.clearContents()
     guard board.setString(result.markdown, forType: .string) else { throw AtlasStoreError.invalid(AtlasL10n.Share.failed) }
     return result

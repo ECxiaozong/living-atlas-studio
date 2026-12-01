@@ -387,9 +387,10 @@ extension AtlasStore {
     let relations = try Row.fetchAll(
       db,
       sql: """
-        SELECT style.value_json AS style,r.id,v.id AS relation_version,v.relation_type,v.direction,v.explanation,coalesce(x.id,dx.id) AS lversion,coalesce(y.id,dy.id) AS rversion,a.quote_snapshot AS levidence,b.quote_snapshot AS revidence,coalesce(l.turn_id,x.node_id,dx.document_id) AS lhs,coalesce(h.turn_id,y.node_id,dy.document_id) AS rhs
+        SELECT json_extract(label.value_json,'$') AS custom_label,style.value_json AS style,r.id,v.id AS relation_version,v.relation_type,v.direction,v.explanation,coalesce(x.id,dx.id) AS lversion,coalesce(y.id,dy.id) AS rversion,a.quote_snapshot AS levidence,b.quote_snapshot AS revidence,coalesce(l.turn_id,x.node_id,dx.document_id) AS lhs,coalesce(h.turn_id,y.node_id,dy.document_id) AS rhs
         FROM semantic_relation r JOIN relation_version v ON v.id=r.current_version_id
         LEFT JOIN workspace_settings style ON style.key='edge.style.'||r.id
+        LEFT JOIN workspace_settings label ON label.key='edge.label.'||r.id
         JOIN reference_snapshot a ON a.id=v.from_reference_id LEFT JOIN content_version x ON x.id=a.content_version_id LEFT JOIN document_version dx ON dx.id=a.document_version_id
         LEFT JOIN generation_run l ON l.answer_version_id=x.id
         JOIN reference_snapshot b ON b.id=v.to_reference_id LEFT JOIN content_version y ON y.id=b.content_version_id LEFT JOIN document_version dy ON dy.id=b.document_version_id
@@ -399,8 +400,8 @@ extension AtlasStore {
       let pair = pairs[r["relation_version"]] ?? pairs[r["id"]]
       let kind = MapRelation(rawValue: r["relation_type"])
       return MapEdge(
-        id: r["id"], from: r["lhs"], to: r["rhs"],
-        label: kind?.label ?? CoreL10n.Status.关系,
+        id: r["id"], from: pair?.from?.target ?? r["lhs"], to: pair?.to?.target ?? r["rhs"],
+        label: r["custom_label"] ?? kind?.label ?? CoreL10n.Status.关系,
         explanation: r["explanation"], style: (r["style"] as String?).flatMap {
           try? JSONDecoder().decode(CanvasEdgeStyle.self, from: Data($0.utf8))
         }, relationKind: kind, relationVersion: r["relation_version"], fromVersion: r["lversion"], toVersion: r["rversion"],
@@ -467,6 +468,20 @@ extension AtlasStore {
                                 kind: MapRelation, reason: String, entrances: (from: String, to: String)?) throws -> (String, RegionEdit) {
     let a = try lhs.freeze(in: db)
     let b = try rhs.freeze(in: db)
+    if let entrances {
+      for (entrance, target) in [(entrances.from, lhs.objectID), (entrances.to, rhs.objectID)] {
+        guard try Bool.fetchOne(db, sql: """
+          SELECT EXISTS(SELECT 1 FROM placement WHERE id=? AND view_id=atlas_canvas_id() AND coalesce(turn_id,document_id,content_id)=?)
+          """, arguments: [entrance, target]) == true else { throw AtlasStoreError.invalid(CoreL10n.Errors.选中的画布卡片已改变) }
+      }
+    }
+    return try newCanvasRelation(db, fromReference: a, toReference: b, kind: kind, directed: kind.directed,
+      reason: reason, actor: "user", entrances: entrances)
+  }
+
+  static func newCanvasRelation(_ db: Database, fromReference a: String, toReference b: String,
+                                kind: MapRelation, directed: Bool, reason: String, actor: String,
+                                entrances: (from: String, to: String)?) throws -> (String, RegionEdit) {
     let id = UUID().uuidString
     let v = UUID().uuidString
     let stamp = Date.now.ISO8601Format()
@@ -475,17 +490,12 @@ extension AtlasStore {
       arguments: [id, v, stamp, stamp])
     try db.execute(
       sql:
-        "INSERT INTO relation_version(id,relation_id,ordinal,from_reference_id,to_reference_id,relation_type,direction,epistemic_kind,explanation,actor_kind,created_at) VALUES (?,?,1,?,?,?,?,?,?,'user',?)",
+        "INSERT INTO relation_version(id,relation_id,ordinal,from_reference_id,to_reference_id,relation_type,direction,epistemic_kind,explanation,actor_kind,created_at) VALUES (?,?,1,?,?,?,?,?,?,?,?)",
       arguments: [
-        v, id, a, b, kind.rawValue, kind.directed ? "directed" : "undirected",
-        kind == .related_to ? "exploratory" : "synthesis", reason, stamp,
+        v, id, a, b, kind.rawValue, directed ? "directed" : "undirected",
+        kind == .related_to ? "exploratory" : "synthesis", reason, actor, stamp,
       ])
     if let entrances {
-      for (entrance, target) in [(entrances.from, lhs.objectID), (entrances.to, rhs.objectID)] {
-        guard try Bool.fetchOne(db, sql: """
-          SELECT EXISTS(SELECT 1 FROM placement WHERE id=? AND view_id=atlas_canvas_id() AND coalesce(turn_id,document_id,content_id)=?)
-          """, arguments: [entrance, target]) == true else { throw AtlasStoreError.invalid(CoreL10n.Errors.选中的画布卡片已改变) }
-      }
       try Self.saveRelationEntrances(db, relation: id, from: entrances.from, to: entrances.to, stamp: stamp)
     }
     for source in [a, b] {

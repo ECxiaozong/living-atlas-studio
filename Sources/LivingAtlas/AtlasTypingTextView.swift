@@ -339,9 +339,9 @@ struct AtlasPlainTextEditor: NSViewRepresentable {
     field.isAutomaticTextReplacementEnabled = false
     field.drawsBackground = false
     field.font = AtlasTypeface.code.native(14)
-    field.textColor = AtlasTheme.current.nativeColor(.ink) ?? NSColor(calibratedRed: 0.145, green: 0.173, blue: 0.192, alpha: 1)
-    field.insertionPointColor = NSColor(calibratedRed: 0.145, green: 0.329, blue: 0.431, alpha: 1)
-    if let selection = AtlasTheme.current.nativeColor(.selection) {
+    field.textColor = AtlasTheme.editorInk
+    field.insertionPointColor = AtlasTheme.editorCaret
+    if let selection = AtlasTheme.editorSelection {
       field.selectedTextAttributes[.backgroundColor] = selection
     }
     field.textContainerInset = NSSize(width: 6, height: 8)

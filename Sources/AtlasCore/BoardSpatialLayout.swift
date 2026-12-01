@@ -168,8 +168,19 @@ enum BoardSpatialLayout {
                     at origin: CGPoint = origin) throws -> [RegionEdit] {
     var groups = try groups(db, board: board)
     var edits = [RegionEdit]()
+    let sourceKeys = order.map(Set.init)
     if let order {
       let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+      // A retained review group can outlive its source key, including when a new
+      // module takes its name. Keep its stable key and mark targets addressable.
+      var titles = Set(groups.filter { rank[$0.key] != nil }.map(\.title))
+      for group in groups where rank[group.key] == nil {
+        var title = group.title
+        while !titles.insert(title).inserted { title = CoreL10n.Boards.retainedGroup(title) }
+        if title != group.title {
+          edits += try setting(db, key: "region.title." + group.id, value: writingJSON(title))
+        }
+      }
       groups.sort { (rank[$0.key] ?? Int.max, $0.key) < (rank[$1.key] ?? Int.max, $1.key) }
       edits += try setting(db, key: "board.order." + board, value: writingJSON(groups.map(\.key)))
     }
@@ -193,7 +204,7 @@ enum BoardSpatialLayout {
       for idx in groups.indices {
         let g = groups[idx]
         let hasNested = try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM region WHERE parent_region_id=?)", arguments: [g.id]) == true
-        guard !hasNested, let members = membersByGroup[g.id], !members.isEmpty,
+        guard (!hasNested || mode == .all), let members = membersByGroup[g.id], !members.isEmpty,
           let rootEntry = members.first(where: { $0.board?.role == .module }) else { continue }
         let regionRect = g.bounds.rect
         let strayMembers = members.filter { m in
@@ -201,26 +212,41 @@ enum BoardSpatialLayout {
         }
         let hasManualForeign = entries.contains { $0.regionID == g.id && ($0.board?.sourceKey == nil || $0.board?.boardID != board) }
         let hasPinnedCard = members.contains { $0.board?.pinnedByUser == true }
-        let fullReflow = (mode == .all || !strayMembers.isEmpty) && !hasManualForeign && !hasPinnedCard
+        let retained = sourceKeys?.contains(g.key) == false
+        let fullReflow = mode == .all || (!hasManualForeign && ((retained && !g.pinned) || (!strayMembers.isEmpty && !hasPinnedCard)))
         if fullReflow {
           let ordered = members.sorted {
             ($0.board?.anchor?.line ?? Int.max, $0.board?.sourceKey ?? $0.id) < ($1.board?.anchor?.line ?? Int.max, $1.board?.sourceKey ?? $1.id)
           }
-          let forest = CanvasForest(items: ordered.map {
-            .init(id: $0.id, parent: $0.board?.parent, size: CanvasFootprint.reserved($0).size)
+          let memberIDs = Set(ordered.map(\.id))
+          let forest = CanvasForest(items: ordered.map { member in
+            let parent = member.board?.parent.flatMap { memberIDs.contains($0) ? $0 : nil }
+            return .init(id: member.id, parent: member.id == rootEntry.id ? nil : parent ?? rootEntry.id,
+              size: CanvasFootprint.reserved(member).size)
           })
           let roles = Dictionary(uniqueKeysWithValues: ordered.compactMap { m in m.board?.role.map { (m.id, $0) } })
-          let local = forest.lanes(root: rootEntry.id, roles: roles) ?? forest.frames(root: rootEntry.id, at: .zero)
+          var local = forest.lanes(root: rootEntry.id, roles: roles) ?? forest.frames(root: rootEntry.id, at: .zero)
+          local[rootEntry.id]?.origin.y = 0
+          let contents = local.values.reduce(CGRect.null) { $0.union($1) }
+          let inner = CGPoint(x: regionRect.minX + BoardLayoutEngine.padding, y: regionRect.minY + BoardLayoutEngine.header)
+          // Keep unrelated placements and nested groups together while reflowing this board's tree.
+          var fixedFrames = entries.filter { $0.regionID == g.id && !memberIDs.contains($0.id) }.map { CanvasFootprint.reserved($0) }
+          if hasNested {
+            fixedFrames += try AtlasStore.canvasRegions(db, viewID: CanvasScope.id).filter { $0.parentID == g.id }.map(\.frame)
+          }
+          var tree = contents.offsetBy(dx: inner.x, dy: inner.y)
+          for obstacle in fixedFrames.sorted(by: { $0.minX < $1.minX }) where tree.insetBy(dx: -BoardLayoutEngine.padding, dy: 0).intersects(obstacle) {
+            tree.origin.x = obstacle.maxX + BoardLayoutEngine.padding
+          }
           for member in ordered {
             guard let localRect = local[member.id] else { continue }
-            let worldRect = localRect.offsetBy(dx: regionRect.minX + BoardLayoutEngine.padding, dy: regionRect.minY + BoardLayoutEngine.header)
-            repairedCards[member.id] = (g.id, worldRect)
+            repairedCards[member.id] = (g.id, localRect.offsetBy(dx: tree.minX, dy: tree.minY))
           }
-          let contents = local.values.reduce(CGRect.null) { $0.union($1) }
           if !contents.isNull {
+            let occupied = fixedFrames.reduce(tree) { $0.union($1) }
             let resized = CGRect(origin: regionRect.origin, size: CGSize(
-              width: contents.width + BoardLayoutEngine.padding + BoardLayoutEngine.trailingPadding,
-              height: contents.height + BoardLayoutEngine.header + BoardLayoutEngine.bottomPadding))
+              width: occupied.maxX - regionRect.minX + BoardLayoutEngine.trailingPadding,
+              height: occupied.maxY - regionRect.minY + BoardLayoutEngine.bottomPadding))
             let nextRect = g.pinned && mode != .all ? resized.union(regionRect) : resized
             groups[idx] = .init(id: g.id, key: g.key, title: g.title,
               bounds: .init(x: nextRect.minX, y: nextRect.minY, width: nextRect.width, height: nextRect.height),
@@ -381,29 +407,31 @@ extension AtlasStore {
   /// Freeze visible geometry, links and text in one read transaction. Exporting a
   /// historical canvas must not seed legacy placements or change the active view.
   public func boardSnapshotScene(fullText: Bool = false) throws -> (map: AtlasMap, groups: [CanvasRegion], cards: [String: BoardCard]) {
-    try canvasDatabase.read { db in
-      let entries = try Self.mapEntries(db)
-      let map = try Self.assembleMap(db, entries: entries)
-      let groups = try Self.canvasRegions(db, viewID: canvasID)
-      var cards = try Self.boardCards(db)
-      if entries.contains(where: { $0.board == nil }) {
-        let rows = try Row.fetchAll(db, sql: """
-          SELECT coalesce(p.content_id,p.document_id,p.turn_id) AS target,
-            coalesce(nullif(n.title,''),nullif(d.title,''),substr(q.plain_text,1,160),?) AS title,
-            substr(coalesce(draft.body_text,v.body_markdown,dv.markdown_text,dv.plain_text,''),1,?) AS body
-          FROM placement p LEFT JOIN inquiry_turn turn ON turn.id=p.turn_id
-          LEFT JOIN content_version q ON q.id=turn.question_version_id
-          LEFT JOIN content_node n ON n.id=coalesce(p.content_id,turn.answer_node_id)
-          LEFT JOIN content_version v ON v.id=n.current_version_id
-          LEFT JOIN document d ON d.id=p.document_id LEFT JOIN document_version dv ON dv.id=d.current_version_id
-          LEFT JOIN draft ON draft.content_id=p.content_id OR draft.document_id=p.document_id
-          WHERE p.view_id=atlas_canvas_id() AND json_type(p.reader_state_json,'$.presentation') IS NULL
-          """, arguments: [CoreL10n.Titles.未命名内容, fullText ? Int.max : 1200])
-        for row in rows where cards[row["target"]] == nil {
-          cards[row["target"]] = .init(title: row["title"], body: row["body"], ocr: nil)
-        }
+    try canvasDatabase.read { try Self.boardSnapshotScene($0, fullText: fullText) }
+  }
+
+  static func boardSnapshotScene(_ db: Database, fullText: Bool) throws -> (map: AtlasMap, groups: [CanvasRegion], cards: [String: BoardCard]) {
+    let entries = try Self.mapEntries(db)
+    let map = try Self.assembleMap(db, entries: entries)
+    let groups = try Self.canvasRegions(db, viewID: CanvasScope.id)
+    var cards = try Self.boardCards(db)
+    if entries.contains(where: { $0.board == nil }) {
+      let rows = try Row.fetchAll(db, sql: """
+        SELECT coalesce(p.content_id,p.document_id,p.turn_id) AS target,
+          coalesce(nullif(n.title,''),nullif(d.title,''),substr(q.plain_text,1,160),?) AS title,
+          substr(coalesce(draft.body_text,v.body_markdown,dv.markdown_text,dv.plain_text,''),1,?) AS body
+        FROM placement p LEFT JOIN inquiry_turn turn ON turn.id=p.turn_id
+        LEFT JOIN content_version q ON q.id=turn.question_version_id
+        LEFT JOIN content_node n ON n.id=coalesce(p.content_id,turn.answer_node_id)
+        LEFT JOIN content_version v ON v.id=n.current_version_id
+        LEFT JOIN document d ON d.id=p.document_id LEFT JOIN document_version dv ON dv.id=d.current_version_id
+        LEFT JOIN draft ON draft.content_id=p.content_id OR draft.document_id=p.document_id
+        WHERE p.view_id=atlas_canvas_id() AND json_type(p.reader_state_json,'$.presentation') IS NULL
+        """, arguments: [CoreL10n.Titles.未命名内容, fullText ? Int.max : 1200])
+      for row in rows where cards[row["target"]] == nil {
+        cards[row["target"]] = .init(title: row["title"], body: row["body"], ocr: nil)
       }
-      return (map, groups, cards)
     }
+    return (map, groups, cards)
   }
 }

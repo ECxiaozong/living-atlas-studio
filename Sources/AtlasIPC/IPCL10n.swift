@@ -3,7 +3,7 @@ import Foundation
 enum IPCL10n {
   // The CLI inside Contents/Helpers is itself a command-line executable.
   // Its parent application's SwiftPM bundles live in Contents/Resources.
-  private static let catalog: LocalizationCatalog = {
+  fileprivate static let catalog: LocalizationCatalog = {
     if let binary = Bundle.main.executableURL?.resolvingSymlinksInPath(),
       binary.deletingLastPathComponent().lastPathComponent == "Helpers",
       let bundle = Bundle(url: binary.deletingLastPathComponent().deletingLastPathComponent()
@@ -16,6 +16,8 @@ enum IPCL10n {
   private static func tr(_ key: String) -> String { catalog.text(key) }
 
   static let layoutHelp = tr("cli.layoutHelp")
+  static let pruneHelp = tr("cli.pruneHelp")
+  static let deleteRegionHelp = tr("cli.deleteRegionHelp")
   static let moveHelp = tr("cli.moveHelp")
   static let snapshotHelp = tr("cli.snapshotHelp")
   static let openWidgetHelp = tr("cli.openWidgetHelp")
@@ -37,7 +39,13 @@ enum IPCL10n {
 }
 
 public enum BoardCLIHelp {
+  package static func verifyResources(inside directory: URL, language: String?) throws -> Int {
+    try IPCL10n.catalog.verify(inside: directory, language: language)
+  }
+
   public static let layout = IPCL10n.layoutHelp
+  public static let prune = IPCL10n.pruneHelp
+  public static let deleteRegion = IPCL10n.deleteRegionHelp
   public static let move = IPCL10n.moveHelp
   public static let snapshot = IPCL10n.snapshotHelp
   public static let openWidget = IPCL10n.openWidgetHelp

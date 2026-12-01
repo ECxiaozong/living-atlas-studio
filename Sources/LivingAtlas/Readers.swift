@@ -138,14 +138,14 @@ struct Composer: NSViewRepresentable {
     let field = QuestionText()
     field.delegate = context.coordinator
     field.font = .systemFont(ofSize: 15.5)
-    if let selection = AtlasTheme.current.nativeColor(.selection) {
+    if let selection = AtlasTheme.editorSelection {
       field.selectedTextAttributes[.backgroundColor] = selection
     }
     field.isRichText = false
     field.allowsUndo = true
     field.drawsBackground = false
-    field.textColor = AtlasTheme.current.nativeColor(.ink) ?? NSColor(calibratedRed: 0.145, green: 0.173, blue: 0.192, alpha: 1)
-    field.insertionPointColor = NSColor(calibratedRed: 0.145, green: 0.329, blue: 0.431, alpha: 1)
+    field.textColor = AtlasTheme.editorInk
+    field.insertionPointColor = AtlasTheme.editorCaret
     field.textContainerInset = NSSize(width: 8, height: 8)
     field.isVerticallyResizable = true
     field.isHorizontallyResizable = false
@@ -217,7 +217,7 @@ enum PDFScaleMode: String, Codable { case automatic, fixed, fitWidth }
 struct CanvasReaderFactory: EnvironmentKey {
   static let defaultValue = CanvasReaderFactory()
   var pdf: @MainActor () -> SourcePDFView = { SourcePDFView() }
-  var web: @MainActor (WKWebViewConfiguration) -> WKWebView = { WKWebView(frame: .zero, configuration: $0) }
+  var web: @MainActor (WKWebViewConfiguration) -> WKWebView = { AnswerWebView(frame: .zero, configuration: $0) }
 }
 
 extension EnvironmentValues {
@@ -699,6 +699,22 @@ extension Notification.Name {
   static let atlasSaveAnswerPlace = Notification.Name("LivingAtlasSaveAnswerPlace")
 }
 
+/// WebKit normally owns wheel delivery even when its document has no scroll range.
+private final class AnswerWebView: WKWebView {
+  var forwardsWheel = false
+
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    let hit = super.hitTest(point)
+    if forwardsWheel, hit != nil, NSApp.currentEvent?.type == .scrollWheel { return self }
+    return hit
+  }
+
+  override func scrollWheel(with event: NSEvent) {
+    guard forwardsWheel else { super.scrollWheel(with: event); return }
+    (enclosingScrollView ?? nextResponder)?.scrollWheel(with: event)
+  }
+}
+
 struct AnswerReader: NSViewRepresentable {
   let text: String
   var streaming = false
@@ -922,6 +938,7 @@ struct AnswerReader: NSViewRepresentable {
         source: AnswerMarkdown.install,
         injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
     let view = context.environment.canvasReaderFactory.web(config)
+    view.appearance = AtlasAppearance(context.environment.colorScheme).appKitAppearance
     context.environment.canvasTextCoordinates?.register(view, at: reading?.placementID)
     view.clipsToBounds = true
     view.setAccessibilityIdentifier("canvas.reader.web")
@@ -932,6 +949,9 @@ struct AnswerReader: NSViewRepresentable {
     return view
   }
   func updateNSView(_ view: WKWebView, context: Context) {
+    let appearance = AtlasAppearance(context.environment.colorScheme).appKitAppearance
+    if view.appearance?.name != appearance?.name { view.appearance = appearance }
+    (view as? AnswerWebView)?.forwardsWheel = naturalCanvasHeight && wrapCodeBlocks && !canvasWheelEnabled
     if abs(view.pageZoom-zoom)>0.001 {view.pageZoom=zoom}
     context.coordinator.collecting=collecting
     context.coordinator.onInteraction=onInteraction

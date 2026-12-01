@@ -18,7 +18,7 @@ let package = Package(
     .target(
       name: "AtlasCore",
       dependencies: ["AtlasIPC", "CAtlasArchive", .product(name: "GRDB", package: "GRDB.swift")],
-      resources: [.process("Resources/zh-Hans.lproj"), .copy("Resources/schema.sql"), .copy("Resources/ChineseSearch")]),
+      resources: [.process("Resources/zh-Hans.lproj"), .process("Resources/en.lproj"), .copy("Resources/MeetingTimer"), .copy("Resources/schema.sql"), .copy("Resources/ChineseSearch")]),
     .executableTarget(
       name: "LivingAtlas", dependencies: ["AtlasCore", "AtlasIPC"],
       resources: [.process("Resources"), .copy("Art"), .copy("AnswerRendering"), .copy("Fonts")]),

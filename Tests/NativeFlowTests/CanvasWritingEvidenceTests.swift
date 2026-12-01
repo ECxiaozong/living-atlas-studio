@@ -109,7 +109,7 @@ struct CanvasWritingEvidenceTests {
       title: "状态恢复工作台", frame: .init(x: 1150, y: 0, width: 2380, height: 1300))
     let historyRegion = try s.createMapRegion(
       title: "历史版本核对", frame: .init(x: 1150, y: 1370, width: 740, height: 620))
-    func position(_ entry: MapEntry, x: Double, y: Double, size: CGSize) throws {
+    let position: (MapEntry, Double, Double, CGSize) throws -> Void = { entry, x, y, size in
       try s.joinMapRegion(placementID: entry.id, regionID: region, x: x, y: y)
       let placed = try #require(try s.atlasMap().entries.first(where: { $0.id == entry.id }))
       try s.resizeMapEntry(placed, width: size.width, height: size.height)
@@ -120,12 +120,12 @@ struct CanvasWritingEvidenceTests {
     let ideaEntry = try #require(entries.first(where: { $0.target == idea.id }))
     let pdf = try #require(entries.first(where: { $0.kind == "document" && $0.target != item.id }))
     let qa = try #require(entries.first(where: { $0.target == answer.turnID }))
-    try position(pdf, x: 1190, y: 80, size: .init(width: 530, height: 520))
-    try position(md, x: 1760, y: 80, size: .init(width: 640, height: 520))
-    try position(qa, x: 2450, y: 80, size: .init(width: 650, height: 650))
+    try position(pdf, 1190, 80, .init(width: 530, height: 520))
+    try position(md, 1760, 80, .init(width: 640, height: 520))
+    try position(qa, 2450, 80, .init(width: 650, height: 650))
     try s.saveViewState([qa.id: answer.id], key: "map.shown-runs")
     try s.saveViewState([pdf.id: originalPDF], key: "map.source-highlights")
-    try position(ideaEntry, x: 1760, y: 680, size: .init(width: 640, height: 330))
+    try position(ideaEntry, 1760, 680, .init(width: 640, height: 330))
     let second = try s.copyMapEntrance(placementID: md.id, regionID: historyRegion)
     try s.joinMapRegion(placementID: second, regionID: historyRegion, x: 1200, y: 1440)
     try s.saveViewState(CanvasWritingState(pinnedVersion: v1), key: CanvasWritingState.key(second))

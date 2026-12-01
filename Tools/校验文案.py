@@ -3,6 +3,7 @@ import collections
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "Sources"
@@ -11,15 +12,23 @@ BANNED = ("画布", "白板", "设计画板", "图版", "画布入口", "移除�
           "工作区", "画布对象", "主题地域", "聊天档案")
 ENTRY = re.compile(r'\s+|/\*.*?\*/|//[^\n]*|("(?:\\.|[^"\\])*")\s*=\s*"(?:\\.|[^"\\])*"\s*;', re.S)
 CALL = re.compile(r'\btr\("([^"]+)"([^()]*)\)')
-FORMAT = re.compile(r'%(?:%|(?:(\d+)\$)?(@|lld|llu|ld|lu|d|u|f))')
+# Fixed-width printf conversions used by the typed Swift accessors.
+FORMAT = re.compile(
+    r"%(?:%|(?:(?P<index>[1-9]\d*)\$)?(?P<style>[-+#0 ']*\d*(?:\.\d+)?)"
+    r"(?P<kind>@|(?:hh|h|ll|l|j|z|t)?[diouxX]|[aAeEfFgGcCsSp]))"
+)
+HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af]")
+# The font picker may include the typeface’s original registered name.
+ORIGINAL_NAMES = {"center.fontWenkai": "霞鹜文楷", "center.readingFontHint": "霞鹜文楷"}
 
 
 def read_table(path):
     # Foundation's parser decides syntax validity. It coalesces duplicate keys,
     # so check the original entries before trusting its dictionary.
+    subprocess.run(["plutil", "-lint", "--", path], check=True, stdout=subprocess.PIPE)
     parsed = subprocess.check_output(["plutil", "-convert", "json", "-o", "-", "--", path])
     table = json.loads(parsed)
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     pos = 0
     keys = []
     while pos < len(text):
@@ -35,6 +44,10 @@ def read_table(path):
     for key, value in table.items():
         if not key.strip() or not isinstance(value, str) or not value.strip() or key == value:
             raise ValueError(f"{path}: empty key/value or untranslated key {key!r}")
+        if path.parent.name == "en.lproj":
+            name = ORIGINAL_NAMES.get(key)
+            if HAN.search(value.replace(name, "") if name else value):
+                raise ValueError(f"{path}: {key}: untranslated Chinese in {value!r}")
         if path.parent.name == "zh-Hans.lproj":
             forbidden = [word for word in BANNED if word in value]
             if forbidden or "..." in value or re.search(r'(?<!Living )\bAtlas\b', value):
@@ -42,31 +55,37 @@ def read_table(path):
     return table
 
 
-def signature(value, count):
-    if not count:
-        # Format-free labels can contain an ordinary percent sign.
-        if re.search(r'%(?:\d+\$)?(?:@|lld|llu|ld|lu|d|u|f)', value):
-            raise ValueError(f"unexpected placeholder in {value}")
-        return []
+def signature(value, formatted):
+    """Return conversions in argument order and the locations of escaped percents."""
     specs = []
+    percents = []
     pos = 0
     while (pos := value.find("%", pos)) >= 0:
-        spec = FORMAT.match(value, pos)
-        if not spec:
-            raise ValueError(f"invalid format near {value[pos:]}")
-        if spec[2]:
-            specs.append((int(spec[1]) if spec[1] else None, spec[2]))
-        pos = spec.end()
-    if any(index is not None for index, _ in specs):
-        if sorted(index or 0 for index, _ in specs) != list(range(1, count + 1)):
-            raise ValueError(f"invalid positional arguments in {value}")
+        if not formatted and value.startswith("% ", pos):
+            # "100% complete" is a label, not a space-flagged %c conversion.
+            pos += 1
+            continue
+        match = FORMAT.match(value, pos)
+        if not match:
+            if formatted:
+                raise ValueError(f"invalid format near {value[pos:]!r}")
+            pos += 1  # A plain label can contain a literal percent sign.
+            continue
+        if match[0] == "%%":
+            percents.append(len(specs))
+        else:
+            index = int(match["index"]) if match["index"] else None
+            specs.append((index, match["kind"], match["style"]))
+        pos = match.end()
+    positional = any(index is not None for index, _, _ in specs)
+    if positional:
+        if sorted(index or 0 for index, _, _ in specs) != list(range(1, len(specs) + 1)):
+            raise ValueError(f"invalid positional arguments in {value!r}")
         specs.sort()
-    return [kind for _, kind in specs]
+    return [(kind, style) for _, kind, style in specs], percents, positional
 
 
-def check(target, accessor_files):
-    catalog = ROOT / target / "Resources"
-    source = read_table(catalog / "zh-Hans.lproj/Localizable.strings")
+def check_accessors(target, source, accessor_files):
     expected = {}
     for swift in (ROOT / target).glob("*.swift"):
         for number, line in enumerate(swift.read_text().splitlines(), 1):
@@ -95,8 +114,8 @@ def check(target, accessor_files):
             types = []
             if count:
                 decl = text[text.rfind("static func ", 0, match.start()):match.start()]
-                params = dict(re.findall(r"_ (\w+): (String|Int64|Int|Double)\b", decl))
-                abi = {"String": "@", "Int": "ld", "Int64": "lld", "Double": "f"}
+                params = dict(re.findall(r"_ (\w+): (String|Int64|Int32|Int|Double)\b", decl))
+                abi = {"String": "@", "Int": "ld", "Int64": "lld", "Int32": "d", "Double": "f"}
                 types = [abi[params[name.strip()]] for name in arguments.split(",")[1:]]
                 if len(params) != count:
                     raise ValueError(f"{accessor}: {key}: accessor argument count mismatch")
@@ -107,23 +126,60 @@ def check(target, accessor_files):
             raise ValueError(f"{accessor}: dynamic lookup")
     if source.keys() != expected.keys():
         raise ValueError(f"{target}: unmatched keys {sorted(source.keys() ^ expected.keys())}")
-    for language in sorted(catalog.glob("*.lproj")):
-        path = language / "Localizable.strings"
-        translation = read_table(path)
+    return expected
+
+
+def check(catalog, accessors):
+    target = catalog.relative_to(ROOT).parts[0]
+    source = read_table(catalog / "zh-Hans.lproj/Localizable.strings")
+    expected = check_accessors(target, source, accessors) if accessors else {}
+    languages = {path.stem for path in catalog.glob("*.lproj")}
+    if "en" not in languages:
+        raise ValueError(f"{catalog}: missing en.lproj")
+    counts = []
+    for language in sorted(languages):
+        path = catalog / f"{language}.lproj/Localizable.strings"
+        translation = source if language == "zh-Hans" else read_table(path)
         if source.keys() != translation.keys():
-            raise ValueError(f"{path}: unmatched keys {sorted(source.keys() ^ translation.keys())}")
-        for key, types in expected.items():
-            count = len(types)
-            spec = signature(translation[key], count)
-            if spec != types or spec != signature(source[key], count):
-                raise ValueError(f"{path}: {key}: expected {count} matching placeholders, got {spec}")
-    print(f"{target}: {len(source)} keys")
-    return {path.name for path in catalog.glob("*.lproj")}
+            raise ValueError(f"{path}: missing {sorted(source.keys() - translation.keys())}, "
+                             f"extra {sorted(translation.keys() - source.keys())}")
+        for key, value in source.items():
+            types = expected.get(key)
+            formatted = bool(types) if types is not None else bool(FORMAT.search(value))
+            try:
+                source_specs, source_percents, source_positional = signature(value, formatted)
+                specs, percents, positional = signature(translation[key], formatted)
+            except ValueError as error:
+                raise ValueError(f"{path}: {key}: {error}") from error
+            if types is not None and [kind for kind, _ in source_specs] != types:
+                raise ValueError(f"{target}: {key}: expected accessor types {types}, got {source_specs}")
+            # Explicit argument indices allow reordering, including moving a
+            # percentage with its argument. Literal percent counts still match.
+            if source_positional or positional:
+                same_percents = len(percents) == len(source_percents)
+            else:
+                same_percents = percents == source_percents
+            if specs != source_specs or not same_percents:
+                raise ValueError(f"{path}: {key}: format mismatch: {value!r} vs {translation[key]!r}")
+        counts.append(f"{language} {len(translation)}")
+    print(f"{target}: {', '.join(counts)} keys")
+    return languages
+
+
+def main():
+    accessors = {
+        ROOT / "LivingAtlas/Resources": ["LivingAtlas/AtlasL10n.swift"],
+        ROOT / "AtlasCore/Resources": ["AtlasCore/CoreL10n.swift", "AtlasIPC/IPCL10n.swift"],
+    }
+    # AtlasIPC links to AtlasCore/Resources. Check each physical catalog once.
+    catalogs = set(accessors) | {p.parent.parent for p in ROOT.rglob("zh-Hans.lproj/Localizable.strings")}
+    languages = [check(path, accessors.get(path)) for path in sorted(catalogs)]
+    if any(group != languages[0] for group in languages):
+        raise ValueError("Localization directories differ between modules")
 
 
 if __name__ == "__main__":
-    ui = check("LivingAtlas", ["LivingAtlas/AtlasL10n.swift"])
-    core = check("AtlasCore", ["AtlasCore/CoreL10n.swift", "AtlasIPC/IPCL10n.swift"])
-
-    if ui != core:
-        raise ValueError(f"Missing translation directories: {sorted(ui ^ core)}")
+    try:
+        main()
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))
