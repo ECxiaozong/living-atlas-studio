@@ -1,78 +1,79 @@
+![Living Atlas 封面插画：一本展开的地图集，一行朱红色的划线沿折页分出两条路径](docs/images/living-atlas-cover.jpg)
+
 # Living Atlas Studio
 
-Living Atlas 是一款本地优先的 macOS 空间白板。你可以把一份策划案铺成画板，在 PDF 原句旁继续追问，也可以把评审用的整张图导出给组员。卡片的位置可以反复调整，提问时引用的材料版本仍能找回。
+**Living Atlas 是一款本地优先的 macOS 非线性问答与阅读工具。** 把 PDF、Markdown、旧聊天和 AI 回答放在同一张画布上。选中一句话，可以沿着它问到底，也可以回到这里，从另一个角度再问一次。每条分支都保留出发时的原文。
 
-**[下载 Mac 版](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)**　·　[安装与首次打开](#安装与首次打开)　·　[接入外部-agent](#接入外部-agent)　·　[从源码运行](#从源码运行)
+**[下载 Mac 版](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)** · [安装与第一次追问](#安装与第一次追问) · [CLI 与 MCP](#cli-与-mcp) · [从源码运行](#从源码运行)
 
-![从总览看示例画板的分组、分支与空间布局](docs/images/board-overview.jpg)
+## 一句话可以有几个下文
 
-## 安装与首次打开
+![分叉示意：从「退潮后，灯塔与岸边之间露出了一条石路」分别追问「石路每天都会出现吗」和「过去的人怎样判断返程时间」](docs/images/one-source-two-questions.jpg)
 
-1. 在[最新发行页](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)的 **Assets** 中下载名称以 `arm64.zip` 结尾的安装包。当前 Mac 版要求 macOS 14 或更高版本、Apple Silicon 芯片。
-2. 解压，把 **Living Atlas.app** 拖入「应用程序」后打开。预览包使用本机签名，尚未经过 Apple 公证。如果 macOS 提示无法验证开发者，核对下载来源后，可按 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)操作。
-3. 按 `⌘N` 新建一个图谱并选择本机文件夹。已有项目可用 `⌘O` 打开。一个图谱可以包含多张画板，适合把总览、子系统和会议记录放在一起。
+读这本海岸手记时，你可以先沿着石路追问潮汐规律。如果回答提到了潮汐表，选中「潮汐表」就能往下问一层。等想起另一个问题，回到手记里的原句，另开一支去查灯塔守望人的返程记录。
 
-## 做一张可评审的策划板
+- **回答还在生成，也能分叉。** 读到值得追究的一句就可以提问。此时引用的是已经出现的那段文字。后来停止、重试或得到了新版回答，旧问题依然指向当时的版本。
+- **两份材料之间也能提问。** 把自己的笔记和一段原文连起来，选中这条关系，就能带着两端的依据问「我的解释和原文差在哪里？」发送前可以查看本次引用的材料。
+- **从结论走回出处。** 在分支里点「回到引用的原文」，可以重新读到来源。PDF 保留页码和选区，Markdown 与历史回答保留被引用的版本。
 
-在画布粘贴一段文字或一张截图，先写下想讨论的问题，再把证据摆到旁边。下面的「潮下旧城」示例把叙事段落、三步能力接力图、观测台插图和触发条件表放在同一组。总览用于找位置，拉近后能直接读卡片。
+## 从文档、旧聊天或空白画布开始
 
-![潮下旧城分组近景，左侧是叙事和能力流程，右侧是观测台插图，下方是触发条件表](docs/images/board-detail.jpg)
-
-| 想做的事 | 在画布上的操作 |
+| 手上有什么 | 可以从哪里开始 |
 | --- | --- |
-| 放入材料 | 用 `⌘V` 粘贴文字、列表、网址或图片，或从「新建」添加材料 |
-| 排齐一组方案 | 多选卡片，使用浮动工具条对齐边缘或等距分布 |
-| 补一条关系 | 从卡片边缘的连接点拖向目标卡，再设置方向或线型 |
-| 找回刚才的位置 | 从「缩放与视图」进入概览，随后选「返回阅读视图」 |
-| 找到材料或命令 | 按 `⌘K`，输入卡片名、分组名或操作名称 |
+| 一篇 PDF | 在页内划线、写批注或画墨迹，选中原句发问。扫描页没有文字层时，也可以框选一块区域作为引用。 |
+| 一份 Markdown 或自己的笔记 | 导入已有文档，或在画布上直接写。边读边改、摘句提问，日后仍可打开摘录时的版本。 |
+| 一段旧对话 | 导入 ChatGPT 导出包或粘贴聊天文本，预览并选择会话。从一条旧消息里摘出片段继续问，需要时返回原档核对上下文。 |
+| 一个刚想到的问题 | 直接在空白画布提问，等读到有意思的回答，再决定从哪句话分叉。 |
 
-![选中三张便签后，浮动工具条提供对齐与等距排布](docs/images/align-cards.jpg)
+![真实阅读界面：左页选中了 PDF 里关于进程结束的一句说明，右侧沿着它追问搜索页应恢复哪些数据](docs/images/read-and-ask.jpg)
 
-## 从原文继续问
+图中问的是一个具体的工程问题：进程被系统终止后，搜索词和结果列表各该怎么恢复？左边是实验手册里的原句，右边是围绕它展开的回答，两边可以对照着读。
 
-打开 PDF 或已保存的 Markdown，选中一句话，点「追问」并输入问题。后续可以从回答里的另一句话分叉，也能用「回到引用的原文」查看提问时的页码和版本。下面是专注阅读中的一次选句问答，左侧保留被引段落，右侧显示该问题的回答。
+## 把积累下来的材料找回来
 
-![PDF 原句被标亮，右侧显示与这段材料关联的问题和回答](docs/images/read-and-ask.jpg)
+**本地图谱检索**可以查问题、回答和资料原文，也可以把历史版本纳入范围。记不起标题时，试着搜索还记得的半句话，从命中段落回到材料。配置模型后，还可以用自然语言描述要找的内容。
 
-按 `⌘,` 打开「模型与 AI」，可选择受支持的 API、本机 Codex CLI 或 ChatGPT 账户。画板和附件存放在本机。使用在线模型时，本次请求选用的问题和上下文会发往所选服务。
+需要补充外部资料时，**外部研究**可以搜索公开网页、读取正文并选段提问。网页选段保留来源地址。已经积累了许多材料时，可以请 **AI 助手**提出分组或布局方案，先查看具体改动，再决定采用哪些。
 
-## 在会议中批注，或请助手改板
+## 在空间里组织和分享
 
-打开画笔工具条后，用 `P` 自由画、`R` 画框、`O` 画椭圆、`A` 画箭头、`T` 加文字。要在演示时临时指出一处细节可用 `L` 激光笔，轨迹会自行消退。要留下修改意见，则用普通笔迹或文字。
+![示例画板局部：潮下旧城的叙事段落、能力接力流程、观测台插图和触发条件表排在同一组](docs/images/board-detail.jpg)
 
-![画布上的手绘形状、排线与所选对象的样式工具条](docs/images/sketch-craft.png)
+在这张游戏设计示例里，顺着箭头可以读出「河豚上浮 → 虾拳破障 → 灯鱼引航」的玩法顺序，往下看就是每种能力的触发条件。画板能并排放置正文、图片、表格和流程图；你可以拖动、连线、多选对齐，也可以给同一个图谱建几张不同用途的画板。
 
-也可以选中要讨论的卡片，打开右侧 AI 助手，说明希望怎样调整。编辑画板时会先看到变更预览，可检查涉及的卡片，再决定是否应用。
+要讲解一条路线，可以直接在画板上画箭头、加文字，或用会自行消退的激光笔。要把成果带走，**交互式 HTML** 可以在浏览器里平移缩放，**PDF 画册**可以按组翻页，**PNG** 适合取当前视野或某个分组，**Markdown** 则保留可继续编辑的规格文字。
 
-![右侧助手列出拟议改动，左侧同时保留所选卡片与上下文](docs/images/assistant-review.jpg)
+<details>
+<summary>查看手绘批注和助手改板的实际界面</summary>
 
-## 把成果交给组员
+![手绘批注：带排线的矩形与椭圆之间画有红色箭头，下方工具条可修改样式](docs/images/sketch-craft.png)
 
-| 组员需要什么 | 选择的格式 |
-| --- | --- |
-| 用浏览器平移、缩放、查阅整板 | 单文件交互网页（HTML） |
-| 在会议里逐页讲解分组 | 多页 PDF 画册 |
-| 把某张图放进文档或幻灯片 | 当前视野、选中分组或分组分页 PNG |
-| 继续修改规格文字或交给编程助手 | Markdown 规格文档 |
+![画板助手：在当前画布旁查看助手提出的修改](docs/images/assistant-review.jpg)
 
-![分享与导出画板窗口，可以选择格式、分组及当前视野](docs/images/export.jpg)
+</details>
 
-画板位于你选定的项目目录。`workspace.sqlite` 保存内容和布局，`assets/` 保存附件。要在另一台 Mac 继续编辑，请使用完整项目备份；HTML、PDF 与 PNG 适合交付阅读。
+## 安装与第一次追问
 
-## 接入外部 Agent
+1. 从发行页下载以 `arm64.zip` 结尾的包，解压后把 **Living Atlas.app** 拖入「应用程序」。当前预览版支持 **Apple Silicon Mac，macOS 14 或更高版本**。应用采用本机签名，尚未经过 Apple 公证。[下载发行包](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Apple 首次打开说明](https://support.apple.com/zh-cn/102445)
+2. 按 `⌘N` 新建图谱，选一个本机文件夹。导入一份有文字层的 PDF，或新写一段 Markdown。
+3. 按 `⌘,` 打开「模型与 AI」，选择受支持的模型 API、本机 Codex CLI 或 ChatGPT 账户。回到材料，选中一句话并点「追问」。收到回答后，再从回答里选一句试试。
 
-先打开目标图谱，在「设置 → 外部 Agent 与 CLI」检查本机连接与该图谱的授权。下载版内置 `atlas`，可以直接列出当前工作区和画板。
+**数据保存在你选择的项目目录里。** `workspace.sqlite` 存放图谱内容与布局，`assets/` 存放附件。使用在线模型时，问题和本次请求选用的上下文会发送到相应服务。换机继续编辑时，在「备份与恢复」导出完整图谱，在另一台 Mac 上恢复为副本。
+
+## CLI 与 MCP
+
+应用随附 `atlas`。先打开图谱，在「设置 → 外部 Agent 与 CLI」授权，再从终端查看当前工作区与画板。
 
 ```sh
 "/Applications/Living Atlas.app/Contents/Helpers/atlas" workspace list
 "/Applications/Living Atlas.app/Contents/Helpers/atlas" board list
 ```
 
-如果已克隆本仓库，可运行 `./Tools/安装外部CLI与Skill.sh "/Applications/Living Atlas.app"` 安装命令和建图 Skill。随后用 `atlas --help` 查看命令，或以 `atlas mcp` 启动 MCP stdio 服务。[画板 Agent 工作流](Resources/Skills/living-atlas-board/SKILL.md) · [MCP 配置与本地插件](Resources/Plugins/README.md)
+外部 Agent 可以从 Markdown 创建画板、预览后续修订、调整分组并导出结果。在源码目录运行 `./Tools/安装外部CLI与Skill.sh "/Applications/Living Atlas.app"` 即可安装命令和建图 Skill。随后，`atlas mcp` 可作为 MCP stdio 服务接入客户端；本地命令插件也可以出现在 `⌘K` 命令面板里。[画板 Agent 工作流](Resources/Skills/living-atlas-board/SKILL.md) · [MCP 配置与插件开发](Resources/Plugins/README.md)
 
 ## 从源码运行
 
-准备支持 Swift 6.1 或更高版本的 macOS 工具链，首次构建会下载锁定版本的 GRDB。
+项目使用 Swift、SwiftUI、AppKit 和 SQLite，需要 Swift 6.1 或更高版本的 macOS 工具链。首次构建会下载锁定版本的 GRDB。
 
 ```sh
 git clone https://github.com/ECxiaozong/living-atlas-studio.git
@@ -81,6 +82,6 @@ cd living-atlas-studio
 open 'dist/Living Atlas.app'
 ```
 
-运行测试使用 `./Tools/运行测试.sh`。领域模型和 SQLite 存储在 `Sources/AtlasCore`，原生界面在 `Sources/LivingAtlas`，本机通信协议和命令行入口分别在 `Sources/AtlasIPC`、`Sources/AtlasCLI`。
+运行测试用 `./Tools/运行测试.sh`。阅读代码可以从 [图谱与存储](Sources/AtlasCore)、[原生界面](Sources/LivingAtlas) 或 [CLI](Sources/AtlasCLI) 入手。报告问题时，请附上应用版本、macOS 版本和复现步骤。[提交 Issue](https://github.com/ECxiaozong/living-atlas-studio/issues)
 
-Living Atlas 使用 GRDB.swift、markdown-it、KaTeX 和 Mermaid，并采用霞鹜文楷 Lite 与 Fira Code。手绘工具的交互受 Excalidraw 启发。
+Living Atlas 使用 GRDB.swift、markdown-it、KaTeX 和 Mermaid，采用霞鹜文楷 Lite 与 Fira Code。画板的手绘交互受到 Excalidraw 启发。
