@@ -35,9 +35,31 @@ struct MapCamera: Codable {
   var target: MapCamera? {
     didSet {
       // Floating controls only observe the two transitions, never per-frame geometry.
+      if target == nil {
+        usingBoardTiles = false
+        boardGround = nil
+      }
       if (oldValue == nil) != (target == nil) { moving = target != nil }
     }
   }
+  var usingBoardTiles = false
+  private(set) var boardGround: MapCamera?
+
+  func presentBoard(_ next: MapCamera, from settled: MapCamera, viewport: CGSize) {
+    let base = boardGround ?? settled
+    let ratio = next.zoom / base.zoom
+    let rect = CGRect(x: base.x - next.x / ratio, y: base.y - next.y / ratio,
+      width: viewport.width / ratio, height: viewport.height / ratio)
+    let margin = CanvasHydration.gestureMargin
+    if ratio > 1.5 || !CGRect(origin: .zero, size: viewport).insetBy(dx: -margin, dy: -margin).contains(rect) {
+      boardGround = next
+    } else if boardGround == nil {
+      boardGround = base
+    }
+    usingBoardTiles = true
+    target = next
+  }
+
   private(set) var moving = false
   // Observed so native readers remount even when the final tick rebased at the settled pose.
   var frozenReaders: Set<String>?
@@ -63,7 +85,7 @@ struct CanvasCameraLayer<Content: View>: View {
   enum Blend { case plain, detail, overview, watermark }
 
   var body: some View {
-    let target = flight.target ?? base
+    let target = flight.usingBoardTiles ? base : (flight.target ?? base)
     let ratio = target.zoom / base.zoom
     let detail = AtlasMotion.detailOpacity(at: target.zoom)
     let opacity: Double = switch blend {
@@ -74,8 +96,8 @@ struct CanvasCameraLayer<Content: View>: View {
     }
     content.transformEffect(CGAffineTransform(a: ratio, b: 0, c: 0, d: ratio,
       tx: target.x - base.x * ratio, ty: target.y - base.y * ratio))
-      .opacity(opacity)
-      .allowsHitTesting((flight.target == nil || keepsReaderInput) && (blend == .plain || opacity > 0.5))
+      .opacity(flight.usingBoardTiles ? 0 : opacity)
+      .allowsHitTesting((!flight.moving || keepsReaderInput) && (blend == .plain || opacity > 0.5))
       .accessibilityHidden(blend != .plain && opacity <= 0.5)
   }
 }
@@ -183,6 +205,7 @@ final class MapSurface: NSView {
   private var start: CGPoint = .zero, last: CGPoint = .zero
   private let wheelRouting = CanvasWheelRouting()
   #if DEBUG
+  var navigationTilesReady: (() -> Bool)?
   var sceneEvaluated: (() -> Void)?
   var hoverChanged: (() -> Void)?
   var replayHover: ((String, Bool) -> Void)?

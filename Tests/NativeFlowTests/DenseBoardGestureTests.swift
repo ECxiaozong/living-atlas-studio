@@ -195,4 +195,159 @@ extension BoardOfficeTests {
       try capture(window, filename, environment: "ATLAS_V19_SHOTS")
     }
   }
+
+  /// Phase-1 reproducer: real continuous pan across a wide board + real pinch-zoom
+  /// sweeping across detail/overview/rebase thresholds on a rich board (images + tables + inline Markdown).
+  @Test func richBoardPanAndZoomReplay() async throws {
+    let customPath = ProcessInfo.processInfo.environment["ATLAS_BENCH_WORKSPACE"]
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    if let customPath {
+      let copy = f.root.appendingPathComponent("bench-copy")
+      try FileManager.default.copyItem(at: URL(fileURLWithPath: customPath), to: copy)
+      try f.session.open(copy)
+      let views = f.session.canvasViews.filter { $0.id != "atlas" }
+      let id = ProcessInfo.processInfo.environment["ATLAS_BENCH_CANVAS_ID"]
+      let view = try #require(id.flatMap { id in views.first { $0.id == id } } ?? (views.count == 1 ? views.first : nil))
+      try f.session.switchCanvas(view.id)
+    } else {
+      try f.authorize()
+      // Use the production PNG fixtures so the replay exercises real image decoding.
+      let project = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+      let art = project.appendingPathComponent("Sources/LivingAtlas/Art")
+      let imageNames = ["motif-observatory", "motif-armillary", "motif-peaks", "motif-pines", "coast-left", "world-cape"]
+      for name in imageNames {
+        let file = name + ".png"
+        try FileManager.default.copyItem(at: art.appendingPathComponent(file), to: f.root.appendingPathComponent(file))
+      }
+      let groups = ["核心定位", "三项能力", "世界结构", "生态机关", "叙事演出", "推进追踪"]
+      let markdown = groups.enumerated().map { gi, group in
+        var lines = ["# \(group)"]
+        for lane in 1...3 {
+          lines.append("## \(group) · 泳道\(lane)")
+          for item in 1...5 {
+            lines.append("- [核心][已定稿] **\(group)要点\(lane)-\(item)**：支持 `行内代码` 与**中文标点粗体**「测试长文案换行排版表现」，用于验证真实策划画板高密度缩放与平移帧率。")
+          }
+          if lane == 1 {
+            lines.append("| 指标 | 数值 | 说明 |")
+            lines.append("| --- | --- | --- |")
+            lines.append("| 高度标尺 | `3格 / 6格` | **核心跳跃**与反冲阶梯 |")
+            lines.append("| 触发条件 | 观测解锁 | 非手速考验，支持快速重试 |")
+            lines.append("| 风险项 | 待实测 | 需结合关卡白盒微调 |")
+          }
+          if lane == 2 {
+            lines.append("![概念图\(gi)](\(imageNames[gi]).png)")
+          }
+        }
+        return lines.joined(separator: "\n")
+      }.joined(separator: "\n\n")
+      let mdURL = f.root.appendingPathComponent("rich-board.md")
+      try markdown.write(to: mdURL, atomically: true, encoding: .utf8)
+      _ = try f.call(["board", "create", "--title", "策划总板", "--markdown", mdURL.path, "--apply"])
+    }
+
+    let activeStore = try #require(f.session.store)
+    let entries = try activeStore.atlasMap().entries
+    let regions = try activeStore.canvasRegions()
+    let imagesCount = entries.filter { $0.board?.imageAsset != nil }.count
+    let tablesCount = entries.filter { $0.board?.role == .table }.count
+    try #require(imagesCount > 0 && tablesCount > 0 && entries.count >= 100)
+    print("BENCH board: entries=\(entries.count) regions=\(regions.count) images=\(imagesCount) tables=\(tablesCount)")
+
+    f.session.area = .overview
+    let window = nativeWindow(Workspace().environmentObject(f.session).defaultAppStorage(f.defaults)
+      .preferredColorScheme(.light).ignoresSafeArea(.container, edges: .top), size: CGSize(width: 1440, height: 900))
+    defer { window.orderOut(nil); window.contentView = nil; window.close() }
+    try await settle(window, 1200)
+
+    let host = try #require(window.contentView), surface = try #require(native(MapSurface.self, in: host))
+
+    // Position camera near first region at readable zoom ~0.78
+    if let first = regions.first {
+      let z = 0.78
+      let cur = try #require(surface.cameraPresentation?())
+      surface.magnify?(z / cur.zoom, .zero)
+      let afterZ = try #require(surface.cameraPresentation?())
+      surface.pan?(60 - first.frame.minX * z - afterZ.x, 60 - first.frame.minY * z - afterZ.y)
+      try await settle(window, 600)
+    }
+
+    func measure(_ label: String, ticks: Int, step: (Int) -> Void) async throws -> (p50: Double, p95: Double, max: Double, spikes: Int, scenes: Int) {
+      #if DEBUG
+      var scenes = 0
+      surface.sceneEvaluated = { scenes += 1 }
+      #else
+      let scenes = 0
+      #endif
+      var ms = [Double]()
+      var spikeDetails = [String]()
+      for i in 0..<ticks {
+        let t0 = CACurrentMediaTime()
+        step(i)
+        host.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        CATransaction.flush()
+        let dt = (CACurrentMediaTime() - t0) * 1000
+        ms.append(dt)
+        if dt > 16.6 { spikeDetails.append("#\(i):\(String(format: "%.1f", dt))ms") }
+        try await Task.sleep(for: .milliseconds(8))
+      }
+      let s = ms.sorted()
+      let p50 = s[s.count / 2]
+      let p95 = s[min(s.count - 1, Int(Double(s.count) * 0.95))]
+      let mx = s.last ?? 0
+      let spikes = ms.filter { $0 > 16.6 }.count
+      print("BENCH [\(label)] p50=\(String(format: "%.2f", p50))ms p95=\(String(format: "%.2f", p95))ms max=\(String(format: "%.2f", mx))ms >16.6ms=\(spikes)/\(ticks) scenes=\(scenes) spikes=[\(spikeDetails.prefix(12).joined(separator: ", "))]")
+      return (p50, p95, mx, spikes, scenes)
+    }
+
+    // Report initial interaction separately from repeat browsing. Include all cold
+    // ticks, even when artwork is still decoding or native layout has to rebase.
+    let cold = try await measure("first-pan-after-open", ticks: 32) { i in
+      surface.pan?(i < 16 ? -24 : 24, 0)
+    }
+    #expect(cold.p50 < 33)
+    try await settle(window, 500)
+    #if DEBUG
+    let deadline = ContinuousClock.now + .seconds(12)
+    while surface.navigationTilesReady?() != true && ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    try #require(surface.navigationTilesReady?() == true)
+    #endif
+
+    // Pan 1,440 points away and back, beyond the normal overscan.
+    let panResult = try await measure("long-pan", ticks: 120) { i in
+      surface.pan?(i < 60 ? -24 : 24, i < 60 ? -12 : 12)
+    }
+    try await settle(window, 500)
+
+    // Pinch across both detail thresholds, then return to reading scale.
+    let zoomResult = try await measure("pinch-zoom-sweep", ticks: 120) { i in
+      let factor: CGFloat = i < 40 ? 0.972 : (i < 95 ? 1.030 : 0.981)
+      surface.magnify?(factor, CGPoint(x: 720, y: 450))
+    }
+    try await settle(window, 500)
+
+    // 3. Diagonal pan + gentle zoom combined (realistic trackpad browse)
+    let mixedResult = try await measure("browse-pan-and-zoom", ticks: 90) { i in
+      surface.pan?(i % 30 < 15 ? -18 : 16, i % 40 < 20 ? -10 : 10)
+      if i % 3 == 0 {
+        surface.magnify?(i < 45 ? 0.985 : 1.016, CGPoint(x: 680, y: 420))
+      }
+    }
+
+    let last = try #require(surface.cameraPresentation?())
+    try capture(window, "moving", environment: "ATLAS_BENCH_SHOTS")
+    try await settle(window, 550)
+    try capture(window, "settled", environment: "ATLAS_BENCH_SHOTS")
+    let saved = try #require(try activeStore.readViewState(DensePose.self, key: "map.camera"))
+    #expect(abs(last.x - saved.x) < 0.01 && abs(last.y - saved.y) < 0.01 && abs(last.zoom - saved.zoom) < 0.001)
+
+    // Main-thread work per input tick, including layout, display and CA flush.
+    #expect(panResult.max < 35.0, "Long pan max frame spike too high: \(panResult.max) ms")
+    #expect(zoomResult.max < 35.0, "Pinch zoom max frame spike too high: \(zoomResult.max) ms")
+    #expect(mixedResult.p95 < 16.6, "Mixed browse P95 exceeded 16.6ms: \(mixedResult.p95) ms")
+  }
 }

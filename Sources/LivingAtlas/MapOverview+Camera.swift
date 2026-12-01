@@ -116,6 +116,14 @@ extension MapOverview {
       camera = next
       return
     }
+    if navigationTiles.covers(next, viewport: canvasSize), selection.isEmpty, selectedRegions.isEmpty,
+       sketches.isEmpty, reviewByTarget.isEmpty, boardReview == nil, foldedThreads.isEmpty,
+       focusedScope == nil, editingRegion == nil, boardRevealOrder.isEmpty, !sketchBarOpen,
+       !presentationMode.wrappedValue, !camera.overview || camera.readingPlace == nil {
+      gestureCamera.presentBoard(next, from: camera, viewport: canvasSize)
+      return
+    }
+    gestureCamera.usingBoardTiles = false
     let ratio = next.zoom / camera.zoom
     let x = next.x - camera.x * ratio, y = next.y - camera.y * ratio
     let overscan = CanvasHydration.gestureMargin

@@ -68,6 +68,7 @@ struct MapOverview: View {
 
   @ViewState var boardRegions: Set<String> = []
   @ViewState var boardCards = [String: BoardCard]()
+  @ViewState var placementTopics = [String: Set<String>]()
   @ViewState var laneRegions = Set<String>()
   @ViewState var compactTableHeights = [String: CGFloat]()
   @ViewState var separateCanvas = false
@@ -84,6 +85,8 @@ struct MapOverview: View {
   @ViewState var enhancedBoard = false
   @ViewState var boardProposals = [BoardAgentProposal]()
   @ViewState var boardWorking: Task<Void, Never>?
+  @ViewState var navigationTiles = BoardNavigationTiles()
+  @AppStorage(AtlasTypeface.readingStyleKey) var boardTypeface = AtlasReadingFontStyle.wenkai.rawValue
   @ViewState var boardImages = BoardImageCache()
   @ViewState var snapshotID = UUID()
   @ViewState var threads = CanvasThreads()
@@ -124,7 +127,7 @@ struct MapOverview: View {
   @ViewState var externalEdgeCounts: [String: Int] = [:]
   @ViewState var selectedRegions: Set<String> = []
   @ViewState var pluginNotice: String?
-  @ViewState private var sketches: [CanvasSketchElement] = []
+  @ViewState var sketches: [CanvasSketchElement] = []
   @ViewState var sketchBarOpen = false
   @ViewState var sketchTool: CanvasSketchTool = .select
   @ViewState private var sketchStyle = CanvasSketchStyle()
@@ -253,6 +256,7 @@ struct MapOverview: View {
       }
       pageFiles = files
       map = snapshot
+      placementTopics = try store.placementTopics()
       boardParents = Set(snapshot.entries.compactMap { $0.board?.parent })
       boardRegions = Set(snapshot.entries.compactMap { $0.board?.role == .module ? $0.regionID : nil })
       let roots = Dictionary(uniqueKeysWithValues: snapshot.entries.filter { $0.board?.role == .module }.map { ($0.id, $0) })
@@ -462,6 +466,7 @@ struct MapOverview: View {
           reviewBadges(candidates: candidates, regions: nearby, viewport: coverage))
           .zIndex(10.5)
       }
+      BoardNavigationLayer(cache: navigationTiles, flight: gestureCamera, size: paneSize)
       sceneOverlays(paneSize)
       if sketchBarOpen && (!presentationMode.wrappedValue || sketchTool == .laser) {
         CanvasSketchLiveOverlay(
@@ -510,18 +515,19 @@ struct MapOverview: View {
       }
       meetingOverlays(paneSize)
     }
+    .task(id: isVisible ? snapshotID.uuidString + boardTypeface : "") {
+      if gestureCamera.usingBoardTiles { settleGestureCamera() }
+      navigationTiles.invalidate()
+      guard let map, !laneRegions.isEmpty, isVisible else { return }
+      let frames = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, reserved($0)) })
+      await navigationTiles.prepare(store: store, map: map, groups: regions, cards: boardCards, frames: frames,
+        lanes: laneRegions, images: boardImages, flight: gestureCamera,
+        viewport: worldViewport(CGRect(origin: .zero, size: paneSize)))
+    }
     .overlay(alignment: .bottomLeading) { canvasNotice }
     .coordinateSpace(name: "atlas-region-map")
     .background {
-      let margin = CanvasHydration.gestureMargin
-      CanvasCameraLayer(flight: gestureCamera, base: camera, content:
-        CanvasWorldGround(projection: WorldGroundProjection(
-          origin: CGPoint(x: camera.x + margin, y: camera.y + margin), zoom: camera.zoom),
-          prominent: entries.isEmpty)
-        .frame(width: paneSize.width + 2 * margin, height: paneSize.height + 2 * margin)
-        .offset(x: -margin, y: -margin)
-        .frame(width: paneSize.width, height: paneSize.height, alignment: .topLeading))
-        .allowsHitTesting(false)
+      CanvasNavigationGround(flight: gestureCamera, base: camera, size: paneSize, prominent: entries.isEmpty)
     }
     .background(AtlasPalette.cream)
     .clipped()

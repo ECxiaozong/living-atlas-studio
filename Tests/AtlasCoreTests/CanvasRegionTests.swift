@@ -80,6 +80,9 @@ struct CanvasRegionTests {
     }
     #expect(
       Set(try s.departurePlacements(placementID: e.id, topicID: topicA)) == [e.id, "another"])
+    let menuTopics = try s.placementTopics()
+    #expect(menuTopics[e.id] == [topicA, topicB] && menuTopics[twin] == menuTopics[e.id])
+    #expect(menuTopics["another"] == nil)
     try s.leaveMapTopic(placementID: e.id, topicID: topicA)
     #expect(try s.topicIDsForPlacement(twin) == [topicB])
     #expect(try s.atlasMap().entries.first { $0.id == twin }?.regionID == b)

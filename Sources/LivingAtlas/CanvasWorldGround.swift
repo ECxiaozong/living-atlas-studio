@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Canvas entries and landmarks share this world-to-viewport transform.
-struct WorldGroundProjection {
+struct WorldGroundProjection: Equatable {
   let origin: CGPoint
   let zoom: CGFloat
 
@@ -23,7 +23,7 @@ struct WorldGroundProjection {
   }
 }
 
-struct CanvasWorldGround: View {
+struct CanvasWorldGround: View, Equatable {
   let projection: WorldGroundProjection
   let prominent: Bool
 

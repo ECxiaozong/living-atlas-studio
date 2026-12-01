@@ -1311,37 +1311,9 @@ extension MapOverview {
     let radius = max(1.3, min(3, 2.3 * zoom))
     let strokes = onscreen.compactMap { child -> (Path, Path, Color, Bool)? in
       guard let parent = child.board?.parent, let a = frames[parent], let b = frames[child.id] else { return nil }
-      var path = Path()
-      let start: CGPoint
-      let below = b.minY >= a.maxY
-      let aligned = abs(a.minX - b.minX) <= 20 * zoom
-      let lane = child.regionID.map(laneRegions.contains) == true
-      let figure = child.board?.presentation == .standard || child.board?.presentation == .imageCard
-      if below && aligned && !figure {
-        let rail = min(a.minX, b.minX) - 8 * zoom
-        start = CGPoint(x: a.minX, y: a.midY)
-        path.move(to: start)
-        path.addLine(to: CGPoint(x: rail, y: start.y))
-        path.addLine(to: CGPoint(x: rail, y: b.midY))
-        path.addLine(to: CGPoint(x: b.minX, y: b.midY))
-      } else if below && (lane || aligned) {
-        let end = CGPoint(x: b.midX, y: b.minY)
-        let near = b.minY - a.maxY <= 32 * zoom
-        start = near ? CGPoint(x: a.midX, y: a.maxY) : CGPoint(x: end.x, y: end.y - 10 * zoom)
-        let midY = (start.y + end.y) / 2
-        path.move(to: start)
-        path.addLine(to: CGPoint(x: start.x, y: midY))
-        path.addLine(to: CGPoint(x: end.x, y: midY))
-        path.addLine(to: end)
-      } else {
-        let right = b.midX >= a.midX
-        start = CGPoint(x: right ? a.maxX : a.minX, y: a.midY)
-        let end = CGPoint(x: right ? b.minX : b.maxX, y: b.midY)
-        let midX = (start.x + end.x) / 2
-        path.move(to: start)
-        path.addCurve(to: end, control1: CGPoint(x: midX, y: start.y),
-          control2: CGPoint(x: midX, y: end.y))
-      }
+      let (path, start) = BoardBranchGeometry.path(from: a, to: b, zoom: zoom,
+        lane: child.regionID.map(laneRegions.contains) == true,
+        figure: child.board?.presentation == .standard || child.board?.presentation == .imageCard)
       let lit = selected.contains(parent) || selected.contains(child.id) || hoveredEntry == parent
         || hoveredEntry == child.id || focusedScope?.contains(child.id) == true
       let ink = mineral(for: child.regionID).stroke

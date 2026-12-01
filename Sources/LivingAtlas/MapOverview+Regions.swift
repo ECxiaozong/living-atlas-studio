@@ -52,7 +52,7 @@ extension MapOverview {
         canAccept: drag != .zero && selectedRegions.isEmpty && selection.count == 1
           && r.topicID != nil, externalEdges: externalEdgeCounts[r.id] ?? 0,
         designBoard: boardRegions.contains(r.id), zoom: camera.zoom,
-        presentationZoom: { gestureCamera.target?.zoom ?? camera.zoom },
+        presentationZoom: { gestureCamera.usingBoardTiles ? camera.zoom : (gestureCamera.target?.zoom ?? camera.zoom) },
         select: { pickRegion(r) },
         track: { delta in
           if !selectedRegions.contains(r.id) {
@@ -230,7 +230,7 @@ extension MapOverview {
       }
     }
     if subject.count == 1, let entry = subject.first {
-      let memberships = (try? store.topicIDsForPlacement(entry.id)) ?? []
+      let memberships = placementTopics[entry.id] ?? []
       let groups = (map?.topics ?? []).filter { memberships.contains($0.id) }
       if !groups.isEmpty {
         Menu(AtlasL10n.Groups.移出同类分组) {

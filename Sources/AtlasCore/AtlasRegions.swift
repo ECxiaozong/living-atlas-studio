@@ -655,6 +655,23 @@ extension AtlasStore {
     }
   }
 
+  /// Read all context-menu memberships once per canvas refresh.
+  public func placementTopics() throws -> [String: Set<String>] {
+    try canvasDatabase.read { db in
+      let rows = try Row.fetchAll(db, sql: """
+        WITH targets AS MATERIALIZED (
+          SELECT id, target_kind, coalesce(content_id, document_id, turn_id) AS target
+          FROM placement WHERE view_id=atlas_canvas_id()
+        )
+        SELECT p.id, m.topic_id FROM topic_membership m JOIN targets p
+          ON p.target_kind=m.target_kind AND p.target=coalesce(m.content_id, m.document_id, m.turn_id)
+        """)
+      var result = [String: Set<String>]()
+      for row in rows { result[row["id"], default: []].insert(row["topic_id"]) }
+      return result
+    }
+  }
+
   public func topicIDsForPlacement(_ id: String) throws -> Set<String> {
     try canvasDatabase.read { db in
       let t = try Self.targetOf(Self.placementState(db, id))

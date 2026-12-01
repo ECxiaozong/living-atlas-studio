@@ -101,11 +101,8 @@ struct CanvasRegionChrome: View {
           collapsedShape.stroke(ink.opacity(selected ? 0.80 : 0.44), lineWidth: selected ? 1.55 : 1.0)
         } else {
           organic.fill(AtlasPalette.cream.opacity(0.42))
-          organic.fill(EllipticalGradient(stops: [
-            .init(color: style.fill.opacity(0.045), location: 0),
-            .init(color: style.fill.opacity(0.068), location: 0.52),
-            .init(color: style.fill.opacity(0.140), location: 1),
-          ], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.68))
+          RegionWash.image(for: style.fill)
+            .resizable().frame(width: size.width, height: size.height).clipShape(organic)
           if size.width > 120, size.height > 90 {
             AtlasArt.regionContour
               .resizable()
@@ -196,6 +193,26 @@ struct CanvasRegionChrome: View {
     .frame(width: size.width, height: size.height, alignment: .topLeading)
     .animation(AtlasMotion.micro(reduceMotion), value: accepting)
     .animation(AtlasMotion.micro(reduceMotion), value: selected)
+  }
+}
+
+/// The wash has no detail at paper resolution. Reuse a small, normalized gradient
+/// instead of shading a multi-megapixel group on the main thread at every new zoom.
+@MainActor private enum RegionWash {
+  private static var images = [Color: Image]()
+
+  static func image(for color: Color) -> Image {
+    if let saved = images[color] { return saved }
+    let wash = EllipticalGradient(stops: [
+      .init(color: color.opacity(0.045), location: 0),
+      .init(color: color.opacity(0.068), location: 0.52),
+      .init(color: color.opacity(0.140), location: 1),
+    ], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.68)
+    let renderer = ImageRenderer(content: Rectangle().fill(wash).frame(width: 128, height: 128))
+    guard let bitmap = renderer.cgImage else { return Image(nsImage: NSImage()) }
+    let image = Image(decorative: bitmap, scale: 1)
+    images[color] = image
+    return image
   }
 }
 

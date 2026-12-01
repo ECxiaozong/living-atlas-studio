@@ -247,6 +247,7 @@ extension MapOverview {
   private func configureSurface(_ v: MapSurface, area: @escaping (CGPoint) -> String) {
       coordinates.surface = v
       #if DEBUG
+      v.navigationTilesReady = { navigationTiles.isComplete }
       v.replayHover = trackHover
       #endif
       v.participatesInCanvasCommands = isVisible

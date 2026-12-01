@@ -62,9 +62,9 @@ import UniformTypeIdentifiers
     return data as Data
   }
 
-  static func artwork(_ store: AtlasStore, entries: [MapEntry], cards: [String: BoardCard]) async -> [String: NSImage] {
+  static func artwork(_ store: AtlasStore, entries: [MapEntry], cards: [String: BoardCard], images imageCache: BoardImageCache? = nil) async -> [String: NSImage] {
     var media: [String: NSImage] = [:]
-    let images = BoardImageCache()
+    let images = imageCache ?? BoardImageCache()
     for entry in entries {
       if let hash = entry.board?.imageAsset {
         media[entry.id] = await images.image(hash: hash, store: store)
@@ -93,7 +93,7 @@ import UniformTypeIdentifiers
 
   static func layer(topology: Topology, entries: [MapEntry], groups: [CanvasRegion], cards: [String: BoardCard],
                     media: [String: NSImage], frames: [String: CGRect], world: CGRect, expandRegions: Bool = true,
-                    sketches: [CanvasSketchElement] = []) -> some View {
+                    sketches: [CanvasSketchElement] = [], navigationLanes: Set<String>? = nil) -> some View {
     func style(_ id: String?) -> AtlasPalette.RegionStyle { AtlasPalette.regionStyles[id.flatMap { topology.colors[$0] } ?? 0] }
     return ZStack(alignment: .topLeading) {
       ForEach(groups) { region in
@@ -107,6 +107,21 @@ import UniformTypeIdentifiers
       }
       Canvas { context, _ in
         context.translateBy(x: -world.minX, y: -world.minY)
+        if let lanes = navigationLanes {
+          for entry in entries {
+            guard let meta = entry.board, let parent = meta.parent,
+                  let a = frames[parent], let b = frames[entry.id] else { continue }
+            let (path, start) = BoardBranchGeometry.path(from: a, to: b, zoom: 1,
+              lane: entry.regionID.map(lanes.contains) == true,
+              figure: meta.presentation == .standard || meta.presentation == .imageCard)
+            let ink = style(entry.regionID).stroke
+            let pin = Path(ellipseIn: CGRect(x: start.x - 2.3, y: start.y - 2.3, width: 4.6, height: 4.6))
+            context.stroke(path, with: .color(ink.opacity(0.56)), style: StrokeStyle(lineWidth: 1.65, lineCap: .round))
+            context.fill(pin, with: .color(AtlasPalette.paper))
+            context.stroke(pin, with: .color(ink), lineWidth: 1)
+          }
+          return
+        }
         for (from, to, style) in topology.links {
           guard let a = frames[from], let b = frames[to] else { continue }
           var path = Path()
