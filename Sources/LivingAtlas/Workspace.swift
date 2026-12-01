@@ -466,9 +466,9 @@ struct Workspace: View {
       Button {
         s.openSettings(s.profile == nil ? .models : .general)
       } label: {
-        RailNavItem(title: AtlasL10n.Navigation.设置, icon: "gearshape", active: s.settings, indicatorNamespace: railNamespace)
+        RailNavItem(title: AtlasL10n.Center.title, icon: "gearshape", active: s.settings, indicatorNamespace: railNamespace)
       }
-      .accessibilityLabel(AtlasL10n.Navigation.设置)
+      .accessibilityLabel(AtlasL10n.Center.title)
       .help(AtlasL10n.Navigation.设置2)
     }
     .padding(.vertical, 14)
