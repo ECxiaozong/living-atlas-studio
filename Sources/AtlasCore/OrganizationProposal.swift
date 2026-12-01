@@ -6,11 +6,11 @@ public enum OrganizationAction: String, Codable, CaseIterable, Sendable {
   case move, rewrite, addEntrance, relate, removeEntrance
   public var label: String {
     switch self {
-    case .move: "移动入口"
-    case .rewrite: "修订解释"
-    case .addEntrance: "添加主题入口"
-    case .relate: "建立关系"
-    case .removeEntrance: "移除入口"
+    case .move: CoreL10n.Status.移动卡片
+    case .rewrite: CoreL10n.Status.修订解释
+    case .addEntrance: CoreL10n.Status.添加到分组
+    case .relate: CoreL10n.Status.建立关系
+    case .removeEntrance: CoreL10n.Status.移出画布
     }
   }
   var facet: String {
@@ -90,6 +90,7 @@ public struct OrganizationScope: Codable, Equatable, Sendable {
   }
   public let policy: Int
   public internal(set) var cameraX, cameraY, zoom: Double
+  public internal(set) var canvasID: String?
   public internal(set) var entranceDescriptions: [String: String]?
   public internal(set) var presentationSizes: [String: CGSize]?
 }
@@ -114,8 +115,8 @@ extension AtlasStore {
       LEFT JOIN content_node n ON n.id=p.content_id AND n.deleted_at IS NULL LEFT JOIN content_version v ON v.id=n.current_version_id
       LEFT JOIN document d ON d.id=p.document_id AND d.deleted_at IS NULL
       LEFT JOIN workspace_settings md ON d.kind='markdown' AND md.key='view.map.writing.'||p.id
-      LEFT JOIN workspace_settings pdf ON d.kind='pdf' AND pdf.key='view.map.pdf-versions'
-      LEFT JOIN workspace_settings legacy ON d.kind='pdf' AND pdf.key IS NULL AND legacy.key='view.map.source-highlights'
+      LEFT JOIN workspace_settings pdf ON d.kind='pdf' AND pdf.key=CASE WHEN p.view_id='atlas' THEN 'view.map.pdf-versions' ELSE 'view.canvas.'||p.view_id||'.map.pdf-versions' END
+      LEFT JOIN workspace_settings legacy ON d.kind='pdf' AND pdf.key IS NULL AND legacy.key=CASE WHEN p.view_id='atlas' THEN 'view.map.source-highlights' ELSE 'view.canvas.'||p.view_id||'.map.source-highlights' END
       LEFT JOIN document_version dv ON dv.document_id=d.id AND dv.id=coalesce(
         json_extract(p.reader_state_json,'$.pdf_page.version'), json_extract(md.value_json,'$.pinnedVersion'),
         (SELECT value FROM json_each(pdf.value_json) WHERE key=p.id),
@@ -141,11 +142,11 @@ extension AtlasStore {
             coalesce(dv.id,v.id,av.id,qv.id,'') version,
             d.kind document_kind,n.kind node_kind,coalesce(n.content_revision,d.revision,a.content_revision,1) content_rev
           \(Self.organizationSources)
-          WHERE p.id=? AND p.view_id='atlas' AND (t.id IS NOT NULL OR n.id IS NOT NULL OR d.id IS NOT NULL)
+          WHERE p.id=? AND p.view_id=atlas_canvas_id() AND (t.id IS NOT NULL OR n.id IS NOT NULL OR d.id IS NOT NULL)
           """, arguments: [try chatJSON(displayedRunID.map { [id: $0] } ?? [:]), id])
     else { return nil }
     if let displayedRunID, r["shown_run"] as String? != displayedRunID {
-      throw organizationError("入口当前查看的回答记录已不可用。")
+      throw organizationError(CoreL10n.Errors.找不到卡片上显示的回答记录)
     }
     return OrganizationObject(
       id: id, kind: r["target_kind"], target: r["target"], title: r["title"], body: r["body"],
@@ -159,34 +160,34 @@ extension AtlasStore {
     displayedRuns: [String: String] = [:], readOnlyPlacements: Set<String> = []
   ) throws -> OrganizationScope {
     guard !placements.isEmpty, placements.count <= OrganizationScope.maxPlacements, regions.count <= OrganizationScope.maxRegions else {
-      throw organizationError("请明确选择 1 至 64 个入口及至多 16 个地域。")
+      throw organizationError(CoreL10n.Errors.请选择1至64张卡片)
     }
-    guard readOnlyPlacements.isSubset(of: placements) else { throw organizationError("只读材料超出所选入口。") }
-    return try database.read { db in
+    guard readOnlyPlacements.isSubset(of: placements) else { throw organizationError(CoreL10n.Errors.只读材料超出所选卡片) }
+    return try canvasDatabase.read { db in
       let objects = try placements.sorted().map { id -> OrganizationObject in
-        guard let o = try organizationObject(db, id, displayedRunID: displayedRuns[id]) else { throw organizationError("入口已移除：" + id) }
+        guard let o = try organizationObject(db, id, displayedRunID: displayedRuns[id]) else { throw organizationError(CoreL10n.Errors.卡片已移除(id)) }
         return o
       }
       let areas = try regions.sorted().map { id -> OrganizationRegion in
         guard let row = try Row.fetchOne(db, sql: Self.organizationAreas + " AND r.id=?", arguments: [id])
-        else { throw organizationError("找不到选定地域。") }
+        else { throw organizationError(CoreL10n.Errors.找不到选定分组) }
         return Self.organizationRegion(row)
       }
       guard
         let view = try Row.fetchOne(
-          db, sql: "SELECT camera_x,camera_y,zoom FROM canvas_view WHERE id='atlas'"),
+          db, sql: "SELECT camera_x,camera_y,zoom FROM canvas_view WHERE id=atlas_canvas_id()"),
         let policy = try Int.fetchOne(
           db, sql: "SELECT policy_revision FROM workspace WHERE singleton=1")
-      else { throw organizationError("请先打开图谱。") }
+      else { throw organizationError(CoreL10n.Errors.请先打开图谱) }
       struct ViewCamera: Decodable { let x, y, zoom: Double }
       let saved = try String.fetchOne(
-        db, sql: "SELECT value_json FROM workspace_settings WHERE key='view.map.camera'"
+        db, sql: "SELECT value_json FROM workspace_settings WHERE key=?", arguments: ["view." + CanvasScope.key("map.camera")]
       ).flatMap { try? organizationDecode(ViewCamera.self, $0) }
       return OrganizationScope(
         objects: objects, regions: areas, links: try organizationLinks(db, objects),
         allowed: Array(Set(allowed)).sorted { $0.rawValue < $1.rawValue }, readOnlyPlacements: readOnlyPlacements.isEmpty ? nil : readOnlyPlacements.sorted(), policy: policy,
         cameraX: saved?.x ?? view["camera_x"], cameraY: saved?.y ?? view["camera_y"],
-        zoom: saved?.zoom ?? view["zoom"])
+        zoom: saved?.zoom ?? view["zoom"], canvasID: canvasID == "atlas" ? nil : canvasID)
     }
   }
 
@@ -220,7 +221,7 @@ extension AtlasStore {
       links.append(
         .init(
           id: row["id"], from: a.id, to: b.id,
-          label: MapRelation(rawValue: row["relation_type"])?.label ?? "关系",
+          label: MapRelation(rawValue: row["relation_type"])?.label ?? CoreL10n.Status.关系,
           reason: row["explanation"], directed: (row["direction"] as String) == "directed",
           history: false))
     }
@@ -234,7 +235,7 @@ extension AtlasStore {
       {
         links.append(
           .init(
-            id: "history." + child.id, from: p.id, to: child.id, label: "追问", reason: "由当时选取的回答继续",
+            id: "history." + child.id, from: p.id, to: child.id, label: CoreL10n.Status.追问, reason: CoreL10n.Status.由当时选取的回答继续,
             directed: true, history: true))
       }
     }
@@ -247,9 +248,9 @@ extension AtlasStore {
   ) throws -> OrganizationPlan {
     guard ["user", "ai"].contains(actor),
       !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    else { throw organizationError("需要提案来源与名称。") }
+    else { throw organizationError(CoreL10n.Errors.需要提案来源与名称) }
     try verifyOrganization(scope, edits)
-    return try database.write { db in
+    return try canvasDatabase.write { db in
       let digest = chatDigest([
         try chatJSON(scope), try chatJSON(edits), title, actor, try chatJSON(assessment),
       ])
@@ -258,7 +259,7 @@ extension AtlasStore {
         arguments: [requestID])
       {
         guard (receipt["payload_sha256"] as String) == digest else {
-          throw organizationError("同一请求标识已对应其他修改。")
+          throw organizationError(CoreL10n.Errors.同一请求标识已对应其他修改)
         }
         return try loadOrganization(db, organizationDecode(String.self, receipt["result_json"]))
       }
@@ -278,75 +279,75 @@ extension AtlasStore {
   /// Manual changes to a proposal produce a new auditable batch; both the version and scope stay frozen.
   public func reviseOrganization(_ id: String, edits: [OrganizationEdit]) throws -> OrganizationPlan
   {
-    try database.write { db in
+    try canvasDatabase.write { db in
       let p = try loadOrganization(db, id)
-      guard p.status == "reviewable" else { throw organizationError("只能调整待决定的提案。") }
+      guard p.status == "reviewable" else { throw organizationError(CoreL10n.Errors.只能调整待决定的提案) }
       try verifyOrganization(p.scope, edits)
       let next = UUID().uuidString
       try recordOrganization(
-        db, id: next, scope: p.scope, edits: edits, title: p.summary + "（修订）", actor: "user")
+        db, id: next, scope: p.scope, edits: edits, title: p.summary + CoreL10n.Status.修订, actor: "user")
       try db.execute(sql: "UPDATE change_batch SET status='cancelled' WHERE id=?", arguments: [id])
       return try loadOrganization(db, next)
     }
   }
   public func organizationPlans() throws -> [OrganizationPlan] {
-    try database.read { db in
+    try canvasDatabase.read { db in
       try String.fetchAll(
         db,
         sql:
-          "SELECT id FROM change_batch WHERE substr(summary,1,length(?))=? AND rollback_of_batch_id IS NULL ORDER BY rowid DESC",
+          "SELECT id FROM change_batch WHERE substr(summary,1,length(?))=? AND rollback_of_batch_id IS NULL AND coalesce(json_extract(read_scope_json,'$.canvasID'),'atlas')=atlas_canvas_id() ORDER BY rowid DESC",
         arguments: [organizationTag, organizationTag]
       ).map { try loadOrganization(db, $0) }
     }
   }
   public func abandonOrganization(_ id: String) throws {
-    try database.write { db in
+    try canvasDatabase.write { db in
       let p = try loadOrganization(db, id)
-      guard ["reviewable", "stale"].contains(p.status) else { throw organizationError("当前状态无法放弃。") }
+      guard ["reviewable", "stale"].contains(p.status) else { throw organizationError(CoreL10n.Errors.当前状态无法放弃) }
       try db.execute(sql: "UPDATE change_batch SET status='cancelled' WHERE id=?", arguments: [id])
     }
   }
   func verifyOrganization(_ scope: OrganizationScope, _ edits: [OrganizationEdit]) throws {
-    guard !edits.isEmpty, edits.count <= 64 else { throw organizationError("请选择 1 至 64 项修改。") }
+    guard !edits.isEmpty, edits.count <= 64 else { throw organizationError(CoreL10n.Errors.请选择1至64项修改) }
     var seen = Set<String>()
     var facets = Set<String>()
     guard Set(scope.objects.map(\.id)).count == scope.objects.count else {
-      throw organizationError("选定范围含重复入口。")
+      throw organizationError(CoreL10n.Errors.选定范围含重复卡片)
     }
     let objects = Dictionary(uniqueKeysWithValues: scope.objects.map { ($0.id, $0) })
     for e in edits {
       guard !e.id.isEmpty, !seen.contains(e.id), Set(e.requires).isSubset(of: seen),
         let s = objects[e.target], scope.allowed.contains(e.action), scope.canEdit(s, action: e.action),
         !e.reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      else { throw organizationError("修改越界、缺少依据、授权或前置项目。") }
+      else { throw organizationError(CoreL10n.Errors.修改超出范围) }
       var facet = e.target + ":" + e.action.facet
       switch e.action {
       case .move:
         guard let x = e.x, let y = e.y, x.isFinite, y.isFinite, abs(x) < 1e9, abs(y) < 1e9,
           x != s.x || y != s.y
-        else { throw organizationError("移动需要有效的新位置。") }
+        else { throw organizationError(CoreL10n.Errors.移动需要有效的新位置) }
       case .rewrite:
         guard s.mayRewrite, let t = e.body,
           !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, t != s.body,
           t.utf8.count <= 262_144
-        else { throw organizationError("仅能修订已选解释或笔记，须保留原始版本。") }
+        else { throw organizationError(CoreL10n.Errors.仅能修订已选解释或笔记) }
         facet = s.target + ":content"
       case .relate:
         guard let peer = e.peer, let p = objects[peer], scope.canEdit(p, action: .relate), p.target != s.target, !s.version.isEmpty,
           !p.version.isEmpty, let rel = e.relation, MapRelation(rawValue: rel) != nil
-        else { throw organizationError("关系需选定范围内两个不同版本、类型和说明。") }
+        else { throw organizationError(CoreL10n.Errors.关系需选定范围内两个不同版本) }
         facet += ":" + peer + ":" + (e.relation ?? "")
       case .addEntrance:
         guard (e.x ?? s.x + 288).isFinite, (e.y ?? s.y + 144).isFinite, abs(e.x ?? s.x + 288) < 1e9,
           abs(e.y ?? s.y + 144) < 1e9
-        else { throw organizationError("主题入口位置无效。") }
+        else { throw organizationError(CoreL10n.Errors.分组卡片位置无效) }
         guard let r = e.region, scope.regions.contains(where: { $0.id == r }) else {
-          throw organizationError("新入口必须在已选主题中。")
+          throw organizationError(CoreL10n.Errors.新卡片必须在已选分组中)
         }
         facet = s.target + ":membership:" + (e.region ?? "")
       case .removeEntrance: break
       }
-      guard facets.insert(facet).inserted else { throw organizationError("同一对象的同一项修改出现多次。") }
+      guard facets.insert(facet).inserted else { throw organizationError(CoreL10n.Errors.同一项修改重复出现) }
       seen.insert(e.id)
     }
   }
@@ -384,7 +385,7 @@ extension AtlasStore {
         sql:
           "SELECT summary,status,read_scope_json FROM change_batch WHERE id=? AND rollback_of_batch_id IS NULL",
         arguments: [id]), (r["summary"] as String).hasPrefix(organizationTag)
-    else { throw organizationError("整理提案不存在。") }
+    else { throw organizationError(CoreL10n.Errors.整理提案不存在) }
     let evidence = try String.fetchOne(
       db, sql: "SELECT result_json FROM command_receipt WHERE request_id=?",
       arguments: ["organization.evidence." + id]
@@ -413,21 +414,22 @@ extension AtlasStore {
     SELECT r.*,coalesce(json_extract(s.value_json,'$'),t.title) AS title
     FROM region r JOIN topic t ON t.id=r.topic_id
     LEFT JOIN workspace_settings s ON s.key='region.title.'||r.id
-    WHERE r.view_id='atlas' AND t.deleted_at IS NULL
+    WHERE r.view_id=atlas_canvas_id() AND t.deleted_at IS NULL
     """
   private static func organizationRegion(_ row: Row) -> OrganizationRegion {
     .init(id: row["id"], topic: row["topic_id"], title: row["title"], revision: row["revision"],
           x: row["x"], y: row["y"], width: row["width"], height: row["height"])
   }
   public func organizationRegions() throws -> [OrganizationRegion] {
-    try database.read { db in
-      try Row.fetchAll(db, sql: Self.organizationAreas + " ORDER BY title,r.id").map(Self.organizationRegion)
-    }
+    try canvasDatabase.read(Self.organizationRegions)
+  }
+  static func organizationRegions(_ db: Database) throws -> [OrganizationRegion] {
+    try Row.fetchAll(db, sql: organizationAreas + " ORDER BY title,r.id").map(organizationRegion)
   }
   public func organizationChoices(displayedRuns: [String: String] = [:]) throws -> [OrganizationChoice] {
     // Opening the range picker reads titles only. Full texts are loaded after explicit selection.
     _ = try atlasMap()
-    return try database.read { db in
+    return try canvasDatabase.read { db in
       try Row.fetchAll(
         db,
         sql: """
@@ -436,7 +438,7 @@ extension AtlasStore {
             coalesce(d.kind,n.kind,p.target_kind) AS material_kind, coalesce(dv.id,v.id,av.id,qv.id) AS version_id,
             coalesce(p.document_id,p.turn_id,p.content_id) AS target_id
           \(Self.organizationSources)
-          WHERE p.view_id='atlas' AND (t.id IS NOT NULL OR n.id IS NOT NULL OR d.id IS NOT NULL)
+          WHERE p.view_id=atlas_canvas_id() AND (t.id IS NOT NULL OR n.id IS NOT NULL OR d.id IS NOT NULL)
           ORDER BY p.y,p.x,p.id
           """, arguments: [try chatJSON(displayedRuns)]
       ).map {

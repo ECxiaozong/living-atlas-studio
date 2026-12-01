@@ -33,14 +33,14 @@ public enum ExternalResearch {
     guard let url = URL(string: value), ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
       url.host != nil, url.user == nil, url.password == nil, url.absoluteString.utf8.count <= 8192
     else {
-      throw AtlasStoreError.invalid("请输入带主机名的 http 或 https 网页地址。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.请输入带主机名的http或https网页地址)
     }
     return url
   }
   private static func call(
     _ method: String, parameters: [String: Any], key: String, session: URLSession?
   ) async throws -> Data {
-    guard !key.isEmpty else { throw AtlasStoreError.invalid("请先在模型设置中保存 DeepSeek 凭据。") }
+    guard !key.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Errors.请先在模型设置中保存DeepSeek凭据) }
     let owned = URLSession(
       configuration: .ephemeral, delegate: ProviderProfile.DirectRequest(), delegateQueue: nil)
     defer { owned.finishTasksAndInvalidate() }
@@ -62,7 +62,7 @@ public enum ExternalResearch {
   {
     guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       query.unicodeScalars.count <= 128
-    else { throw AtlasStoreError.invalid("研究查询限 1 至 128 个字符。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.研究查询限1至128个字符) }
     let data = try await call(
       "search", parameters: ["query": query, "count": 5, "need_content": false], key: key,
       session: session)
@@ -84,20 +84,20 @@ public enum ExternalResearch {
     struct Fetched: Decodable { let title, content: String }
     let result = try JSONDecoder().decode(Fetched.self, from: data)
     guard !result.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      throw AtlasStoreError.invalid("网页读取未返回正文。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.网页读取未返回正文)
     }
     return ResearchPage(
       id: UUID().uuidString.lowercased(),
-      title: result.title.isEmpty ? url.host ?? "网页" : result.title, text: result.content,
+      title: result.title.isEmpty ? url.host ?? CoreL10n.Status.网页 : result.title, text: result.content,
       method: "deepseek_fetch", captured: Date.now.ISO8601Format(), url: url, query: query)
   }
   public static func pasted(_ text: String, url: URL) throws -> ResearchPage {
     _ = try address(url.absoluteString)
     guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      throw AtlasStoreError.invalid("请粘贴实际取得的正文。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.请粘贴实际取得的正文)
     }
     return ResearchPage(
-      id: UUID().uuidString.lowercased(), title: url.host ?? "网页", text: text,
+      id: UUID().uuidString.lowercased(), title: url.host ?? CoreL10n.Status.网页, text: text,
       method: "manual_paste", captured: Date.now.ISO8601Format(), url: url, query: nil)
   }
 }
@@ -108,7 +108,7 @@ extension AtlasStore {
       let value = try String.fetchOne(
         db, sql: "SELECT value_json FROM workspace_settings WHERE key=?",
         arguments: ["research." + id])
-    else { throw AtlasStoreError.invalid("这项研究不存在。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.这项研究不存在) }
     return try JSONDecoder().decode(ResearchLog.self, from: Data(value.utf8))
   }
   private static func writeResearch(_ db: Database, _ log: ResearchLog) throws {
@@ -153,7 +153,7 @@ extension AtlasStore {
       var log = try Self.research(db, id: id)
       let kind = search ? "Search" : "Fetch"
       guard !log.cancelled, log.attempts.filter({ $0.kind == kind }).count < (search ? 2 : 3) else {
-        throw AtlasStoreError.invalid("本次研究已取消或已用完调用次数。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.本次研究已取消或已用完调用次数)
       }
       let attempt = ResearchAttempt(
         id: UUID().uuidString.lowercased(), kind: kind, input: input,
@@ -188,7 +188,7 @@ extension AtlasStore {
     guard !quote.isEmpty, offset >= 0, offset <= page.text.unicodeScalars.count,
       String(page.text.unicodeScalars.dropFirst(offset).prefix(quote.unicodeScalars.count)).utf8
         .elementsEqual(quote.utf8)
-    else { throw AtlasStoreError.invalid("所选引文必须来自已读取的网页正文。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.所选引文必须来自已读取的网页正文) }
     return try database.write { db in
       let existing = try Row.fetchOne(
         db,
@@ -251,7 +251,7 @@ extension AtlasStore {
         let pos = try Row.fetchOne(
           db,
           sql:
-            "SELECT start_offset,end_offset FROM source_anchor WHERE reference_id=? AND segment_order=0",
+            "SELECT start_offset,end_offset FROM source_anchor WHERE reference_id=? AND segment_order=0 AND start_offset IS NOT NULL AND end_offset IS NOT NULL",
           arguments: [reference])
       {
         selection = try AnswerExcerpt(

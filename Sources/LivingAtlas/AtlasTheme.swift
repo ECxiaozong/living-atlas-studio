@@ -48,7 +48,7 @@ struct AtlasTheme {
   func color(_ role: Role, default fallback: Color) -> Color {
     nativeColor(role).map { Color(nsColor: $0) } ?? fallback
   }
-  func fontName(_ face: AtlasTypeface) -> String? { fonts[face == .reading ? "reading" : "code"] }
+  func fontName(_ face: AtlasTypeface) -> String? { fonts[face == .code ? "code" : "reading"] }
 
   var css: String {
     var values = Role.allCases.compactMap { role in colors[role].map { "--atlas-\(role.rawValue):\($0)" } }

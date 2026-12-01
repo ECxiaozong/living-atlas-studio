@@ -92,13 +92,13 @@ extension AtlasAgentService {
     var snapshot: AgentPage
     if let cursor {
       guard let previous = pages[cursor], previous.query == signature else {
-        throw AgentFault("CURSOR_STALE", "分页游标已失效或查询发生变化。")
+        throw AgentFault("CURSOR_STALE", CoreL10n.Errors.搜索结果已更新)
       }
       snapshot = previous
     } else if req.method == "read", let id = p["id"]?.text {
       if let permitted = scope.permittedObjects, !permitted.contains(id) { throw AgentFault.denied }
       scope.permittedObjects = [id]
-      let body = try store.database.read { db -> AgentBody in
+      let body = try store.canvasDatabase.read { db -> AgentBody in
         guard let e = try store.searchEntities(db, scope: scope, version: version).first else {
           throw AgentFault.denied
         }
@@ -122,7 +122,7 @@ extension AtlasAgentService {
           ])
         }
       } else {
-        rows = try store.database.read { db in
+        rows = try store.canvasDatabase.read { db in
           let entities = try store.searchEntities(db, scope: scope, version: version).sorted {
             ($0.kind.rawValue, $0.object, $0.ordinal) < ($1.kind.rawValue, $1.object, $1.ordinal)
           }
@@ -130,7 +130,7 @@ extension AtlasAgentService {
             let entries = try String.fetchAll(
               db,
               sql:
-                "SELECT id FROM placement WHERE view_id='atlas' AND (content_id=? OR document_id=?) ORDER BY id",
+                "SELECT id FROM placement WHERE view_id=atlas_canvas_id() AND (content_id=? OR document_id=?) ORDER BY id",
               arguments: [e.object, e.object])
             return .object([
               "id": .string(e.object), "kind": .string(e.kind.rawValue), "title": .string(e.title),
@@ -145,20 +145,20 @@ extension AtlasAgentService {
     let visible: [AgentValue]
     if var body = snapshot.body {
       scope.permittedObjects = [body.source.object]
-      visible = try store.database.read { db in
+      visible = try store.canvasDatabase.read { db in
         guard let live = try store.searchEntities(db, scope: scope).first,
           body.source.kind != .topic || live.version == body.source.version
-        else { throw AgentFault("CURSOR_STALE", "分页对象已撤回或被移除。") }
+        else { throw AgentFault("CURSOR_STALE", CoreL10n.Errors.这项内容已撤回或移除) }
         return try body.read(limit, store: store, db: db)
       }
       remaining = !body.locators.isEmpty
       snapshot.body = body
     } else {
       let live = Set(
-        try store.database.read { db in try store.searchEntities(db, scope: scope).map(\.object) })
+        try store.canvasDatabase.read { db in try store.searchEntities(db, scope: scope).map(\.object) })
       visible = Array(snapshot.rows.prefix(limit))
       guard visible.allSatisfy({ $0.fields?["id"]?.text.map(live.contains) == true }) else {
-        throw AgentFault("CURSOR_STALE", "分页对象已撤回或被移除。")
+        throw AgentFault("CURSOR_STALE", CoreL10n.Errors.这项内容已撤回或移除)
       }
       snapshot.rows = snapshot.rows.dropFirst(visible.count)
       remaining = !snapshot.rows.isEmpty

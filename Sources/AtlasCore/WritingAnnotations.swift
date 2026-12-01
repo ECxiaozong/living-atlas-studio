@@ -6,9 +6,9 @@ public enum TextMarkKind: String, CaseIterable, Sendable {
   case highlight, underline, text
   public var label: String {
     switch self {
-    case .highlight: "高亮"
-    case .underline: "划线"
-    case .text: "文字批注"
+    case .highlight: CoreL10n.Status.高亮
+    case .underline: CoreL10n.Status.划线
+    case .text: CoreL10n.Status.文字批注
     }
   }
 }
@@ -41,7 +41,7 @@ extension AtlasStore {
   static func insertMarkdownReference(
     _ db: Database, versionID: String, selection: [WritingSelection]
   ) throws -> String {
-    guard !selection.isEmpty else { throw AtlasStoreError.invalid("请先选择正式版本中的文字。") }
+    guard !selection.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Errors.请先选择正式版本中的文字) }
     let ref = writingID()
     try db.execute(
       sql: """
@@ -58,13 +58,13 @@ extension AtlasStore {
             JOIN document_version v ON v.id=b.document_version_id JOIN document d ON d.id=v.document_id
             WHERE b.document_version_id=? AND b.ordinal=? AND d.kind='markdown'
             """, arguments: [versionID, s.block])
-      else { throw AtlasStoreError.invalid("这个选区与文档版本不一致。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.这个选区与文档版本不一致) }
       previous = s.block
       let plain: String = row["plain_text"]
       guard let range = plain.atlasUTF16Range(start: s.start, end: s.end),
         let indices = Range(range, in: plain), plain[indices].utf8.elementsEqual(s.quote.utf8)
       else {
-        throw AtlasStoreError.invalid("选区无法逐字对应当前版面，已保留原文。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.选区无法逐字对应当前版面)
       }
       try db.execute(
         sql: """
@@ -111,7 +111,7 @@ extension AtlasStore {
     throws -> String
   {
     guard kind != .text || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      throw AtlasStoreError.invalid("请填写批注内容。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.请填写批注内容)
     }
     guard
       let doc = try String.fetchOne(
@@ -119,7 +119,7 @@ extension AtlasStore {
         sql: """
           SELECT v.document_id FROM reference_snapshot s JOIN document_version v ON v.id=s.document_version_id WHERE s.id=?
           """, arguments: [reference])
-    else { throw AtlasStoreError.invalid("无法确定批注的文档。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.无法确定批注的文档) }
     let id = writingID()
     let version = writingID()
     let date = writingDate()
@@ -176,7 +176,7 @@ extension AtlasStore {
           SELECT geometry_json FROM source_anchor WHERE reference_id=? AND selector_type='pdf_rects' ORDER BY segment_order
           """, arguments: [mark.referenceID])
     }
-    guard !segments.isEmpty else { throw AtlasStoreError.invalid("此批注没有文字选区。") }
+    guard !segments.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Errors.此批注没有文字选区) }
     return PDFAnchor(
       versionID: mark.versionID, quote: mark.quote,
       segments: try segments.map {
@@ -206,7 +206,7 @@ extension AtlasStore {
 
   public func editComment(_ mark: AtlasTextMark, text: String) throws {
     guard mark.kind == .text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      throw AtlasStoreError.invalid("请填写批注内容。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.请填写批注内容)
     }
     try database.write { db in
       let id = writingID()
@@ -216,7 +216,7 @@ extension AtlasStore {
           SELECT ?,a.id,av.ordinal+1,av.source_reference_id,'text',?,? FROM annotation a
           JOIN annotation_version av ON av.id=a.current_version_id WHERE a.id=? AND av.id=? AND av.kind='text' AND a.deleted_at IS NULL
           """, arguments: [id, text, writingDate(), mark.id, mark.revisionID])
-      guard db.changesCount == 1 else { throw AtlasStoreError.invalid("批注已经改变，请重新打开。") }
+      guard db.changesCount == 1 else { throw AtlasStoreError.invalid(CoreL10n.Errors.批注已经改变) }
       try db.execute(
         sql: "UPDATE annotation SET current_version_id=?,revision=revision+1 WHERE id=?",
         arguments: [id, mark.id])
@@ -234,13 +234,13 @@ extension AtlasStore {
             SELECT EXISTS(SELECT 1 FROM reference_snapshot s JOIN document_version old ON old.id=s.document_version_id
             JOIN document d ON d.id=old.document_id WHERE s.id=? AND d.kind='markdown' AND d.current_version_id=? AND old.id<>?)
             """, arguments: [reference, versionID, versionID]) == true
-      else { throw AtlasStoreError.invalid("请在该文档的当前正式版本中重新选择。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.请在该文档的当前正式版本中重新选择) }
       let newReference = try Self.insertMarkdownReference(
         db, versionID: versionID, selection: selection)
       let anchors = try String.fetchAll(
         db, sql: "SELECT id FROM source_anchor WHERE reference_id=? AND selector_type='text'",
         arguments: [reference])
-      guard !anchors.isEmpty else { throw AtlasStoreError.invalid("旧文字来源不可用。") }
+      guard !anchors.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Errors.找不到原先引用的文字) }
       for anchor in anchors {
         try db.execute(
           sql: """
@@ -312,15 +312,15 @@ extension AtlasStore {
   public func capturePDFPage(versionID: String, page: Int, region: CGRect? = nil, includePageText: Bool = false) throws -> String {
     let file = try pdf(versionID: versionID)
     let document = try readablePDF(file)
-    guard page >= 0, page < document.pageCount else { throw AtlasStoreError.invalid("页码超出原件范围。") }
-    guard let sheet = document.page(at: page) else { throw AtlasStoreError.invalid("未能打开这一页。") }
+    guard page >= 0, page < document.pageCount else { throw AtlasStoreError.invalid(CoreL10n.Errors.页码超出原件范围) }
+    guard let sheet = document.page(at: page) else { throw AtlasStoreError.invalid(CoreL10n.Errors.未能打开这一页) }
     let geometry: String?
     let quote: String?
     if let region {
       let rect = region.intersection(sheet.bounds(for: .cropBox))
-      guard !rect.isEmpty else { throw AtlasStoreError.invalid("所选区域不在原页。") }
+      guard !rect.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Errors.所选区域不在原页) }
       geometry = String(decoding: try JSONEncoder().encode(rect), as: UTF8.self)
-      quote = "物理第 " + String(page + 1) + " 页的圈选区域（仅保存位置，未识别图像内容）。"
+      quote = CoreL10n.Status.第页的框选范围(String(page + 1))
     } else {
       geometry = nil
       let text = sheet.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

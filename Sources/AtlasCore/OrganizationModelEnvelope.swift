@@ -34,7 +34,7 @@ public struct OrganizationModelEnvelope: Sendable {
     }
     let objects = try scope.objects.map { item in
       if item.documentKind == "pdf", item.pdfTextByFilePage == nil {
-        throw organizationError("尚未读取《" + item.title + "》所选版本的 PDF 文字。")
+        throw organizationError(CoreL10n.Errors.尚未读取所选版本的PDF文字(item.title))
       }
       return Material(id: item.id, title: item.title, version: item.version,
                       body: item.pdfTextByFilePage == nil ? item.body : nil,
@@ -48,7 +48,7 @@ public struct OrganizationModelEnvelope: Sendable {
       Envelope(
         allowed: scope.allowed.map(semantic), existingLinks: scope.links, materials: objects,
         regions: scope.regions.map { Region(id: $0.id, title: $0.title) }))
-    guard result.utf8.count <= 262_144 else { throw organizationError("所选材料超出本次整理范围，请减少选择。") }
+    guard result.utf8.count <= 262_144 else { throw organizationError(CoreL10n.Errors.所选材料超出本次整理范围) }
     return result
   }
 
@@ -72,7 +72,7 @@ public struct OrganizationModelEnvelope: Sendable {
       !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       let ops = root["operations"] as? [[String: Any]], ops.count <= 64,
       let coverage = root["coverage"] as? [String], let open = root["open_questions"] as? [String]
-    else { throw organizationError("整理响应缺字段、格式未知或输出不完整。") }
+    else { throw organizationError(CoreL10n.Errors.整理响应缺字段) }
     var edits: [OrganizationEdit] = []
     var seen = Set<String>()
     var layoutTargets = Set<String>()
@@ -84,11 +84,11 @@ public struct OrganizationModelEnvelope: Sendable {
         let target = raw["target"] as? String, let source = objects[target], scope.canEdit(source, action: a),
         let reason = raw["reason"] as? String,
         !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, reason.utf8.count <= 8192
-      else { throw organizationError("整理操作类型、标识、范围或依据无效。") }
+      else { throw organizationError(CoreL10n.Errors.整理操作类型) }
       let depends = raw["depends_on"] as? [String] ?? []
       guard raw["depends_on"] == nil || raw["depends_on"] is [String],
         Set(depends).isSubset(of: seen)
-      else { throw organizationError("前置操作不存在或形成循环。") }
+      else { throw organizationError(CoreL10n.Errors.前置操作不存在或形成循环) }
       let base: Set<String> = ["id", "op", "target", "reason", "depends_on"]
       let extra: Set<String>
       switch a {
@@ -99,7 +99,7 @@ public struct OrganizationModelEnvelope: Sendable {
       case .removeEntrance: extra = []
       }
       guard Set(raw.keys).isSubset(of: base.union(extra)) else {
-        throw organizationError("提案含有未授权字段或坐标。")
+        throw organizationError(CoreL10n.Errors.提案含有未授权字段或坐标)
       }
       let peer = raw["peer"] as? String
       let rel = raw["relation"] as? String
@@ -107,23 +107,23 @@ public struct OrganizationModelEnvelope: Sendable {
       let body = raw["body"] as? String
       if a == .move || a == .relate {
         guard let peer, let other = objects[peer], other.target != source.target, a == .move || scope.canEdit(other, action: .relate) else {
-          throw organizationError("建议引用了所选范围外的另一端点。")
+          throw organizationError(CoreL10n.Errors.建议中有一张卡片不在所选范围内)
         }
       }
       if a == .move && !layoutTargets.insert(target).inserted {
-        throw organizationError("同一入口只能安排一次位置，请为它选择一个布局参照。")
+        throw organizationError(CoreL10n.Errors.每张卡片只能移动一次)
       }
       if a == .relate && MapRelation(rawValue: rel ?? "") == nil {
-        throw organizationError("关系类型无法识别。")
+        throw organizationError(CoreL10n.Errors.关系类型无法识别)
       }
       if a == .rewrite
         && (!source.mayRewrite
           || body?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false)
       {
-        throw organizationError("该材料不能以这种方式修订。")
+        throw organizationError(CoreL10n.Errors.该材料不能以这种方式修订)
       }
       if a == .addEntrance && !scope.regions.contains(where: { $0.id == region }) {
-        throw organizationError("地域超出所选范围。")
+        throw organizationError(CoreL10n.Errors.分组超出所选范围)
       }
       edits.append(
         .init(

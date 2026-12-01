@@ -7,8 +7,10 @@ struct WritingDesk: View {
   let store: AtlasStore
   var initialReferenceID: String? = nil
   var onQuestion: ((String) -> Void)? = nil
+  var placeInCanvas: ((WritingItem) throws -> Void)? = nil
   var canvasItemID: String? = nil
   var placementID: String? = nil
+  var canvasZoom: Double = 1
   var editorFocus: CanvasEditorFocus? = nil
   var addSelection: ((String,[WritingSelection]) -> Void)? = nil
   var onSelectText: (() -> Void)? = nil
@@ -23,6 +25,7 @@ struct WritingDesk: View {
   @ViewState private var history: WritingVersion?
   @ViewState private var source = ""
   @ViewState private var editing = true
+  @ViewState private var noteStyle = false
   @ViewState private var page = WrittenPage(blocks: [])
   @ViewState private var selection = [WritingSelection]()
   @ViewState private var selectionWasRestored = false
@@ -54,20 +57,19 @@ struct WritingDesk: View {
       if canvasItemID == nil {
         VStack(alignment: .leading, spacing: 10) {
           HStack {
-            Text("笔记").font(AtlasTypeface.reading.font(17).weight(.medium)).foregroundStyle(AtlasPalette.ink)
+            Text(AtlasL10n.Library.笔记).font(AtlasTypeface.reading.font(17).weight(.medium)).foregroundStyle(AtlasPalette.ink)
             Spacer()
             Menu {
-              Button("新建灵感") { create(.idea) }
-              Button("新建 Markdown") { create(.markdown) }
+              Button(AtlasL10n.Library.新卡片) { create(.markdown) }
               Divider()
-              Button("导入 Markdown…") { importDocument() }
+              Button(AtlasL10n.Library.导入Markdown) { importDocument() }
             } label: {
               Image(systemName: "plus")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(AtlasPalette.blueInk)
             }
             .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasChipButtonStyle(emphasized: true)).fixedSize()
-            .accessibilityLabel("新建笔记")
+            .accessibilityLabel(AtlasL10n.Library.新建笔记)
           }
           PaperRule()
           ScrollView {
@@ -79,7 +81,7 @@ struct WritingDesk: View {
                   VStack(alignment: .leading, spacing: 3) {
                     Text(item.displayTitle).font(AtlasTypeface.reading.font(13.5)).lineLimit(2).multilineTextAlignment(.leading)
                     Text(
-                      item.kind.label + (item.draft == nil ? "" : " · 草稿")
+                      item.kind.label + (item.draft == nil ? "" : AtlasL10n.Library.草稿)
                     ).font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
                   }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(
@@ -103,12 +105,32 @@ struct WritingDesk: View {
             HStack {
               Text(current.displayTitle).font(AtlasTypeface.reading.font(18).weight(.medium)).lineLimit(1)
               Spacer()
+              if let placeInCanvas {
+                Button(AtlasL10n.Boards.current) { run { try flush(); try placeInCanvas(current) } }
+                  .buttonStyle(AtlasChipButtonStyle())
+              }
               versionMenu(current)
             }
           }
           HStack(spacing: placementID == nil ? 6 : 4) {
-            if placementID != nil { versionMenu(current) }
-            Button(editing ? "阅读预览" : (history == nil ? "编辑源码" : "查看源码")) {
+            if let placementID {
+              versionMenu(current)
+              if current.kind == .markdown {
+                Button {
+                  run {
+                    try store.saveViewState(!noteStyle, key: "map.writing.style." + placementID)
+                    noteStyle.toggle()
+                  }
+                } label: {
+                  Image(systemName: noteStyle ? "doc.richtext" : "note")
+                }
+                .buttonStyle(AtlasChipButtonStyle())
+                .accessibilityLabel(noteStyle ? AtlasL10n.Library.切换为Markdown样式 : AtlasL10n.Library.切换为便签样式)
+                .help(noteStyle ? AtlasL10n.Library.切换为Markdown样式 : AtlasL10n.Library.切换为便签样式)
+              }
+            }
+            let format = current.kind == .markdown ? " Markdown" : AtlasL10n.Library.正文
+            Button(editing ? AtlasL10n.Library.预览 : (history == nil ? AtlasL10n.Library.编辑 : AtlasL10n.Library.查看) + format) {
               run {
                 if editing {
                   try preview()
@@ -122,7 +144,7 @@ struct WritingDesk: View {
             }
             .buttonStyle(AtlasChipButtonStyle())
             if history == nil && (placementID == nil || current.draft != nil) {
-              Button("保存为版本") { publish() }
+              Button(AtlasL10n.Library.保存为版本) { publish() }
                 .buttonStyle(PaperButton(primary: true, compact: true))
                 .disabled(
                   current.draft == nil
@@ -131,22 +153,22 @@ struct WritingDesk: View {
             if current.kind == .markdown {
               if placementID != nil {
                 Menu {
-                  Button("文字批注（\(allMarks.count)）") { listingMarks.toggle() }
+                  Button(AtlasL10n.Library.文字批注2("\(allMarks.count)")) { listingMarks.toggle() }
                   Divider()
                   inkChoices
                 } label: {
-                  AtlasMenuPillLabel(title: "批注", compact: true)
+                  AtlasMenuPillLabel(title: AtlasL10n.Library.批注, compact: true)
                 }
                 .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasMenuButtonStyle(compact: true)).fixedSize()
-                .accessibilityLabel("批注")
+                .accessibilityLabel(AtlasL10n.Library.批注)
               } else {
-                Button("批注 \(allMarks.count)") { listingMarks.toggle() }
+                Button(AtlasL10n.Library.批注3("\(allMarks.count)")) { listingMarks.toggle() }
                   .buttonStyle(AtlasChipButtonStyle())
                 Menu { inkChoices } label: {
-                  AtlasMenuPillLabel(title: "手写", compact: true)
+                  AtlasMenuPillLabel(title: AtlasL10n.Library.手写, compact: true)
                 }
                 .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasMenuButtonStyle(compact: true)).fixedSize()
-                .accessibilityLabel("手写")
+                .accessibilityLabel(AtlasL10n.Library.手写)
               }
             }
             Spacer()
@@ -169,17 +191,14 @@ struct WritingDesk: View {
                 }, onEdit: saveDraft, onFocus: { editorActive = $0 },
                 onComposition: { composing = $0 })
             } else {
-              TextEditor(text: Binding(get: { source }, set: saveDraft)).font(
-                AtlasTypeface.code.font(14)
-              )
-              .scrollContentBackground(.hidden).accessibilityLabel("Markdown 源码")
+              AtlasPlainTextEditor(text: source, accessibilityLabel: AtlasL10n.Library.Markdown源码, onEdit: saveDraft)
             }
           } else {
             WritingPreview(
               imageStore: store, imageVersion: imageVersion,
               readingVersion: version ?? (placementID == nil ? nil : "draft"),
               placementID: placementID,
-              onFailure: { problem = $0 }, imageLinks: imageLinks, page: page, marks: visibleMarks,
+              onFailure: { problem = $0 }, imageLinks: imageLinks, zoom: placementID == nil ? 1 : canvasZoom, page: page, marks: visibleMarks,
               focus: target, onReady: { previewWeb = $0 }, onGesture: { selecting = $0 },
               onRestoreSelection: { selectionWasRestored = true; selection = $0 },
               onSelect: { next in
@@ -193,58 +212,85 @@ struct WritingDesk: View {
               if placementID != nil {
                 if !selection.isEmpty {
                   HStack(spacing: 6) {
-                    Button(addSelection != nil ? "把 Markdown 选句加入本题" : "追问") { askSelected() }
+                    Button(addSelection != nil ? AtlasL10n.Library.把Markdown选句加入本题 : AtlasL10n.Library.追问) { askSelected() }
                       .buttonStyle(PaperButton(primary: true, compact: true))
                     Menu {
-                      Button("高亮") { add(.highlight) }
-                      Button("划线") { add(.underline) }
-                      Button("文字批注…") {
+                      Button(AtlasL10n.Library.高亮) { add(.highlight) }
+                      Button(AtlasL10n.Library.划线) { add(.underline) }
+                      Button(AtlasL10n.Library.文字批注3) {
                         if let version {
                           comment = ""
                           annotationTarget = SelectedComment(version: version, selection: selection)
                         }
                       }
                     } label: {
-                      AtlasMenuPillLabel(title: "添加批注", compact: true)
+                      AtlasMenuPillLabel(title: AtlasL10n.Library.添加批注, compact: true)
                     }
                     .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasMenuButtonStyle(compact: true)).fixedSize()
-                    .accessibilityLabel("添加批注")
+                    .accessibilityLabel(AtlasL10n.Library.添加批注)
                     Spacer()
                   }
                 }
               } else {
-                HStack {
-                  Button("高亮") { add(.highlight) }.disabled(selection.isEmpty)
-                  Button("划线") { add(.underline) }.disabled(selection.isEmpty)
-                  TextField("写下批注", text: $comment)
-                  Button("添加批注") { add(.text) }.disabled(
-                    selection.isEmpty
-                      || comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                  if onQuestion != nil {
-                    Button(addSelection != nil ? "把 Markdown 选句加入本题" : "追问") { askSelected() }.disabled(selection.isEmpty)
+                VStack(spacing: 8) {
+                  PaperRule()
+                  HStack(spacing: 8) {
+                    Button { add(.highlight) } label: { Label(AtlasL10n.Library.高亮, systemImage: "highlighter") }
+                      .buttonStyle(AtlasChipButtonStyle(emphasized: !selection.isEmpty))
+                      .disabled(selection.isEmpty)
+                    Button { add(.underline) } label: { Label(AtlasL10n.Library.划线, systemImage: "underline") }
+                      .buttonStyle(AtlasChipButtonStyle(emphasized: !selection.isEmpty))
+                      .disabled(selection.isEmpty)
+                    TextField(selection.isEmpty ? AtlasL10n.Library.选中正文中一句文字后 : AtlasL10n.Library.为所选片段写下批注, text: $comment)
+                      .textFieldStyle(.plain)
+                      .font(AtlasTypeface.reading.font(13))
+                      .padding(.horizontal, 10)
+                      .padding(.vertical, 6)
+                      .background(AtlasPalette.paperInset.opacity(0.75), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                      .overlay {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                          .strokeBorder(AtlasPalette.line.opacity(selection.isEmpty ? 0.35 : 0.65), lineWidth: 0.8)
+                      }
+                      .disabled(selection.isEmpty)
+                    Button(AtlasL10n.Library.添加批注) { add(.text) }
+                      .buttonStyle(PaperButton(compact: true))
+                      .disabled(
+                        selection.isEmpty
+                          || comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if onQuestion != nil {
+                      Button(addSelection != nil ? AtlasL10n.Library.把Markdown选句加入本题 : AtlasL10n.Library.追问) { askSelected() }
+                        .buttonStyle(PaperButton(primary: true, compact: true))
+                        .disabled(selection.isEmpty)
+                    }
                   }
-                }.controlSize(.small)
+                }
+                .padding(.top, 4)
               }
             }
           }
           if listingMarks { markList }
         } else {
           VStack(spacing: 14) {
-            Text("从一条灵感或一篇文档开始").font(.title3)
-            HStack {
-              Button("新建灵感") { create(.idea) }
-              Button("新建 Markdown") { create(.markdown) }
-            }
+            Button(AtlasL10n.Library.新卡片) { create(.markdown) }.buttonStyle(PaperButton(primary: true))
           }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        if let problem { Text(problem).foregroundStyle(.red).textSelection(.enabled) }
+        if let problem { Text(problem).foregroundStyle(AtlasPalette.terracotta).textSelection(.enabled) }
       }.padding(placementID == nil ? 18 : 0).frame(
         maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading
       )
       .modifier(WritingPaper(standalone: placementID == nil))
+      .padding(noteStyle ? 7 : 0)
+      .background {
+        if noteStyle {
+          RoundedRectangle(cornerRadius: 6)
+            .fill(AtlasPalette.gold.opacity(0.13))
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(AtlasPalette.gold.opacity(0.4)) }
+        }
+      }
     }.padding(placementID == nil ? 16 : 0).onAppear {
       run {
         if let canvasItemID, let placementID {
+          noteStyle = try store.readViewState(Bool.self, key: "map.writing.style." + placementID) ?? false
           try restoreEntrance(canvasItemID, placement: placementID)
           return
         }
@@ -334,24 +380,13 @@ struct WritingDesk: View {
     }
     .onChange(of: initialReferenceID) { _, ref in if let ref { run { try reveal(ref) } } }
     .sheet(item: $annotationTarget) { target in
-      VStack(alignment: .leading, spacing: 10) {
-        Text("文字批注").font(.headline)
-        Text(target.selection.map(\.quote).joined(separator: " ")).lineLimit(3)
-        TextEditor(text: $comment).frame(height: 100)
-        HStack {
-          Spacer()
-          Button("取消") { annotationTarget = nil }
-          Button("保存") {
-            run {
-              try store.markWriting(
-                versionID: target.version, selection: target.selection, kind: .text, text: comment)
-              annotationTarget = nil
-              comment = ""
-              try annotationsChanged()
-            }
-          }.disabled(comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-      }.padding(18).frame(width: 380)
+      AtlasCommentSheet(title: AtlasL10n.Library.文字批注, quote: target.selection.map(\.quote).joined(separator: " "),
+        text: $comment, cancel: { annotationTarget = nil }) {
+        try store.markWriting(versionID: target.version, selection: target.selection, kind: .text, text: comment)
+        annotationTarget = nil
+        comment = ""
+        run { try annotationsChanged() }
+      }
     }
     .sheet(item: $inkSheet) { InkDesk(store: store, surface: $0) }
     .sheet(item: $editingMark) { mark in
@@ -365,11 +400,11 @@ struct WritingDesk: View {
 
   private func versionMenu(_ current: WritingItem) -> some View {
     let label =
-      history.map { "历史 · 版本 \($0.ordinal)" }
+      history.map { AtlasL10n.Library.历史("\($0.ordinal)") }
       ?? (current.draft != nil
-        ? (unsaved ? "草稿待保存" : "已存草稿") : "版本 \(versions.first?.ordinal ?? 0)")
+        ? (unsaved ? AtlasL10n.Library.草稿待保存 : AtlasL10n.Library.已存草稿) : AtlasL10n.Library.版本4("\(versions.first?.ordinal ?? 0)"))
     return Menu {
-      Button("跟随当前版本") {
+      Button(AtlasL10n.Library.自动同步最新版) {
         run {
           try open(current)
           try remember()
@@ -377,7 +412,7 @@ struct WritingDesk: View {
       }
       Divider()
       ForEach(versions) { v in
-        Button("查看版本 \(v.ordinal)") {
+        Button(AtlasL10n.Library.查看版本("\(v.ordinal)")) {
           run {
             try show(v)
           }
@@ -390,55 +425,57 @@ struct WritingDesk: View {
     .accessibilityLabel(label)
   }
   @ViewBuilder private var inkChoices: some View {
-    Button("标注当前可见版面") { freezeViewport() }.disabled(editing || version == nil || previewWeb == nil)
+    Button(AtlasL10n.Library.标注当前可见版面) { freezeViewport() }.disabled(editing || version == nil || previewWeb == nil)
     ForEach(Array(surfaces.enumerated()), id: \.element.id) { i, s in
-      Button("版本 \(s.version) · 版面 \(surfaces.count-i)") { inkSheet = s }
+      Button(AtlasL10n.Library.版本5("\(s.version)", "\(surfaces.count-i)")) { inkSheet = s }
     }
   }
 
   private var markList: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 8) {
-        if allMarks.isEmpty { Text("还没有批注").foregroundStyle(.secondary) }
+        if allMarks.isEmpty { Text(AtlasL10n.Library.还没有批注).foregroundStyle(.secondary) }
         ForEach(allMarks) { mark in
           HStack {
             VStack(alignment: .leading) {
-              Text(mark.kind.label + " · 版本 \(mark.ordinal)").font(.caption)
+              Text(mark.kind.label + AtlasL10n.Library.版本3("\(mark.ordinal)")).font(.caption)
               Text(mark.quote).lineLimit(2)
               if !mark.text.isEmpty { Text(mark.text).foregroundStyle(AtlasPalette.umber) }
             }
             Spacer()
-            if mark.kind == .text { Button("修改") { editingMark = mark } }
-            Button("当时原文") {
+            if mark.kind == .text {
+              Button(AtlasL10n.Library.修改) { editingMark = mark }.buttonStyle(AtlasChipButtonStyle())
+            }
+            Button(AtlasL10n.Library.当时原文) {
               run {
                 guard let historical = versions.first(where: { $0.id == mark.versionID }) else {
-                  throw AtlasStoreError.invalid("此历史版本不可用。")
+                  throw AtlasStoreError.invalid(AtlasL10n.Library.此历史版本无法打开)
                 }
                 try show(historical)
                 target = try store.resolveWritingSource(mark.referenceID, in: historical.id)
               }
-            }
+            }.buttonStyle(PaperButton(compact: true))
             if let latest = current?.currentVersionID, latest != mark.versionID {
               if version == latest && !editing && !selection.isEmpty {
-                Button("关联到所选文字") {
+                Button(AtlasL10n.Library.关联到所选文字) {
                   run {
                     try store.reanchorWritingSource(
                       mark.referenceID, to: latest, selection: selection)
                     try reloadMarks()
                   }
-                }
+                }.buttonStyle(AtlasChipButtonStyle())
               }
-              Button("当前定位") {
+              Button(AtlasL10n.Library.当前定位) {
                 run {
                   guard let parts = try store.resolveWritingSource(mark.referenceID, in: latest),
                     let v = versions.first(where: { $0.id == latest })
                   else {
-                    throw AtlasStoreError.invalid("当前版本待定位。可从「当时原文」查看原句。")
+                    throw AtlasStoreError.invalid(AtlasL10n.Library.当前版本待定位)
                   }
                   try show(v)
                   target = parts
                 }
-              }
+              }.buttonStyle(AtlasChipButtonStyle())
             }
           }
         }
@@ -462,7 +499,7 @@ struct WritingDesk: View {
       try flush()
       let bytes = try Data(contentsOf: url)
       guard let raw = String(data: bytes, encoding: .utf8) else {
-        throw AtlasStoreError.invalid("请选择 UTF-8 Markdown 文档。")
+        throw AtlasStoreError.invalid(AtlasL10n.Library.请选择UTF8Markdown文档)
       }
       let source = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(
         of: "\r", with: "\n")
@@ -486,14 +523,14 @@ struct WritingDesk: View {
   private func reveal(_ ref: String) throws {
     guard let source = try store.writingSourceTarget(ref),
       let item = try store.writings().first(where: { $0.id == source.documentID })
-    else { throw AtlasStoreError.invalid("找不到提问时的 Markdown 来源。") }
+    else { throw AtlasStoreError.invalid(AtlasL10n.Library.找不到提问时的Markdown来源) }
     try open(item)
     guard let v = versions.first(where: { $0.id == source.versionID }) else {
-      throw AtlasStoreError.invalid("找不到这份材料的历史版本。")
+      throw AtlasStoreError.invalid(AtlasL10n.Library.找不到这份材料的历史版本)
     }
     try show(v)
     guard let exact = try store.resolveWritingSource(ref, in: v.id) else {
-      throw AtlasStoreError.invalid("已打开历史版本，原句待定位。")
+      throw AtlasStoreError.invalid(AtlasL10n.Library.已打开历史版本)
     }
     target = exact
   }
@@ -503,7 +540,7 @@ struct WritingDesk: View {
     if current == fresh, history?.id == stored?.pinnedVersion { return }
     if let pinned = stored?.pinnedVersion {
       guard let version = try store.writingVersions(fresh).first(where: { $0.id == pinned }) else {
-        throw AtlasStoreError.invalid("此入口绑定的历史版本不可用。")
+        throw AtlasStoreError.invalid(AtlasL10n.Library.此卡片绑定的历史版本无法打开)
       }
       try open(fresh)
       try show(version, saveChoice: false)
@@ -624,7 +661,7 @@ struct WritingDesk: View {
       do {
         let data = try await Self.snapshot(web)
         guard self.version == version, self.previewWeb === web, !self.editing else {
-          throw AtlasStoreError.invalid("版面已切换，请重新标注。")
+          throw AtlasStoreError.invalid(AtlasL10n.Library.版面已切换)
         }
         inkSheet = try store.markdownInkSurface(
           version: version, png: data.0, width: data.1.width, height: data.1.height,
@@ -646,7 +683,7 @@ struct WritingDesk: View {
       let before = try await web.callAsyncJavaScript(
         probe, arguments: [:], in: nil, contentWorld: .defaultClient) as? String
     else {
-      throw AtlasStoreError.invalid("请先打开要标注的正文。")
+      throw AtlasStoreError.invalid(AtlasL10n.Library.请先打开要标注的正文)
     }
     let config = WKSnapshotConfiguration()
     config.rect = bounds
@@ -658,7 +695,7 @@ struct WritingDesk: View {
       let rep = NSBitmapImageRep(data: tiff),
       let png = rep.representation(using: .png, properties: [:])
     else {
-      throw AtlasStoreError.invalid("截取期间版面发生变化，请再次打开手写。")
+      throw AtlasStoreError.invalid(AtlasL10n.Library.截取期间版面发生变化)
     }
     return (png, bounds.size, try JSONDecoder().decode(InkViewport.self, from: Data(before.utf8)))
   }
@@ -691,25 +728,45 @@ struct EditWrittenComment: View {
   let mark: AtlasTextMark
   let save: (String) throws -> Void
   @ViewState private var bodyText = ""
-  @ViewState private var problem: String?
   @Environment(\.dismiss) private var dismiss
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text("修改文字批注").font(.headline)
-      Text(mark.quote).lineLimit(3)
-      TextEditor(text: $bodyText).frame(minHeight: 90)
-      if let problem { Text(problem).foregroundStyle(.red) }
-      HStack {
+    AtlasCommentSheet(title: AtlasL10n.Library.修改文字批注, quote: mark.quote, text: $bodyText,
+      cancel: { dismiss() }, allowsEmpty: true) {
+      try save(bodyText)
+      dismiss()
+    }.onAppear { bodyText = mark.text }
+  }
+}
+
+struct AtlasCommentSheet: View {
+  let title: String
+  let quote: String
+  @Binding var text: String
+  let cancel: () -> Void
+  var allowsEmpty = false
+  let save: () throws -> Void
+  @ViewState private var issue: String?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 13) {
+      AtlasSheetHeader(title, icon: "text.bubble")
+      AtlasQuoteCallout(text: quote, lineLimit: 3).textSelection(.enabled)
+      AtlasTextArea(text: $text, placeholder: AtlasL10n.Library.写下批注, label: AtlasL10n.Library.批注).frame(height: 112)
+      if let issue { Text(issue).font(.callout).foregroundStyle(AtlasPalette.terracotta) }
+      PaperRule()
+      HStack(spacing: 8) {
         Spacer()
-        Button("取消") { dismiss() }
-        Button("保存") {
-          do {
-            try save(bodyText)
-            dismiss()
-          } catch { problem = error.localizedDescription }
+        Button(AtlasL10n.Library.取消, action: cancel).buttonStyle(AtlasChipButtonStyle())
+          .keyboardShortcut(.cancelAction)
+        Button(AtlasL10n.Library.保存批注) {
+          do { try save() } catch { issue = error.localizedDescription }
         }
+        .buttonStyle(PaperButton(primary: true, compact: true))
+        .keyboardShortcut(.return, modifiers: .command)
+        .disabled(!allowsEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }
-    }.padding(18).frame(width: 420).onAppear { bodyText = mark.text }
+    }.padding(20).frame(width: 440).background(AtlasPalette.paper)
   }
 }
 

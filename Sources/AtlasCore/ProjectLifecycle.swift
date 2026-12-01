@@ -19,10 +19,10 @@ extension AtlasStore {
           SELECT t.id,'turn' kind,v.plain_text title,(q.deleted_at IS NOT NULL) gone FROM inquiry_turn t
           JOIN content_node q ON q.id=t.question_node_id JOIN content_version v ON v.id=t.question_version_id
           UNION ALL SELECT id,'document',title,deleted_at IS NOT NULL FROM document
-          UNION ALL SELECT id,'content',CASE WHEN title='' THEN '未命名内容' ELSE title END,deleted_at IS NOT NULL FROM content_node WHERE kind NOT IN ('question','answer')
-          UNION ALL SELECT id,'archive','原聊天档案 · '||imported_at,deleted_at IS NOT NULL FROM import_archive
+          UNION ALL SELECT id,'content',CASE WHEN title='' THEN ? ELSE title END,deleted_at IS NOT NULL FROM content_node WHERE kind NOT IN ('question','answer')
+          UNION ALL SELECT id,'archive',?||imported_at,deleted_at IS NOT NULL FROM import_archive
           ORDER BY 2,3
-          """
+          """, arguments: [CoreL10n.Titles.未命名内容, CoreL10n.Status.聊天记录]
       ).map {
         RecyclableObject(
           objectID: $0["id"], title: $0["title"],
@@ -47,7 +47,7 @@ extension AtlasStore {
             sql:
               "SELECT EXISTS(SELECT 1 FROM generation_run WHERE turn_id=? AND status IN ('queued','preparing','streaming'))",
             arguments: [id])!
-        else { throw AtlasStoreError.invalid("请先停止这个问题正在进行的生成。") }
+        else { throw AtlasStoreError.invalid(CoreL10n.Errors.请先停止这个问题正在进行的生成) }
         table = "content_node"
         revision = ",metadata_revision=metadata_revision+1"
         predicate =
@@ -70,7 +70,7 @@ extension AtlasStore {
         sql:
           "UPDATE \(table) SET deleted_at=?2\(revision) WHERE \(predicate) AND (deleted_at IS NOT NULL)=?3",
         arguments: [id, date, item.deleted])
-      guard db.changesCount == expected else { throw AtlasStoreError.invalid("对象状态已变更，请刷新后再操作。") }
+      guard db.changesCount == expected else { throw AtlasStoreError.invalid(CoreL10n.Errors.内容状态已变更) }
       try db.execute(
         sql:
           "INSERT INTO index_outbox(entity_kind,entity_id,operation,created_at) VALUES (?,?,?,?)",
@@ -92,17 +92,17 @@ extension AtlasStore {
     let hash: String
   }
   private func recoveryDirectory(_ root: URL) throws -> URL {
-    guard UUID(uuidString: workspaceID) != nil else { throw AtlasStoreError.invalid("工作区身份不合法。") }
+    guard UUID(uuidString: workspaceID) != nil else { throw AtlasStoreError.invalid(CoreL10n.Errors.无法识别这个图谱) }
     let canonicalRoot = root.resolvingSymlinksInPath().standardizedFileURL
     guard
       !canonicalRoot.pathComponents.starts(
         with: directory.resolvingSymlinksInPath().standardizedFileURL.pathComponents)
-    else { throw AtlasStoreError.invalid("恢复点目录须位于当前 Atlas 之外。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.恢复点目录须位于当前图谱之外) }
     let folder = canonicalRoot.appendingPathComponent(workspaceID, isDirectory: true)
     if FileManager.default.fileExists(atPath: folder.path),
       try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true
     {
-      throw AtlasStoreError.invalid("恢复点目录不能是链接。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.恢复点目录不能是链接)
     }
     return folder
   }
@@ -114,7 +114,7 @@ extension AtlasStore {
       guard p.file.hasPrefix("point-"), p.file.hasSuffix(".latlas"),
         p.file == URL(fileURLWithPath: p.file).lastPathComponent,
         UUID(uuidString: String(p.file.dropFirst(6).dropLast(7))) != nil, safeRecoveryHash(p.hash)
-      else { throw AtlasStoreError.invalid("恢复点目录包含无效清单。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.恢复点目录包含无效清单) }
     }
     return points
   }
@@ -131,7 +131,7 @@ extension AtlasStore {
     at root: URL, keep: Int = 7, now: Date = Date(), force: Bool = false,
     progress: (String) throws -> Void = { _ in }
   ) throws -> URL? {
-    guard (1...365).contains(keep) else { throw AtlasStoreError.invalid("保留数量应在 1 到 365 之间。") }
+    guard (1...365).contains(keep) else { throw AtlasStoreError.invalid(CoreL10n.Errors.保留数量应在1到365之间) }
     recoveryLock.lock()
     defer { recoveryLock.unlock() }
     let fm = FileManager.default
@@ -192,11 +192,11 @@ extension AtlasStore {
             sql:
               "SELECT count(*) FROM generation_run WHERE status IN ('queued','preparing','streaming')"
           ) ?? 0) == 0
-      else { throw AtlasStoreError.invalid("请先停止正在生成的回答。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.请先停止正在生成的回答) }
       return try String.fetchOne(
         db, sql: "SELECT title FROM workspace WHERE id=?", arguments: [workspaceID])
     }
-    guard !title.isEmpty, title == actual else { throw AtlasStoreError.invalid("输入的 Atlas 名称不匹配。") }
+    guard !title.isEmpty, title == actual else { throw AtlasStoreError.invalid(CoreL10n.Errors.输入的图谱名称不匹配) }
     let known: Set<String> = [
       "workspace.sqlite", "workspace.sqlite-shm", "workspace.sqlite-wal",
       "workspace.sqlite-journal", "assets", "tmp", "cache", ".DS_Store",
@@ -204,7 +204,7 @@ extension AtlasStore {
     let names = try fm.contentsOfDirectory(atPath: root.path)
     guard Set(names).isSubset(of: known), names.contains("workspace.sqlite"),
       !root.pathComponents.dropFirst().isEmpty
-    else { throw AtlasStoreError.invalid("项目目录含有未受管文件，已停止清除。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.图谱文件夹里还有其他文件) }
     let assets = root.appendingPathComponent("assets")
     if fm.fileExists(atPath: assets.path) {
       for dir in try fm.contentsOfDirectory(
@@ -216,7 +216,7 @@ extension AtlasStore {
           dir.lastPathComponent.utf8.allSatisfy({
             (48...57).contains($0) || (97...102).contains($0)
           })
-        else { throw AtlasStoreError.invalid("资产目录含未受管项目：" + dir.lastPathComponent) }
+        else { throw AtlasStoreError.invalid(CoreL10n.Errors.附件文件夹里还有其他内容(dir.lastPathComponent)) }
         for file in try fm.contentsOfDirectory(
           at: dir, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         {
@@ -224,7 +224,7 @@ extension AtlasStore {
           let name = file.lastPathComponent
           guard attrs.isRegularFile == true, attrs.isSymbolicLink != true, safeRecoveryHash(name),
             name.hasPrefix(dir.lastPathComponent)
-          else { throw AtlasStoreError.invalid("资产目录含未受管文件：" + name) }
+          else { throw AtlasStoreError.invalid(CoreL10n.Errors.附件文件夹里还有其他文件(name)) }
         }
       }
     }
@@ -236,7 +236,7 @@ extension AtlasStore {
         if fm.fileExists(atPath: url.path),
           try atlasHash(Data(contentsOf: url, options: .mappedIfSafe)) != point.hash
         {
-          throw AtlasStoreError.invalid("恢复点已被外部修改，已停止清除。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.恢复点已被外部修改)
         }
       }
     }

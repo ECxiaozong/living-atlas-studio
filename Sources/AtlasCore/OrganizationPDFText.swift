@@ -22,7 +22,7 @@ extension AtlasStore {
       } else {
         do {
           let file = try pdfInfo(versionID: item.version)
-          guard file.id == item.target else { throw organizationError("原件与入口的文档身份不一致。") }
+          guard file.id == item.target else { throw organizationError(CoreL10n.Errors.原件与卡片的文档身份不一致) }
           let bytes = try verifiedPDFBytes(file)
           let document = try Self.unlockedDocument(PDFDocument(data: bytes),
             password: pdfPasswords.password(for: file.url.lastPathComponent))
@@ -30,28 +30,28 @@ extension AtlasStore {
           var textBytes = 0
           let indices: Range<Int>
           if let index = item.pdfPageIndex {
-            guard (0..<document.pageCount).contains(index) else { throw organizationError("所选物理页超出原件。") }
+            guard (0..<document.pageCount).contains(index) else { throw organizationError(CoreL10n.Errors.所选页码超出原件) }
             indices = index..<(index + 1)
           } else {
             indices = 0..<document.pageCount
           }
           for index in indices {
             try Task.checkCancellation()
-            guard let page = document.page(at: index) else { throw organizationError("无法打开文件第 " + String(index + 1) + " 页。") }
+            guard let page = document.page(at: index) else { throw organizationError(CoreL10n.Errors.无法打开文件第页(String(index + 1))) }
             let raw = page.string ?? ""
             let text = raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : raw
             textBytes += text?.utf8.count ?? 4
-            guard textBytes <= remaining else { throw organizationError("PDF 文字超过本次整理输入预算。请缩小材料范围。") }
+            guard textBytes <= remaining else { throw organizationError(CoreL10n.Errors.PDF文字超过本次整理输入预算) }
             extracted.append(text)
           }
-          guard item.pdfPageIndex != nil || extracted.contains(where: { $0 != nil }) else { throw organizationError("所选版本没有可提取的 PDF 文字。") }
+          guard item.pdfPageIndex != nil || extracted.contains(where: { $0 != nil }) else { throw organizationError(CoreL10n.Errors.所选版本没有可提取的PDF文字) }
           pages = extracted
           cached[range] = pages
         } catch is CancellationError { throw CancellationError() }
         catch { throw organizationError("《" + item.title + "》：" + error.localizedDescription) }
       }
       remaining -= pages.reduce(0) { $0 + ($1?.utf8.count ?? 4) }
-      guard remaining >= 0 else { throw organizationError("所选 PDF 文字超过本次整理输入预算。请减少选择。") }
+      guard remaining >= 0 else { throw organizationError(CoreL10n.Errors.所选PDF文字超过本次整理输入预算) }
       captured.objects[index].pdfTextByFilePage = pages
     }
     return captured

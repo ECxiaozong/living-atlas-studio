@@ -2,9 +2,39 @@ import CoreText
 import SwiftUI
 import WebKit
 
+enum AtlasReadingFontStyle: String, CaseIterable, Identifiable, Sendable {
+  case wenkai
+  case modern
+
+  var id: Self { self }
+
+  var title: String {
+    switch self {
+    case .wenkai: AtlasL10n.Center.fontWenkai
+    case .modern: AtlasL10n.Center.fontModern
+    }
+  }
+}
+
 enum AtlasTypeface: String, CaseIterable {
-  case reading = "LXGWWenKai-Regular"
+  case reading = "LXGWWenKaiLite-Regular"
+  case readingMedium = "LXGWWenKaiLite-Medium"
   case code = "FiraCode-Regular"
+
+  static let readingStyleKey = "appearance.readingFontStyle"
+  static let wenkaiFamilyName = "LXGW WenKai Lite"
+
+  static var readingStyle: AtlasReadingFontStyle {
+    get {
+      guard let raw = UserDefaults.standard.string(forKey: readingStyleKey),
+        let style = AtlasReadingFontStyle(rawValue: raw)
+      else { return .wenkai }
+      return style
+    }
+    set {
+      UserDefaults.standard.set(newValue.rawValue, forKey: readingStyleKey)
+    }
+  }
 
   fileprivate var url: URL? {
     Bundle.module.url(forResource: rawValue, withExtension: "ttf", subdirectory: "Fonts")
@@ -16,17 +46,71 @@ enum AtlasTypeface: String, CaseIterable {
     }
   }()
 
-  func native(_ size: CGFloat) -> NSFont {
-    _ = Self.register
-    if let name = AtlasTheme.current.fontName(self), let font = NSFont(name: name, size: size) { return font }
-    if let font = NSFont(name: rawValue, size: size) { return font }
-    return self == .code ? .monospacedSystemFont(ofSize: size, weight: .regular) : .systemFont(ofSize: size)
+  private static func isBoldish(_ weight: Font.Weight) -> Bool {
+    switch weight {
+    case .medium, .semibold, .bold, .heavy, .black:
+      return true
+    default:
+      return false
+    }
   }
 
-  func font(_ size: CGFloat) -> Font { Font(native(size)) }
+  private static func isBoldish(_ weight: NSFont.Weight) -> Bool {
+    weight.rawValue >= NSFont.Weight.medium.rawValue
+  }
+
+  /// Annotations keep their persisted metrics across reading themes.
+  func sketchFont(_ size: CGFloat) -> NSFont {
+    _ = Self.register
+    return NSFont(name: rawValue, size: size) ?? .systemFont(ofSize: size)
+  }
+
+  func native(_ size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+    _ = Self.register
+    if let name = AtlasTheme.current.fontName(self), let font = NSFont(name: name, size: size) {
+      return font
+    }
+    switch self {
+    case .reading, .readingMedium:
+      if Self.readingStyle == .wenkai {
+        let wantsMedium = self == .readingMedium || Self.isBoldish(weight)
+        let psName = wantsMedium ? Self.readingMedium.rawValue : Self.reading.rawValue
+        if let font = NSFont(name: psName, size: size) { return font }
+        if let fallback = NSFont(name: Self.reading.rawValue, size: size) { return fallback }
+      }
+      return .systemFont(ofSize: size, weight: weight)
+    case .code:
+      if let font = NSFont(name: rawValue, size: size) { return font }
+      return .monospacedSystemFont(ofSize: size, weight: weight)
+    }
+  }
+
+  func font(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+    _ = Self.register
+    if let name = AtlasTheme.current.fontName(self), let font = NSFont(name: name, size: size) {
+      return Font(font)
+    }
+    switch self {
+    case .reading, .readingMedium:
+      if Self.readingStyle == .wenkai {
+        if self == .readingMedium || Self.isBoldish(weight),
+          let medium = NSFont(name: Self.readingMedium.rawValue, size: size)
+        {
+          return Font(medium)
+        }
+        // Using the registered family name allows chained `.weight(.medium/.semibold/.bold)` modifiers
+        // across existing call sites to resolve automatically to LXGWWenKaiLite-Medium.
+        return .custom(Self.wenkaiFamilyName, fixedSize: size)
+      }
+      return .system(size: size, weight: weight)
+    case .code:
+      if let font = NSFont(name: rawValue, size: size) { return Font(font) }
+      return .system(size: size, weight: weight, design: .monospaced)
+    }
+  }
 }
 
-// WebKit renders in a separate process. Serve only the two packaged faces to both readers.
+// WebKit renders in a separate process. Serve only the packaged font faces to readers.
 final class AtlasFontScheme: NSObject, WKURLSchemeHandler {
   static let scheme = "atlas-font"
 

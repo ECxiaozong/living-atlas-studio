@@ -90,7 +90,7 @@ public struct PreparedProviderRequest: Sendable {
 extension ProviderProfile {
   /// Capabilities of this adapter, independent from the application's planning budget.
   var capabilities: [String: Any] {
-    ["adapter_version": isCodexCLI ? "codex-app-server/2" : "chat-completions/2",
+    ["adapter_version": isCodexCLI ? "codex-app-server/2" : (subscriptionAccount == nil ? "chat-completions/2" : "responses/1"),
      "model": model, "output_limit_parameter": usesDeepSeekTokenParameter ? "max_tokens" as Any : NSNull(),
      "usage_source": isCodexCLI ? "thread/tokenUsage/updated" : "usage",
      "requests_stream_usage": usesDeepSeekTokenParameter,
@@ -133,7 +133,7 @@ extension ProviderProfile {
     let materialMessages: [Message]
     if subscriptionAccount != nil {
       allowed = ["model", "stream", "store", "input", "instructions"]
-      guard endpoint == Self.legacyResponses, fields.store == false,
+      guard endpoint == Self.responsesEndpoint, fields.store == false,
         let input = fields.input,
         fields.instructions?.isEmpty == false
       else { throw ServiceError.preparedProfile }

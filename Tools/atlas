@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+project=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$project"
+if [ "${1:-}" = launch ]; then
+    app="$PWD/dist/Living Atlas.app"
+    if [ ! -x "$app/Contents/Helpers/atlas" ]; then
+        Tools/构建应用.sh >&2
+    fi
+    open "$app"
+    exit 0
+fi
+if [ "${1:-}" = smoke-app ]; then
+    Tools/构建应用.sh >&2
+    evidence=$(mktemp -t LivingAtlas-CLI)
+    trap 'rm -f "$evidence"' EXIT
+    ATLAS_R9_LIVE_APP="$evidence" Tools/运行测试.sh --filter AgentAppTests >&2
+    cat "$evidence"
+    exit 0
+fi
+swift build --product atlas >&2
+if [ "${1:-}" = smoke ]; then
+    exec Tools/运行测试.sh --filter AgentCommandTests
+fi
+binary=$(swift build --show-bin-path)
+exec "$binary/atlas" "$@"

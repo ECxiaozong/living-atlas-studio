@@ -22,52 +22,103 @@ struct InkDesk: View {
   @ViewState private var undo = [Edit]()
   @ViewState private var redo = [Edit]()
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 8) {
+        Image(systemName: "pencil.tip.crop.circle")
+          .font(.system(size: 16))
+          .foregroundStyle(AtlasPalette.umber)
         Text(
-          surface.page.map { "第 \($0+1) 页 · 版本 \(surface.version)" }
-            ?? "历史固定版面 · 版本 \(surface.version)"
-        ).font(.headline)
+          surface.page.map { AtlasL10n.Library.第页("\($0+1)", "\(surface.version)") }
+            ?? AtlasL10n.Library.历史固定版面("\(surface.version)")
+        )
+        .font(AtlasTypeface.reading.font(17).weight(.medium))
+        .foregroundStyle(AtlasPalette.ink)
         Spacer()
-        Picker("工具", selection: $erasing) {
-          Text("笔").tag(false)
-          Text("整笔擦除").tag(true)
+        Picker(AtlasL10n.Library.工具, selection: $erasing) {
+          Text(AtlasL10n.Library.笔).tag(false)
+          Text(AtlasL10n.Library.整笔擦除).tag(true)
         }.pickerStyle(.segmented).fixedSize()
-        Button("撤销") { reverse(backwards: true) }.disabled(undo.isEmpty).keyboardShortcut(
-          "z", modifiers: .command)
-        Button("重做") { reverse(backwards: false) }.disabled(redo.isEmpty).keyboardShortcut(
-          "z", modifiers: [.command, .shift])
-        Button("完成") { dismiss() }
+        Button(AtlasL10n.Feedback.撤销) { reverse(backwards: true) }
+          .buttonStyle(PaperButton(compact: true))
+          .disabled(undo.isEmpty)
+          .keyboardShortcut("z", modifiers: .command)
+        Button(AtlasL10n.Library.重做) { reverse(backwards: false) }
+          .buttonStyle(PaperButton(compact: true))
+          .disabled(redo.isEmpty)
+          .keyboardShortcut("z", modifiers: [.command, .shift])
+        Button(AtlasL10n.Library.完成标注) { dismiss() }
+          .buttonStyle(PaperButton(primary: true, compact: true))
+          .keyboardShortcut(.cancelAction)
       }
-      HStack {
-        Button("缩小") { scale = max(0.25, scale / 1.25) }
-        Text("\(Int((scale*100).rounded()))%").monospacedDigit()
-        Button("放大") { scale = min(4, scale * 1.25) }
-        if surface.page != nil { Button("旋转") { rotation = (rotation + 90) % 360 } }
-        if let problem { Text(problem).foregroundStyle(.red) }
-      }.controlSize(.small)
-      let sideways = (surface.rotation + rotation) % 180 != 0
-      ScrollView([.horizontal, .vertical]) {
-        if image != nil || pdfPage != nil {
-          InkSurfaceView(
-            surface: surface, pdfPage: pdfPage, image: image, paths: paths, rotation: rotation,
-            erasing: erasing, draw: draw, erase: erase
-          )
-          .frame(
-            width: (sideways ? surface.height : surface.width) * scale,
-            height: (sideways ? surface.width : surface.height) * scale)
+      PaperRule()
+      HStack(spacing: 6) {
+        Button(AtlasL10n.Library.缩小) { scale = max(0.25, scale / 1.25) }
+          .buttonStyle(AtlasChipButtonStyle())
+        Text("\(Int((scale*100).rounded()))%")
+          .font(.system(size: 12, design: .monospaced))
+          .foregroundStyle(AtlasPalette.umber)
+          .frame(minWidth: 42)
+        Button(AtlasL10n.Library.放大) { scale = min(4, scale * 1.25) }
+          .buttonStyle(AtlasChipButtonStyle())
+        if surface.page != nil {
+          Button { rotation = (rotation + 90) % 360 } label: {
+            Label(AtlasL10n.Library.旋转, systemImage: "rotate.right")
+          }
+          .buttonStyle(AtlasChipButtonStyle())
         }
-      }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }.padding(14).frame(minWidth: 580, idealWidth: 780, minHeight: 420, idealHeight: 630)
+        Spacer()
+        if let problem, image != nil || pdfPage != nil {
+          Text(problem).font(.system(size: 12)).foregroundStyle(AtlasPalette.terracotta)
+        }
+      }
+      let sideways = (surface.rotation + rotation) % 180 != 0
+      Group {
+        if image != nil || pdfPage != nil {
+          ScrollView([.horizontal, .vertical]) {
+            InkSurfaceView(
+              surface: surface, pdfPage: pdfPage, image: image, paths: paths, rotation: rotation,
+              erasing: erasing, draw: draw, erase: erase
+            )
+            .frame(
+              width: (sideways ? surface.height : surface.width) * scale,
+              height: (sideways ? surface.width : surface.height) * scale)
+          }
+        } else if let problem {
+          VStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle")
+              .font(.system(size: 24, weight: .light))
+              .foregroundStyle(AtlasPalette.terracotta)
+            Text(problem)
+              .font(AtlasTypeface.reading.font(14))
+              .foregroundStyle(AtlasPalette.terracotta)
+              .multilineTextAlignment(.center)
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+          ProgressView(AtlasL10n.Library.正在载入版面)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .background(AtlasPalette.paperInset.opacity(0.65), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 9, style: .continuous)
+          .strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.8)
+      }
+    }
+    .padding(18)
+    .frame(minWidth: 580, idealWidth: 780, minHeight: 420, idealHeight: 630)
+    .background(AtlasPalette.paper)
+    .foregroundStyle(AtlasPalette.ink)
       .onAppear {
         do {
           if let index = surface.page {
             pdfPage = try store.readablePDF(store.pdf(versionID: surface.versionID)).page(
               at: index)?.pageRef
-            if pdfPage == nil { throw AtlasStoreError.invalid("无法显示历史 PDF 页面。") }
+            if pdfPage == nil { throw AtlasStoreError.invalid(AtlasL10n.Library.无法显示历史PDF页面) }
           } else {
             image = NSImage(data: try store.snapshotData(surface))
-            if image == nil { throw AtlasStoreError.invalid("版面无法显示。") }
+            if image == nil { throw AtlasStoreError.invalid(AtlasL10n.Library.版面无法显示) }
           }
           paths = try store.inkPaths(surface: surface.id)
         } catch { problem = error.localizedDescription }

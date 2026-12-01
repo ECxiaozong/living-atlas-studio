@@ -1,3 +1,4 @@
+import AtlasIPC
 import Darwin
 import Foundation
 import GRDB
@@ -33,7 +34,7 @@ extension AtlasStore {
       try handle.synchronize()
       try handle.close()
       guard atlasHash(try Data(contentsOf: tmp, options: .mappedIfSafe)) == hash else {
-        throw AtlasStoreError.invalid("临时资产未通过校验。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.临时附件未通过校验)
       }
       if link(tmp.path, url.path) != 0 && errno != EEXIST {
         throw POSIXError(.init(rawValue: errno) ?? .EIO)
@@ -44,40 +45,42 @@ extension AtlasStore {
       guard fsync(fd) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
     }
     guard atlasHash(try Data(contentsOf: url, options: .mappedIfSafe)) == hash else {
-      throw AtlasStoreError.invalid("已有资产未通过校验。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.已有附件未通过校验)
     }
     return StagedAsset(hash: hash, path: rel, size: data.count, mime: mime)
   }
   public func writingImageLinks(version: String) throws -> [String: String] {
-    try database.read { db in
-      var result = [String: String]()
-      for row in try Row.fetchAll(
-        db,
-        sql:
-          "SELECT original_reference,asset_sha256 FROM document_asset WHERE document_version_id=? AND role='image'",
-        arguments: [version])
-      {
-        result[row["original_reference"] as String] = row["asset_sha256"]
-      }
-      // Other aliases may address the same immutable bytes.
-      if let raw = try String.fetchOne(
-        db,
-        sql:
-          "SELECT json_extract(source_metadata_json,'$.image_aliases') FROM document_version WHERE id=?",
-        arguments: [version]),
-        let aliases = try? JSONDecoder().decode([String: String].self, from: Data(raw.utf8))
-      {
-        let allowed = Set(result.values)
-        for (ref, digest) in aliases where allowed.contains(digest) { result[ref] = digest }
-      }
-      return result
+    try database.read { try Self.writingImageLinks($0, version: version) }
+  }
+
+  static func writingImageLinks(_ db: Database, version: String) throws -> [String: String] {
+    var result = [String: String]()
+    for row in try Row.fetchAll(
+      db,
+      sql:
+        "SELECT original_reference,asset_sha256 FROM document_asset WHERE document_version_id=? AND role='image'",
+      arguments: [version])
+    {
+      result[row["original_reference"] as String] = row["asset_sha256"]
     }
+    // Other aliases may address the same immutable bytes.
+    if let raw = try String.fetchOne(
+      db,
+      sql:
+        "SELECT json_extract(source_metadata_json,'$.image_aliases') FROM document_version WHERE id=?",
+      arguments: [version]),
+      let aliases = try? JSONDecoder().decode([String: String].self, from: Data(raw.utf8))
+    {
+      let allowed = Set(result.values)
+      for (ref, digest) in aliases where allowed.contains(digest) { result[ref] = digest }
+    }
+    return result
   }
 
   public func readWritingImage(hash: String, version: String) throws -> (Data, String) {
     guard hash.utf8.count == 64,
       hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
-    else { throw AtlasStoreError.invalid("图像地址无效。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.图像地址无效) }
     let mime = try database.read { db in
       try String.fetchOne(
         db,
@@ -85,14 +88,32 @@ extension AtlasStore {
           SELECT a.media_type FROM document_asset d JOIN asset a ON d.asset_sha256=a.sha256 WHERE d.document_version_id=? AND a.sha256=? AND d.role='image'
           """, arguments: [version, hash])
     }
-    guard let mime, ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(mime) else {
-      throw AtlasStoreError.invalid("此版本未附带该图像。")
+    guard let mime, ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"].contains(mime) else {
+      throw AtlasStoreError.invalid(CoreL10n.Errors.此版本未附带该图像)
     }
     let data = try Data(
       contentsOf: directory.appendingPathComponent("assets/\(hash.prefix(2))/\(hash)"),
       options: .mappedIfSafe)
-    guard atlasHash(data) == hash else { throw AtlasStoreError.invalid("图像内容未通过校验。") }
+    guard atlasHash(data) == hash else { throw AtlasStoreError.invalid(CoreL10n.Errors.图像内容未通过校验) }
     return (data, mime)
+  }
+
+  func stageBoardImages(_ params: [String: AgentValue]) throws -> [String: StagedAsset] {
+    guard let manifest = params["images"] else { return [:] }
+    guard let files = manifest.fields, let markdown = params["markdown"]?.text,
+      Set(files.keys).isSubset(of: BoardMarkdownMedia.references(in: markdown)) else { throw AgentFault.invalid }
+    var assets: [String: StagedAsset] = [:]
+    for (ref, file) in files {
+      guard let path = file.fields?["path"]?.text, path.hasPrefix("/"), let hash = file.fields?["sha256"]?.text else { throw AgentFault.invalid }
+      let url = URL(fileURLWithPath: path)
+      guard BoardImage.extensions.contains(url.pathExtension.lowercased()),
+        let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+        info.isRegularFile == true, let size = info.fileSize, size <= 100_000_000,
+        let data = try? Data(contentsOf: url), atlasHash(data) == hash,
+        let image = try? BoardImage.decode(data, extensionHint: url.pathExtension) else { continue }
+      assets[ref] = try stageAsset(image.bytes, mime: image.mime)
+    }
+    return assets
   }
 
   func stageMarkdownImages(_ refs: Set<String>, beside url: URL) throws -> [String: StagedAsset] {
@@ -108,15 +129,12 @@ extension AtlasStore {
         .standardizedFileURL
       guard file.pathComponents.starts(with: root.pathComponents),
         file.pathComponents.count > root.pathComponents.count,
-        ["png", "jpg", "jpeg", "gif", "webp"].contains(file.pathExtension.lowercased()),
+        BoardImage.extensions.contains(file.pathExtension.lowercased()),
         (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
         let bytes = try? Data(contentsOf: file, options: .mappedIfSafe),
-        let source = CGImageSourceCreateWithData(bytes as CFData, nil),
-        let type = CGImageSourceGetType(source),
-        let mime = UTType(type as String)?.preferredMIMEType,
-        ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(mime)
+        let image = try? BoardImage.decode(bytes, extensionHint: file.pathExtension)
       else { continue }
-      result[ref] = try stageAsset(bytes, mime: mime)
+      result[ref] = try stageAsset(image.bytes, mime: image.mime)
     }
     return result
   }

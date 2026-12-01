@@ -25,32 +25,32 @@ struct ReadingPaper: View {
     VStack(spacing: 0) {
       HStack(spacing: 12) {
         AtlasKindBadge(kind: .pdf)
-        SheetTitle(text: s.shownPDF?.title ?? "阅读资料", move: move, reset: reset)
+        SheetTitle(text: s.shownPDF?.title ?? AtlasL10n.Library.阅读资料, move: move, reset: reset)
         if let file = s.shownPDF {
-          Text("版本 " + String(file.ordinal)).font(.system(size: 12)).foregroundStyle(
+          Text(AtlasL10n.Library.版本4(String(file.ordinal))).font(.system(size: 12)).foregroundStyle(
             AtlasPalette.umber)
         }
         if let file = s.shownPDF {
-          Button("选页放到画布") {
+          Button(AtlasL10n.Library.将PDF放到画布) {
             s.pageToPlace = Session.PDFPageRequest(file: file, index: nil)
             s.area = .overview
           }.buttonStyle(PaperButton(compact: true))
         }
         Menu {
           if let file = s.shownPDF {
-            Button("把这一页放到画布") {
+            Button(AtlasL10n.Library.拆出此页到画布) {
               NotificationCenter.default.post(name: .atlasSavePDFPlace, object: store)
               let index = (try? store.readViewState(PDFReadingPlace.self, key: "pdf."+file.versionID))?.page ?? 0
               s.pageToPlace = Session.PDFPageRequest(file: file, index: index)
               s.area = .overview
             }
-            Button("放大原文") {
+            Button(AtlasL10n.Library.放大原文) {
               zoomRequest = PDFZoomRequest(action: .zoomIn, versionID: file.versionID)
             }
-            Button("缩小原文") {
+            Button(AtlasL10n.Library.缩小原文) {
               zoomRequest = PDFZoomRequest(action: .zoomOut, versionID: file.versionID)
             }
-            Button("适合宽度") {
+            Button(AtlasL10n.Library.适合宽度) {
               zoomRequest = PDFZoomRequest(action: .fitWidth, versionID: file.versionID)
             }
             Divider()
@@ -59,13 +59,13 @@ struct ReadingPaper: View {
             ForEach(s.docs) { file in Button(file.title) { s.openDocument(file) } }
             Divider()
           }
-          Button("导入 PDF…") { s.importDocument(update: false) }
-          if s.shownPDF != nil { Button("导入新版本…") { s.importDocument(update: true) } }
+          Button(AtlasL10n.Library.导入PDF) { s.importDocument(update: false) }
+          if s.shownPDF != nil { Button(AtlasL10n.Library.导入新版本) { s.importDocument(update: true) } }
         } label: {
           Image(systemName: "ellipsis.circle").font(.system(size: 16)).foregroundStyle(AtlasPalette.umber)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("阅读选项与资料管理").help(
-          "调整原文大小、切换资料或导入新版本")
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(AtlasL10n.Library.阅读选项与资料管理).help(
+          AtlasL10n.Library.调整原文大小)
       }
       .padding(.horizontal, 19).frame(height: 44).background(AtlasPalette.paperHeader.opacity(0.62))
       PaperRule()
@@ -81,7 +81,7 @@ struct ReadingPaper: View {
         .id(unlockChange)
         .overlay {
           if lockedVersion == file.versionID {
-            Button("解锁 PDF") {
+            Button(AtlasL10n.Library.解锁PDF) {
               guard let password = promptPDFPassword(file.title) else{return}
               do {_ = try store.readablePDF(file,password:password);lockedVersion=nil;unlockChange=UUID()}catch{s.error=error.localizedDescription}
             }.buttonStyle(PaperButton(primary:true))
@@ -92,16 +92,16 @@ struct ReadingPaper: View {
         HStack {
           if selection?.versionID == file.versionID {
             Image(systemName: "text.quote").foregroundStyle(AtlasPalette.umber)
-            Text("已选择原文").font(.caption)
+            Text(AtlasL10n.Library.已选择原文).font(.caption)
           } else {
-            Text("选择原文中的一段文字").font(.caption)
+            Text(AtlasL10n.Library.选择原文中的一段文字).font(.caption)
           }
           Spacer()
           PDFMarkMenu(store:store,file:file,selection:selection,changed:{markChange=UUID()},focus:{s.follow($0)},failure:{s.error=$0},askPage:{s.ask(reference:$0)})
           if s.returnToQuestion {
-            Button("返回问题") { s.backToQuestion() }.buttonStyle(PaperButton())
+            Button(AtlasL10n.Library.返回问题) { s.backToQuestion() }.buttonStyle(PaperButton())
           }
-          Button("选句追问") {
+          Button(AtlasL10n.Library.选句追问) {
             guard let anchor = selection, anchor.versionID == file.versionID else { return }
             s.beginQuestion(from: anchor)
           }.buttonStyle(PaperButton()).disabled(selection?.versionID != file.versionID)
@@ -110,9 +110,9 @@ struct ReadingPaper: View {
         VStack(spacing: 14) {
           Image(systemName: "book.pages").font(.system(size: 32, weight: .light))
             .foregroundStyle(AtlasPalette.umber)
-          Text("在这里阅读原文").font(AtlasTypeface.reading.font(23))
-          Text("导入 PDF 后，可以选中原句继续提问。").font(.callout).foregroundStyle(AtlasPalette.blueInk)
-          Button("导入 PDF…") { s.importDocument(update: false) }.buttonStyle(PaperButton())
+          Text(AtlasL10n.Library.在这里阅读原文).font(AtlasTypeface.reading.font(23))
+          Text(AtlasL10n.Library.导入PDF后).font(.callout).foregroundStyle(AtlasPalette.blueInk)
+          Button(AtlasL10n.Library.导入PDF) { s.importDocument(update: false) }.buttonStyle(PaperButton())
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }.frame(maxWidth: .infinity, maxHeight: .infinity).paperSheet()

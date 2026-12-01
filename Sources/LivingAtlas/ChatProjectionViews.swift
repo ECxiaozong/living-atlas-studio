@@ -28,8 +28,9 @@ struct ChatSelectableMessage: NSViewRepresentable {
     t.drawsBackground = false
     t.delegate = context.coordinator
     t.font = NSFont.systemFont(ofSize: 15)
+    t.textColor = NSColor(AtlasPalette.ink)
     t.textContainerInset = NSSize(width: 8, height: 8)
-    t.setAccessibilityLabel("原消息正文")
+    t.setAccessibilityLabel(AtlasL10n.Library.原消息正文)
     scroll.drawsBackground = false
     return scroll
   }
@@ -69,41 +70,61 @@ struct ChatProjectionComposer: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Button("返回聊天原档", action: onClose)
-      Text("从原消息整理").font(.system(.title2, design: .serif))
-      Text("逐段选择来源。摘录保留原句，补充问题与解释由你撰写。").font(.callout).foregroundStyle(.secondary)
-      Picker("原消息", selection: $sourceID) {
-        ForEach(sources) { s in Text(String(s.body.prefix(46))).tag(s.id) }
-      }.onAppear { sourceID = sources.first?.id ?? "" }.onChange(of: sourceID) { _, _ in
-        selection = nil
+      AtlasSheetHeader(title: AtlasL10n.Library.从原消息整理, subtitle: AtlasL10n.Library.摘录保留原句, icon: "text.quote") {
+        Button(AtlasL10n.Library.返回聊天记录, action: onClose).buttonStyle(PaperButton(compact: true))
       }
+      Menu {
+        ForEach(sources) { item in
+          Button(messageLabel(item)) { sourceID = item.id }
+        }
+      } label: {
+        AtlasMenuPillLabel(title: current.map(messageLabel) ?? AtlasL10n.Library.原消息, icon: "bubble.left", compact: true)
+      }
+      .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasMenuButtonStyle(compact: true))
+      .accessibilityLabel(AtlasL10n.Library.原消息)
+      .onAppear { sourceID = sources.first?.id ?? "" }
+      .onChange(of: sourceID) { _, _ in selection = nil }
       if let source = current {
-        ChatSelectableMessage(source: source) { selection = $0 }.frame(
-          minHeight: 110, maxHeight: 170)
-        HStack {
-          Button("取所选片段") { if let range = selection { collect(source, range) } }.disabled(
-            selection == nil)
-          Button("取整条消息") {
+        ChatSelectableMessage(source: source) { selection = $0 }
+          .frame(minHeight: 110, maxHeight: 170).modifier(AtlasInputWell())
+        HStack(spacing: 8) {
+          Button(AtlasL10n.Library.取所选片段) { if let range = selection { collect(source, range) } }
+            .buttonStyle(PaperButton(compact: true))
+            .disabled(selection == nil)
+          Button(AtlasL10n.Library.取整条消息) {
             collect(source, NSRange(location: 0, length: (source.body as NSString).length))
           }
+          .buttonStyle(AtlasChipButtonStyle(emphasized: !source.body.isEmpty))
           .disabled(source.body.isEmpty)
         }
       }
       ForEach(Array(collected.enumerated()), id: \.offset) { i, e in
-        HStack {
-          Text(e.exact).font(.callout).lineLimit(2)
+        HStack(spacing: 8) {
+          Text(e.exact).font(AtlasTypeface.reading.font(13)).lineLimit(2)
           Spacer()
-          Button("移除") { collected.remove(at: i) }
+          Button(AtlasL10n.Library.移除) { collected.remove(at: i) }
+            .buttonStyle(AtlasChipButtonStyle())
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(AtlasPalette.paperInset.opacity(0.60), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+      }
+      if kind == .excerpt && collected.count > 1 {
+        Text(AtlasL10n.Library.原文摘录仅支持单个片段)
+          .font(.system(size: 11.5))
+          .foregroundStyle(AtlasPalette.terracotta)
+      }
+      AtlasSectionCard(title: AtlasL10n.Library.条目类型) {
+        AtlasFlowLayout {
+          ForEach(ChatProjectionKind.allCases, id: \.self) { option in
+            AtlasPillOption(title: option.label, selected: kind == option) { kind = option }
+          }
         }
       }
-      Picker("形成", selection: $kind) {
-        ForEach(ChatProjectionKind.allCases, id: \.self) { Text($0.label).tag($0) }
-      }
-      TextField("条目标题", text: $title).textFieldStyle(.roundedBorder)
+      AtlasTextField(AtlasL10n.Library.条目标题, text: $title)
       if kind != .excerpt {
-        TextEditor(text: $draft).frame(minHeight: 70).accessibilityLabel("我的补写正文")
+        AtlasTextArea(text: $draft, placeholder: AtlasL10n.Library.写下补充内容, label: AtlasL10n.Library.我的补写正文).frame(height: 84)
       }
-      Button(kind == .excerpt ? "加入原文摘录" : "加入我的补写") {
+      Button(kind == .excerpt ? AtlasL10n.Library.加入原文摘录 : AtlasL10n.Library.加入我的补写) {
         guard !collected.isEmpty else { return }
         let text = kind == .excerpt ? collected[0].exact : draft
         items.append(
@@ -114,30 +135,38 @@ struct ChatProjectionComposer: View {
         draft = ""
         title = ""
         problem = ""
-      }.disabled(
+      }
+      .buttonStyle(PaperButton(compact: true))
+      .disabled(
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || collected.isEmpty
           || (kind == .excerpt
             ? collected.count != 1 : draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       )
       if !items.isEmpty {
-        Divider()
+        PaperRule()
         ForEach(Array(items.enumerated()), id: \.offset) { i, item in
           HStack {
-            Text("\(item.kind.label) · \(item.title)")
+            Text("\(item.kind.label) · \(item.title)").font(AtlasTypeface.reading.font(13.5))
             Spacer()
-            Button("移除条目") { items.remove(at: i) }
+            Button(AtlasL10n.Library.移除条目) { items.remove(at: i) }
+              .buttonStyle(AtlasChipButtonStyle())
           }
         }
-        Button("预览 \(items.count) 项变更") {
+        Button(AtlasL10n.Library.预览项变更("\(items.count)")) {
           do {
             onPlan(
               try store.proposeChatProjection(items, permittedVersionIDs: Set(sources.map(\.id))))
           } catch { problem = error.localizedDescription }
         }.buttonStyle(PaperButton(primary: true))
       }
-      if !problem.isEmpty { Text(problem).foregroundStyle(.red) }
+      if !problem.isEmpty { Text(problem).font(.system(size: 12)).foregroundStyle(AtlasPalette.terracotta) }
     }
   }
+  private func messageLabel(_ source: ChatArchiveSource) -> String {
+    let preview = source.body.trimmingCharacters(in: .whitespacesAndNewlines)
+    return ChatArchiveImportView.roleName(source.role) + " · " + (preview.isEmpty ? AtlasL10n.Library.无正文 : String(preview.prefix(40)))
+  }
+
   private func collect(_ source: ChatArchiveSource, _ range: NSRange) {
     do {
       let e = try ChatArchiveExcerpt.capture(source, range: range)

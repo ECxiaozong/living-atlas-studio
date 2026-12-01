@@ -1,125 +1,222 @@
+import AppKit
 import AtlasCore
 import SwiftUI
 
 struct AgentAccessPanel: View {
-  @Environment(\.dismiss) private var dismiss
-  let store: AtlasStore
+  let store: AtlasStore?
   let service: AtlasAgentService
+  @ViewState private var enabled = true
+  @ViewState private var custom = false
+  @ViewState private var codexSkillInstalled = false
   @ViewState private var draft = AtlasAgentGrant()
   @ViewState private var allObjects = false
   @ViewState private var picked: Set<String> = []
   @ViewState private var options: [AtlasStore.AgentObjectOption] = []
   @ViewState private var active = false
   @ViewState private var message = ""
+  @ViewState private var cliInstalled = false
+  @ViewState private var skillInstalled = false
+  @ViewState private var pluginCount = 0
+  @ViewState private var installationMessage = ""
+  private let installation = AgentInstallation()
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 14) {
-        HStack(spacing: 9) {
-          AtlasArt.compass.resizable().scaledToFit().frame(width: 19, height: 19).accessibilityHidden(true)
-          Text("本机 CLI 授权")
-            .font(AtlasTypeface.reading.font(21).weight(.medium))
-            .foregroundStyle(AtlasPalette.ink)
-          Spacer()
-          Button("关闭") { dismiss() }
-            .buttonStyle(PaperButton(compact: true))
-        }
-        PaperRule()
-        HStack(spacing: 8) {
-          Circle()
-            .fill(active ? AtlasPalette.sage : AtlasPalette.umber.opacity(0.45))
-            .frame(width: 7, height: 7)
-          Text(active ? "接口已启用 · 仅本机当前用户" : "接口已关闭")
-            .font(AtlasTypeface.reading.font(15).weight(.medium))
-            .foregroundStyle(active ? AtlasPalette.sage : AtlasPalette.umber)
-        }
-        Text("选择此 Atlas 中可读取的对象。启用后，可在终端运行 `atlas workspace list` 查看连接状态。")
-          .font(.system(size: 12.5))
-          .foregroundStyle(AtlasPalette.ink.opacity(0.84))
-        VStack(alignment: .leading, spacing: 8) {
-          Toggle("允许读取整个当前 Atlas", isOn: $allObjects)
-          if !allObjects {
-            ScrollView {
-              VStack(alignment: .leading, spacing: 5) {
-                ForEach(options) { o in
-                  Toggle(
-                    o.kind + " · " + o.title,
-                    isOn: Binding(
-                      get: { picked.contains(o.id) },
-                      set: { if $0 { picked.insert(o.id) } else { picked.remove(o.id) } }))
+    VStack(alignment: .leading, spacing: 14) {
+      AtlasSectionCard {
+        Toggle(AtlasL10n.Center.auto, isOn: Binding(get: { enabled }, set: { value in
+          update { try service.setEnabled(value) }
+        })).font(AtlasTypeface.reading.font(17).weight(.medium)).toggleStyle(AtlasSwitchStyle()).accessibilityIdentifier("agent.enabled")
+        Label(status, systemImage: active ? "checkmark.circle.fill" : "circle")
+          .font(.callout).foregroundStyle(active ? AtlasPalette.sage : AtlasPalette.umber)
+      }
+      installationSection
+      if let store {
+        AtlasDisclosureCard(title: AtlasL10n.Center.advanced, icon: "slider.horizontal.3") {
+          Toggle(AtlasL10n.Center.override, isOn: Binding(get: { custom }, set: { value in
+            update {
+              if value { try service.authorize(AtlasAgentGrant(), for: store) }
+              else { try service.clearOverride(for: store) }
+            }
+          })).toggleStyle(AtlasSwitchStyle()).disabled(!enabled)
+          if custom {
+            AtlasSectionCard(title: AtlasL10n.Settings.读取范围) {
+              Toggle(AtlasL10n.Settings.允许读取整个图谱, isOn: $allObjects).toggleStyle(AtlasSwitchStyle())
+              if !allObjects {
+                if options.isEmpty {
+                  Text(AtlasL10n.Settings.当前图谱还没有可授权的内容).font(.caption).foregroundStyle(AtlasPalette.umber)
+                } else {
+                  Group {
+                    VStack(alignment: .leading, spacing: 8) {
+                      ForEach(options) { option in
+                        Toggle(isOn: Binding(
+                          get: { picked.contains(option.id) },
+                          set: { if $0 { picked.insert(option.id) } else { picked.remove(option.id) } }
+                        )) {
+                          HStack(spacing: 6) {
+                            Text(option.title)
+                            AtlasStamp(title: option.kind)
+                          }
+                        }
+                        .toggleStyle(AtlasCheckRow())
+                        .accessibilityLabel(option.kind + " · " + option.title)
+                      }
+                    }
+                  }
+                  .padding(8).modifier(AtlasInputWell())
                 }
-              }.frame(maxWidth: .infinity, alignment: .leading)
+              }
+              PaperRule()
+              Toggle(AtlasL10n.Settings.可按版本读取历史, isOn: $draft.history).toggleStyle(AtlasSwitchStyle())
             }
-            .frame(maxHeight: 150)
-            .padding(8)
-            .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay {
-              RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .strokeBorder(AtlasPalette.line.opacity(0.38), lineWidth: 0.7)
+
+            AtlasSectionCard(title: AtlasL10n.Settings.写操作与整理权限) {
+              Toggle(AtlasL10n.Settings.创建灵感与画板来源, isOn: $draft.create).toggleStyle(AtlasCheckRow())
+              Toggle(AtlasL10n.Settings.提交整理和画板提案, isOn: $draft.propose).toggleStyle(AtlasCheckRow())
+              Toggle(AtlasL10n.Settings.应用修改与解决疑问, isOn: $draft.apply).toggleStyle(AtlasCheckRow())
+              Toggle(AtlasL10n.Settings.撤回已应用的整理, isOn: $draft.rollback).toggleStyle(AtlasCheckRow())
+              Toggle(AtlasL10n.Settings.允许整理时将卡片移出画布, isOn: $draft.removeEntrance).toggleStyle(AtlasCheckRow())
             }
-          }
-          Toggle("可按版本读取历史", isOn: $draft.history)
-        }
-        .padding(12)
-        .background(AtlasPalette.paperInset.opacity(0.58), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay {
-          RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .strokeBorder(AtlasPalette.line.opacity(0.38), lineWidth: 0.75)
-        }
 
-        VStack(alignment: .leading, spacing: 7) {
-          Text("写操作与整理权限")
-            .font(.system(size: 11.5, weight: .semibold))
-            .foregroundStyle(AtlasPalette.umber)
-          Toggle("创建灵感", isOn: $draft.create)
-          Toggle("提交待审整理提案", isOn: $draft.propose)
-          Toggle("应用已授权范围内的批次", isOn: $draft.apply)
-          Toggle("回滚批次", isOn: $draft.rollback)
-          Toggle("允许批次移除图谱入口", isOn: $draft.removeEntrance)
-        }
-        .padding(12)
-        .background(AtlasPalette.paperInset.opacity(0.58), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay {
-          RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .strokeBorder(AtlasPalette.line.opacity(0.38), lineWidth: 0.75)
-        }
-
-        HStack(spacing: 10) {
-          Button(active ? "更新授权并换发令牌" : "启用本机接口") {
-            do {
+            Button(AtlasL10n.Center.apply) {
               draft.objects = allObjects ? nil : picked
-              try service.authorize(draft, for: store)
-              active = true
-              message = "授权已保存。"
-            } catch { message = error.localizedDescription }
+              update { try service.authorize(draft, for: store) }
+            }.buttonStyle(PaperButton(primary: true)).accessibilityIdentifier("agent.authorize")
           }
-          .buttonStyle(PaperButton(primary: true))
-          .accessibilityIdentifier("agent.authorize")
-          if active {
-            Button("关闭并撤销授权") {
-              service.revoke()
-              active = false
-              message = "原客户端令牌已撤销。"
-            }
-            .buttonStyle(PaperButton())
-            .accessibilityIdentifier("agent.revoke")
-          }
-        }
-        if !message.isEmpty {
-          Text(message).font(.system(size: 12.5)).foregroundStyle(AtlasPalette.umber)
-        }
-      }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+        }.disabled(!enabled)
+      }
+      if !message.isEmpty { Text(message).font(.callout).foregroundStyle(AtlasPalette.umber) }
     }
-    .frame(minWidth: 520, minHeight: 520)
-    .background(AtlasPalette.paper)
-    .foregroundStyle(AtlasPalette.ink)
-    .onAppear {
-      options = (try? store.agentObjectOptions()) ?? []
-      if let saved = service.permissions(for: store) {
-        draft = saved
-        allObjects = saved.objects == nil
-        picked = saved.objects ?? []
-        active = true
+    .onAppear { reload(); refreshInstallation() }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+      refreshInstallation()
+    }
+  }
+
+  private var status: String {
+    if !enabled { return AtlasL10n.Center.autoOff }
+    guard store != nil else { return AtlasL10n.Center.noAtlas }
+    guard active else { return AtlasL10n.Center.agentUnavailable }
+    return custom ? AtlasL10n.Center.autoCustom : AtlasL10n.Center.autoOn
+  }
+
+  private func update(_ action: () throws -> Void) {
+    do { try action(); message = "" } catch { message = error.localizedDescription }
+    reload()
+  }
+
+  private func reload() {
+    enabled = service.enabled
+    guard let store else { return }
+    custom = service.hasOverride(for: store)
+    let grant = service.permissions(for: store)
+    active = grant != nil
+    draft = grant ?? AtlasAgentGrant()
+    allObjects = draft.objects == nil
+    picked = draft.objects ?? []
+    options = custom ? ((try? store.agentObjectOptions()) ?? []) : []
+  }
+  @ViewBuilder private var installationSection: some View {
+    AtlasSectionCard(title: AtlasL10n.Settings.外部Agent接入) {
+      installationRow(AtlasL10n.Settings.atlas命令行, icon: "terminal",
+        status: AgentInstallation.cliPath + "  ·  " + (cliInstalled ? AtlasL10n.Settings.已链接atlas : AtlasL10n.Settings.未安装),
+        button: cliInstalled ? AtlasL10n.Settings.重新链接atlas : AtlasL10n.Settings.安装到localbinatlas) {
+          install(AtlasL10n.Settings.已链接atlas, using: installation.installCLI)
+        }
+      PaperRule()
+      installationRow(AtlasL10n.Settings.外部AgentSkill, icon: "doc.text",
+        status: [("~/.agents/skills/", skillInstalled), ("~/.codex/skills/", codexSkillInstalled)].map {
+          $0.0 + "  ·  " + ($0.1 ? AtlasL10n.Center.linkedSkill : AtlasL10n.Settings.未安装)
+        }.joined(separator: "\n"),
+        button: AtlasL10n.Center.install) {
+          install(AtlasL10n.Settings.已安装外部AgentSkill, using: installation.installSkill)
+        }
+    }
+    AtlasSectionCard(title: AtlasL10n.Settings.给CodexClaude的快捷口令) {
+      HStack(spacing: 11) {
+        VStack(alignment: .leading, spacing: 4) {
+          Text(AgentInstallation.prompt).font(AtlasTypeface.reading.font(13)).fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 4)
+        Button(AtlasL10n.Settings.复制口令) {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(AgentInstallation.prompt, forType: .string)
+          installationMessage = AtlasL10n.Settings.已复制口令
+        }.buttonStyle(AtlasChipButtonStyle())
+      }
+      if !installationMessage.isEmpty {
+        Text(installationMessage).font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
+      }
+    }
+    AtlasSectionCard(title: AtlasL10n.Plugins.title) {
+      installationRow(AtlasL10n.Plugins.mcpTitle, icon: "network",
+        status: AtlasL10n.Plugins.mcpSubtitle,
+        button: AtlasL10n.Plugins.copyMCP) {
+          let cli = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/atlas").path
+          let json = """
+          {
+            "mcpServers": {
+              "living-atlas": {
+                "command": "\(cli)",
+                "args": ["mcp"]
+              }
+            }
+          }
+          """
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(json, forType: .string)
+          installationMessage = AtlasL10n.Plugins.copiedMCP
+        }
+      PaperRule()
+      HStack(spacing: 9) {
+        Image(systemName: "puzzlepiece.extension").foregroundStyle(AtlasPalette.gold).frame(width: 17)
+        VStack(alignment: .leading, spacing: 3) {
+          Text(AtlasL10n.Plugins.localTitle).font(AtlasTypeface.reading.font(15).weight(.medium))
+          Text(AtlasL10n.Plugins.discovered(pluginCount)).font(.system(size: 12)).foregroundStyle(AtlasPalette.umber)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 4)
+        Button(AtlasL10n.Plugins.openFolder) {
+          let dir = LocalPluginRegistry.defaultDirectory
+          try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+          NSWorkspace.shared.open(dir)
+        }.buttonStyle(PaperButton(compact: true)).fixedSize()
+        Button(AtlasL10n.Plugins.installSample) {
+          install(AtlasL10n.Plugins.installedSample) {
+            _ = try LocalPluginRegistry.installSamplePlugin()
+          }
+        }.buttonStyle(PaperButton(compact: true)).fixedSize()
       }
     }
   }
+
+  private func installationRow(_ title: String, icon: String, status: String, button: String,
+                               action: @escaping () -> Void) -> some View {
+    HStack(spacing: 9) {
+      Image(systemName: icon).foregroundStyle(AtlasPalette.gold).frame(width: 17)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(title).font(AtlasTypeface.reading.font(15).weight(.medium))
+        Text(status).font(.system(size: 12)).foregroundStyle(AtlasPalette.umber)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      Spacer(minLength: 4)
+      Button(button, action: action).buttonStyle(PaperButton(compact: true)).fixedSize()
+    }
+  }
+
+  private func refreshInstallation() {
+    cliInstalled = installation.hasCLI
+    skillInstalled = installation.hasSkill
+    codexSkillInstalled = installation.hasCodexSkill
+    pluginCount = LocalPluginRegistry.discover().count
+  }
+
+  private func install(_ success: String, using operation: () throws -> Void) {
+    do {
+      try operation()
+      installationMessage = success
+    } catch {
+      installationMessage = error.localizedDescription
+    }
+    refreshInstallation()
+  }
+
 }

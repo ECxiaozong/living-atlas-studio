@@ -36,16 +36,21 @@ extension AtlasStore {
   }
 
   public func applyOrganization(_ id: String) throws -> OrganizationPlan {
-    let failure: String? = try database.write { db in
+    let failure: String? = try canvasDatabase.write { db in
       try applyOrganizationInsideTransaction(db, id)
     }
     if let failure { throw organizationError(failure) }
-    return try database.read { try loadOrganization($0, id) }
+    return try canvasDatabase.read { try loadOrganization($0, id) }
   }
   func applyOrganizationInsideTransaction(_ db: Database, _ id: String) throws -> String? {
-    let p = try loadOrganization(db, id)
+    let plan = try loadOrganization(db, id)
+    return try CanvasScope.$id.withValue(plan.scope.canvasID ?? "atlas") { try applyOrganization(db, plan) }
+  }
+
+  private func applyOrganization(_ db: Database, _ p: OrganizationPlan) throws -> String? {
+    let id = p.id
     if p.status == "applied" { return nil }
-    guard p.status == "reviewable" else { throw organizationError("此提案已经结束或过时。") }
+    guard p.status == "reviewable" else { throw organizationError(CoreL10n.Errors.此提案已经结束或过时) }
     let issues = try forwardConflicts(db, p)
     if !issues.isEmpty {
       try db.execute(sql: "UPDATE change_batch SET status='stale' WHERE id=?", arguments: [id])
@@ -62,7 +67,7 @@ extension AtlasStore {
     return nil
   }
   public func organizationConflicts(_ id: String) throws -> [OrganizationConflict] {
-    try database.read { db in
+    try canvasDatabase.read { db in
       let p = try loadOrganization(db, id)
       if p.status == "rolled_back" || p.status == "cancelled" { return [] }
       if p.status == "applied" {
@@ -80,12 +85,12 @@ extension AtlasStore {
   {
     let policy = try Int.fetchOne(
       db, sql: "SELECT policy_revision FROM workspace WHERE singleton=1")
-    if policy != p.scope.policy { return [.init(id: "policy", reason: "授权已变更，请重新选择范围。")] }
+    if policy != p.scope.policy { return [.init(id: "policy", reason: CoreL10n.Status.授权已变更)] }
     var issues: [OrganizationConflict] = []
     for e in p.edits {
       let s = p.scope.objects.first { $0.id == e.target }!
       guard let live = try organizationObject(db, e.target, displayedRunID: s.displayedRunID), live.target == s.target else {
-        issues.append(.init(id: e.id, reason: s.title + "的入口已改变。"))
+        issues.append(.init(id: e.id, reason: CoreL10n.Status.cardChanged(s.title)))
         continue
       }
       let issue: String?
@@ -93,27 +98,27 @@ extension AtlasStore {
       case .move, .removeEntrance:
         if e.action == .move, p.scope.presentationSizes != nil, let peerID = e.peer,
           let anchor = p.scope.objects.first(where: { $0.id == peerID }) {
-          let revision = try Int.fetchOne(db, sql: "SELECT layout_revision FROM placement WHERE id=? AND view_id='atlas'",
+          let revision = try Int.fetchOne(db, sql: "SELECT layout_revision FROM placement WHERE id=? AND view_id=atlas_canvas_id()",
                                          arguments: [peerID])
           if revision != anchor.layoutRevision {
-            issues.append(.init(id: e.id, reason: anchor.title + " · 参照入口的位置或状态已经改变"))
+            issues.append(.init(id: e.id, reason: CoreL10n.Status.referenceChanged(anchor.title)))
             continue
           }
         }
         issue =
           live.layoutRevision != s.layoutRevision || live.x != s.x || live.y != s.y
-            || live.region != s.region ? "入口位置或状态已经改变" : nil
+            || live.region != s.region ? CoreL10n.Status.卡片位置或状态已经改变 : nil
       case .rewrite:
         let draft = try hasDraft(db, s)
         issue =
           live.version != s.version || live.contentRevision != s.contentRevision
-          ? "正文版本已经改变" : draft ? "有活动草稿" : nil
+          ? CoreL10n.Status.正文版本已经改变 : draft ? CoreL10n.Status.有活动草稿 : nil
       case .relate:
         let base = p.scope.objects.first { $0.id == e.peer }
         let peer = try e.peer.flatMap { try organizationObject(db, $0, displayedRunID: base?.displayedRunID) }
         issue =
           live.version != s.version || peer == nil || peer?.version != base?.version
-          ? "来源端点已经改变" : nil
+          ? CoreL10n.Status.连线引用的内容已变更 : nil
       case .addEntrance:
         let region = p.scope.regions.first { $0.id == e.region }!
         let fresh = try Int.fetchOne(
@@ -127,7 +132,7 @@ extension AtlasStore {
             sql:
               "SELECT EXISTS(SELECT 1 FROM topic_membership WHERE topic_id=? AND target_kind=? AND coalesce(content_id,turn_id,document_id)=?) OR EXISTS(SELECT 1 FROM placement WHERE parent_region_id=? AND target_kind=? AND coalesce(content_id,turn_id,document_id)=?)",
             arguments: [region.topic, s.kind, s.target, region.id, s.kind, s.target]) ?? false
-        issue = (fresh != region.revision ? "主题地域已经改变" : existing ? "主题已有此内容的入口" : nil)
+        issue = (fresh != region.revision ? CoreL10n.Status.分组已经改变 : existing ? CoreL10n.Status.分组已有此内容的卡片 : nil)
       }
       if let issue { issues.append(.init(id: e.id, reason: s.title + " · " + issue)) }
     }
@@ -141,7 +146,7 @@ extension AtlasStore {
       ?? false
   }
   private func reference(_ db: Database, _ s: OrganizationObject) throws -> String {
-    guard !s.version.isEmpty else { throw organizationError("此对象没有可引用版本。") }
+    guard !s.version.isEmpty else { throw organizationError(CoreL10n.Errors.这份资料还没有可引用的版本) }
     let type = s.kind == "document" ? "document" : "content"
     let pdfText = s.pdfTextByFilePage?.compactMap { $0 }.joined(separator: "\n\n")
     var parts = [pdfText == nil ? "org.source" : "org.pdf-text", type, s.version]
@@ -163,21 +168,21 @@ extension AtlasStore {
     return id
   }
   public func organizationReference(plan: String, placement: String) throws -> String {
-    try database.write { db in
+    try canvasDatabase.write { db in
       let p = try loadOrganization(db, plan)
       guard let s = p.scope.objects.first(where: { $0.id == placement }) else {
-        throw organizationError("来源超出本次整理。")
+        throw organizationError(CoreL10n.Errors.来源超出本次整理)
       }
       return try reference(db, s)
     }
   }
   public func organizationResultReference(plan: String, editID: String) throws -> String {
-    try database.write { db in
+    try canvasDatabase.write { db in
       let p = try loadOrganization(db, plan)
       guard ["applied", "rolled_back"].contains(p.status),
         let e = p.edits.first(where: { $0.id == editID }),
         [OrganizationAction.rewrite, .relate].contains(e.action)
-      else { throw organizationError("此修改没有可引用的正式结果。") }
+      else { throw organizationError(CoreL10n.Errors.此修改没有可引用的正式结果) }
       let content = e.action == .rewrite
       let v = key(plan, e, content ? "version" : "relationVersion")
       let ref = chatID(["org.result", v])
@@ -199,7 +204,7 @@ extension AtlasStore {
   ) throws {
     try db.execute(
       sql:
-        "INSERT INTO placement(id,view_id,target_kind,turn_id,content_id,document_id,parent_region_id,x,y,width,height,display_mode,reader_state_json,layout_revision) VALUES(?,'atlas',?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO placement(id,view_id,target_kind,turn_id,content_id,document_id,parent_region_id,x,y,width,height,display_mode,reader_state_json,layout_revision) VALUES(?,atlas_canvas_id(),?,?,?,?,?,?,?,?,?,?,?,?)",
       arguments: [
         id, s.kind, s.kind == "turn" ? s.target : nil, s.kind == "content" ? s.target : nil,
         s.kind == "document" ? s.target : nil, region, x, y, s.width, s.height, s.display, s.reader,
@@ -233,7 +238,7 @@ extension AtlasStore {
         let ordinal = try Int.fetchOne(
           db, sql: "SELECT max(ordinal)+1 FROM content_version WHERE node_id=?",
           arguments: [s.target])
-      else { throw organizationError("正文版本不存在。") }
+      else { throw organizationError(CoreL10n.Errors.正文版本不存在) }
       try db.execute(
         sql:
           "INSERT INTO content_version(id,node_id,ordinal,body_markdown,plain_text,body_sha256,origin_kind,actor_kind,created_at,supersedes_version_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -318,14 +323,14 @@ extension AtlasStore {
     case .move:
       let current = try organizationObject(db, s.id)
       if current?.layoutRevision != s.layoutRevision + 1 || current?.x != e.x || current?.y != e.y {
-        issue = "移动后入口有新编辑"
+        issue = CoreL10n.Status.移动后卡片有新编辑
       }
     case .removeEntrance:
-      if try organizationObject(db, s.id) != nil { issue = "原入口标识已被重新使用" }
+      if try organizationObject(db, s.id) != nil { issue = CoreL10n.Status.原卡片标识已被重新使用 }
       if let region = s.region,
         try Int.fetchOne(db, sql: "SELECT 1 FROM region WHERE id=?", arguments: [region]) == nil
       {
-        issue = "原地域已经移除"
+        issue = CoreL10n.Status.原分组已经移除
       }
     case .rewrite:
       let v = key(p.id, e, "version")
@@ -337,11 +342,11 @@ extension AtlasStore {
       if (row?["current_version_id"] as String?) != v
         || (row?["content_revision"] as Int?) != s.contentRevision + 1
       {
-        issue = "正文有后续修改"
+        issue = CoreL10n.Status.正文有后续修改
       } else if try hasDraft(db, s) {
-        issue = "正文有活动草稿"
+        issue = CoreL10n.Status.正文有活动草稿
       } else if try referenced(db, version: v) {
-        issue = "这个版本已被后续问题或其他内容引用"
+        issue = CoreL10n.Status.这个版本已被后续问题或其他内容引用
       }
     case .relate:
       let v = key(p.id, e, "relationVersion")
@@ -351,16 +356,16 @@ extension AtlasStore {
           "SELECT current_version_id,revision FROM semantic_relation WHERE id=? AND deleted_at IS NULL",
         arguments: [key(p.id, e, "relation")])
       if (row?["current_version_id"] as String?) != v || (row?["revision"] as Int?) != 1 {
-        issue = "关系已经更新"
+        issue = CoreL10n.Status.关系已经更新
       } else if try referenced(db, version: v) {
-        issue = "关系版本已有后续引用"
+        issue = CoreL10n.Status.关系版本已有后续引用
       }
     case .addEntrance:
       let entr = try organizationObject(db, key(p.id, e, "placement"))
       let rev = try Int.fetchOne(
         db, sql: "SELECT revision FROM topic_membership WHERE id=?",
         arguments: [key(p.id, e, "member")])
-      if entr?.layoutRevision != 1 || rev != 1 { issue = "新增入口或成员已被修改" }
+      if entr?.layoutRevision != 1 || rev != 1 { issue = CoreL10n.Status.新增卡片或成员已被修改 }
       if let r = e.region,
         try Int.fetchOne(
           db,
@@ -368,7 +373,7 @@ extension AtlasStore {
             "SELECT count(*) FROM placement WHERE id<>? AND parent_region_id=? AND target_kind=? AND coalesce(content_id,turn_id,document_id)=?",
           arguments: [key(p.id, e, "placement"), r, s.kind, s.target]) ?? 0 > 0
       {
-        issue = "同一归属还有后续入口"
+        issue = CoreL10n.Status.同一归属还有后续卡片
       }
     }
     return issue.map { s.title + " · " + $0 }
@@ -377,7 +382,7 @@ extension AtlasStore {
   public func undoOrganization(_ id: String, selected: Set<String>? = nil) throws
     -> OrganizationPlan
   {
-    try database.write { db in
+    try canvasDatabase.write { db in
       try undoOrganizationInsideTransaction(db, id, selected: selected, actor: "user")
     }
   }
@@ -385,13 +390,18 @@ extension AtlasStore {
   func undoOrganizationInsideTransaction(
     _ db: Database, _ id: String, selected: Set<String>? = nil, actor: String
   ) throws -> OrganizationPlan {
-    let p = try loadOrganization(db, id)
+    let plan = try loadOrganization(db, id)
+    return try CanvasScope.$id.withValue(plan.scope.canvasID ?? "atlas") { try undoOrganization(db, plan, selected: selected, actor: actor) }
+  }
+
+  private func undoOrganization(_ db: Database, _ p: OrganizationPlan, selected: Set<String>?, actor: String) throws -> OrganizationPlan {
+    let id = p.id
     if p.status == "rolled_back" { return p }
-    guard p.status == "applied" else { throw organizationError("只能撤回已应用的整理。") }
+    guard p.status == "applied" else { throw organizationError(CoreL10n.Errors.只能撤回已应用的整理) }
     let pending = try remainingEdits(db, p)
     let chosen = selected ?? Set(pending.map(\.id))
     guard !chosen.isEmpty, chosen.isSubset(of: Set(p.edits.map(\.id))) else {
-      throw organizationError("请选择本批次内的操作。")
+      throw organizationError(CoreL10n.Errors.请选择本批次内的操作)
     }
     let work = pending.filter { chosen.contains($0.id) }
     if work.isEmpty { return p }
@@ -399,7 +409,7 @@ extension AtlasStore {
       pending.filter({ !chosen.contains($0.id) }).allSatisfy({
         Set($0.requires).isDisjoint(with: chosen)
       })
-    else { throw organizationError("其余修改仍依赖所选项目，请保留前置项目。") }
+    else { throw organizationError(CoreL10n.Errors.其他修改依赖所选步骤) }
     let errors = try work.compactMap { try reverseIssue(db, p, $0) }
     guard errors.isEmpty else { throw organizationError(errors.joined(separator: "\n")) }
     let undo = UUID().uuidString
@@ -407,7 +417,7 @@ extension AtlasStore {
     try db.execute(
       sql:
         "INSERT INTO change_batch(id,status,actor_kind,read_scope_json,write_scope_json,base_revisions_json,policy_revision_at_plan,summary,created_at,applied_at,rollback_of_batch_id) SELECT ?,'applied',?,read_scope_json,write_scope_json,base_revisions_json,(SELECT policy_revision FROM workspace WHERE singleton=1),?,?,?,id FROM change_batch WHERE id=?",
-      arguments: [undo, actor, "撤回 · " + p.summary, stamp, stamp, id])
+      arguments: [undo, actor, CoreL10n.Status.撤回(p.summary), stamp, stamp, id])
     for (i, e) in work.reversed().enumerated() {
       let s = p.scope.objects.first { $0.id == e.target }!
       switch e.action {
@@ -450,6 +460,6 @@ extension AtlasStore {
     return try loadOrganization(db, id)
   }
   public func remainingOrganizationEdits(_ id: String) throws -> [OrganizationEdit] {
-    try database.read { db in try remainingEdits(db, loadOrganization(db, id)) }
+    try canvasDatabase.read { db in try remainingEdits(db, loadOrganization(db, id)) }
   }
 }

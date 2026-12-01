@@ -33,8 +33,8 @@ extension AtlasStore {
       let kind = CanvasCitation.Kind(rawValue: label),
       let version: String = row["version"], let quote: String = row["quote_snapshot"],
       !quote.isEmpty
-    else { throw AtlasStoreError.invalid("请选择 PDF、Markdown 或回答中的原文片段。") }
-    let raw: String = row["title"] ?? "原文"
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.请选择PDF) }
+    let raw: String = row["title"] ?? CoreL10n.Status.原文
     let title = kind == .markdown ? String((raw.split(whereSeparator: \.isNewline).first ?? "Markdown").prefix(60)) : raw
     return .init(
       id: reference, versionID: version, title: title, quote: quote, kind: kind,
@@ -55,7 +55,7 @@ extension AtlasStore {
   }
 
   public func canvasCitations(forTurn turn: String) throws -> [CanvasCitation] {
-    try database.read { db in
+    try canvasDatabase.read { db in
       try String.fetchAll(
         db,
         sql: """
@@ -66,7 +66,7 @@ extension AtlasStore {
   }
 
   public func canvasPDFAnchor(reference: String) throws -> PDFAnchor? {
-    try database.read { db in
+    try canvasDatabase.read { db in
       guard
         let row = try Row.fetchOne(
           db,
@@ -80,7 +80,7 @@ extension AtlasStore {
   }
 
   public func canvasAnswerExcerpt(reference: String) throws -> AnswerExcerpt? {
-    try database.read { db in
+    try canvasDatabase.read { db in
       guard
         let row = try Row.fetchOne(
           db,
@@ -94,7 +94,7 @@ extension AtlasStore {
         runID: row["parent"], body: row["body_markdown"], start: row["start_offset"],
         end: row["end_offset"])
       guard value.quote == row["quote_snapshot"] as String? else {
-        throw AtlasStoreError.invalid("回答选区与冻结原文不一致。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.回答选区与冻结原文不一致)
       }
       return value
     }

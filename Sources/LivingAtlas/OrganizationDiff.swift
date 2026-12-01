@@ -15,7 +15,8 @@ struct OrganizationDiff: View {
   }
   var body: some View {
     ZStack {
-      if plan.scope.presentationSizes == nil { MapGround().opacity(0.58) } else { AtlasPalette.cream.opacity(0.5) }
+      AtlasPalette.cream
+      if plan.scope.presentationSizes == nil { MapGround().opacity(0.24) }
       Canvas { context, size in
         let scope = plan.scope
         let localLayout = scope.presentationSizes != nil
@@ -118,7 +119,7 @@ struct OrganizationDiff: View {
               let mid = CGPoint(
                 x: (center(e.target, a).x + center(peer, b).x) / 2, y: (center(e.target, a).y + center(peer, b).y) / 2)
               context.draw(
-                Text(MapRelation(rawValue: e.relation ?? "")?.label ?? "关系").font(
+                Text(MapRelation(rawValue: e.relation ?? "")?.label ?? AtlasL10n.Organize.关系).font(
                   AtlasTypeface.reading.font(11).weight(.medium)
                 ).foregroundStyle(AtlasPalette.umber), at: mid, anchor: .bottom)
             }
@@ -205,6 +206,6 @@ struct OrganizationDiff: View {
         }
       }
     }
-    .accessibilityLabel(after ? "整理后图谱，同相机" : "整理前图谱，同相机")
+    .accessibilityLabel(after ? AtlasL10n.Organize.整理后2 : AtlasL10n.Organize.整理前2)
   }
 }

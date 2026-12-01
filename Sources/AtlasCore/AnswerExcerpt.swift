@@ -13,7 +13,7 @@ public struct AnswerExcerpt: Codable, Equatable, Sendable {
     self.body = body
     self.start = start
     self.end = end
-    guard quote != nil else { throw AtlasStoreError.invalid("请选择回答中的一段原文。") }
+    guard quote != nil else { throw AtlasStoreError.invalid(CoreL10n.Errors.请选择回答中的一段原文) }
   }
 
   public var quote: String? {
@@ -55,7 +55,7 @@ extension AtlasStore {
       let excerpt = try AnswerExcerpt(
         runID: parent, body: row["body_markdown"], start: row["start_offset"],
         end: row["end_offset"])
-      guard excerpt.quote == run.parentAnswer else { throw AtlasStoreError.invalid("片段与历史版本不一致。") }
+      guard excerpt.quote == run.parentAnswer else { throw AtlasStoreError.invalid(CoreL10n.Errors.片段与历史版本不一致) }
       return excerpt
     }
   }

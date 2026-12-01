@@ -123,16 +123,16 @@ struct CanvasMiniMap: View {
           .frame(width: 13, height: 13)
           .opacity(0.85)
           .accessibilityHidden(true)
-        Text("图谱缩略")
+        Text(AtlasL10n.Canvas.图谱缩略)
           .font(AtlasTypeface.reading.font(12).weight(.medium))
           .foregroundStyle(AtlasPalette.ink)
-        Text("\(nodes.count) 处")
+        Text(AtlasL10n.Canvas.处("\(nodes.count)"))
           .font(.system(size: 10.5))
           .foregroundStyle(AtlasPalette.umber)
         Spacer(minLength: 4)
-        Button("全图") { onFitAll() }
+        Button(AtlasL10n.Canvas.全图) { onFitAll() }
           .buttonStyle(AtlasChipButtonStyle())
-          .help("适合全图 (⌘0)")
+          .help(AtlasL10n.Canvas.适合全图0)
         Button {
           onCollapse()
         } label: {
@@ -143,8 +143,8 @@ struct CanvasMiniMap: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("收起缩略图")
-        .accessibilityLabel("收起缩略图")
+        .help(AtlasL10n.Canvas.收起缩略图)
+        .accessibilityLabel(AtlasL10n.Canvas.收起缩略图)
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 6)
@@ -255,8 +255,8 @@ struct CanvasMiniMap: View {
             onPanToWorldPoint(world, true)
           }
       )
-      .help("点击或拖动以快速漫游图谱")
-      .accessibilityLabel("阅读尺幅缩略地图，点击或拖动可快速漫游")
+      .help(AtlasL10n.Canvas.点击或拖动以快速漫游图谱)
+      .accessibilityLabel(AtlasL10n.Canvas.阅读尺幅缩略地图)
     }
     .frame(width: Self.mapCanvasSize.width)
     .background(AtlasPalette.paper.opacity(0.95), in: RoundedRectangle(cornerRadius: 11, style: .continuous))

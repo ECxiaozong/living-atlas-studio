@@ -61,9 +61,9 @@ public struct AgentFault: Error, LocalizedError, Codable, Equatable, Sendable {
     self.message = message
   }
   public var errorDescription: String? { "\(code) · \(message)" }
-  public static let denied = Self("CAPABILITY_DENIED", "当前客户端没有此工作区、对象或命令的权限。")
-  public static let invalid = Self("INVALID_REQUEST", "请求缺少必要字段或参数无效。")
-  public static let absent = Self("APP_NOT_RUNNING", "请打开 Living Atlas，并在应用中启用本机接口。")
+  public static let denied = Self("CAPABILITY_DENIED", IPCL10n.denied)
+  public static let invalid = Self("INVALID_REQUEST", IPCL10n.invalidRequest)
+  public static let absent = Self("APP_NOT_RUNNING", IPCL10n.appRequired)
 }
 
 public struct AgentRequest: Codable, Sendable {

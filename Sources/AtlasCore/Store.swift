@@ -37,7 +37,7 @@ public struct AtlasRun: Identifiable, Equatable, Sendable {
   public let id: String
   public let turnID: String
   public let question: String
-  public let answer: String
+  public private(set) var answer: String
   public let status: AtlasRunStatus
   public let anchor: PDFAnchor?
   public let sourceReferenceID: String?
@@ -53,6 +53,12 @@ public struct AtlasRun: Identifiable, Equatable, Sendable {
   public let reason: String?
   public let provider: String?
   public let model: String?
+  public func withStreamedAnswer(_ text: String) -> AtlasRun {
+    var snapshot = self
+    snapshot.answer = text
+    return snapshot
+  }
+
 }
 
 private func uid() -> String { UUID().uuidString.lowercased() }
@@ -77,7 +83,7 @@ private final class WorkspaceLease: Sendable {
     guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
     guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
       Darwin.close(descriptor)
-      throw AtlasStoreError.invalid("项目正在另一个窗口或进程中使用。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.图谱正在另一个窗口或进程中使用)
     }
     fd = descriptor
   }
@@ -87,18 +93,45 @@ private final class WorkspaceLease: Sendable {
 public final class AtlasStore: Sendable {
   public let directory: URL
   public let workspaceID: String
-  let recoveryLock = NSRecursiveLock()
-  let pdfPasswords = PDFUnlockSession()
+  let recoveryLock: NSRecursiveLock
+  let pdfPasswords: PDFUnlockSession
+  public let canvasID: String
+  var canvasDatabase: CanvasDatabase { CanvasDatabase(queue: database, id: canvasID) }
   let database: DatabaseQueue
   private let lease: WorkspaceLease
 
-  public init(directory: URL, title: String = "未命名 Atlas") throws {
+  /// Canvas handles share the exact queue and lease, including when two project copies have the same workspace ID.
+  public func sharesWorkspace(with other: AtlasStore?) -> Bool { database === other?.database }
+
+  public func canvas(_ viewID: String) -> AtlasStore {
+    viewID == canvasID ? self : AtlasStore(sharing: self, canvasID: viewID)
+  }
+
+  private init(sharing store: AtlasStore, canvasID: String) {
+    self.canvasID = canvasID
+    directory = store.directory
+    workspaceID = store.workspaceID
+    database = store.database
+    lease = store.lease
+    recoveryLock = store.recoveryLock
+    pdfPasswords = store.pdfPasswords
+  }
+
+  public convenience init(directory: URL) throws {
+    try self.init(directory: directory, title: CoreL10n.Titles.未命名图谱)
+  }
+
+  public init(directory: URL, title: String) throws {
+    canvasID = "atlas"
+    recoveryLock = NSRecursiveLock()
+    pdfPasswords = PDFUnlockSession()
     let root = directory.standardizedFileURL
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     let lease = try WorkspaceLease(root)
     var config = Configuration()
     config.foreignKeysEnabled = true
     config.prepareDatabase { db in
+      db.add(function: DatabaseFunction("atlas_canvas_id", argumentCount: 0) { _ in CanvasScope.id })
       try db.execute(
         sql: "PRAGMA synchronous = FULL; PRAGMA recursive_triggers = ON; PRAGMA busy_timeout = 5000"
       )
@@ -112,7 +145,7 @@ public final class AtlasStore: Sendable {
             db, sql: "SELECT count(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'") == 0,
           let schema = Bundle.module.url(forResource: "schema", withExtension: "sql")
         else {
-          throw AtlasStoreError.invalid("该数据库无法识别，现有内容已保留。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.该数据库无法识别)
         }
         try db.execute(sql: String(contentsOf: schema, encoding: .utf8))
       }
@@ -123,7 +156,7 @@ public final class AtlasStore: Sendable {
             "SELECT schema_version FROM schema_meta WHERE singleton=1 AND application_id='living-atlas'"
         ) == 1
       else {
-        throw AtlasStoreError.invalid("此项目版本不兼容。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.此图谱版本不兼容)
       }
     }
     let id = try queue.write { db in
@@ -145,6 +178,7 @@ public final class AtlasStore: Sendable {
     self.database = queue
     self.lease = lease
     try queue.write { db in
+      try db.execute(sql: "INSERT OR IGNORE INTO canvas_view(id,title) VALUES ('atlas',?)", arguments: [CoreL10n.Boards.main])
       try Self.restoreOrganizationRelationEntrances(db)
       for id in try String.fetchAll(
         db, sql: "SELECT id FROM generation_run WHERE status IN ('queued','preparing','streaming')")
@@ -190,16 +224,16 @@ public final class AtlasStore: Sendable {
     model: String? = nil, requestProfile: ProviderProfile? = nil, canvas: CanvasQuestionDraft? = nil
   ) throws -> AtlasRun {
     guard !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      throw AtlasStoreError.invalid("请先输入问题。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.请先输入问题)
     }
     if let anchor { try validate(anchor) }
-    return try database.write { db in
+    return try canvasDatabase.write { db in
       if let canvas {
         guard question == canvas.text, anchor == nil, following == nil, excerpt == nil,
-          referenceID == canvas.referenceID else { throw AtlasStoreError.invalid("画布草稿和提交内容不一致。") }
+          referenceID == canvas.referenceID else { throw AtlasStoreError.invalid(CoreL10n.Errors.画布草稿和提交内容不一致) }
         if let prior = try canvas.previousRun(db) { return try Self.readRun(db, id:prior) }
         guard try Self.readCanvasDraft(db, id:canvas.id) == canvas else {
-          throw AtlasStoreError.invalid("画布草稿已改变，请重新打开后提交。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.画布草稿已改变)
         }
       }
       let questionNode = uid()
@@ -216,7 +250,7 @@ public final class AtlasStore: Sendable {
           "INSERT INTO inquiry_turn(id,question_node_id,question_version_id,answer_node_id,created_at) VALUES (?,?,?,?,?)",
         arguments: [turn, questionNode, version, answerNode, stamp])
       if let excerpt, let following, following != excerpt.runID {
-        throw AtlasStoreError.invalid("追问选区与父回答不符。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.追问选区与父回答不符)
       }
       let parent = excerpt?.runID ?? following
       if let parent {
@@ -233,9 +267,9 @@ public final class AtlasStore: Sendable {
           try String.fetchOne(
             db,
             sql:
-              "SELECT id FROM reference_snapshot WHERE id=? AND (quote_snapshot IS NOT NULL OR EXISTS(SELECT 1 FROM source_anchor WHERE reference_id=reference_snapshot.id AND selector_type='page'))",
+              "SELECT id FROM reference_snapshot WHERE id=? AND (quote_snapshot IS NOT NULL OR EXISTS(SELECT 1 FROM source_anchor WHERE reference_id=reference_snapshot.id AND selector_type IN ('page','whole')))",
             arguments: [referenceID]) != nil
-        else { throw AtlasStoreError.invalid("引用的材料不可读。") }
+        else { throw AtlasStoreError.invalid(CoreL10n.Errors.引用的材料不可读) }
         try db.execute(
           sql: "INSERT INTO inquiry_reference(turn_id,reference_id,role,ordinal) VALUES (?,?,?,0)",
           arguments: [turn, referenceID, parent == nil ? "actual_trigger" : "explicit_reference"])
@@ -251,6 +285,10 @@ public final class AtlasStore: Sendable {
       if let canvas {
         try canvas.placeQuestion(db, turn:turn, run:run)
         return try Self.readRun(db, id:run)
+      }
+      if canvasID != "atlas" {
+        var entries = try Self.mapEntries(db)
+        try Self.seedEntry(db, id: "map.turn." + turn, kind: "turn", target: turn, parent: nil, entries: &entries)
       }
       try db.execute(
         sql: "DELETE FROM workspace_settings WHERE key='question_composer' AND value_json=?",
@@ -283,7 +321,7 @@ public final class AtlasStore: Sendable {
       guard
         let node = try String.fetchOne(
           db, sql: "SELECT answer_node_id FROM inquiry_turn WHERE id=?", arguments: [old.turnID])
-      else { throw AtlasStoreError.invalid("问题不存在。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.问题不存在) }
       let id = try Self.createRun(
         db, turn: old.turnID, node: node, previous: runID, provider: provider ?? old.provider,
         model: model ?? old.model)
@@ -296,10 +334,10 @@ public final class AtlasStore: Sendable {
         if reusingContext {
           guard let prior, let raw: String = prior["profile"], let manifest: String = prior["material_manifest_json"],
             prior["frozen"] as String? == "text", !requestProfile.isCodexCLI || prior["cli"] as String? == "object"
-          else { throw AtlasStoreError.invalid("这次历史运行未保存完整的模型输入，请选择「按当前范围重新回答」。") }
+          else { throw AtlasStoreError.invalid(CoreL10n.Errors.这次历史运行未保存完整的模型输入) }
           guard try JSONDecoder().decode(ProviderProfile.self, from: Data(raw.utf8)) == requestProfile,
             try Int.fetchOne(db, sql: "SELECT policy_revision_at_start FROM generation_run WHERE id=?", arguments: [id]) == prior["policy_revision_at_start"] as Int
-          else { throw AtlasStoreError.invalid("模型或材料权限已变更，请选择「按当前范围重新回答」。") }
+          else { throw AtlasStoreError.invalid(CoreL10n.Errors.模型或材料权限已变更) }
           try db.execute(sql: """
             UPDATE generation_run SET config_json=json_remove(?,'$.metrics'),material_manifest_json=json_set(?, '$.run_id',id,
               '$.request_attempt_id',request_id,'$.manifest_id',?,'$.created_at',started_at) WHERE id=?
@@ -351,7 +389,7 @@ public final class AtlasStore: Sendable {
   @discardableResult public func finish(
     _ runID: String, status: AtlasRunStatus, reason: String? = nil
   ) throws -> AtlasRun {
-    guard !status.isActive else { throw AtlasStoreError.invalid("结束生成时必须提供终止状态。") }
+    guard !status.isActive else { throw AtlasStoreError.invalid(CoreL10n.Errors.结束生成时必须提供终止状态) }
     return try database.write { db in
       try Self.finalize(db, id: runID, status: status, reason: reason)
       return try Self.readRun(db, id: runID)
@@ -368,7 +406,7 @@ public final class AtlasStore: Sendable {
           "SELECT r.status,r.answer_node_id,d.body_text FROM generation_run r LEFT JOIN draft d ON d.generation_run_id=r.id WHERE r.id=?",
         arguments: [id]),
       let existing = AtlasRunStatus(rawValue: row["status"])
-    else { throw AtlasStoreError.invalid("没有这次生成记录。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.没有这次生成记录) }
     guard existing.isActive else { return }
     let text: String = row["body_text"] ?? ""
     let final: AtlasRunStatus = text.isEmpty && status == .completed ? .failed : status
@@ -440,7 +478,7 @@ public final class AtlasStore: Sendable {
           FROM generation_run r JOIN inquiry_turn t ON t.id=r.turn_id JOIN content_version q ON q.id=t.question_version_id
           LEFT JOIN content_version v ON v.id=r.answer_version_id LEFT JOIN draft d ON d.generation_run_id=r.id WHERE r.id=?
           """, arguments: [id]), let status = AtlasRunStatus(rawValue: r["status"])
-    else { throw AtlasStoreError.invalid("无法读取这次生成。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.无法读取这次生成) }
     let turn: String = r["turn_id"]
     let source = try Row.fetchOne(
       db,
@@ -470,12 +508,12 @@ public final class AtlasStore: Sendable {
     _ db: Database, run: String, excerpt: AnswerExcerpt?
   ) throws -> String {
     let parent = try readRun(db, id: run)
-    guard !parent.answer.isEmpty else { throw AtlasStoreError.invalid("原回答尚无文字，无法作为追问依据。") }
+    guard !parent.answer.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Errors.原回答尚无文字) }
     let body = excerpt?.body ?? parent.answer
     guard parent.answer.utf8.starts(with: body.utf8), !body.isEmpty,
       excerpt == nil || excerpt?.quote != nil
     else {
-      throw AtlasStoreError.invalid("选区不属于这次回答，请重新选择。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.选区不属于这次回答)
     }
     let quote = excerpt?.quote ?? body
     let digest = atlasHash(Data(body.utf8))
@@ -493,7 +531,7 @@ public final class AtlasStore: Sendable {
           let node = try String.fetchOne(
             db, sql: "SELECT answer_node_id FROM generation_run WHERE id=?", arguments: [run])
         else {
-          throw AtlasStoreError.invalid("原运行不存在。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.找不到原来的回答记录)
         }
         version = try addVersion(
           db, node: node, text: body, isUser: false, complete: false, makeCurrent: false)
@@ -563,7 +601,8 @@ public final class AtlasStore: Sendable {
   }
 
   public func importPDF(at source: URL, updating documentID: String? = nil, password: String? = nil,
-    canvasOrigin: CGPoint? = nil, deferPlacement: Bool = false)
+    canvasOrigin: CGPoint? = nil, deferPlacement: Bool = false,
+    canvasPlacement: ((AtlasPDF, PDFDocument) throws -> MapEntry)? = nil)
     throws -> AtlasPDF
   {
     let scoped = source.startAccessingSecurityScopedResource()
@@ -573,7 +612,7 @@ public final class AtlasStore: Sendable {
     let parsed = try Self.unlockedDocument(
       PDFDocument(data: bytes), password: password ?? pdfPasswords.password(for: hash))
     let asset = try stageAsset(bytes, mime: "application/pdf", digest: hash)
-    let versionID = try database.write { db -> String in
+    let versionID = try canvasDatabase.write { db -> String in
       let doc = documentID ?? uid()
       let version = uid()
       let stamp = now()
@@ -585,17 +624,17 @@ public final class AtlasStore: Sendable {
               SELECT v.id,v.original_asset_sha256 FROM document d JOIN document_version v ON d.current_version_id=v.id
               WHERE d.id=? AND d.kind='pdf' AND d.deleted_at IS NULL
               """, arguments: [documentID])
-        else { throw AtlasStoreError.invalid("待更新的 PDF 不存在。") }
+        else { throw AtlasStoreError.invalid(CoreL10n.Errors.待更新的PDF不存在) }
         let oldHash: String = existing["original_asset_sha256"]
         if oldHash == hash { return existing["id"] }
       } else {
         try db.execute(
           sql: "INSERT INTO document(id,kind,title,created_at) VALUES (?,'pdf',?,?)",
           arguments: [doc, source.lastPathComponent, stamp])
-        if deferPlacement {
+        if deferPlacement || canvasPlacement != nil || (canvasOrigin == nil && canvasID != "atlas") {
           try db.execute(sql: "INSERT INTO workspace_settings VALUES (?, 'true', 1, ?)", arguments: ["map.seed.map.document." + doc, stamp])
         }
-        if let canvasOrigin, !deferPlacement { try Self.placeNewMaterial(db, kind: "document", target: doc, at: canvasOrigin) }
+        if let canvasOrigin, !deferPlacement, canvasPlacement == nil { try Self.placeNewMaterial(db, kind: "document", target: doc, at: canvasOrigin) }
       }
       try asset.register(db)
       let ordinal =
@@ -616,6 +655,12 @@ public final class AtlasStore: Sendable {
       try db.execute(
         sql: "UPDATE document SET current_version_id=?, revision=? WHERE id=?",
         arguments: [version, ordinal, doc])
+      if let canvasPlacement, documentID == nil {
+        let file = AtlasPDF(id: doc, versionID: version, ordinal: ordinal, title: title, sourceSHA256: hash, url: source)
+        let entry = try canvasPlacement(file, parsed)
+        guard entry.target == doc, entry.kind == "document" else { throw AtlasStoreError.invalid(CoreL10n.Errors.PDF卡片来源无效) }
+        try Self.putCanvasEntries(db, [entry])
+      }
       return version
     }
     if parsed.isEncrypted, let password { pdfPasswords.remember(password, for: hash) }
@@ -655,7 +700,7 @@ public final class AtlasStore: Sendable {
                    v.id AS vid,v.ordinal,v.original_asset_sha256 AS digest FROM document_version v
             JOIN document d ON d.id=v.document_id WHERE v.id=? AND d.kind='pdf'
             """, arguments: [versionID])
-      else { throw AtlasStoreError.invalid("找不到这份 PDF 的历史版本。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.找不到这份PDF的历史版本) }
       return try pdfRow(row)
     }
   }
@@ -670,10 +715,10 @@ public final class AtlasStore: Sendable {
     let data: Data
     do { data = try Data(contentsOf: file.url) }
     catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-      throw AtlasStoreError.invalid("找不到此版本保存的 PDF 原件。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.找不到此版本保存的PDF原件)
     }
     guard atlasHash(data) == file.url.lastPathComponent else {
-      throw AtlasStoreError.invalid("历史原件实际内容与记录不一致。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.历史原件实际内容与记录不一致)
     }
     return data
   }
@@ -683,7 +728,7 @@ public final class AtlasStore: Sendable {
     guard hash.utf8.count == 64,
       hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
     else {
-      throw AtlasStoreError.invalid("资产记录缺少合法的 SHA-256。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.附件记录缺少合法的SHA256)
     }
     return AtlasPDF(
       id: row["id"], versionID: row["vid"], ordinal: row["ordinal"], title: row["title"], sourceSHA256: hash,

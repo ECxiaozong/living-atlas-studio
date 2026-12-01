@@ -2,28 +2,39 @@ import AppKit
 import SwiftUI
 
 enum AtlasPalette {
-  // Primary reading & structural inks
-  static let ink = AtlasTheme.current.color(.ink, default: Color(red: 0.145, green: 0.173, blue: 0.192))          // #252C31 warm slate-ink
-  static let blueInk = AtlasTheme.current.color(.accent, default: Color(red: 0.165, green: 0.298, blue: 0.365))      // #2A4C5D mineral Prussian slate
-  static let blueInkHover = Color(red: 0.125, green: 0.243, blue: 0.306) // #203E4E deeper hover
-  static let umber = AtlasTheme.current.color(.secondaryInk, default: Color(red: 0.467, green: 0.380, blue: 0.286))        // #776149 archival umber
-  static let line = AtlasTheme.current.color(.line, default: Color(red: 0.745, green: 0.659, blue: 0.545))         // #BEA88B warm binding hairline
-  static let gold = Color(red: 0.773, green: 0.620, blue: 0.373)         // #C59E5F compass brass gold
+  static func color(_ rgb: UInt32) -> Color {
+    Color(red: Double((rgb >> 16) & 255) / 255, green: Double((rgb >> 8) & 255) / 255,
+      blue: Double(rgb & 255) / 255)
+  }
 
-  // Window chrome — unified deep maritime slate family
-  static let navy = Color(red: 0.106, green: 0.153, blue: 0.208)         // #1B2735 deep atlas indigo
-  static let rail = Color(red: 0.122, green: 0.169, blue: 0.220)         // #1F2B38 harmonized rail slate
-  static let railActive = Color(red: 0.722, green: 0.573, blue: 0.353)   // #B8925A warm gold highlight
-  static let railActiveText = Color(red: 0.945, green: 0.859, blue: 0.690) // #F1DBB0 luminous parchment gold
+  static let ink = AtlasTheme.current.color(.ink, default: color(0x252C31))
+  static let blueInk = AtlasTheme.current.color(.accent, default: color(0x2A4C5D))
+  static let blueInkHover = color(0x203E4E)
+  static let umber = AtlasTheme.current.color(.secondaryInk, default: color(0x776149))
+  static let line = AtlasTheme.current.color(.line, default: color(0xBEA88B))
+  static let gold = color(0xC59E5F)
+  static let brass = color(0xC59B5F)
+  static let linkGold = color(0xA67C37)
 
-  // Archival paper surfaces
-  static let cream = Color(red: 0.961, green: 0.937, blue: 0.886)        // #F5EFE2 warm parchment ground
-  static let paper = AtlasTheme.current.color(.paper, default: Color(red: 0.980, green: 0.965, blue: 0.929))        // #FAF6ED tactile ivory rag paper
-  static let paperHeader = Color(red: 0.945, green: 0.916, blue: 0.859)  // #F1EADB archival header strip
-  static let paperInset = AtlasTheme.current.color(.inset, default: Color(red: 0.961, green: 0.935, blue: 0.884))   // #F5EFE1 recessed input/quote well
-  static let barFill = Color(red: 0.976, green: 0.960, blue: 0.922)      // #F9F5EB floating bar surface
+  static let titlePaper = color(0xF4EFE6)
+  static let navy = color(0x1B2735)
+  static let rail = color(0x1F2B38)
+  static let railActive = color(0xB8925A)
+  static let railActiveText = color(0xF1DBB0)
+  static let railLine = color(0xDED6C8)
+  static let railInk = color(0x6E685E)
+  static let cardLine = color(0xD9D0C0)
+  static let shadowInk = color(0x1C2430)
+
+  static let cream = color(0xF5EFE2)
+  static let paper = AtlasTheme.current.color(.paper, default: color(0xFFFDF8))
+  static let paperHeader = color(0xF1EADB)
+  static let paperInset = AtlasTheme.current.color(.inset, default: color(0xF5EFE1))
+  static let barFill = color(0xF9F5EB)
 
   // Semantic badge inks
+  static let stickyPaper = color(0xFEF5D8)
+  static let stickyLine = color(0xDEC486)
   static let terracotta = Color(red: 0.694, green: 0.357, blue: 0.255)   // #B15B41 PDF stamp
   static let sage = Color(red: 0.306, green: 0.431, blue: 0.365)         // #4E6E5D idea / note stamp
 
@@ -32,40 +43,36 @@ enum AtlasPalette {
     let stroke: Color
     let badgeBg: Color
     let badgeInk: Color
+    let root: Color
+
+    init(_ stroke: UInt32, _ fill: UInt32, _ ink: UInt32, _ paper: UInt32, _ root: UInt32) {
+      self.stroke = color(stroke)
+      self.fill = color(fill)
+      self.badgeInk = color(ink)
+      self.badgeBg = color(paper)
+      self.root = color(root)
+    }
   }
 
-  private static let regionStyles: [RegionStyle] = [
-    // Mineral slate-blue wash
-    RegionStyle(
-      fill: Color(red: 0.345, green: 0.478, blue: 0.549),
-      stroke: Color(red: 0.255, green: 0.388, blue: 0.459),
-      badgeBg: Color(red: 0.929, green: 0.949, blue: 0.957),
-      badgeInk: Color(red: 0.180, green: 0.310, blue: 0.380)
-    ),
-    // Warm ochre-sand wash
-    RegionStyle(
-      fill: Color(red: 0.667, green: 0.529, blue: 0.337),
-      stroke: Color(red: 0.545, green: 0.420, blue: 0.251),
-      badgeBg: Color(red: 0.965, green: 0.941, blue: 0.890),
-      badgeInk: Color(red: 0.455, green: 0.345, blue: 0.200)
-    ),
-    // Muted cartographic plum-slate wash
-    RegionStyle(
-      fill: Color(red: 0.494, green: 0.431, blue: 0.549),
-      stroke: Color(red: 0.408, green: 0.349, blue: 0.463),
-      badgeBg: Color(red: 0.949, green: 0.937, blue: 0.961),
-      badgeInk: Color(red: 0.345, green: 0.290, blue: 0.396)
-    ),
+  static let regionStyles = [
+    RegionStyle(0x467491, 0x5E98BA, 0x264D66, 0xECF3F6, 0xDCEAF1),
+    RegionStyle(0x407E74, 0x56A195, 0x22564E, 0xEAF3F0, 0xD9EAE4),
+    RegionStyle(0xA6743D, 0xCC9552, 0x734B1D, 0xF9F0E0, 0xF1E2C8),
+    RegionStyle(0x73608E, 0x927CB3, 0x4A3A63, 0xF2EEF6, 0xE6DFEE),
+    RegionStyle(0xAE6456, 0xCF7D6D, 0x7A3A2E, 0xF9EEE9, 0xF2DFD7),
   ]
 
-  /// Deterministic regional tint per topic/region identity (stable across pans, zooms and restarts).
   static func regionStyle(for key: String) -> RegionStyle {
+    regionStyles[regionIndex(for: key)]
+  }
+
+  static func regionIndex(for key: String) -> Int {
     var hash: UInt64 = 14695981039346656037
     for byte in key.utf8 {
       hash ^= UInt64(byte)
       hash &*= 1099511628211
     }
-    return regionStyles[Int(hash % UInt64(regionStyles.count))]
+    return Int(hash % UInt64(regionStyles.count))
   }
 }
 
@@ -210,7 +217,7 @@ struct OrganicRegionShape: Shape {
 
 /// Classical engraved folio cartouche for empty/welcome atlas views.
 struct AtlasFolioCartouche: View {
-  var subtitle = "问起于惑 · 图成于行"
+  var subtitle = AtlasL10n.Navigation.问起于惑
 
   var body: some View {
     HStack(spacing: 10) {
@@ -390,23 +397,36 @@ struct MapGround: View {
   }
 }
 
+extension View {
+  func atlasPaperShadow(lifted: Bool = false) -> some View {
+    shadow(color: AtlasPalette.color(0x18202A).opacity(lifted ? 0.14 : 0.10), radius: 2, y: 1)
+      .shadow(color: AtlasPalette.color(0x2A2218).opacity(lifted ? 0.13 : 0.08),
+        radius: lifted ? 20 : 18, y: lifted ? 9 : 7)
+  }
+}
+
 struct PaperSurface: ViewModifier {
   var cornerRadius: CGFloat = 12
   var elevated: Bool = false
+  var lifted: Bool = false
   var historical: Bool = false
 
   func body(content: Content) -> some View {
     let outline = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    let basePaper: Color = {
+      if historical { return Color(red: 0.969, green: 0.945, blue: 0.898) }
+      return AtlasPalette.paper
+    }()
     content
       .background {
         ZStack {
-          historical ? Color(red: 0.969, green: 0.945, blue: 0.898) : AtlasPalette.paper
+          basePaper
           // Tactile rag-paper fiber grain — warm book-leaf feel while keeping typography crisp
           AtlasArt.paper
             .resizable(resizingMode: .tile)
-            .opacity(historical ? 0.16 : 0.12)
+            .opacity(historical ? 0.16 : (elevated ? 0.10 : 0.13))
           LinearGradient(
-            colors: [.white.opacity(0.30), .clear, AtlasPalette.line.opacity(historical ? 0.10 : 0.065)],
+            colors: [.white.opacity(elevated ? 0.42 : 0.26), .clear, AtlasPalette.line.opacity(historical ? 0.11 : 0.07)],
             startPoint: .top,
             endPoint: .bottom
           )
@@ -417,11 +437,11 @@ struct PaperSurface: ViewModifier {
         ZStack {
           outline.strokeBorder(
             historical
-              ? AtlasPalette.umber.opacity(0.60)
-              : Color(red: 0.690, green: 0.596, blue: 0.482).opacity(0.66),
-            lineWidth: 0.95
+              ? AtlasPalette.umber.opacity(0.64)
+              : Color(red: 0.655, green: 0.560, blue: 0.445).opacity(elevated ? 0.78 : 0.68),
+            lineWidth: elevated ? 1.05 : 0.95
           )
-          outline.inset(by: 1).strokeBorder(.white.opacity(0.48), lineWidth: 0.7)
+          outline.inset(by: 1).strokeBorder(.white.opacity(elevated ? 0.62 : 0.45), lineWidth: 0.75)
         }
         .allowsHitTesting(false)
       }
@@ -441,16 +461,7 @@ struct PaperSurface: ViewModifier {
           .allowsHitTesting(false)
         }
       }
-      .shadow(
-        color: Color(red: 0.22, green: 0.17, blue: 0.11).opacity(elevated ? 0.14 : 0.08),
-        radius: elevated ? 16 : 7,
-        y: elevated ? 7 : 3
-      )
-      .shadow(
-        color: Color(red: 0.22, green: 0.17, blue: 0.11).opacity(0.06),
-        radius: 1.5,
-        y: 1
-      )
+      .atlasPaperShadow(lifted: lifted)
   }
 }
 
@@ -469,6 +480,8 @@ struct PaperButton: ButtonStyle {
     @ViewState private var hovering = false
 
     var body: some View {
+      let quietPrimary = primary && !enabled
+      let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
       let bg: Color = {
         if primary {
           if configuration.isPressed { return AtlasPalette.blueInkHover }
@@ -483,12 +496,19 @@ struct PaperButton: ButtonStyle {
         .lineLimit(1)
         .padding(.horizontal, compact ? 10 : 13)
         .frame(minHeight: compact ? 26 : 30)
-        .foregroundStyle(primary ? Color(red: 0.988, green: 0.976, blue: 0.949) : AtlasPalette.ink)
-        .background(bg, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .foregroundStyle(quietPrimary ? AtlasPalette.umber
+          : primary ? Color(red: 0.988, green: 0.976, blue: 0.949) : AtlasPalette.ink)
+        .background {
+          if quietPrimary {
+            shape.fill(LinearGradient(colors: [AtlasPalette.paper, AtlasPalette.paperHeader],
+              startPoint: .top, endPoint: .bottom))
+          } else {
+            shape.fill(bg)
+          }
+        }
         .overlay {
-          RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .strokeBorder(
-              primary
+          shape.strokeBorder(
+              quietPrimary ? AtlasPalette.line.opacity(0.78) : primary
                 ? Color.white.opacity(0.16)
                 : AtlasPalette.line.opacity(hovering ? 0.85 : 0.62),
               lineWidth: 0.85
@@ -496,63 +516,22 @@ struct PaperButton: ButtonStyle {
         }
         .shadow(
           color: primary
-            ? AtlasPalette.blueInk.opacity(enabled ? 0.22 : 0)
-            : Color.brown.opacity(0.05),
-          radius: primary ? 3 : 1,
-          y: 1
+            ? AtlasPalette.blueInk.opacity(enabled ? (hovering ? 0.30 : 0.22) : 0)
+            : Color.brown.opacity(hovering ? 0.10 : 0.05),
+          radius: primary ? (hovering ? 5 : 3) : (hovering ? 3 : 1),
+          y: hovering ? 2 : 1
         )
-        .scaleEffect(configuration.isPressed && enabled && !reduceMotion ? 0.985 : 1)
-        .opacity(!enabled ? 0.45 : (configuration.isPressed ? 0.92 : 1))
+        .scaleEffect(configuration.isPressed && enabled && !reduceMotion ? 0.955 : 1)
+        .offset(y: hovering && !configuration.isPressed && enabled && !reduceMotion ? -0.5 : 0)
+        .opacity(!enabled && !quietPrimary ? 0.45 : (configuration.isPressed ? 0.92 : 1))
         .onHover { hovering = $0 }
-        .animation(AtlasMotion.micro(reduceMotion), value: hovering)
-        .animation(AtlasMotion.micro(reduceMotion), value: configuration.isPressed)
+        .animation(AtlasMotion.tactile(reduceMotion), value: hovering)
+        .animation(AtlasMotion.tactile(reduceMotion), value: configuration.isPressed)
     }
   }
 }
 
-/// Refined translucent button for the deep indigo window top bar.
-struct TopBarButtonStyle: ButtonStyle {
-  var active = false
-  func makeBody(configuration: Configuration) -> some View {
-    BodyView(configuration: configuration, active: active)
-  }
-  private struct BodyView: View {
-    let configuration: Configuration
-    let active: Bool
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ViewState private var hovering = false
-
-    var body: some View {
-      configuration.label
-        .font(.system(size: 12.5, weight: .medium))
-        .lineLimit(1)
-        .padding(.horizontal, 11)
-        .frame(height: 28)
-        .foregroundStyle(Color(red: 0.955, green: 0.933, blue: 0.886))
-        .background(
-          Color.white.opacity(
-            configuration.isPressed ? 0.18 : (active ? 0.16 : (hovering ? 0.13 : 0.08))
-          ),
-          in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-        )
-        .overlay {
-          RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .strokeBorder(
-              Color.white.opacity(hovering || active ? 0.26 : 0.15),
-              lineWidth: 0.8
-            )
-        }
-        .opacity(enabled ? 1 : 0.45)
-        .onHover { hovering = $0 }
-        .animation(AtlasMotion.micro(reduceMotion), value: hovering)
-        .animation(AtlasMotion.micro(reduceMotion), value: configuration.isPressed)
-    }
-  }
-}
-
-/// Luminous parchment-toned button for the right side of the gradient atlas top bar.
-struct TopBarLightButtonStyle: ButtonStyle {
+struct TopBarPillButtonStyle: ButtonStyle {
   var active = false
   func makeBody(configuration: Configuration) -> some View {
     BodyView(configuration: configuration, active: active)
@@ -574,10 +553,10 @@ struct TopBarLightButtonStyle: ButtonStyle {
         .background(
           (active ? AtlasPalette.paper : AtlasPalette.barFill)
             .opacity(configuration.isPressed ? 0.98 : (hovering || active ? 0.96 : 0.84)),
-          in: RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+          in: Capsule()
         )
         .overlay {
-          RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+          Capsule()
             .strokeBorder(
               active
                 ? AtlasPalette.blueInk.opacity(0.45)
@@ -585,43 +564,46 @@ struct TopBarLightButtonStyle: ButtonStyle {
               lineWidth: 0.85
             )
         }
-        .shadow(color: Color(red: 0.24, green: 0.18, blue: 0.11).opacity(0.06), radius: 2, y: 1)
+        .shadow(color: Color(red: 0.24, green: 0.18, blue: 0.11).opacity(hovering ? 0.11 : 0.06), radius: hovering ? 4 : 2, y: hovering ? 1.5 : 1)
+        .scaleEffect(configuration.isPressed && enabled && !reduceMotion ? 0.955 : 1)
         .opacity(enabled ? 1 : 0.45)
         .onHover { hovering = $0 }
-        .animation(AtlasMotion.micro(reduceMotion), value: hovering)
-        .animation(AtlasMotion.micro(reduceMotion), value: configuration.isPressed)
+        .animation(AtlasMotion.tactile(reduceMotion), value: hovering)
+        .animation(AtlasMotion.tactile(reduceMotion), value: configuration.isPressed)
     }
   }
 }
 
-/// Editorial search capsule for the top bar inspired by archival map index fields.
-struct TopBarSearchPillStyle: ButtonStyle {
+struct AtlasBookButtonStyle: ButtonStyle {
+  var brass = false
+
   func makeBody(configuration: Configuration) -> some View {
-    BodyView(configuration: configuration)
+    Face(configuration: configuration, brass: brass)
   }
-  private struct BodyView: View {
+
+  private struct Face: View {
     let configuration: Configuration
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let brass: Bool
     @ViewState private var hovering = false
 
     var body: some View {
+      let active = hovering || configuration.isPressed
       configuration.label
-        .padding(.horizontal, 11)
-        .frame(height: 28)
-        .background(
-          AtlasPalette.paper.opacity(configuration.isPressed ? 0.99 : (hovering ? 0.97 : 0.90)),
-          in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
-        .overlay {
-          RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(
-              AtlasPalette.line.opacity(hovering ? 0.90 : 0.66),
-              lineWidth: 0.85
-            )
+        .font(.system(size: brass ? 13 : 11.5, weight: .semibold))
+        .foregroundStyle(brass ? AtlasPalette.color(0xFFFDF7) : AtlasPalette.blueInk)
+        .padding(.horizontal, brass ? 13 : 9)
+        .frame(height: brass ? 29 : 23)
+        .background {
+          Capsule().fill(LinearGradient(colors: brass
+            ? [AtlasPalette.color(active ? 0x97713D : 0x80613B), AtlasPalette.color(0x5A422B)]
+            : [AtlasPalette.paper, active ? AtlasPalette.color(0xDCE8E8) : AtlasPalette.paperHeader],
+            startPoint: .top, endPoint: .bottom))
         }
-        .shadow(color: Color(red: 0.24, green: 0.18, blue: 0.11).opacity(0.06), radius: 2.5, y: 1)
+        .overlay {
+          Capsule().strokeBorder((brass ? AtlasPalette.color(0xF0CB84) : AtlasPalette.line)
+            .opacity(brass || active ? 0.85 : 0.45), lineWidth: 0.8)
+        }
         .onHover { hovering = $0 }
-        .animation(AtlasMotion.micro(reduceMotion), value: hovering)
     }
   }
 }
@@ -629,12 +611,14 @@ struct TopBarSearchPillStyle: ButtonStyle {
 /// Subtle ghost/chip button for floating canvas toolbars & card headers/footers.
 struct AtlasChipButtonStyle: ButtonStyle {
   var emphasized = false
+  var horizontalPadding: CGFloat = 8
   func makeBody(configuration: Configuration) -> some View {
-    BodyView(configuration: configuration, emphasized: emphasized)
+    BodyView(configuration: configuration, emphasized: emphasized, horizontalPadding: horizontalPadding)
   }
   private struct BodyView: View {
     let configuration: Configuration
     let emphasized: Bool
+    let horizontalPadding: CGFloat
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var hovering = false
@@ -643,7 +627,7 @@ struct AtlasChipButtonStyle: ButtonStyle {
       configuration.label
         .font(.system(size: 12, weight: emphasized ? .medium : .regular))
         .lineLimit(1)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, horizontalPadding)
         .frame(minHeight: 24)
         .foregroundStyle(
           emphasized
@@ -652,14 +636,15 @@ struct AtlasChipButtonStyle: ButtonStyle {
         )
         .background(
           configuration.isPressed
-            ? AtlasPalette.line.opacity(0.24)
-            : (hovering ? AtlasPalette.line.opacity(0.15) : (emphasized ? AtlasPalette.blueInk.opacity(0.08) : .clear)),
+            ? AtlasPalette.line.opacity(0.28)
+            : (hovering ? AtlasPalette.line.opacity(0.17) : (emphasized ? AtlasPalette.blueInk.opacity(0.09) : .clear)),
           in: RoundedRectangle(cornerRadius: 6, style: .continuous)
         )
+        .scaleEffect(configuration.isPressed && enabled && !reduceMotion ? 0.95 : 1)
         .opacity(enabled ? 1 : 0.42)
         .onHover { hovering = $0 }
-        .animation(AtlasMotion.micro(reduceMotion), value: hovering)
-        .animation(AtlasMotion.micro(reduceMotion), value: configuration.isPressed)
+        .animation(AtlasMotion.tactile(reduceMotion), value: hovering)
+        .animation(AtlasMotion.tactile(reduceMotion), value: configuration.isPressed)
     }
   }
 }
@@ -724,10 +709,11 @@ struct AtlasMenuButtonStyle: ButtonStyle {
         )
       }
       .shadow(color: dark ? .clear : Color.brown.opacity(capsule ? 0.11 : 0.04), radius: capsule ? 4 : 1, y: capsule ? 1.5 : 0.5)
+      .scaleEffect(configuration.isPressed && enabled && !reduceMotion ? 0.96 : 1)
       .opacity(enabled ? 1 : 0.45)
       .onHover { hovering = $0 }
-      .animation(AtlasMotion.micro(reduceMotion), value: hovering)
-      .animation(AtlasMotion.micro(reduceMotion), value: configuration.isPressed)
+      .animation(AtlasMotion.tactile(reduceMotion), value: hovering)
+      .animation(AtlasMotion.tactile(reduceMotion), value: configuration.isPressed)
     }
   }
 }
@@ -764,22 +750,26 @@ struct AtlasMenuPillLabel: View {
   }
 }
 
-/// Subtle warm-parchment floating bar surface replacing cold gray `.regularMaterial`.
+/// A small warm lens used by floating controls.
+struct AtlasGlassCapsule: View {
+  var opacity = 0.82
+
+  var body: some View {
+    Capsule().fill(AtlasPalette.barFill.opacity(opacity))
+      .overlay {
+        Capsule().strokeBorder(LinearGradient(
+          colors: [.white.opacity(0.98), AtlasPalette.railLine.opacity(0.8)],
+          startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+      }
+      .shadow(color: AtlasPalette.shadowInk.opacity(0.10), radius: 3, y: 1)
+      .allowsHitTesting(false)
+  }
+}
+
 struct AtlasFloatingBarModifier: ViewModifier {
   func body(content: Content) -> some View {
-    content
-      .padding(.horizontal, 6)
-      .padding(.vertical, 5)
-      .background(
-        AtlasPalette.barFill.opacity(0.95),
-        in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-      )
-      .overlay {
-        RoundedRectangle(cornerRadius: 9, style: .continuous)
-          .strokeBorder(AtlasPalette.line.opacity(0.52), lineWidth: 0.85)
-      }
-      .shadow(color: Color(red: 0.22, green: 0.17, blue: 0.11).opacity(0.11), radius: 8, y: 3)
-      .shadow(color: Color(red: 0.22, green: 0.17, blue: 0.11).opacity(0.05), radius: 1.5, y: 1)
+    content.padding(.horizontal, 6).padding(.vertical, 4)
+      .background { AtlasGlassCapsule() }
   }
 }
 
@@ -817,7 +807,7 @@ struct AtlasKindBadge: View {
             .resizable()
             .scaledToFit()
             .frame(width: 11, height: 11)
-          Text("问题")
+          Text(AtlasL10n.Navigation.问题)
             .font(.system(size: 10.5, weight: .medium))
             .foregroundStyle(AtlasPalette.umber)
         }
@@ -826,10 +816,10 @@ struct AtlasKindBadge: View {
         .background(AtlasPalette.gold.opacity(0.15), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
       case .followup:
         HStack(spacing: 3.5) {
-          Image(systemName: "arrow.turn.down.right")
+          Image(systemName: "sparkle")
             .font(.system(size: 9.5, weight: .semibold))
             .foregroundStyle(AtlasPalette.blueInk)
-          Text("追问")
+          Text(AtlasL10n.Navigation.追问)
             .font(.system(size: 10.5, weight: .medium))
             .foregroundStyle(AtlasPalette.blueInk)
         }
@@ -837,14 +827,14 @@ struct AtlasKindBadge: View {
         .padding(.vertical, 2)
         .background(AtlasPalette.blueInk.opacity(0.10), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
       case .idea:
-        Text("灵感")
+        Text(AtlasL10n.Navigation.灵感)
           .font(.system(size: 10.5, weight: .medium))
           .foregroundStyle(AtlasPalette.sage)
           .padding(.horizontal, 6)
           .padding(.vertical, 2)
           .background(AtlasPalette.sage.opacity(0.12), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
       case .material:
-        Text("资料")
+        Text(AtlasL10n.Navigation.资料)
           .font(.system(size: 10.5, weight: .medium))
           .foregroundStyle(AtlasPalette.umber)
           .padding(.horizontal, 6)
@@ -862,7 +852,7 @@ struct AtlasSharedFolioBadge: View {
     HStack(spacing: 3) {
       Image(systemName: "rectangle.on.rectangle")
         .font(.system(size: 9, weight: .medium))
-      Text("共读 · " + String(count) + " 处")
+      Text(AtlasL10n.Navigation.共读(String(count)))
         .font(.system(size: 10.5, weight: .medium))
     }
     .foregroundStyle(AtlasPalette.blueInk)
@@ -877,13 +867,14 @@ struct AtlasSharedFolioBadge: View {
 struct AtlasQuoteCallout: View {
   let text: String
   var clickable: Bool = false
+  var lineLimit: Int? = 2
 
   var body: some View {
     HStack(spacing: 6) {
       Text(text)
         .font(.system(size: 12.5, design: .serif))
         .foregroundStyle(AtlasPalette.umber)
-        .lineLimit(2)
+        .lineLimit(lineLimit)
         .frame(maxWidth: .infinity, alignment: .leading)
       if clickable {
         Image(systemName: "arrow.uturn.backward")
@@ -922,20 +913,77 @@ struct AtlasWindowChrome: NSViewRepresentable {
   func updateNSView(_ nsView: ChromeHook, context: Context) {}
 }
 
-/// Lets users drag the window from empty space in the integrated top bar.
+/// Lets users drag the window or double-click to maximize/restore from empty space in the integrated top bar.
 struct AtlasTitlebarDragArea: NSViewRepresentable {
   final class DragView: NSView {
+    private static let restoredFrames = NSMapTable<NSWindow, NSValue>.weakToStrongObjects()
+    private var downPoint: NSPoint?
+    private var windowOrigin = NSPoint.zero
+    private var didStartDrag = false
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     override func mouseDown(with event: NSEvent) {
       guard let window, !window.styleMask.contains(.fullScreen) else { return }
       if event.clickCount == 2 {
+        downPoint = nil
+        didStartDrag = false
         switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
-        case "Minimize": window.performMiniaturize(nil)
-        case "None": break
-        default: window.performZoom(nil)
+        case "Minimize":
+          window.performMiniaturize(nil)
+        case "None":
+          break
+        default:
+          toggleMaximize(window)
         }
       } else {
-        window.performDrag(with: event)
+        downPoint = window.convertPoint(toScreen: event.locationInWindow)
+        windowOrigin = window.frame.origin
+        didStartDrag = false
+      }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+      guard let window, !window.styleMask.contains(.fullScreen), let downPoint else { return }
+      let point = window.convertPoint(toScreen: event.locationInWindow)
+      let dx = point.x - downPoint.x, dy = point.y - downPoint.y
+      guard didStartDrag || hypot(dx, dy) > 2.5 else { return }
+      if !didStartDrag {
+        didStartDrag = true
+        Self.restoredFrames.removeObject(forKey: window)
+      }
+      window.setFrameOrigin(NSPoint(x: windowOrigin.x + dx, y: windowOrigin.y + dy))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+      downPoint = nil
+      didStartDrag = false
+    }
+
+    private func toggleMaximize(_ window: NSWindow) {
+      guard let visible = (window.screen ?? NSScreen.main)?.visibleFrame else {
+        window.performZoom(nil)
+        return
+      }
+      let current = window.frame
+      let alreadyMaximized = abs(current.width - visible.width) < 6 && abs(current.height - visible.height) < 6
+      if alreadyMaximized, let saved = Self.restoredFrames.object(forKey: window)?.rectValue {
+        Self.restoredFrames.removeObject(forKey: window)
+        let width = min(saved.width, visible.width), height = min(saved.height, visible.height)
+        let restored = CGRect(x: visible.minX + min(max(0, saved.minX), visible.width-width),
+          y: visible.minY + min(max(0, saved.minY), visible.height-height), width: width, height: height)
+        window.setFrame(restored, display: true, animate: true)
+      } else if alreadyMaximized {
+        let fallback = NSRect(
+          x: visible.midX - min(1280, visible.width * 0.82) / 2,
+          y: visible.midY - min(840, visible.height * 0.82) / 2,
+          width: min(1280, visible.width * 0.82),
+          height: min(840, visible.height * 0.82)
+        )
+        window.setFrame(fallback, display: true, animate: true)
+      } else {
+        Self.restoredFrames.setObject(NSValue(rect: current.offsetBy(dx: -visible.minX, dy: -visible.minY)), forKey: window)
+        window.setFrame(visible, display: true, animate: true)
       }
     }
   }
@@ -944,16 +992,465 @@ struct AtlasTitlebarDragArea: NSViewRepresentable {
 }
 
 extension View {
-  func paperSheet(cornerRadius: CGFloat = 12, elevated: Bool = false, historical: Bool = false) -> some View {
-    modifier(PaperSurface(cornerRadius: cornerRadius, elevated: elevated, historical: historical))
+  func paperSheet(cornerRadius: CGFloat = 12, elevated: Bool = false, lifted: Bool = false, historical: Bool = false) -> some View {
+    modifier(PaperSurface(cornerRadius: cornerRadius, elevated: elevated, lifted: lifted, historical: historical))
   }
   func atlasFloatingBar() -> some View {
     modifier(AtlasFloatingBarModifier())
   }
 }
 
+/// Dignified antique-brass compass medallion for utility panels (Search, Settings, History, Archive).
+struct AtlasCompassEmblem: View {
+  var size: CGFloat = 34
+  var icon: String? = nil
+
+  var body: some View {
+    ZStack {
+      Circle()
+        .fill(
+          RadialGradient(
+            colors: [AtlasPalette.paperHeader, AtlasPalette.paperInset],
+            center: .center,
+            startRadius: 2,
+            endRadius: size * 0.52
+          )
+        )
+      Circle()
+        .strokeBorder(AtlasPalette.gold.opacity(0.68), lineWidth: 1.0)
+      Circle()
+        .inset(by: 3)
+        .strokeBorder(AtlasPalette.line.opacity(0.38), lineWidth: 0.6)
+      if let icon {
+        Image(systemName: icon)
+          .font(.system(size: size * 0.42, weight: .medium))
+          .foregroundStyle(AtlasPalette.blueInk)
+      } else {
+        AtlasArt.compass
+          .resizable()
+          .scaledToFit()
+          .frame(width: size * 0.56, height: size * 0.56)
+      }
+    }
+    .frame(width: size, height: size)
+    .shadow(color: Color(red: 0.22, green: 0.17, blue: 0.11).opacity(0.08), radius: 3, y: 1.5)
+    .accessibilityHidden(true)
+  }
+}
+
 struct PaperRule: View {
   var body: some View {
     Rectangle().fill(AtlasPalette.line.opacity(0.32)).frame(height: 0.75)
+  }
+}
+
+struct AtlasSheetHeader<Trailing: View>: View {
+  let title: String
+  var subtitle: String?
+  var icon: String?
+  @ViewBuilder var trailing: Trailing
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 11) {
+        AtlasCompassEmblem(size: 32, icon: icon)
+        VStack(alignment: .leading, spacing: 3) {
+          Text(title).font(.system(size: 20, weight: .medium, design: .serif))
+            .foregroundStyle(AtlasPalette.ink)
+            .accessibilityAddTraits(.isHeader)
+          if let subtitle {
+            Text(subtitle).font(.system(size: 12)).foregroundStyle(AtlasPalette.umber)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+        }
+        Spacer(minLength: 8)
+        trailing
+      }
+      PaperRule()
+    }
+  }
+}
+
+extension AtlasSheetHeader where Trailing == EmptyView {
+  init(_ title: String, subtitle: String? = nil, icon: String? = nil) {
+    self.init(title: title, subtitle: subtitle, icon: icon) { EmptyView() }
+  }
+}
+
+struct AtlasInputWell: ViewModifier {
+  var focused = false
+
+  func body(content: Content) -> some View {
+    let well = RoundedRectangle(cornerRadius: 8)
+    content
+      .foregroundStyle(AtlasPalette.ink)
+      .tint(AtlasPalette.blueInk)
+      .background(AtlasPalette.paperInset.opacity(0.84), in: well)
+      .overlay {
+        well.strokeBorder(focused ? AtlasPalette.blueInk.opacity(0.7) : AtlasPalette.line,
+          lineWidth: focused ? 1.25 : 0.85)
+          .allowsHitTesting(false)
+      }
+  }
+}
+
+struct AtlasTextField: View {
+  private let field: TextField<Text>
+  private let label: String
+  private let clear: (() -> Void)?
+  private let icon: String?
+  private let focus: FocusState<Bool>.Binding?
+  @FocusState private var focused: Bool
+
+  init(_ prompt: String, text: Binding<String>, icon: String? = nil, clearable: Bool = false,
+       focus: FocusState<Bool>.Binding? = nil, accessibilityLabel: String? = nil) {
+    field = TextField(prompt, text: text,
+      prompt: Text(prompt).foregroundStyle(AtlasPalette.umber.opacity(0.8)))
+    label = accessibilityLabel ?? prompt
+    self.icon = icon
+    self.focus = focus
+    clear = clearable && !text.wrappedValue.isEmpty ? { text.wrappedValue = "" } : nil
+  }
+
+  init<Format: ParseableFormatStyle>(_ label: String, value: Binding<Format.FormatInput>, format: Format)
+  where Format.FormatOutput == String {
+    field = TextField(label, value: value, format: format)
+    self.label = label
+    icon = nil
+    clear = nil
+    focus = nil
+  }
+
+  var body: some View {
+    let activeFocus = focus ?? $focused
+    HStack(spacing: 6) {
+      if let icon {
+        Image(systemName: icon).font(.system(size: 11, weight: .medium))
+          .foregroundStyle(AtlasPalette.umber).accessibilityHidden(true)
+      }
+      field.textFieldStyle(.plain).focused(activeFocus).accessibilityLabel(label)
+      if let clear {
+        Button {
+          clear()
+          activeFocus.wrappedValue = true
+        } label: {
+          Image(systemName: "xmark.circle.fill").font(.system(size: 10))
+        }
+        .buttonStyle(AtlasIconButtonStyle(size: 19))
+        .accessibilityLabel(AtlasL10n.Navigation.清空)
+      }
+    }
+    .padding(.horizontal, 9)
+    .frame(minHeight: 32)
+    .modifier(AtlasInputWell(focused: activeFocus.wrappedValue))
+  }
+}
+
+struct AtlasTextArea: View {
+  @Binding var text: String
+  var placeholder: String? = nil
+  var label: String? = nil
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    TextEditor(text: $text)
+      .font(.system(size: 14))
+      .scrollContentBackground(.hidden)
+      .focused($focused)
+      .padding(.horizontal, 6)
+      .padding(.vertical, 7)
+      .overlay(alignment: .topLeading) {
+        if text.isEmpty, let placeholder {
+          Text(placeholder).font(.system(size: 14)).foregroundStyle(AtlasPalette.umber.opacity(0.8))
+            .padding(.horizontal, 11).padding(.vertical, 8)
+            .allowsHitTesting(false).accessibilityHidden(true)
+        }
+      }
+      .modifier(AtlasInputWell(focused: focused))
+      .accessibilityLabel(label ?? placeholder ?? AtlasL10n.Navigation.正文)
+  }
+}
+
+struct AtlasSectionCard<Content: View>: View {
+  var title: String? = nil
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 9) {
+      if let title {
+        Text(title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(AtlasPalette.umber)
+          .accessibilityAddTraits(.isHeader)
+      }
+      content
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(12)
+    .background(AtlasPalette.paperInset.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+    .overlay {
+      RoundedRectangle(cornerRadius: 10).strokeBorder(AtlasPalette.line.opacity(0.62), lineWidth: 0.75)
+        .allowsHitTesting(false)
+    }
+  }
+}
+
+struct AtlasStamp: View {
+  let title: String
+  var ink: Color = AtlasPalette.umber
+
+  var body: some View {
+    Text(title).font(.system(size: 11, weight: .medium))
+      .foregroundStyle(ink)
+      .padding(.horizontal, 7).padding(.vertical, 3)
+      .background(ink.opacity(0.09), in: Capsule())
+      .overlay { Capsule().strokeBorder(ink.opacity(0.25), lineWidth: 0.65) }
+  }
+}
+
+struct AtlasOptionStyle<S: InsettableShape>: ButtonStyle {
+  let shape: S
+  let selected: Bool
+  @ViewState private var hovering = false
+  @Environment(\.isEnabled) private var enabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .background(selected ? AtlasPalette.blueInk.opacity(0.10)
+        : hovering || configuration.isPressed ? AtlasPalette.paperHeader : AtlasPalette.paper, in: shape)
+      .overlay {
+        shape.strokeBorder(selected ? AtlasPalette.blueInk : AtlasPalette.line.opacity(hovering ? 0.85 : 0.55),
+          lineWidth: selected ? 1.1 : 0.75)
+          .allowsHitTesting(false)
+      }
+      .contentShape(shape)
+      .opacity(enabled ? 1 : 0.55)
+      .onHover { hovering = $0 }
+  }
+}
+
+struct AtlasPillOption: View {
+  let title: String
+  var icon: String? = nil
+  var ink = AtlasPalette.umber
+  var selected = false
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 5) {
+        if let icon { Image(systemName: icon).font(.system(size: 10, weight: .semibold)) }
+        Text(title).font(.system(size: 12, weight: .medium))
+        if selected { Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)) }
+      }
+      .foregroundStyle(selected ? AtlasPalette.blueInk : ink)
+      .padding(.horizontal, 9)
+      .frame(minHeight: 26)
+    }
+    .buttonStyle(AtlasOptionStyle(shape: Capsule(), selected: selected))
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}
+
+struct AtlasChoiceCard<Badge: View>: View {
+  let title: String
+  let subtitle: String?
+  let selected: Bool
+  let action: () -> Void
+  @ViewBuilder var badge: Badge
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 10) {
+        badge
+        VStack(alignment: .leading, spacing: 3) {
+          Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(AtlasPalette.ink)
+          if let subtitle {
+            Text(subtitle).font(.system(size: 11.5)).foregroundStyle(AtlasPalette.umber)
+          }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 8)
+        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+          .font(.system(size: 15))
+          .foregroundStyle(selected ? AtlasPalette.blueInk : AtlasPalette.umber.opacity(0.65))
+          .accessibilityHidden(true)
+      }
+      .padding(.horizontal, 10).padding(.vertical, 8)
+    }
+    .buttonStyle(AtlasOptionStyle(shape: RoundedRectangle(cornerRadius: 8), selected: selected))
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}
+
+extension AtlasChoiceCard where Badge == EmptyView {
+  init(_ title: String, subtitle: String? = nil, selected: Bool, action: @escaping () -> Void) {
+    self.init(title: title, subtitle: subtitle, selected: selected, action: action) { EmptyView() }
+  }
+}
+
+struct AtlasIconButtonStyle: ButtonStyle {
+  var size: CGFloat = 25
+  var destructive = false
+  @ViewState private var hovering = false
+  @Environment(\.isEnabled) private var enabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    let active = enabled && (hovering || configuration.isPressed)
+    let ink = destructive && active ? AtlasPalette.terracotta : AtlasPalette.umber
+    configuration.label
+      .font(.system(size: 10, weight: .semibold))
+      .foregroundStyle(ink)
+      .frame(width: size, height: size)
+      .background(ink.opacity(active ? 0.16 : 0.06), in: Circle())
+      .contentShape(Circle())
+      .opacity(enabled ? 1 : 0.35)
+      .onHover { hovering = $0 }
+  }
+}
+
+struct AtlasCheckmark: View {
+  let checked: Bool
+
+  var body: some View {
+    let box = RoundedRectangle(cornerRadius: 4.5)
+    box.fill(checked ? AtlasPalette.blueInk : AtlasPalette.paper)
+      .overlay { box.strokeBorder(checked ? AtlasPalette.blueInk : AtlasPalette.umber, lineWidth: 0.85) }
+      .overlay {
+        if checked {
+          Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
+            .foregroundStyle(AtlasPalette.paper)
+        }
+      }
+      .frame(width: 16, height: 16)
+      .accessibilityHidden(true)
+  }
+}
+
+struct AtlasCheckRow: ToggleStyle {
+  @Environment(\.isEnabled) private var enabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    Button {
+      configuration.isOn.toggle()
+    } label: {
+      HStack(alignment: .firstTextBaseline, spacing: 9) {
+        AtlasCheckmark(checked: configuration.isOn).alignmentGuide(.firstTextBaseline) { $0.height - 3 }
+        configuration.label
+        Spacer(minLength: 0)
+      }
+      .foregroundStyle(AtlasPalette.ink)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .opacity(enabled ? 1 : 0.55)
+    .accessibilityRepresentation {
+      Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.checkbox)
+    }
+  }
+}
+
+struct AtlasSwitchStyle: ToggleStyle {
+  @Environment(\.isEnabled) private var enabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    Button {
+      configuration.isOn.toggle()
+    } label: {
+      HStack(spacing: 10) {
+        configuration.label
+        Spacer(minLength: 0)
+        Capsule()
+          .fill(configuration.isOn ? AtlasPalette.blueInk : AtlasPalette.paperHeader)
+          .overlay { Capsule().strokeBorder(AtlasPalette.umber.opacity(0.55), lineWidth: 0.75) }
+          .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+            Circle().fill(AtlasPalette.paper)
+              .shadow(color: AtlasPalette.umber.opacity(0.3), radius: 1, y: 1)
+              .frame(width: 13, height: 13).padding(2)
+          }
+          .frame(width: 31, height: 17)
+      }
+      .foregroundStyle(AtlasPalette.ink)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .opacity(enabled ? 1 : 0.55)
+    .accessibilityRepresentation {
+      Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.checkbox)
+    }
+  }
+}
+
+struct AtlasDisclosureCard<Content: View>: View {
+  let title: String
+  var icon: String? = nil
+  var isExpanded: Binding<Bool>? = nil
+  @ViewBuilder var content: Content
+  @ViewState private var expanded = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    let state = isExpanded ?? $expanded
+    VStack(alignment: .leading, spacing: 0) {
+      Button {
+        withAnimation(AtlasMotion.tactile(reduceMotion)) { state.wrappedValue.toggle() }
+      } label: {
+        HStack(spacing: 7) {
+          Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+            .rotationEffect(.degrees(state.wrappedValue ? 90 : 0))
+          if let icon { Image(systemName: icon) }
+          Text(title).font(.system(size: 12, weight: .medium))
+          Spacer(minLength: 0)
+        }
+        .foregroundStyle(AtlasPalette.umber)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(AtlasPalette.paperHeader)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityValue(state.wrappedValue ? AtlasL10n.Navigation.已展开 : AtlasL10n.Navigation.已收起)
+      if state.wrappedValue {
+        PaperRule()
+        VStack(alignment: .leading, spacing: 7) { content }
+          .frame(maxWidth: .infinity, alignment: .leading).padding(11)
+      }
+    }
+    .background(AtlasPalette.paperInset.opacity(0.65))
+    .clipShape(.rect(cornerRadius: 8))
+    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(AtlasPalette.line.opacity(0.65), lineWidth: 0.75)
+      .allowsHitTesting(false) }
+  }
+}
+
+struct AtlasFlowLayout: Layout {
+  var spacing: CGFloat = 6
+
+  private func frames(in width: CGFloat, for subviews: Subviews) -> [CGRect] {
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    var rowHeight: CGFloat = 0
+    return subviews.map { view in
+      let ideal = view.sizeThatFits(.unspecified)
+      let size = ideal.width <= width ? ideal : view.sizeThatFits(.init(width: width, height: nil))
+      if x > 0, x + size.width > width {
+        x = 0
+        y += rowHeight + spacing
+        rowHeight = 0
+      }
+      let frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
+      x += size.width + spacing
+      rowHeight = max(rowHeight, size.height)
+      return frame
+    }
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let frames = frames(in: proposal.width ?? .infinity, for: subviews)
+    return CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    for (view, frame) in zip(subviews, frames(in: proposal.width ?? bounds.width, for: subviews)) {
+      view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+        anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+    }
   }
 }

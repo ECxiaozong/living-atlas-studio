@@ -60,7 +60,7 @@ private final class WindowFrameClock: NSObject, SCStreamOutput, SCStreamDelegate
       else { throw CocoaError(.fileWriteUnknown) }
       handle = try FileHandle(forWritingTo: url)
       file = url
-    } catch { notice = "无法保存诊断日志：" + error.localizedDescription; return }
+    } catch { notice = AtlasL10n.Canvas.无法保存诊断日志(error.localizedDescription); return }
     self.surface = surface
     started = now
     active = true
@@ -77,7 +77,7 @@ private final class WindowFrameClock: NSObject, SCStreamOutput, SCStreamDelegate
     frames.failed = { [weak self] in
       Task { @MainActor in
         guard let self, self.active, self.token == session else { return }
-        self.notice = "窗口出帧采样已中断"
+        self.notice = AtlasL10n.Canvas.窗口出帧采样已中断
         self.write(["event":"frames-unavailable"])
       }
     }
@@ -100,7 +100,7 @@ private final class WindowFrameClock: NSObject, SCStreamOutput, SCStreamDelegate
         write(["event":"frames-ready"])
       } catch {
         guard active, token == session else { return }
-        notice = "仅记录手势，窗口出帧采样不可用"
+        notice = AtlasL10n.Canvas.已记录手势
         write(["event":"frames-unavailable","error":(error as NSError).code])
       }
     }
@@ -199,7 +199,7 @@ private final class WindowFrameClock: NSObject, SCStreamOutput, SCStreamDelegate
       } catch {
         Task { @MainActor in
           guard let self, self.token == session else { return }
-          self.notice = "写入试用诊断失败：" + error.localizedDescription
+          self.notice = AtlasL10n.Canvas.写入试用诊断失败(error.localizedDescription)
           if self.active { self.stop() }
         }
       }

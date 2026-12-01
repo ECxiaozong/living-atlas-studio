@@ -38,6 +38,14 @@ public struct RunUsage: Codable, Equatable, Sendable {
       ?? ((chat["prompt_tokens_details"] as? [String: Any])?["cached_tokens"] as? Int)
     cacheWrite = chat["cache_write_input_tokens"] as? Int
   }
+  init(responses: [String: Any]) {
+    input = responses["input_tokens"] as? Int
+    output = responses["output_tokens"] as? Int
+    cachedInput = (responses["input_tokens_details"] as? [String: Any])?["cached_tokens"] as? Int
+    fields = Self.numeric(responses, keys: ["input_tokens", "output_tokens", "total_tokens"])
+    cacheWrite = nil
+    cacheMiss = nil
+  }
   init(cli: [String: Any]) {
     fields = Self.numeric(
       cli,

@@ -72,14 +72,14 @@ struct CanvasPDFSource: Identifiable {
 struct CanvasPDFSourceSheet: View {
   let source: CanvasPDFSource
   let store: AtlasStore
-  var returnLabel: String? = "返回提问处"
+  var returnLabel: String? = AtlasL10n.Canvas.返回提问处
   var close: () -> Void
   @ViewState private var issue: String?
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
         AtlasKindBadge(kind: .pdf)
-        Text(source.file.map { $0.title + " · 版本 " + String($0.ordinal) } ?? "历史原文")
+        Text(source.file.map { $0.title + AtlasL10n.Canvas.版本2(String($0.ordinal)) } ?? AtlasL10n.Canvas.历史原文)
           .font(AtlasTypeface.reading.font(18).weight(.medium))
         Spacer()
         if let returnLabel {
@@ -93,14 +93,14 @@ struct CanvasPDFSourceSheet: View {
       if let issue = issue ?? source.issue {
         Text(issue).foregroundStyle(AtlasPalette.umber)
         if let quote = source.frozenQuote, !quote.isEmpty {
-          Text("提问时保存的原文").font(.caption).foregroundStyle(AtlasPalette.umber)
+          Text(AtlasL10n.Canvas.提问时保存的原文).font(.caption).foregroundStyle(AtlasPalette.umber)
           ScrollView { Text(quote).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
         }
       } else if let pdf = source.file {
         DocumentReader(
           file: pdf, store: store, placementID: "temporary-source", remembersPlace: false,
           focus: source.anchor, focusRequest: source.id, citation: source.anchor,
-          locked: { _ in issue = "此 PDF 需要密码。" }, selected: { _ in }, failure: { issue = $0 })
+          locked: { _ in issue = AtlasL10n.Canvas.此PDF需要密码 }, selected: { _ in }, failure: { issue = $0 })
           .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
       }
     }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity).background(AtlasPalette.paper)

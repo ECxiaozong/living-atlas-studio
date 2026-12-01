@@ -43,8 +43,19 @@ struct AssistantIntent: Decodable, Equatable {
       !intent.object.isEmpty, phrase.contains(intent.object),
       intent.action == .move ? (intent.position != nil && intent.relativeTo.map { !$0.isEmpty && phrase.contains($0) } == true)
         : (intent.position == nil && intent.relativeTo == nil)
-    else { throw AtlasStoreError.invalid("还不能确定你想操作什么。可以说“打开《状态恢复笔记》”，或指明要移动的两个节点和方向。") }
+    else { throw AtlasStoreError.invalid(AtlasL10n.Organize.请写出要打开的材料标题) }
     return intent
+  }
+
+  static func board(_ phrase: String) -> (name: String, sync: Bool)? {
+    let text = phrase.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "。！？!?")))
+    if let match = text.firstMatch(of: #/(?:把|将)\s*《?([^《》]+?)》?\s*(?:展开|生成)(?:为|成)\s*(?:设计)?画板$/#) {
+      return (String(match.1).trimmingCharacters(in: .whitespaces), false)
+    }
+    if let match = text.firstMatch(of: #/(?:根据|按照|按)\s*《?([^《》]+?)》?\s*(?:同步更新|同步维护|同步|更新|维护)(?:当前)?(?:设计)?画板$/#) {
+      return (String(match.1).trimmingCharacters(in: .whitespaces), true)
+    }
+    return nil
   }
 
   static func refersToCurrent(_ term: String) -> Bool {

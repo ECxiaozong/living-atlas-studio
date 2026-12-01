@@ -1,12 +1,26 @@
+import AppKit
 import AtlasCore
 import SwiftUI
 
 enum ConnectAnchorSide: Equatable {
   case leading
   case trailing
+  case top
+  case bottom
+
+  var label: String {
+    switch self {
+    case .leading: AtlasL10n.Canvas.从左侧拖出连线
+    case .trailing: AtlasL10n.Canvas.从右侧拖出连线
+    case .top: AtlasL10n.Craft.top
+    case .bottom: AtlasL10n.Craft.bottom
+    }
+  }
 
   func point(on rect: CGRect, overhang: CGFloat = 0) -> CGPoint {
     switch self {
+    case .top: CGPoint(x: rect.midX, y: rect.minY - overhang)
+    case .bottom: CGPoint(x: rect.midX, y: rect.maxY + overhang)
     case .leading: CGPoint(x: rect.minX - overhang, y: rect.midY)
     case .trailing: CGPoint(x: rect.maxX + overhang, y: rect.midY)
     }
@@ -18,19 +32,6 @@ struct CanvasDirectConnectDrag: Equatable {
   let anchorSide: ConnectAnchorSide
   var currentPoint: CGPoint
   var hoveredTargetEntryID: String?
-}
-
-struct CanvasDirectConnectPending: Identifiable, Equatable {
-  let id: UUID
-  let sourceEntryID: String
-  let targetEntryID: String
-  var kind: MapRelation = .compares
-  var swapped: Bool = false
-  var reason: String = ""
-  var error: String? = nil
-
-  var effectiveSourceID: String { swapped ? targetEntryID : sourceEntryID }
-  var effectiveTargetID: String { swapped ? sourceEntryID : targetEntryID }
 }
 
 enum CanvasDirectConnectGeometry {
@@ -87,12 +88,16 @@ struct CanvasDirectConnectHandles: View {
   let entry: MapEntry
   let rect: CGRect
   let drag: CanvasDirectConnectDrag?
+  var canvasPoint: (CGPoint) -> CGPoint = { $0 }
+  var acceptsHover: () -> Bool = { true }
   let onHandleHover: (Bool) -> Void
   let onDragChanged: (ConnectAnchorSide, CGPoint) -> Void
   let onDragEnded: (ConnectAnchorSide, CGPoint) -> Void
 
   var body: some View {
     ZStack(alignment: .topLeading) {
+      handle(for: .top)
+      handle(for: .bottom)
       handle(for: .leading)
       handle(for: .trailing)
     }
@@ -104,9 +109,10 @@ struct CanvasDirectConnectHandles: View {
     return DirectConnectHandleDot(
       side: side,
       active: isActive,
+      acceptsHover: acceptsHover,
       onHoverChanged: onHandleHover,
-      onChanged: { point in onDragChanged(side, point) },
-      onEnded: { point in onDragEnded(side, point) }
+      onChanged: { point in onDragChanged(side, canvasPoint(point)) },
+      onEnded: { point in onDragEnded(side, canvasPoint(point)) }
     )
     .position(center)
   }
@@ -115,6 +121,7 @@ struct CanvasDirectConnectHandles: View {
 private struct DirectConnectHandleDot: View {
   let side: ConnectAnchorSide
   let active: Bool
+  let acceptsHover: () -> Bool
   let onHoverChanged: (Bool) -> Void
   let onChanged: (CGPoint) -> Void
   let onEnded: (CGPoint) -> Void
@@ -136,25 +143,85 @@ private struct DirectConnectHandleDot: View {
         .shadow(color: Color(red: 0.22, green: 0.17, blue: 0.11).opacity(0.18), radius: 2.5, y: 1)
     }
     .frame(width: 26, height: 26)
-    .contentShape(Circle())
-    .onHover { inside in
-      hovered = inside
-      onHoverChanged(inside)
+    .overlay {
+      DirectConnectInput(label: side.label,
+        hovered: { inside in
+          guard acceptsHover() else { return }
+          hovered = inside
+          onHoverChanged(inside)
+        }, changed: onChanged, ended: onEnded)
     }
-    .gesture(
-      DragGesture(minimumDistance: 3, coordinateSpace: .named("atlas-region-map"))
-        .onChanged { value in onChanged(value.location) }
-        .onEnded { value in onEnded(value.location) }
-    )
-    .help("拖到另一张图版建立知识关系")
-    .accessibilityLabel(side == .leading ? "从左侧拖出知识关系连线" : "从右侧拖出知识关系连线")
+    .help(AtlasL10n.Craft.handle)
   }
 }
 
-/// Live preview overlay drawn during card-edge drag-to-connect or while picking relation type.
+private struct DirectConnectInput: NSViewRepresentable {
+  let label: String
+  let hovered: (Bool) -> Void
+  let changed, ended: (CGPoint) -> Void
+
+  func makeNSView(context: Context) -> ConnectHitSurface {
+    let view = ConnectHitSurface()
+    view.setAccessibilityElement(true)
+    view.setAccessibilityRole(.handle)
+    return view
+  }
+
+  func updateNSView(_ view: ConnectHitSurface, context: Context) {
+    view.setAccessibilityLabel(label)
+    view.hovered = hovered
+    view.changed = changed
+    view.ended = ended
+  }
+}
+
+private final class ConnectHitSurface: NSView {
+  var hovered: ((Bool) -> Void)?
+  var changed, ended: ((CGPoint) -> Void)?
+  private var start: CGPoint?
+  private var dragging = false
+
+  override var mouseDownCanMoveWindow: Bool { false }
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    if let event = NSApp.currentEvent, event.type == .scrollWheel || event.type == .magnify
+        || event.modifierFlags.contains(.option) { return nil }
+    return super.hitTest(point)
+  }
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    for area in trackingAreas { removeTrackingArea(area) }
+    addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+      owner: self))
+  }
+
+  override func mouseEntered(with event: NSEvent) { hovered?(true) }
+  override func mouseExited(with event: NSEvent) { hovered?(false) }
+
+  override func mouseDown(with event: NSEvent) {
+    start = event.locationInWindow
+    dragging = false
+  }
+
+  override func mouseDragged(with event: NSEvent) {
+    let point = event.locationInWindow
+    guard let start, dragging || hypot(point.x - start.x, point.y - start.y) >= 3 else { return }
+    dragging = true
+    changed?(point)
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    if dragging { ended?(event.locationInWindow) }
+    dragging = false
+    start = nil
+  }
+}
+
+/// Live preview while the pointer drags from a card to its target.
 struct CanvasDirectConnectOverlay: View {
   let drag: CanvasDirectConnectDrag?
-  let pending: CanvasDirectConnectPending?
   let entries: [MapEntry]
   let frameForEntry: (MapEntry) -> CGRect
 
@@ -197,7 +264,7 @@ struct CanvasDirectConnectOverlay: View {
         .accessibilityHidden(true)
 
         if let targetRect {
-          Text("松开建立关系")
+          Text(AtlasL10n.Canvas.松开建立关系)
             .font(AtlasTypeface.reading.font(11.5).weight(.medium))
             .foregroundStyle(Color.white)
             .fixedSize()
@@ -209,24 +276,6 @@ struct CanvasDirectConnectOverlay: View {
             .allowsHitTesting(false)
         }
       }
-    } else if let pending,
-      let from = entryMap[pending.effectiveSourceID],
-      let to = entryMap[pending.effectiveTargetID]
-    {
-      let a = frameForEntry(from)
-      let b = frameForEntry(to)
-      let p = CanvasDirectConnectGeometry.edgeAnchor(of: a, toward: CGPoint(x: b.midX, y: b.midY), inset: -3)
-      let q = CanvasDirectConnectGeometry.edgeAnchor(of: b, toward: CGPoint(x: a.midX, y: a.midY), inset: -3)
-
-      Canvas { context, _ in
-        for rect in [a, b] {
-          let ring = Path(roundedRect: rect.insetBy(dx: -2, dy: -2), cornerRadius: 12)
-          context.stroke(ring, with: .color(AtlasPalette.gold.opacity(0.75)), lineWidth: 1.5)
-        }
-        drawArc(in: &context, from: p, to: q, directed: pending.kind.directed, snapped: true)
-      }
-      .allowsHitTesting(false)
-      .accessibilityHidden(true)
     }
   }
 
@@ -276,122 +325,3 @@ struct CanvasDirectConnectOverlay: View {
 }
 
 /// Compact in-place parchment relation type picker floating right between two connected cards.
-struct CanvasDirectConnectPopover: View {
-  @Binding var pending: CanvasDirectConnectPending
-  let sourceTitle: String
-  let targetTitle: String
-  let onCancel: () -> Void
-  let onConfirm: () -> Void
-
-  static let preferredSize = CGSize(width: 318, height: 204)
-
-  var body: some View {
-    let fromLabel = pending.swapped ? targetTitle : sourceTitle
-    let toLabel = pending.swapped ? sourceTitle : targetTitle
-    let arrow = pending.kind.directed ? " → " : " ↔ "
-
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 6) {
-        Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
-          .font(.system(size: 11.5, weight: .medium))
-          .foregroundStyle(AtlasPalette.gold)
-        Text("建立知识关系")
-          .font(AtlasTypeface.reading.font(14.5).weight(.medium))
-          .foregroundStyle(AtlasPalette.ink)
-        Spacer(minLength: 4)
-        if pending.kind.directed {
-          Button {
-            pending.swapped.toggle()
-          } label: {
-            Label("互换方向", systemImage: "arrow.left.arrow.right")
-              .font(.system(size: 11))
-          }
-          .buttonStyle(AtlasChipButtonStyle())
-          .help("交换关系起点与终点")
-        }
-        Button {
-          onCancel()
-        } label: {
-          Image(systemName: "xmark")
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(AtlasPalette.umber)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("取消建立关系")
-      }
-
-      Text(fromLabel + arrow + toLabel)
-        .font(AtlasTypeface.reading.font(12.5))
-        .foregroundStyle(AtlasPalette.umber)
-        .lineLimit(1)
-        .truncationMode(.middle)
-
-      // 7 relation types arranged in a compact archival two-row grid
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 6)], alignment: .leading, spacing: 6) {
-        ForEach(MapRelation.allCases) { relation in
-          let active = pending.kind == relation
-          Button {
-            pending.kind = relation
-            pending.error = nil
-          } label: {
-            Text(relation.label)
-              .font(AtlasTypeface.reading.font(12.5).weight(active ? .medium : .regular))
-              .foregroundStyle(active ? Color.white : AtlasPalette.ink)
-              .frame(maxWidth: .infinity)
-              .padding(.vertical, 5)
-              .padding(.horizontal, 6)
-              .background {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                  .fill(active ? AtlasPalette.blueInk : AtlasPalette.paperInset.opacity(0.68))
-              }
-              .overlay {
-                if !active {
-                  RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .stroke(AtlasPalette.line.opacity(0.42), lineWidth: 0.7)
-                }
-              }
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel("选择关系类型：" + relation.label)
-        }
-      }
-
-      TextField("补一句理由（选填，回车创建）", text: $pending.reason)
-        .textFieldStyle(.plain)
-        .font(AtlasTypeface.reading.font(12.5))
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
-        .background(AtlasPalette.paperInset.opacity(0.65), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .overlay {
-          RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .stroke(AtlasPalette.line.opacity(0.45), lineWidth: 0.75)
-        }
-        .onSubmit { onConfirm() }
-
-      if let error = pending.error {
-        Text(error)
-          .font(.system(size: 11.5))
-          .foregroundStyle(AtlasPalette.terracotta)
-          .lineLimit(2)
-      }
-
-      HStack(spacing: 8) {
-        Button("取消") { onCancel() }
-          .buttonStyle(PaperButton(compact: true))
-        Spacer()
-        Button("建立「" + pending.kind.label + "」") { onConfirm() }
-          .buttonStyle(PaperButton(primary: true, compact: true))
-          .keyboardShortcut(.return, modifiers: [])
-      }
-    }
-    .padding(14)
-    .frame(width: Self.preferredSize.width)
-    .background(AtlasPalette.paper.opacity(0.98), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-    .overlay {
-      RoundedRectangle(cornerRadius: 13, style: .continuous)
-        .stroke(AtlasPalette.gold.opacity(0.55), lineWidth: 1.0)
-    }
-    .shadow(color: Color(red: 0.22, green: 0.17, blue: 0.11).opacity(0.18), radius: 14, y: 5)
-    .foregroundStyle(AtlasPalette.ink)
-  }
-}

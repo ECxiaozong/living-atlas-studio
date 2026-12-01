@@ -15,7 +15,7 @@ import SwiftUI
     if (window.firstResponder as? NSTextInputClient)?.hasMarkedText() == true { return nil }
     func find(_ view: NSView) -> MapSurface? {
       guard !view.isHidden else { return nil }
-      if let surface = view as? MapSurface { return surface }
+      if let surface = view as? MapSurface, surface.participatesInCanvasCommands { return surface }
       for child in view.subviews {
         if let surface = find(child) { return surface }
       }
@@ -51,12 +51,23 @@ import SwiftUI
   }
 }
 
+struct DuplicateCanvasButton: View {
+  var body: some View {
+    Button(AtlasL10n.Craft.duplicate) {
+      _ = CanvasHistoryRoute.canvas(in: CanvasHistoryRoute.commandWindow)?.duplicateObjects?()
+    }
+  }
+}
+
 struct CanvasHistoryCommands: Commands {
   var body: some Commands {
+    CommandGroup(after: .pasteboard) {
+      DuplicateCanvasButton().keyboardShortcut("d")
+    }
     CommandGroup(replacing: .undoRedo) {
-      Button("撤销") { CanvasHistoryRoute.perform(redo: false, in: CanvasHistoryRoute.commandWindow) }
+      Button(AtlasL10n.Feedback.撤销) { CanvasHistoryRoute.perform(redo: false, in: CanvasHistoryRoute.commandWindow) }
         .keyboardShortcut("z")
-      Button("重做") { CanvasHistoryRoute.perform(redo: true, in: CanvasHistoryRoute.commandWindow) }
+      Button(AtlasL10n.Canvas.重做) { CanvasHistoryRoute.perform(redo: true, in: CanvasHistoryRoute.commandWindow) }
         .keyboardShortcut("z", modifiers: [.command, .shift])
     }
   }

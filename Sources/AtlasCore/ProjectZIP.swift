@@ -5,8 +5,8 @@ import Foundation
 private let archiveChunk = 256 * 1024
 private func archiveFailure(_ handle: OpaquePointer?) -> AtlasStoreError {
   .invalid(
-    "ZIP 处理失败："
-      + (handle.flatMap { archive_error_string($0) }.map { String(cString: $0) } ?? "未知错误"))
+    CoreL10n.Status.ZIP处理失败
+      + (handle.flatMap { archive_error_string($0) }.map { String(cString: $0) } ?? CoreL10n.Status.未知错误))
 }
 /// Seekable ZIP validates its central directory before any member is trusted. Only regular files enter the result.
 struct ProjectZIP {
@@ -23,11 +23,11 @@ struct ProjectZIP {
         let n = archive_read_data(reader, &buffer, buffer.count)
         guard n >= 0 else { throw archiveFailure(reader) }
         if n == 0 { break }
-        guard n <= size - total else { throw AtlasStoreError.invalid("解压长度超过目录记录：" + path) }
+        guard n <= size - total else { throw AtlasStoreError.invalid(CoreL10n.Errors.解压长度超过目录记录(path)) }
         total += n
         try update(Data(buffer[0..<n]))
       }
-      guard total == size else { throw AtlasStoreError.invalid("ZIP 成员不完整：" + path) }
+      guard total == size else { throw AtlasStoreError.invalid(CoreL10n.Errors.ZIP成员不完整(path)) }
     }
   }
   func visit(_ read: (Member) throws -> Void) throws {
@@ -58,7 +58,7 @@ struct ProjectZIP {
           !$0.isEmpty && $0 != "." && $0 != ".."
         }),
         seen.insert(plain.precomposedStringWithCanonicalMapping).inserted
-      else { throw AtlasStoreError.invalid("ZIP 路径、成员类型或长度无效：" + path) }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.ZIP路径2(path)) }
       try read(Member(path: plain, directory: isDir, size: Int(sz), reader: reader))
       guard archive_read_data_skip(reader) == 0 else { throw archiveFailure(reader) }
     }
@@ -78,7 +78,7 @@ struct ProjectZIP {
         .fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey,
       ])
       guard info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize else {
-        throw AtlasStoreError.invalid("资产不可读：" + name)
+        throw AtlasStoreError.invalid(CoreL10n.Errors.附件不可读(name))
       }
       archive_entry_set_pathname_utf8(header, name)
       archive_entry_set_filetype(header, UInt32(S_IFREG))
@@ -94,7 +94,7 @@ struct ProjectZIP {
           let n = bytes.withUnsafeBytes { archive_write_data(writer, $0.baseAddress, $0.count) }
           guard n == bytes.count else { throw archiveFailure(writer) }
         }
-        guard total == size else { throw AtlasStoreError.invalid("写入时资产长度发生变化：" + name) }
+        guard total == size else { throw AtlasStoreError.invalid(CoreL10n.Errors.写入时附件长度发生变化(name)) }
         try input.close()
       } catch {
         try? input.close()

@@ -87,31 +87,31 @@ func chatLF(_ text: String) -> String {
 public enum ChatArchiveParser {
   public static func preview(file: URL, namespace: String) throws -> ChatImportPreview {
     let info = try file.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey, .isSymbolicLinkKey])
-    guard info.isSymbolicLink != true else { throw ChatImportError("请选择导出文件或目录本身。") }
+    guard info.isSymbolicLink != true else { throw ChatImportError(CoreL10n.Errors.请选择导出文件或目录本身) }
     if info.isDirectory == true {
       return try preview(
         bytes: ChatExportZIP.directorySnapshot(file),
-        filename: file.lastPathComponent + "（目录快照）.zip", namespace: namespace)
+        filename: file.lastPathComponent + CoreL10n.Status.目录快照zip, namespace: namespace)
     }
     let n = info.fileSize ?? 0
-    guard n <= 1024 * 1024 * 1024 else { throw ChatImportError("文件超过本次 1 GiB 读取上限。") }
+    guard n <= 1024 * 1024 * 1024 else { throw ChatImportError(CoreL10n.Errors.文件超过本次1GiB读取上限) }
     return try preview(
       bytes: Data(contentsOf: file), filename: file.lastPathComponent, namespace: namespace,
       plain: file.pathExtension.lowercased() == "txt")
   }
   public static func pasted(_ text: String, namespace: String) throws -> ChatImportPreview {
     guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      throw ChatImportError("请先粘贴文本。")
+      throw ChatImportError(CoreL10n.Errors.请先粘贴文本)
     }
     return try preview(
-      bytes: Data(text.utf8), filename: "粘贴文本.txt", namespace: namespace, plain: true)
+      bytes: Data(text.utf8), filename: CoreL10n.Status.粘贴文本txt, namespace: namespace, plain: true)
   }
   public static func preview(bytes: Data, filename: String, namespace: String, plain: Bool = false)
     throws -> ChatImportPreview
   {
     let ns = namespace.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !ns.isEmpty else { throw ChatImportError("请填写可区分导出来源的名称。") }
-    guard bytes.count <= 1024 * 1024 * 1024 else { throw ChatImportError("文件超过本次 1 GiB 读取上限。") }
+    guard !ns.isEmpty else { throw ChatImportError(CoreL10n.Errors.请填写可区分导出来源的名称) }
+    guard bytes.count <= 1024 * 1024 * 1024 else { throw ChatImportError(CoreL10n.Errors.文件超过本次1GiB读取上限) }
     let sha = atlasHash(bytes)
     let zip =
       !plain && (bytes.starts(with: [0x50, 0x4b]) || filename.lowercased().hasSuffix(".zip"))
@@ -122,7 +122,7 @@ public enum ChatArchiveParser {
       guard let body = String(data: bytes, encoding: .utf8),
         bytes.count <= ChatExportZIP.maxJSONBytes
       else {
-        throw ChatImportError("粘贴文本超出读取范围，或编码无法识别。")
+        throw ChatImportError(CoreL10n.Errors.粘贴文本超出读取范围)
       }
       let loc = ChatRawLocation(member: nil, pointer: "")
       let part = ChatContentPart(
@@ -140,7 +140,7 @@ public enum ChatArchiveParser {
         let name = member ?? filename
         do {
           guard data.count <= ChatExportZIP.maxJSONBytes else {
-            throw ChatImportError("单个 JSON 超过 512 MiB。")
+            throw ChatImportError(CoreL10n.Errors.单个JSON超过512MiB)
           }
           let json = try JSONSerialization.jsonObject(with: data)
           let rows: [Any]
@@ -159,14 +159,14 @@ public enum ChatArchiveParser {
             base = ""
             singleton = true
           } else {
-            diagnostics.append("\(name)：未识别会话结构，原字段随原件保存。")
+            diagnostics.append(CoreL10n.Status.未识别会话结构原字段随原件保存("\(name)"))
             return
           }
           for (i, value) in rows.enumerated() {
             let pointer = singleton ? "" : "\(base)/\(i)"
             guard let row = value as? [String: Any], let mapping = row["mapping"] as? [String: Any]
             else {
-              diagnostics.append("\(name)\(pointer)：无法识别会话，原字段保留在原件。")
+              diagnostics.append(CoreL10n.Status.无法识别会话原字段保留在原件("\(name)", "\(pointer)"))
               continue
             }
             do {
@@ -174,7 +174,7 @@ public enum ChatArchiveParser {
                 row, mapping: mapping, location: .init(member: member, pointer: pointer),
                 namespace: ns, sha: sha, attachment: attachment, diagnostics: &diagnostics)
               guard ids.insert(c.id).inserted else {
-                diagnostics.append("\(name)\(pointer)：包内会话标识重复，未覆盖先前会话。")
+                diagnostics.append(CoreL10n.Status.包内会话标识重复未覆盖先前会话("\(name)", "\(pointer)"))
                 continue
               }
               output.append(c)
@@ -216,7 +216,7 @@ public enum ChatArchiveParser {
         parse(bytes, member: nil) { _ in nil }
       }
       if output.isEmpty && diagnostics.isEmpty {
-        diagnostics.append("\(filename)：未找到支持的会话记录，可仅保存原件。")
+        diagnostics.append(CoreL10n.Status.未找到支持的会话记录可仅保存原件("\(filename)"))
       }
     }
     return .init(
@@ -233,10 +233,10 @@ public enum ChatArchiveParser {
     let id =
       ext.map { chatID(["chatgpt", "conversation", namespace, $0]) }
       ?? chatID(["chatgpt", "anonymous", namespace, sha, location.member ?? "", location.pointer])
-    let title = nonempty(row["title"]) ?? "未命名会话"
+    let title = nonempty(row["title"]) ?? CoreL10n.Titles.未命名会话
     let nodes = mapping.compactMapValues { $0 as? [String: Any] }
     for key in Set(mapping.keys).subtracting(nodes.keys).sorted() {
-      diagnostics.append("无法识别消息记录：" + key)
+      diagnostics.append(CoreL10n.Status.无法识别消息记录(key))
     }
     let roots = nodes.keys.filter { k in
       (nonempty(nodes[k]?["parent"]).map { nodes[$0] == nil }) ?? true
@@ -261,12 +261,12 @@ public enum ChatArchiveParser {
       let loc = ChatRawLocation(
         member: location.member, pointer: location.pointer + "/mapping/" + esc + "/message")
       guard let msg = node["message"] as? [String: Any] else {
-        diagnostics.append("\(title) / \(key)：消息结构无法识别。")
+        diagnostics.append(CoreL10n.Status.消息结构无法识别("\(title)", "\(key)"))
         continue
       }
       let mid = nonempty(msg["id"])
       if let mid, !messageIDs.insert(mid).inserted {
-        diagnostics.append("\(title) / \(key)：重复消息标识，原始两项保留在文件中。")
+        diagnostics.append(CoreL10n.Status.重复消息标识原始两项保留在文件中("\(title)", "\(key)"))
         continue
       }
       let rawRole = (msg["author"] as? [String: Any]).flatMap { nonempty($0["role"]) }

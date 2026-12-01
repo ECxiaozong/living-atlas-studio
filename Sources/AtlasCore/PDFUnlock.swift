@@ -4,7 +4,7 @@ import PDFKit
 public enum PDFUnlockError: LocalizedError {
   case required, incorrect
   public var errorDescription: String? {
-    self == .required ? "此 PDF 需要密码。" : "密码未能解锁此 PDF，原件已保留。"
+    self == .required ? CoreL10n.Errors.此PDF需要密码 : CoreL10n.Errors.密码未能解锁此PDF
   }
 }
 
@@ -19,14 +19,14 @@ final class PDFUnlockSession: @unchecked Sendable {
 
 extension AtlasStore {
   static func unlockedDocument(_ doc: PDFDocument?, password: String?) throws -> PDFDocument {
-    guard let doc else { throw AtlasStoreError.invalid("无法解析 PDF，原件已保留。") }
+    guard let doc else { throw AtlasStoreError.invalid(CoreL10n.Errors.无法解析PDF) }
     if doc.isLocked {
       guard let password else { throw PDFUnlockError.required }
       guard doc.unlock(withPassword: password), !doc.isLocked else {
         throw PDFUnlockError.incorrect
       }
     }
-    guard doc.pageCount > 0 else { throw AtlasStoreError.invalid("PDF 没有可读取的页。") }
+    guard doc.pageCount > 0 else { throw AtlasStoreError.invalid(CoreL10n.Errors.PDF没有可读取的页) }
     return doc
   }
 

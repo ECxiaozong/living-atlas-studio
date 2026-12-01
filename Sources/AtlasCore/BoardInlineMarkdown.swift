@@ -1,0 +1,421 @@
+import Foundation
+
+public enum BoardInlineMarkdown {
+  public struct Run: Equatable, Sendable {
+    public var text: String
+    public var bold: Bool
+    public var italic: Bool
+    public var strikethrough: Bool
+    public var code: Bool
+    public var link: String?
+
+    public init(
+      text: String,
+      bold: Bool = false,
+      italic: Bool = false,
+      strikethrough: Bool = false,
+      code: Bool = false,
+      link: String? = nil
+    ) {
+      self.text = text
+      self.bold = bold
+      self.italic = italic
+      self.strikethrough = strikethrough
+      self.code = code
+      self.link = link
+    }
+  }
+
+  private struct Style: Equatable {
+    var bold = false
+    var italic = false
+    var strikethrough = false
+    var link: String? = nil
+  }
+
+  /// Fast single-pass inline Markdown parser that intentionally avoids CommonMark's
+  /// CJK punctuation flanking pitfalls (e.g. `**「...」**——`, `来自**...**（`).
+  public static func parse(_ input: String) -> [Run] {
+    guard !input.isEmpty else { return [] }
+    let normalized = normalizeListBullets(input)
+    guard hasPotentialMarkup(normalized) else { return [Run(text: normalized)] }
+    var runs: [Run] = []
+    parseSegment(Array(normalized), style: Style(), into: &runs)
+    return mergeAdjacent(runs)
+  }
+
+  /// Returns visible text with Markdown delimiters removed (useful for layout sizing).
+  public static func plainText(_ input: String) -> String {
+    guard !input.isEmpty else { return "" }
+    let normalized = normalizeListBullets(input)
+    guard hasPotentialMarkup(normalized) else { return normalized }
+    return parse(normalized).map(\.text).joined()
+  }
+
+  /// Renders inline Markdown into XSS-safe HTML spans (`<strong>`, `<em>`, `<del>`, `<code>`, `<a>`).
+  public static func html(_ input: String) -> String {
+    guard !input.isEmpty else { return "" }
+    return parse(input).map { run in
+      var chunk = escapeHTML(run.text).replacingOccurrences(of: "\n", with: "<br>")
+      if run.code {
+        chunk = "<code>\(chunk)</code>"
+      } else {
+        if run.strikethrough { chunk = "<del>\(chunk)</del>" }
+        if run.italic { chunk = "<em>\(chunk)</em>" }
+        if run.bold { chunk = "<strong>\(chunk)</strong>" }
+        if let href = run.link, let safe = safeURL(href) {
+          chunk = "<a href=\"\(escapeHTML(safe))\" target=\"_blank\" rel=\"noopener noreferrer\">\(chunk)</a>"
+        }
+      }
+      return chunk
+    }.joined()
+  }
+
+  private static func hasPotentialMarkup(_ text: String) -> Bool {
+    for scalar in text.unicodeScalars {
+      switch scalar {
+      case "*", "_", "~", "`", "[", "\\":
+        return true
+      default:
+        continue
+      }
+    }
+    return false
+  }
+
+  private static func normalizeListBullets(_ input: String) -> String {
+    guard input.contains("\n") || input.hasPrefix("- ") || input.hasPrefix("* ") else { return input }
+    let lines = input.split(separator: "\n", omittingEmptySubsequences: false)
+    var changed = false
+    let mapped = lines.map { line -> String in
+      let s = String(line)
+      var idx = s.startIndex
+      while idx < s.endIndex && s[idx] == " " { idx = s.index(after: idx) }
+      let indent = s[..<idx]
+      let rest = s[idx...]
+      if rest.hasPrefix("- ") || rest.hasPrefix("* ") {
+        changed = true
+        return String(indent) + "• " + String(rest.dropFirst(2))
+      }
+      return s
+    }
+    return changed ? mapped.joined(separator: "\n") : input
+  }
+
+  private static func parseSegment(_ chars: [Character], style: Style, into runs: inout [Run]) {
+    var i = 0
+    let count = chars.count
+    var plain = ""
+
+    func flushPlain() {
+      guard !plain.isEmpty else { return }
+      runs.append(Run(
+        text: plain,
+        bold: style.bold,
+        italic: style.italic,
+        strikethrough: style.strikethrough,
+        code: false,
+        link: style.link
+      ))
+      plain.removeAll(keepingCapacity: true)
+    }
+
+    while i < count {
+      let c = chars[i]
+
+      // Backslash escape for Markdown punctuation
+      if c == "\\", i + 1 < count, isEscapable(chars[i + 1]) {
+        plain.append(chars[i + 1])
+        i += 2
+        continue
+      }
+
+      // Inline code span: `...` or ``...``
+      if c == "`" {
+        var tickCount = 1
+        while i + tickCount < count && chars[i + tickCount] == "`" { tickCount += 1 }
+        if let closeStart = findCodeClosing(chars, from: i + tickCount, tickCount: tickCount) {
+          let raw = String(chars[(i + tickCount)..<closeStart])
+          let trimmed = (raw.count >= 2 && raw.first == " " && raw.last == " " && !raw.allSatisfy { $0 == " " })
+            ? String(raw.dropFirst().dropLast()) : raw
+          if !trimmed.isEmpty {
+            flushPlain()
+            runs.append(Run(
+              text: trimmed,
+              bold: style.bold,
+              italic: style.italic,
+              strikethrough: style.strikethrough,
+              code: true,
+              link: style.link
+            ))
+            i = closeStart + tickCount
+            continue
+          }
+        }
+        for _ in 0..<tickCount { plain.append("`") }
+        i += tickCount
+        continue
+      }
+
+      // Markdown link: [label](url)
+      if c == "[", style.link == nil, let (labelSlice, url, nextIndex) = matchLink(chars, from: i) {
+        flushPlain()
+        var nested = style
+        nested.link = url
+        parseSegment(Array(labelSlice), style: nested, into: &runs)
+        i = nextIndex
+        continue
+      }
+
+      // Bold + italic: ***text***
+      if c == "*", i + 2 < count, chars[i + 1] == "*", chars[i + 2] == "*",
+        !(style.bold && style.italic),
+        let close = findDelimitedClosing(chars, from: i + 3, delimiter: "***", requireWordBoundary: false)
+      {
+        flushPlain()
+        var nested = style
+        nested.bold = true
+        nested.italic = true
+        parseSegment(Array(chars[(i + 3)..<close]), style: nested, into: &runs)
+        i = close + 3
+        continue
+      }
+
+      // Bold: **text**
+      if c == "*", i + 1 < count, chars[i + 1] == "*", !style.bold,
+        let close = findDelimitedClosing(chars, from: i + 2, delimiter: "**", requireWordBoundary: false)
+      {
+        flushPlain()
+        var nested = style
+        nested.bold = true
+        parseSegment(Array(chars[(i + 2)..<close]), style: nested, into: &runs)
+        i = close + 2
+        continue
+      }
+
+      // Bold: __text__ (avoid matching snake_case identifiers)
+      if c == "_", i + 1 < count, chars[i + 1] == "_", !style.bold,
+        (i == 0 || !isASCIIWord(chars[i - 1])),
+        let close = findDelimitedClosing(chars, from: i + 2, delimiter: "__", requireWordBoundary: true)
+      {
+        flushPlain()
+        var nested = style
+        nested.bold = true
+        parseSegment(Array(chars[(i + 2)..<close]), style: nested, into: &runs)
+        i = close + 2
+        continue
+      }
+
+      // Strikethrough: ~~text~~
+      if c == "~", i + 1 < count, chars[i + 1] == "~", !style.strikethrough,
+        let close = findDelimitedClosing(chars, from: i + 2, delimiter: "~~", requireWordBoundary: false)
+      {
+        flushPlain()
+        var nested = style
+        nested.strikethrough = true
+        parseSegment(Array(chars[(i + 2)..<close]), style: nested, into: &runs)
+        i = close + 2
+        continue
+      }
+
+      // Italic: *text* (never span double asterisks or spaces at boundary)
+      if c == "*", (i + 1 >= count || chars[i + 1] != "*"), !style.italic,
+        let close = findSingleItalicClosing(chars, from: i + 1)
+      {
+        flushPlain()
+        var nested = style
+        nested.italic = true
+        parseSegment(Array(chars[(i + 1)..<close]), style: nested, into: &runs)
+        i = close + 1
+        continue
+      }
+
+      plain.append(c)
+      i += 1
+    }
+
+    flushPlain()
+  }
+
+  private static func isEscapable(_ c: Character) -> Bool {
+    switch c {
+    case "*", "_", "~", "`", "\\", "[", "]", "(", ")":
+      return true
+    default:
+      return false
+    }
+  }
+
+  private static func isASCIIWord(_ c: Character) -> Bool {
+    guard let s = c.unicodeScalars.first, c.unicodeScalars.count == 1 else { return false }
+    return (s >= "a" && s <= "z") || (s >= "A" && s <= "Z") || (s >= "0" && s <= "9") || s == "_"
+  }
+
+  private static func findCodeClosing(_ chars: [Character], from start: Int, tickCount: Int) -> Int? {
+    var j = start
+    while j < chars.count {
+      if chars[j] == "`" {
+        var run = 1
+        while j + run < chars.count && chars[j + run] == "`" { run += 1 }
+        if run == tickCount { return j }
+        j += run
+      } else {
+        j += 1
+      }
+    }
+    return nil
+  }
+
+  private static func findDelimitedClosing(
+    _ chars: [Character],
+    from start: Int,
+    delimiter: String,
+    requireWordBoundary: Bool
+  ) -> Int? {
+    let delim = Array(delimiter)
+    let dLen = delim.count
+    guard start < chars.count else { return nil }
+    // Do not match if immediately preceded by whitespace inside the span (e.g. `a ** b ** c`)
+    if chars[start].isWhitespace || chars[start] == "\n" { return nil }
+
+    var j = start
+    while j + dLen <= chars.count {
+      if chars[j] == "\\", j + 1 < chars.count {
+        j += 2
+        continue
+      }
+      if chars[j] == "`" {
+        var tickCount = 1
+        while j + tickCount < chars.count && chars[j + tickCount] == "`" { tickCount += 1 }
+        if let close = findCodeClosing(chars, from: j + tickCount, tickCount: tickCount) {
+          j = close + tickCount
+          continue
+        }
+        j += tickCount
+        continue
+      }
+      if chars[j] == "\n" && j + 1 < chars.count && chars[j + 1] == "\n" {
+        // Never match across blank paragraph breaks
+        return nil
+      }
+      var matched = true
+      for k in 0..<dLen where chars[j + k] != delim[k] {
+        matched = false
+        break
+      }
+      if matched && j > start {
+        let prev = chars[j - 1]
+        if !prev.isWhitespace && prev != "\n" {
+          if !requireWordBoundary || (j + dLen >= chars.count || !isASCIIWord(chars[j + dLen])) {
+            return j
+          }
+        }
+      }
+      j += 1
+    }
+    return nil
+  }
+
+  private static func findSingleItalicClosing(_ chars: [Character], from start: Int) -> Int? {
+    guard start < chars.count else { return nil }
+    if chars[start].isWhitespace || chars[start] == "\n" || chars[start] == "*" { return nil }
+    var j = start
+    while j < chars.count {
+      if chars[j] == "\\", j + 1 < chars.count {
+        j += 2
+        continue
+      }
+      if chars[j] == "`" {
+        var tickCount = 1
+        while j + tickCount < chars.count && chars[j + tickCount] == "`" { tickCount += 1 }
+        if let close = findCodeClosing(chars, from: j + tickCount, tickCount: tickCount) {
+          j = close + tickCount
+          continue
+        }
+        j += tickCount
+        continue
+      }
+      if chars[j] == "\n" { return nil }
+      if chars[j] == "*" {
+        // Skip `**` pairs inside italic (e.g. `*foo **bar** baz*`)
+        if j + 1 < chars.count && chars[j + 1] == "*" {
+          j += 2
+          continue
+        }
+        if j > start && !chars[j - 1].isWhitespace {
+          return j
+        }
+      }
+      j += 1
+    }
+    return nil
+  }
+
+  private static func matchLink(_ chars: [Character], from start: Int) -> (ArraySlice<Character>, String, Int)? {
+    guard start < chars.count && chars[start] == "[" else { return nil }
+    var j = start + 1
+    var bracketDepth = 0
+    while j < chars.count {
+      if chars[j] == "\\", j + 1 < chars.count { j += 2; continue }
+      if chars[j] == "\n" { return nil }
+      if chars[j] == "[" { bracketDepth += 1 }
+      else if chars[j] == "]" {
+        if bracketDepth == 0 { break }
+        bracketDepth -= 1
+      }
+      j += 1
+    }
+    guard j < chars.count, j > start + 1, j + 1 < chars.count, chars[j + 1] == "(" else { return nil }
+    let labelSlice = chars[(start + 1)..<j]
+    var k = j + 2
+    var parenDepth = 0
+    while k < chars.count {
+      if chars[k] == "\n" { return nil }
+      if chars[k] == "(" { parenDepth += 1 }
+      else if chars[k] == ")" {
+        if parenDepth == 0 { break }
+        parenDepth -= 1
+      }
+      k += 1
+    }
+    guard k < chars.count, k > j + 2 else { return nil }
+    let url = String(chars[(j + 2)..<k]).trimmingCharacters(in: .whitespaces)
+    guard !url.isEmpty, !url.contains(" ") else { return nil }
+    return (labelSlice, url, k + 1)
+  }
+
+  private static func mergeAdjacent(_ runs: [Run]) -> [Run] {
+    var result: [Run] = []
+    result.reserveCapacity(runs.count)
+    for run in runs where !run.text.isEmpty {
+      if let last = result.last,
+        last.bold == run.bold,
+        last.italic == run.italic,
+        last.strikethrough == run.strikethrough,
+        last.code == run.code,
+        last.link == run.link
+      {
+        result[result.count - 1].text += run.text
+      } else {
+        result.append(run)
+      }
+    }
+    return result
+  }
+
+  private static func safeURL(_ raw: String) -> String? {
+    guard let url = URL(string: raw),
+      let scheme = url.scheme?.lowercased(),
+      scheme == "http" || scheme == "https" || scheme == "mailto"
+    else { return nil }
+    return url.absoluteString
+  }
+
+  private static func escapeHTML(_ value: String) -> String {
+    value
+      .replacingOccurrences(of: "&", with: "&amp;")
+      .replacingOccurrences(of: "<", with: "&lt;")
+      .replacingOccurrences(of: ">", with: "&gt;")
+      .replacingOccurrences(of: "\"", with: "&quot;")
+  }
+}

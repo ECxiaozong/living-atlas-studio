@@ -1,0 +1,278 @@
+import AtlasIPC
+import Foundation
+
+/// Standard Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio (`atlas mcp`).
+enum MCPServer {
+  static let protocolVersion = "2024-11-05"
+  static let serverName = "living-atlas"
+  static let serverVersion = "0.24.0"
+
+  static func run(paths: AgentPaths) -> Never {
+    let stdin = FileHandle.standardInput
+    let stdout = FileHandle.standardOutput
+    var buffer = Data()
+    while true {
+      let chunk = stdin.availableData
+      if chunk.isEmpty { break }
+      buffer.append(chunk)
+      while let newline = buffer.firstIndex(of: 0x0A) {
+        let lineData = buffer[..<newline]
+        buffer.removeSubrange(...newline)
+        let trimmed = lineData.filter { $0 != 0x0D }
+        guard !trimmed.isEmpty else { continue }
+        if let reply = handleMessage(Data(trimmed), paths: paths) {
+          stdout.write(reply + Data("\n".utf8))
+        }
+      }
+    }
+    exit(0)
+  }
+
+  static func handleMessage(_ data: Data, paths: AgentPaths) -> Data? {
+    guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let method = obj["method"] as? String else {
+      return encodeError(id: NSNull(), code: -32700, message: "Parse error")
+    }
+    let id = obj["id"]
+    let params = obj["params"] as? [String: Any] ?? [:]
+
+    // Notifications (no `id`) receive no response per JSON-RPC 2.0.
+    guard let id else { return nil }
+
+    switch method {
+    case "initialize":
+      return encodeResult(id: id, result: [
+        "protocolVersion": protocolVersion,
+        "capabilities": ["tools": ["listChanged": false]],
+        "serverInfo": ["name": serverName, "version": serverVersion],
+      ])
+    case "ping":
+      return encodeResult(id: id, result: [:])
+    case "tools/list":
+      return encodeResult(id: id, result: ["tools": toolCatalog])
+    case "tools/call":
+      guard let toolName = params["name"] as? String else {
+        return encodeError(id: id, code: -32602, message: "Missing tool name")
+      }
+      let arguments = params["arguments"] as? [String: Any] ?? [:]
+      return callTool(id: id, name: toolName, arguments: arguments, paths: paths)
+    default:
+      return encodeError(id: id, code: -32601, message: "Method not found: \(method)")
+    }
+  }
+
+  private static func callTool(id: Any, name: String, arguments: [String: Any], paths: AgentPaths) -> Data {
+    let workspace = arguments["workspace"] as? String
+    let requestID = (arguments["request_id"] as? String) ?? UUID().uuidString
+    var ipcMethod: String
+    var ipcParams = [String: AgentValue]()
+
+    func str(_ key: String) -> String? { arguments[key] as? String }
+    func num(_ key: String) -> Double? {
+      if let d = arguments[key] as? Double { return d }
+      if let i = arguments[key] as? Int { return Double(i) }
+      return nil
+    }
+    func flag(_ key: String) -> Bool? { arguments[key] as? Bool }
+
+    switch name {
+    case "list_workspaces":
+      ipcMethod = "workspace.list"
+    case "list_canvases":
+      ipcMethod = "canvas.list"
+    case "create_canvas":
+      ipcMethod = "canvas.create"
+      if let t = str("title") { ipcParams["title"] = .string(t) }
+      if let f = flag("focus") { ipcParams["focus"] = .bool(f) }
+    case "list_boards":
+      ipcMethod = "board.list"
+      if let bid = str("board_id") { ipcParams["id"] = .string(bid) }
+    case "create_board":
+      ipcMethod = "board.create"
+      if let t = str("title") { ipcParams["title"] = .string(t) }
+      if let md = str("markdown") { ipcParams["markdown"] = .string(md) }
+      if let cid = str("canvas_id") { ipcParams["canvas"] = .string(cid) }
+      if let nc = flag("new_canvas") { ipcParams["new_canvas"] = .bool(nc) }
+      if let ic = flag("into_current") { ipcParams["into_current"] = .bool(ic) }
+      ipcParams["apply"] = .bool(flag("apply") ?? true)
+      if let f = flag("focus") { ipcParams["focus"] = .bool(f) }
+    case "sync_board":
+      ipcMethod = "board.sync"
+      if let bid = str("board_id") { ipcParams["board"] = .string(bid) }
+      if let md = str("markdown") { ipcParams["markdown"] = .string(md) }
+      if let r = str("relayout") { ipcParams["relayout"] = .string(r) }
+      ipcParams["apply"] = .bool(flag("apply") ?? true)
+      if let f = flag("focus") { ipcParams["focus"] = .bool(f) }
+    case "layout_board":
+      ipcMethod = "board.layout"
+      if let bid = str("board_id") { ipcParams["board"] = .string(bid) }
+      if let m = str("mode") { ipcParams["mode"] = .string(m) }
+    case "move_board_region":
+      ipcMethod = "board.move"
+      if let bid = str("board_id") { ipcParams["board"] = .string(bid) }
+      if let k = str("key") { ipcParams["key"] = .string(k) }
+      if let x = num("x") { ipcParams["x"] = .number(x) }
+      if let y = num("y") { ipcParams["y"] = .number(y) }
+    case "snapshot_canvas":
+      ipcMethod = "canvas.snapshot"
+      if let cid = str("canvas_id") { ipcParams["canvas"] = .string(cid) }
+      if let out = str("output") { ipcParams["output"] = .string(URL(fileURLWithPath: out).standardizedFileURL.path) }
+      if let w = num("width") { ipcParams["width"] = .number(w) }
+    case "export_board":
+      ipcMethod = "board.export"
+      if let cid = str("canvas_id") { ipcParams["canvas"] = .string(cid) }
+      if let fmt = str("format") { ipcParams["format"] = .string(fmt) }
+      if let out = str("output") { ipcParams["output"] = .string(URL(fileURLWithPath: out).standardizedFileURL.path) }
+    case "list_review_marks":
+      ipcMethod = "board.marks"
+      if let cid = str("canvas_id") { ipcParams["canvas"] = .string(cid) }
+      if let bid = str("board_id") { ipcParams["board"] = .string(bid) }
+      if let u = flag("unresolved") { ipcParams["unresolved"] = .bool(u) }
+    case "resolve_review_mark":
+      ipcMethod = "board.mark-resolve"
+      if let mid = str("mark_id") { ipcParams["id"] = .string(mid) }
+      if let res = str("resolution") { ipcParams["resolution"] = .string(res) }
+    default:
+      return encodeError(id: id, code: -32602, message: "Unknown tool: \(name)")
+    }
+
+    do {
+      let reply = try AgentClient.request(method: ipcMethod, workspace: workspace, params: ipcParams, id: requestID, paths: paths)
+      let encoder = JSONEncoder()
+      encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+      let text = String(decoding: try encoder.encode(reply), as: UTF8.self)
+      return encodeResult(id: id, result: [
+        "content": [["type": "text", "text": text]],
+        "isError": reply.error != nil,
+      ])
+    } catch {
+      return encodeResult(id: id, result: [
+        "content": [["type": "text", "text": error.localizedDescription]],
+        "isError": true,
+      ])
+    }
+  }
+
+  private static func encodeResult(id: Any, result: [String: Any]) -> Data {
+    let payload: [String: Any] = ["jsonrpc": "2.0", "id": id, "result": result]
+    return (try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])) ?? Data()
+  }
+
+  private static func encodeError(id: Any, code: Int, message: String) -> Data {
+    let payload: [String: Any] = [
+      "jsonrpc": "2.0",
+      "id": id,
+      "error": ["code": code, "message": message],
+    ]
+    return (try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])) ?? Data()
+  }
+
+  private static func schema(properties: [String: [String: Any]], required: [String] = []) -> [String: Any] {
+    var obj: [String: Any] = ["type": "object", "properties": properties]
+    if !required.isEmpty { obj["required"] = required }
+    return obj
+  }
+
+  static let toolCatalog: [[String: Any]] = [
+    [
+      "name": "list_workspaces",
+      "description": "List active Living Atlas workspaces available over the local Unix socket.",
+      "inputSchema": schema(properties: [:]),
+    ],
+    [
+      "name": "list_canvases",
+      "description": "List all canvases in the active Living Atlas workspace.",
+      "inputSchema": schema(properties: ["workspace": ["type": "string"]]),
+    ],
+    [
+      "name": "create_canvas",
+      "description": "Create a new canvas inside the active Living Atlas workspace.",
+      "inputSchema": schema(properties: [
+        "title": ["type": "string"],
+        "focus": ["type": "boolean"],
+      ], required: ["title"]),
+    ],
+    [
+      "name": "list_boards",
+      "description": "List boards with region bounds, pin status, and layout_warnings (overlaps, gaps, order mismatches, out_of_bounds_cards).",
+      "inputSchema": schema(properties: ["board_id": ["type": "string"]]),
+    ],
+    [
+      "name": "create_board",
+      "description": "Create a structured visual board from Markdown (# modules, ## branches, - [tags] cards, Mermaid blocks, Markdown tables, local images).",
+      "inputSchema": schema(properties: [
+        "title": ["type": "string"],
+        "markdown": ["type": "string"],
+        "canvas_id": ["type": "string"],
+        "new_canvas": ["type": "boolean"],
+        "into_current": ["type": "boolean"],
+        "apply": ["type": "boolean"],
+        "focus": ["type": "boolean"],
+      ], required: ["title", "markdown"]),
+    ],
+    [
+      "name": "sync_board",
+      "description": "Synchronize an existing board with revised Markdown while respecting pinned regions and returning layout_warnings.",
+      "inputSchema": schema(properties: [
+        "board_id": ["type": "string"],
+        "markdown": ["type": "string"],
+        "relayout": ["type": "string", "enum": ["auto", "all", "keep"]],
+        "apply": ["type": "boolean"],
+        "focus": ["type": "boolean"],
+      ], required: ["board_id", "markdown"]),
+    ],
+    [
+      "name": "layout_board",
+      "description": "Tidy and repack board groups with zero overlaps, snapping escaped unpinned child cards back into their parent lanes.",
+      "inputSchema": schema(properties: [
+        "board_id": ["type": "string"],
+        "mode": ["type": "string", "enum": ["auto", "all"]],
+      ], required: ["board_id"]),
+    ],
+    [
+      "name": "move_board_region",
+      "description": "Move and pin a specific board region to exact world coordinates (x, y).",
+      "inputSchema": schema(properties: [
+        "board_id": ["type": "string"],
+        "key": ["type": "string"],
+        "x": ["type": "number"],
+        "y": ["type": "number"],
+      ], required: ["board_id", "key", "x", "y"]),
+    ],
+    [
+      "name": "snapshot_canvas",
+      "description": "Render an offscreen PNG snapshot of the board for visual self-inspection.",
+      "inputSchema": schema(properties: [
+        "canvas_id": ["type": "string"],
+        "output": ["type": "string"],
+        "width": ["type": "integer"],
+      ], required: ["output"]),
+    ],
+    [
+      "name": "export_board",
+      "description": "Export a board as paginated PNG atlas, multi-page PDF booklet, offline interactive HTML, or LLM-ready Markdown engineering spec.",
+      "inputSchema": schema(properties: [
+        "canvas_id": ["type": "string"],
+        "format": ["type": "string", "enum": ["atlas", "pdf", "html", "markdown"]],
+        "output": ["type": "string"],
+      ], required: ["format", "output"]),
+    ],
+    [
+      "name": "list_review_marks",
+      "description": "List meeting review pins (questions, risks, todos, approved decisions) on a board.",
+      "inputSchema": schema(properties: [
+        "canvas_id": ["type": "string"],
+        "board_id": ["type": "string"],
+        "unresolved": ["type": "boolean"],
+      ]),
+    ],
+    [
+      "name": "resolve_review_mark",
+      "description": "Resolve a meeting review pin with an agreed decision.",
+      "inputSchema": schema(properties: [
+        "mark_id": ["type": "string"],
+        "resolution": ["type": "string"],
+      ], required: ["mark_id", "resolution"]),
+    ],
+  ]
+}

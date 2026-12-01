@@ -2,6 +2,30 @@ import AtlasCore
 import SwiftUI
 
 @main
+enum LivingAtlasMain {
+  @MainActor static func main() {
+    if CommandLine.arguments.dropFirst().elementsEqual([BoardOCRWorker.argument]) {
+      do {
+        try BoardOCRWorker.readImage()
+      } catch { exit(EXIT_FAILURE) }
+      return
+    }
+    if CommandLine.arguments.contains("--verify-localizations") {
+      do {
+        guard let resources = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
+        let ui = try AtlasL10n.verifyResources(inside: resources)
+        let core = try CoreL10n.verifyResources(inside: resources)
+        print("LivingAtlas \(ui), AtlasCore \(core) · \(AtlasL10n.Canvas.搜索或执行命令) · \(MapRelation.related_to.label)")
+      } catch {
+        FileHandle.standardError.write(Data("\(error)\n".utf8))
+        exit(EXIT_FAILURE)
+      }
+      return
+    }
+    LivingAtlasApp.main()
+  }
+}
+
 struct LivingAtlasApp: App {
   @StateObject private var session = Session(defaults: launchPreferences())
 
@@ -36,29 +60,41 @@ struct LivingAtlasApp: App {
     .defaultSize(width: initialWindow.width, height: initialWindow.height)
     .commands {
       CanvasHistoryCommands()
-      CommandGroup(replacing: .help) { Button("画布操作帮助") { session.canvasHelp = true } }
-      CommandMenu("画布") {
-        Button("噗噗助手…") { session.assistantShown = true }
+      CommandGroup(replacing: .help) { Button(AtlasL10n.Navigation.画布操作帮助) { session.canvasHelp = true } }
+      CommandMenu(AtlasL10n.Navigation.画布) {
+        DuplicateCanvasButton().disabled(session.store == nil || session.area != .overview)
+        Button(AtlasL10n.Share.menu) { session.openBoardShare() }
+          .keyboardShortcut("e", modifiers: [.shift, .command]).disabled(session.store == nil)
+        Button(session.assistantShown ? AtlasL10n.Collaborator.close : AtlasL10n.Collaborator.open) { session.toggleAssistant() }
           .disabled(session.store == nil)
-          .keyboardShortcut("k", modifiers: [.command, .option])
-        Button("命令面板…") {
-          if session.area != .overview { session.area = .overview }
-          session.commandPalette.toggle()
-        }
-        .disabled(session.store == nil)
-        .keyboardShortcut("k", modifiers: .command)
+          .keyboardShortcut("l", modifiers: .command)
+        Button(AtlasL10n.Collaborator.shortcuts) {
+          session.assistantShown = true
+          session.assistantLocalCommands = true
+        }.disabled(session.store == nil || session.assistantPresentation)
+          .keyboardShortcut("l", modifiers: [.command, .option])
+        Button(AtlasL10n.Navigation.搜索或执行命令) { session.openCanvasPalette() }
+          .disabled(session.store == nil).keyboardShortcut("k", modifiers: .command)
+        Button(session.assistantPresentation ? AtlasL10n.Review.退出投屏 : AtlasL10n.Review.投屏演示) {
+          session.presentationRequest = UUID()
+        }.keyboardShortcut("p", modifiers: [.command, .option]).disabled(session.store == nil || session.area != .overview)
+        Button(AtlasL10n.Navigation.全文检索) { session.openCanvasPalette(fullText: true) }
+          .disabled(session.store == nil).keyboardShortcut("f", modifiers: [.command, .shift])
         Divider()
-        Button("画布操作帮助") { session.canvasHelp = true }
+        Button(AtlasL10n.Navigation.画布操作帮助) { session.canvasHelp = true }
         Divider()
         SmoothCaretMenuItem().defaultAppStorage(session.defaults)
       }
       CommandGroup(replacing: .newItem) {
-        Button("新建 Atlas…") { session.choose(new: true) }.keyboardShortcut("n")
-        Button("打开 Atlas…") { session.choose(new: false) }.keyboardShortcut("o")
+        Button(AtlasL10n.Navigation.新建图谱) { session.showNewAtlas = true }.keyboardShortcut("n")
+        Button(AtlasL10n.Navigation.打开图谱文件夹) { session.choose(new: false) }.keyboardShortcut("o")
       }
       CommandGroup(replacing: .appSettings) {
-        Button("本机 CLI 授权…") { session.agentSettings = true }.disabled(session.store == nil).keyboardShortcut(",", modifiers:[.command,.option])
-        Button("模型设置…") { session.settings = true }.keyboardShortcut(",")
+        Button(AtlasL10n.Navigation.设置) { session.openSettings() }.keyboardShortcut(",")
+        Button(AtlasL10n.Updates.menu) {
+          session.openSettings(.general)
+          session.updater.checkForUpdates(manual: true)
+        }
       }
     }
   }
@@ -66,5 +102,5 @@ struct LivingAtlasApp: App {
 
 private struct SmoothCaretMenuItem: View {
   @AppStorage("writing.smoothCaret") private var enabled = true
-  var body: some View { Toggle("平滑输入光标（笔记与追问）", isOn: $enabled) }
+  var body: some View { Toggle(AtlasL10n.Navigation.平滑输入光标, isOn: $enabled) }
 }

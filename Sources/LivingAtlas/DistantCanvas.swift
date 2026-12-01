@@ -437,7 +437,7 @@ struct DistantCanvas: View {
               .foregroundStyle(AtlasPalette.ink)
               .lineLimit(1)
             if label.count > 1 {
-              Text("附近 " + String(label.count) + " 个入口")
+              Text(AtlasL10n.Canvas.附近张卡片(String(label.count)))
                 .font(.system(size: 10.5))
                 .foregroundStyle(AtlasPalette.umber)
             }
@@ -453,7 +453,7 @@ struct DistantCanvas: View {
           .shadow(color: Color.brown.opacity(0.10), radius: 4, y: 1.5)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("定位入口 " + name)
+        .accessibilityLabel(AtlasL10n.Canvas.定位卡片(name))
         .background(labelBounds)
         .position(label.location)
       }
@@ -478,7 +478,7 @@ struct DistantCanvas: View {
             .shadow(color: Color.brown.opacity(0.11), radius: 4, y: 1.5)
           }
           .buttonStyle(.plain)
-          .accessibilityLabel("定位地域 " + region.title)
+          .accessibilityLabel(AtlasL10n.Canvas.定位分组(region.title))
           .background(labelBounds)
           .position(group.center)
         } else {
@@ -488,7 +488,7 @@ struct DistantCanvas: View {
           } label: {
             HStack(spacing: 5) {
               Circle().fill(style.stroke).frame(width: 6, height: 6)
-              Text(group.regions[0].title + " 等" + String(group.regions.count) + "处")
+              Text(group.regions[0].title + AtlasL10n.Canvas.等处(String(group.regions.count)))
                 .font(AtlasTypeface.reading.font(12).weight(.medium))
                 .foregroundStyle(style.badgeInk)
                 .lineLimit(1)
@@ -498,7 +498,7 @@ struct DistantCanvas: View {
           .menuIndicator(.hidden)
           .buttonStyle(AtlasMenuButtonStyle(compact: true, capsule: true, borderColor: style.stroke.opacity(0.45)))
           .fixedSize()
-          .accessibilityLabel(String(group.regions.count) + " 个地域")
+          .accessibilityLabel(AtlasL10n.Groups.groupCount(group.regions.count))
           .background(labelBounds)
           .position(group.center)
         }

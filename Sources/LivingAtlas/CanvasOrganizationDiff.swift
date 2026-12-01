@@ -47,12 +47,12 @@ struct CanvasOrganizationPreview: Equatable {
 
     var summaryText: String {
       var parts: [String] = []
-      if moves > 0 { parts.append("移动 \(moves)") }
-      if relations > 0 { parts.append("关系 \(relations)") }
-      if additions > 0 { parts.append("新入口 \(additions)") }
-      if removals > 0 { parts.append("移出 \(removals)") }
-      if rewrites > 0 { parts.append("修订 \(rewrites)") }
-      return parts.isEmpty ? "未勾选修改" : parts.joined(separator: " · ")
+      if moves > 0 { parts.append(AtlasL10n.Canvas.移动("\(moves)")) }
+      if relations > 0 { parts.append(AtlasL10n.Canvas.关系("\(relations)")) }
+      if additions > 0 { parts.append(AtlasL10n.Canvas.新增张卡片("\(additions)")) }
+      if removals > 0 { parts.append(AtlasL10n.Canvas.移出("\(removals)")) }
+      if rewrites > 0 { parts.append(AtlasL10n.Canvas.修订("\(rewrites)")) }
+      return parts.isEmpty ? AtlasL10n.Canvas.未勾选修改 : parts.joined(separator: " · ")
     }
   }
 
@@ -156,7 +156,7 @@ struct CanvasOrganizationOverlay: View {
         let dist = hypot(q.x - p.x, q.y - p.y)
         let lift = min(34, max(14, dist * 0.16))
         let mid = CGPoint(x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 - lift * 0.5)
-        let label = MapRelation(rawValue: edit.relation ?? "")?.label ?? "新关系"
+        let label = MapRelation(rawValue: edit.relation ?? "")?.label ?? AtlasL10n.Canvas.新关系
         return RelationBadge(id: edit.id, label: label, point: mid, focused: preview.focusedEditID == edit.id)
       }
 
@@ -167,7 +167,7 @@ struct CanvasOrganizationOverlay: View {
         let screenOrigin = project(CGPoint(x: wx, y: wy))
         let w = max(160, 250 * zoom)
         let h = max(78, 118 * zoom)
-        let title = preview.plan.scope.objects.first { $0.id == edit.target }?.title ?? "共享入口"
+        let title = preview.plan.scope.objects.first { $0.id == edit.target }?.title ?? AtlasL10n.Canvas.引用卡片
         let regionTitle = edit.region.flatMap { id in preview.plan.scope.regions.first { $0.id == id }?.title }
         return GhostAddition(
           id: edit.id,
@@ -301,7 +301,7 @@ struct CanvasOrganizationOverlay: View {
               Image(systemName: "plus.circle.fill")
                 .font(.system(size: 10.5))
                 .foregroundStyle(AtlasPalette.blueInk)
-              Text(ghost.regionTitle.map { "新入口 · " + $0 } ?? "新增共享入口")
+              Text(ghost.regionTitle.map { AtlasL10n.Canvas.新卡片($0) } ?? AtlasL10n.Canvas.添加引用卡片)
                 .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(AtlasPalette.blueInk)
             }
@@ -331,7 +331,7 @@ struct CanvasOrganizationOverlay: View {
             Image(systemName: "sparkles")
               .font(.system(size: 9.5, weight: .semibold))
               .foregroundStyle(badge.focused ? Color.white : AtlasPalette.gold)
-            Text("新关系 · " + badge.label)
+            Text(AtlasL10n.Canvas.新关系2(badge.label))
               .font(AtlasTypeface.reading.font(12).weight(.medium))
               .foregroundStyle(badge.focused ? Color.white : AtlasPalette.ink)
           }
@@ -373,11 +373,11 @@ struct CanvasOrganizationControlBar: View {
       if showDetails {
         VStack(alignment: .leading, spacing: 6) {
           HStack {
-            Text("逐项勾选修改明细")
+            Text(AtlasL10n.Canvas.逐项勾选修改明细)
               .font(AtlasTypeface.reading.font(13.5).weight(.medium))
               .foregroundStyle(AtlasPalette.ink)
             Spacer()
-            Button(preview.selectedEditIDs.count == preview.plan.edits.count ? "全部取消" : "全选") {
+            Button(preview.selectedEditIDs.count == preview.plan.edits.count ? AtlasL10n.Canvas.全部取消 : AtlasL10n.Canvas.全选) {
               withAnimation(AtlasMotion.layout(reduceMotion)) {
                 if preview.selectedEditIDs.count == preview.plan.edits.count {
                   preview.selectedEditIDs.removeAll()
@@ -393,7 +393,7 @@ struct CanvasOrganizationControlBar: View {
               ForEach(preview.plan.edits) { edit in
                 let checked = preview.selectedEditIDs.contains(edit.id)
                 let focused = preview.focusedEditID == edit.id
-                let targetTitle = preview.plan.scope.objects.first { $0.id == edit.target }?.title ?? "入口"
+                let targetTitle = preview.plan.scope.objects.first { $0.id == edit.target }?.title ?? AtlasL10n.Canvas.卡片
                 HStack(alignment: .top, spacing: 8) {
                   Toggle("", isOn: Binding(
                     get: { checked },
@@ -463,7 +463,7 @@ struct CanvasOrganizationControlBar: View {
       HStack(spacing: 10) {
         TaskCompanion(pose: .discovery, size: 32)
         VStack(alignment: .leading, spacing: 2) {
-          Text(preview.plan.summary.isEmpty ? "画布整理对照预览" : preview.plan.summary)
+          Text(preview.plan.summary.isEmpty ? AtlasL10n.Canvas.画布整理对照预览 : preview.plan.summary)
             .font(AtlasTypeface.reading.font(14).weight(.medium))
             .foregroundStyle(AtlasPalette.ink)
             .lineLimit(1)
@@ -473,11 +473,11 @@ struct CanvasOrganizationControlBar: View {
         }
         Spacer(minLength: 8)
         HStack(spacing: 3) {
-          Button("整理前") {
+          Button(AtlasL10n.Canvas.整理前) {
             withAnimation(AtlasMotion.layout(reduceMotion)) { preview.showingAfter = false }
           }
           .buttonStyle(PaperButton(primary: !preview.showingAfter, compact: true))
-          Button("提案效果") {
+          Button(AtlasL10n.Canvas.提案效果) {
             withAnimation(AtlasMotion.layout(reduceMotion)) { preview.showingAfter = true }
           }
           .buttonStyle(PaperButton(primary: preview.showingAfter, compact: true))
@@ -485,18 +485,18 @@ struct CanvasOrganizationControlBar: View {
         Button {
           withAnimation(AtlasMotion.surface(reduceMotion)) { showDetails.toggle() }
         } label: {
-          Label("明细 (\(preview.selectedEditIDs.count)/\(preview.plan.edits.count))",
+          Label(AtlasL10n.Canvas.明细("\(preview.selectedEditIDs.count)", "\(preview.plan.edits.count)"),
                 systemImage: showDetails ? "chevron.down" : "chevron.up")
         }
         .buttonStyle(AtlasChipButtonStyle(emphasized: showDetails))
 
         Rectangle().fill(AtlasPalette.line.opacity(0.38)).frame(width: 0.75, height: 18)
 
-        Button("整理面板", action: onReturnToDesk)
+        Button(AtlasL10n.Canvas.整理面板, action: onReturnToDesk)
           .buttonStyle(AtlasChipButtonStyle())
-        Button("放弃", action: onAbandon)
+        Button(AtlasL10n.Canvas.放弃, action: onAbandon)
           .buttonStyle(PaperButton(compact: true))
-        Button("应用选中修改", action: onApply)
+        Button(AtlasL10n.Canvas.应用选中修改, action: onApply)
           .buttonStyle(PaperButton(primary: true, compact: true))
           .disabled(preview.selectedEditIDs.isEmpty)
       }

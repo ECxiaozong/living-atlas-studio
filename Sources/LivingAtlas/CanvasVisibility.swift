@@ -84,7 +84,7 @@ import Foundation
       worldBounds = worldBounds.union(CGRect(origin: region.frame.origin, size: worldSize))
     }
     entries = map.entries
-    edges = map.edges
+    edges = map.edges + map.citationEdges
     var endpointBounds: [String: CGRect] = [:]
     for (index, entry) in entries.enumerated() {
       let bounds: CGRect

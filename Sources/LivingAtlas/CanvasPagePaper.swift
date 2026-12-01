@@ -3,119 +3,6 @@ import AtlasCore
 import PDFKit
 import SwiftUI
 
-struct CanvasPagePicker: View {
-  let document: PDFDocument
-  let file: AtlasPDF
-  let place: ([Int]) -> Void
-  let book: () -> Void
-  @Environment(\.dismiss) private var dismiss
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @ViewState private var picked: Set<Int> = [0]
-  @ViewState private var hovered: Int?
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      HStack(spacing: 8) {
-        AtlasKindBadge(kind: .pdf)
-        Text(file.title)
-          .font(AtlasTypeface.reading.font(20).weight(.medium))
-          .foregroundStyle(AtlasPalette.ink)
-          .lineLimit(1)
-        Spacer()
-        Text("共 " + String(document.pageCount) + " 页")
-          .font(.system(size: 11.5))
-          .foregroundStyle(AtlasPalette.umber)
-      }
-      PaperRule()
-      ScrollView {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 12)], spacing: 12) {
-          ForEach(0..<document.pageCount, id: \.self) { index in
-            if let page = document.page(at: index) {
-              let number = String(index + 1)
-              let label = page.label.flatMap { $0 != number ? $0 : nil }
-              let title = label.map { "第 " + number + " 张 · 页码 " + $0 } ?? "第 " + number + " 页"
-              let selected = picked.contains(index)
-              let isHovered = hovered == index
-              Button {
-                if NSEvent.modifierFlags.contains(.command) {
-                  if picked.contains(index) { picked.remove(index) } else { picked.insert(index) }
-                } else { picked = [index] }
-              } label: {
-                VStack(spacing: 7) {
-                  ZStack(alignment: .topTrailing) {
-                    Image(nsImage: page.thumbnail(of: CGSize(width: 180, height: 220), for: .cropBox))
-                      .resizable()
-                      .scaledToFit()
-                      .frame(height: 116)
-                      .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-                      .overlay {
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                          .strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.6)
-                      }
-                      .shadow(color: Color(red: 0.22, green: 0.17, blue: 0.11).opacity(0.10), radius: 3, y: 1.5)
-                    if selected {
-                      Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(AtlasPalette.blueInk)
-                        .background(Circle().fill(AtlasPalette.paper).padding(1.5))
-                        .offset(x: 5, y: -5)
-                    }
-                  }
-                  Text(title)
-                    .font(.system(size: 11.5, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? AtlasPalette.blueInk : AtlasPalette.ink.opacity(0.84))
-                    .lineLimit(1)
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity)
-                .background(
-                  selected
-                    ? AtlasPalette.blueInk.opacity(0.07)
-                    : (isHovered ? AtlasPalette.paperInset.opacity(0.95) : AtlasPalette.paperInset.opacity(0.55)),
-                  in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                )
-                .overlay {
-                  RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(
-                      selected
-                        ? AtlasPalette.blueInk.opacity(0.88)
-                        : AtlasPalette.line.opacity(isHovered ? 0.72 : 0.42),
-                      lineWidth: selected ? 1.6 : 0.75
-                    )
-                }
-                .animation(AtlasMotion.micro(reduceMotion), value: selected)
-                .animation(AtlasMotion.micro(reduceMotion), value: isHovered)
-              }
-              .buttonStyle(.plain)
-              .onHover { hovered = $0 ? index : (hovered == index ? nil : hovered) }
-              .accessibilityLabel(title)
-              .accessibilityValue(selected ? "已选" : "")
-            }
-          }
-        }.padding(4)
-      }
-      PaperRule()
-      HStack(spacing: 10) {
-        Button("放整本书", action: book)
-          .buttonStyle(PaperButton())
-        Text("按住 ⌘ 点击可多选")
-          .font(.system(size: 11.5))
-          .foregroundStyle(AtlasPalette.umber.opacity(0.85))
-        Spacer()
-        Button("取消") { dismiss() }
-          .buttonStyle(AtlasChipButtonStyle())
-        Button("放到画布") { place(picked.sorted()) }
-          .buttonStyle(PaperButton(primary: true))
-          .disabled(picked.isEmpty)
-          .keyboardShortcut(.defaultAction)
-      }
-    }
-    .padding(22)
-    .frame(width: 520, height: 392)
-    .background(AtlasPalette.paper)
-  }
-}
 
 /// PDFKit supplies text hit testing, system copy and accessibility. Its display
 /// document contains just the selected page. Anchors are captured against the original.
@@ -123,6 +10,7 @@ struct CanvasPageSurface: NSViewRepresentable {
   let file: AtlasPDF
   let page: CanvasPDFPage
   let store: AtlasStore
+  var placementID: String? = nil
   var highlight: PDFAnchor?
   var region: CGRect?
   var markRevision: Int
@@ -180,7 +68,13 @@ struct CanvasPageSurface: NSViewRepresentable {
         scroll.verticalScrollElasticity = .none; scroll.horizontalScrollElasticity = .none
       }
     }
-    override func scrollWheel(with event: NSEvent) { panCanvas?(event.scrollingDeltaX, event.scrollingDeltaY) }
+    override func scrollWheel(with event: NSEvent) {
+      switch CanvasWheelRouting.Motion(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+        precise: event.hasPreciseScrollingDeltas, flags: event.modifierFlags) {
+      case let .pan(x, y): panCanvas?(x, y)
+      case let .zoom(factor): magnifyCanvas?(factor, event.locationInWindow)
+      }
+    }
     override func magnify(with event: NSEvent) { magnifyCanvas?(1 + event.magnification, event.locationInWindow) }
     override func hitTest(_ point: NSPoint) -> NSView? {
       let hit = super.hitTest(point)
@@ -225,6 +119,7 @@ struct CanvasPageSurface: NSViewRepresentable {
   }
   func makeNSView(context: Context) -> Surface {
     let view = Surface()
+    context.environment.canvasTextCoordinates?.register(view, at: placementID)
     view.setAccessibilityIdentifier("canvas.reader.pdf")
     view.displayMode = .singlePage; view.displayBox = .cropBox; view.displaysPageBreaks = false
     view.pageShadowsEnabled = false; view.autoScales = false; view.backgroundColor = .white
@@ -233,7 +128,7 @@ struct CanvasPageSurface: NSViewRepresentable {
     do {
       let source = try store.readablePDF(file)
       guard let original = source.page(at: page.index), let copy = original.copy() as? PDFPage else {
-        throw AtlasStoreError.invalid("无法显示冻结的 PDF 页。")
+        throw AtlasStoreError.invalid(AtlasL10n.Canvas.无法显示冻结的PDF页)
       }
       let display = PDFDocument(); display.insert(copy, at: 0)
       view.source = source; view.pinned = copy; view.metadata = page; view.document = display
@@ -267,6 +162,17 @@ struct CanvasPageSurface: NSViewRepresentable {
       }
     }
   }
+  static func dismantleNSView(_ view: Surface, coordinator: ()) {
+    if let observer = view.observer { NotificationCenter.default.removeObserver(observer) }
+    view.observer = nil
+    view.selectionChanged = nil
+    view.regionChanged = nil
+    view.panCanvas = nil
+    view.magnifyCanvas = nil
+    view.document = nil
+    view.source = nil
+  }
+
 }
 
 struct CanvasPageThumbnail: View {
@@ -274,27 +180,34 @@ struct CanvasPageThumbnail: View {
   let meta: CanvasPDFPage
   let store: AtlasStore
   let revision: Int
-  @Environment(\.displayScale) private var scale
+  @Environment(\.canvasPreviews) private var cache
   @ViewState private var image: NSImage?
-  private static let cache: NSCache<NSString, NSImage> = {
-    let c = NSCache<NSString, NSImage>(); c.totalCostLimit = 24*1024*1024; return c
-  }()
+
   var body: some View {
-    GeometryReader { proxy in
-      let pixels = max(64, min(1200, Int(ceil(proxy.size.width*scale/64))*64))
-      let key = file.versionID + "." + String(meta.index) + "." + String(pixels) + "." + String(revision)
-      Group {
-        if let image { Image(nsImage: image).resizable().scaledToFit() } else { Color.white }
-      }.frame(maxWidth: .infinity, maxHeight: .infinity).task(id: key) {
-        if let cached = Self.cache.object(forKey: key as NSString) { image = cached; return }
-        guard let doc = try? store.readablePDF(file), let pg = doc.page(at: meta.index) else { return }
-        if let marks = try? store.pdfMarkLayers(for: file, in: doc) { for (p,m) in marks where p === pg { pg.addAnnotation(m) } }
-        let width = min(CGFloat(pixels), 1200 * meta.width/meta.height)
-        let height = width*meta.height/meta.width
-        let rendered = pg.thumbnail(of: CGSize(width: width, height: height), for: .cropBox)
-        Self.cache.setObject(rendered, forKey: key as NSString, cost: Int(width*height*4))
-        image = rendered
+    let key = "page." + meta.version + "." + String(meta.index) + "." + String(revision)
+    Group {
+      if let image { Image(nsImage: image).resizable().scaledToFit() }
+      else { Color.white }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .task(id: key) {
+      if let cached: NSImage = cache?.value(for: key) { image = cached; return }
+      let work = Task.detached(priority: .utility) { () -> (NSImage, Int)? in
+        guard !Task.isCancelled, let doc = try? store.readablePDF(file),
+          let page = doc.page(at: meta.index) else { return nil }
+        if let marks = try? store.pdfMarkLayers(for: file, in: doc) {
+          for (sheet, mark) in marks where sheet === page { page.addAnnotation(mark) }
+        }
+        guard !Task.isCancelled else { return nil }
+        let width = min(448, 448 * meta.width / meta.height)
+        let height = width * meta.height / meta.width
+        let thumbnail = page.thumbnail(of: CGSize(width: width, height: height), for: .cropBox)
+        return (thumbnail, Int(ceil(width) * ceil(height)) * 4)
       }
+      let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+      guard !Task.isCancelled, let (thumbnail, bytes) = result else { return }
+      cache?.insert(thumbnail, for: key, cost: bytes)
+      image = thumbnail
     }
   }
 }

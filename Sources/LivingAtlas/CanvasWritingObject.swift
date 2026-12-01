@@ -11,19 +11,28 @@ struct CanvasWritingState: Codable, Equatable {
   static func positionPrefix(_ placement: String) -> String { "placement." + placement + "." }
 }
 
-struct CanvasWritingObject: View {
+struct CanvasWritingObject: View, Equatable {
   let store: AtlasStore
   let itemID: String
   let placementID: String
+  var zoom: Double = 1
   var editorFocus: CanvasEditorFocus? = nil
   var addSelection: ((String,[WritingSelection]) -> Void)? = nil
   var onSelectText: (() -> Void)? = nil
   var onInteraction: (Bool) -> Void = { _ in }
   var onQuestion: (String) -> Void = { _ in }
+  // Camera ticks only reposition this reader. Its own editor, selection and
+  // document publishers still drive local updates.
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.store === rhs.store && lhs.itemID == rhs.itemID && lhs.placementID == rhs.placementID
+      && lhs.zoom == rhs.zoom && lhs.editorFocus === rhs.editorFocus
+      && (lhs.addSelection == nil) == (rhs.addSelection == nil)
+  }
+
   var body: some View {
     WritingDesk(
       store: store, onQuestion: onQuestion, canvasItemID: itemID,
-      placementID: placementID, editorFocus: editorFocus, addSelection: addSelection, onSelectText: onSelectText, onInteraction: onInteraction
+      placementID: placementID, canvasZoom: zoom, editorFocus: editorFocus, addSelection: addSelection, onSelectText: onSelectText, onInteraction: onInteraction
     )
     .id(placementID + "." + itemID)
   }
@@ -160,10 +169,11 @@ struct CanvasSourceEditor: NSViewRepresentable {
     field.isAutomaticDashSubstitutionEnabled = false
     field.isAutomaticTextReplacementEnabled = false
     if let ink = AtlasTheme.current.nativeColor(.ink) { field.textColor = ink }
+    field.insertionPointColor = NSColor(calibratedRed: 0.145, green: 0.329, blue: 0.431, alpha: 1)
     field.font = AtlasTypeface.code.native(14)
     field.drawsBackground = false
     field.textContainerInset = NSSize(width: 7, height: 7)
-    field.setAccessibilityLabel("编辑原文")
+    field.setAccessibilityLabel(AtlasL10n.Canvas.编辑原文)
     scroll.drawsBackground = false
     field.delegate = context.coordinator
     field.localUndo.didReplay = { [weak field, weak coordinator = context.coordinator] in

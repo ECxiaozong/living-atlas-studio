@@ -7,6 +7,7 @@ struct AtlasSearchPanel: View {
   let onOpen: (AtlasSearchSource) -> Void
   let onAsk: (String) -> Void
   var allowsRelationQuestion = false
+  var initialQuery = ""
   @EnvironmentObject private var s: Session
   @Environment(\.dismiss) private var dismiss
   @ViewState private var query = ""
@@ -34,35 +35,86 @@ struct AtlasSearchPanel: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        TaskCompanion(pose: busy ? .working : (source != nil ? .discovery : .exploring), size: 40)
-        Text("搜索图谱").font(AtlasTypeface.reading.font(21).weight(.medium)).foregroundStyle(AtlasPalette.ink)
+      HStack(spacing: 10) {
+        AtlasCompassEmblem(size: 36, icon: "magnifyingglass")
+        Text(AtlasL10n.Organize.搜索图谱).font(AtlasTypeface.reading.font(21).weight(.medium)).foregroundStyle(AtlasPalette.ink)
         Spacer()
-        Button("关闭") { dismiss() }.buttonStyle(PaperButton(compact: true)).keyboardShortcut(.cancelAction)
+        Button(AtlasL10n.Organize.关闭) { dismiss() }.buttonStyle(PaperButton(compact: true)).keyboardShortcut(.cancelAction)
       }
       PaperRule()
+      // Archival recessed search bar
       HStack(spacing: 8) {
-        Image(systemName: "magnifyingglass").foregroundStyle(AtlasPalette.umber)
-        TextField("搜索文字、代码或记得的关系", text: $query).textFieldStyle(.roundedBorder).focused($focused)
-          .accessibilityIdentifier("atlas.search.query").accessibilityLabel("搜索文字、代码或记得的关系")
+        Image(systemName: "magnifyingglass")
+          .font(.system(size: 13, weight: .medium))
+          .foregroundStyle(AtlasPalette.umber)
+        TextField(AtlasL10n.Organize.搜索文字, text: $query)
+          .textFieldStyle(.plain)
+          .font(AtlasTypeface.reading.font(14))
+          .focused($focused)
+          .accessibilityIdentifier("atlas.search.query").accessibilityLabel(AtlasL10n.Organize.搜索文字)
           .onSubmit { run(semantic: false) }
         if busy { ProgressView().controlSize(.small) }
-        Button("自然语言找回") { run(semantic: true) }
+        Button(AtlasL10n.Organize.用模型查找) { run(semantic: true) }
           .buttonStyle(PaperButton(primary: true, compact: true))
           .disabled(
             profile == nil || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }
-      HStack(spacing: 12) {
-        Picker("范围", selection: $kind) {
-          Text("全部来源").tag(nil as AtlasSearchKind?)
-          ForEach(AtlasSearchKind.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
-        }.frame(maxWidth: 220)
-        Toggle("含历史版本", isOn: $history)
-        Toggle("含回收内容", isOn: $trash)
+      .padding(.horizontal, 12)
+      .padding(.vertical, 8)
+      .background(AtlasPalette.paperInset.opacity(0.84), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 9, style: .continuous)
+          .strokeBorder(
+            focused ? AtlasPalette.gold.opacity(0.75) : AtlasPalette.line.opacity(0.55),
+            lineWidth: focused ? 1.2 : 0.85
+          )
+      }
+
+      // Archival filter chips strip (eliminates bare macOS blue Picker & gray Toggle boxes)
+      HStack(spacing: 8) {
+        Menu {
+          Button(AtlasL10n.Organize.全部来源) { kind = nil }
+          Divider()
+          ForEach(AtlasSearchKind.allCases, id: \.self) { k in
+            Button(k.label) { kind = k }
+          }
+        } label: {
+          AtlasMenuPillLabel(title: AtlasL10n.Organize.searchScope(kind?.label ?? AtlasL10n.Organize.全部来源), compact: true)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(AtlasMenuButtonStyle(compact: true))
+        .fixedSize()
+        .accessibilityLabel(AtlasL10n.Organize.范围2)
+
+        Button { history.toggle() } label: {
+          HStack(spacing: 5) {
+            Image(systemName: history ? "checkmark.circle.fill" : "circle")
+              .font(.system(size: 11))
+              .foregroundStyle(history ? AtlasPalette.blueInk : AtlasPalette.umber.opacity(0.6))
+            Text(AtlasL10n.Organize.含历史版本)
+          }
+        }
+        .buttonStyle(AtlasChipButtonStyle(emphasized: history))
+        .accessibilityLabel(AtlasL10n.Organize.含历史版本)
+        .accessibilityValue(history ? AtlasL10n.Organize.已开启 : AtlasL10n.Organize.已关闭)
+
+        Button { trash.toggle() } label: {
+          HStack(spacing: 5) {
+            Image(systemName: trash ? "checkmark.circle.fill" : "circle")
+              .font(.system(size: 11))
+              .foregroundStyle(trash ? AtlasPalette.blueInk : AtlasPalette.umber.opacity(0.6))
+            Text(AtlasL10n.Organize.含回收内容)
+          }
+        }
+        .buttonStyle(AtlasChipButtonStyle(emphasized: trash))
+        .accessibilityLabel(AtlasL10n.Organize.含回收内容)
+        .accessibilityValue(trash ? AtlasL10n.Organize.已开启 : AtlasL10n.Organize.已关闭)
+
         Spacer()
         Menu {
-          Button("重建本地索引") { rebuild() }
-          Button("恢复已排除的对象") {
+          Button(AtlasL10n.Organize.重建本地索引) { rebuild() }
+          Button(AtlasL10n.Organize.恢复已排除的内容) {
             do {
               try store.excludeSearchObject(nil)
               run(semantic: false)
@@ -74,24 +126,80 @@ struct AtlasSearchPanel: View {
         .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasChipButtonStyle()).fixedSize()
       }.font(.system(size: 12.5))
       if let profile {
-        Toggle("允许将候选片段发至 " + profile.serviceLabel + " 重排", isOn: $sendCandidates).font(.callout)
+        Text(AtlasL10n.Organize.使用模型查找时(profile.serviceLabel))
+          .font(.caption).foregroundStyle(AtlasPalette.umber)
+        Button { sendCandidates.toggle() } label: {
+          HStack(spacing: 6) {
+            Image(systemName: sendCandidates ? "checkmark.square.fill" : "square")
+              .font(.system(size: 12))
+              .foregroundStyle(sendCandidates ? AtlasPalette.blueInk : AtlasPalette.umber.opacity(0.65))
+            Text(AtlasL10n.Organize.允许读取匹配标题和片段(profile.serviceLabel))
+              .font(.system(size: 12))
+              .foregroundStyle(AtlasPalette.umber)
+          }
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(sendCandidates ? AtlasL10n.Organize.已开启 : AtlasL10n.Organize.已关闭)
       } else {
-        Text("本地检索可用。在模型设置中连接服务后可使用自然语言找回。").font(.callout)
+        Text(AtlasL10n.Organize.输入即可在本机搜索)
+          .font(.system(size: 12)).foregroundStyle(AtlasPalette.umber)
       }
       HSplitView {
-        List(items, selection: $selected) { hit in
-          VStack(alignment: .leading, spacing: 3) {
-            Text(hit.title).font(AtlasTypeface.reading.font(14).weight(.medium)).lineLimit(1)
-            Text(hit.kind.label + " · 版本 " + String(hit.ordinal) + " · " + hit.reason).font(
-              .system(size: 11)
-            ).foregroundStyle(AtlasPalette.umber).lineLimit(2)
-            Text(hit.preview).font(AtlasTypeface.reading.font(12.5)).foregroundStyle(AtlasPalette.ink.opacity(0.8)).lineLimit(2)
-          }.padding(.vertical, 4).listRowBackground(Color.clear).tag(hit.id)
-        }.scrollContentBackground(.hidden).frame(minWidth: 270)
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 6) {
+            ForEach(items) { hit in
+              let isSelected = selected == hit.id
+              Button {
+                selected = hit.id
+              } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                  Text(hit.title)
+                    .font(AtlasTypeface.reading.font(14).weight(.medium))
+                    .foregroundStyle(AtlasPalette.ink)
+                    .lineLimit(1)
+                  Text(hit.kind.label + AtlasL10n.Organize.版本2(String(hit.ordinal), hit.reason))
+                    .font(.system(size: 11))
+                    .foregroundStyle(AtlasPalette.umber)
+                    .lineLimit(2)
+                  Text(hit.preview)
+                    .font(AtlasTypeface.reading.font(12.5))
+                    .foregroundStyle(AtlasPalette.ink.opacity(0.80))
+                    .lineLimit(2)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                  isSelected ? AtlasPalette.blueInk.opacity(0.09) : AtlasPalette.paperInset.opacity(0.35),
+                  in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .overlay {
+                  RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(
+                      isSelected ? AtlasPalette.blueInk.opacity(0.36) : AtlasPalette.line.opacity(0.26),
+                      lineWidth: isSelected ? 1.0 : 0.65
+                    )
+                }
+                .overlay(alignment: .leading) {
+                  if isSelected {
+                    RoundedRectangle(cornerRadius: 2)
+                      .fill(AtlasPalette.gold)
+                      .frame(width: 3)
+                      .padding(.vertical, 6)
+                  }
+                }
+              }
+              .buttonStyle(.plain)
+            }
+          }
+          .padding(.trailing, 8)
+          .padding(.vertical, 2)
+        }
+        .frame(minWidth: 270)
         VStack(alignment: .leading, spacing: 8) {
           if let source {
             Text(source.hit.title).font(AtlasTypeface.reading.font(16).weight(.medium))
-            Text("版本 " + String(source.hit.ordinal) + " · " + source.hit.kind.label)
+            Text(AtlasL10n.Organize.版本3(String(source.hit.ordinal), source.hit.kind.label))
               .font(.system(size: 11.5))
               .foregroundStyle(AtlasPalette.umber)
             ScrollView {
@@ -108,7 +216,7 @@ struct AtlasSearchPanel: View {
                 .strokeBorder(AtlasPalette.line.opacity(0.36), lineWidth: 0.7)
             }
             HStack(spacing: 8) {
-              Button("打开来源") {
+              Button(AtlasL10n.Organize.打开来源) {
                 do {
                   let read = try store.searchSource(source.hit, scope: scope)
                   dismiss()
@@ -117,7 +225,7 @@ struct AtlasSearchPanel: View {
               }
               .buttonStyle(PaperButton(compact: true))
               if source.hit.kind != .topic {
-                Button("引用此段追问") {
+                Button(AtlasL10n.Organize.引用此段追问) {
                   do {
                     let id = try store.searchReference(source.hit, scope: scope)
                     dismiss()
@@ -129,27 +237,27 @@ struct AtlasSearchPanel: View {
                   "atlas.search.ask")
               }
               Menu {
-                Button("在此图谱的搜索中排除此对象") {
+                Button(AtlasL10n.Organize.在此图谱的搜索中排除此内容) {
                   do {
                     try store.excludeSearchObject(source.hit.objectID)
                     run(semantic: false)
                   } catch { status = error.localizedDescription }
                 }
               } label: {
-                Image(systemName: "ellipsis.circle")
-              }
+                AtlasMenuPillLabel(title: AtlasL10n.Organize.管理来源, icon: "ellipsis.circle", compact: true)
+              }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasMenuButtonStyle(compact: true))
             }
             if allowsRelationQuestion && source.hit.kind == .relation {
-              Button("结合两端依据提问") {
+              Button(AtlasL10n.Organize.结合两端依据提问) {
                 do {
                   let reference = try store.searchRelationReference(source.hit, scope: scope)
                   dismiss()
                   onAsk(reference)
                 } catch { status = error.localizedDescription }
-              }
+              }.buttonStyle(PaperButton(compact: true))
             }
           } else {
-            Text("选择结果以核对原文").foregroundStyle(.secondary)
+            Color.clear.accessibilityHidden(true)
           }
         }.padding(8).frame(
           minWidth: 230, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -158,10 +266,10 @@ struct AtlasSearchPanel: View {
         Text(status).font(.caption).lineLimit(2)
         Spacer()
         if items != local {
-          Button("查看本地结果") {
+          Button(AtlasL10n.Organize.查看本地结果) {
             replace(local)
-            status = "本地词法结果"
-          }
+            status = AtlasL10n.Organize.本地词法结果
+          }.buttonStyle(AtlasChipButtonStyle())
         }
       }
     }.padding(18).paperSheet().frame(
@@ -171,6 +279,7 @@ struct AtlasSearchPanel: View {
       focused = true
       do {
         index = try AtlasSearchIndex(store: store)
+        query = initialQuery
         sendCandidates = try profile.map(store.maySendSearchSnippets(to:)) ?? false
       } catch {
         status = error.localizedDescription
@@ -257,9 +366,9 @@ struct AtlasSearchPanel: View {
         try Task.checkCancellation()
         local = initial
         replace(initial)
-        status = "本地匹配 " + String(initial.count) + " 项"
+        status = initial.isEmpty ? AtlasL10n.Organize.当前范围没有匹配结果 : AtlasL10n.Organize.本地匹配项(String(initial.count))
         guard semantic, let profile else { return }
-        status = "已显示本地匹配，正在等待模型…"
+        status = AtlasL10n.Organize.已显示本地匹配
         while s.active.count >= 2 { try await Task.sleep(nanoseconds: 200_000_000) }
         try Task.checkCancellation()
         let reservation = "search-" + UUID().uuidString
@@ -267,7 +376,7 @@ struct AtlasSearchPanel: View {
         defer { s.active.remove(reservation) }
         let key = try Credentials.read(profile)
         try Task.checkCancellation()
-        status = "正在扩展描述…"
+        status = AtlasL10n.Organize.正在扩展描述
         let result = try await index.refine(
           q, scope: sc, local: initial,
           maySendSnippets: {
@@ -296,14 +405,14 @@ struct AtlasSearchPanel: View {
   {
     try Task.checkCancellation()
     if budget > 512, try !store.maySendSearchSnippets(to: profile) {
-      throw AtlasStoreError.invalid("候选发送权限已关闭。")
+      throw AtlasStoreError.invalid(AtlasL10n.Organize.候选发送权限已关闭)
     }
     let packet = try profile.prepare(question: prompt, materials: [], maxOutputTokens: budget)
     var output = ""
     try await profile.stream(prepared: packet, key: key) { delta in
       try Task.checkCancellation()
       guard output.utf8.count + delta.utf8.count <= 65536 else {
-        throw AtlasStoreError.invalid("模型结果过长。")
+        throw AtlasStoreError.invalid(AtlasL10n.Organize.模型结果过长)
       }
       output += delta
     }

@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 /// A region is a placement container. Several independent regions can display one topic.
-public struct CanvasRegion: Identifiable, Equatable, Sendable {
+public struct CanvasRegion: Identifiable, Equatable, Codable, Sendable {
   public let id, viewID, title: String
   public let topicID, parentID: String?
   public let frame: CGRect
@@ -15,7 +15,7 @@ extension MapEntry {
   public var regionID: String? { topic }
 }
 
-private typealias Fields = [String: Any]
+typealias Fields = [String: Any]
 
 private func json(_ value: Any) throws -> String {
   String(
@@ -23,14 +23,23 @@ private func json(_ value: Any) throws -> String {
       withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed]), as: UTF8.self)
 }
 
-private enum RegionTable: String {
-  case region, placement, topic, topic_membership, workspace_settings, semantic_relation
+enum RegionTable: String {
+  case region, placement, topic, topic_membership, workspace_settings, semantic_relation, content_node, canvas_view
 
   var idKey: String { self == .workspace_settings ? "key" : "id" }
-  var revision: String { self == .placement ? "layout_revision" : "revision" }
+  var revision: String {
+    switch self {
+    case .canvas_view: "state_revision"
+    case .placement: "layout_revision"
+    case .content_node: "content_revision"
+    default: "revision"
+    }
+  }
   var columns: Set<String> {
     switch self {
+    case .canvas_view: ["id", "title"]
     case .semantic_relation: ["current_version_id", "deleted_at"]
+    case .content_node: ["title", "current_version_id", "deleted_at"]
     case .region:
       ["id", "view_id", "topic_id", "parent_region_id", "x", "y", "width", "height", "collapsed"]
     case .placement:
@@ -48,7 +57,8 @@ private enum RegionTable: String {
   var facet: String {
     switch self {
     case .semantic_relation: "relation"
-    case .region, .placement: "layout"
+    case .content_node: "content"
+    case .region, .placement, .canvas_view: "layout"
     case .topic_membership: "membership"
     case .workspace_settings, .topic: "metadata"
     }
@@ -56,18 +66,25 @@ private enum RegionTable: String {
 
   func image(_ db: Database, id: String, keys: Set<String>) throws -> Fields? {
     guard keys.isSubset(of: columns), !keys.isEmpty else {
-      throw AtlasStoreError.invalid("地域操作字段无效。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.分组操作字段无效)
     }
-    let expr = keys.sorted().map { "'\($0)',\($0)" }.joined(separator: ",")
-    guard
-      let data = try String.fetchOne(
-        db, sql: "SELECT json_object(\(expr)) FROM \(rawValue) WHERE \(idKey)=?", arguments: [id])
-    else { return nil }
-    return try JSONSerialization.jsonObject(with: Data(data.utf8)) as? Fields
+    // SQLite's JSON formatter rounds REAL values before writing JSON text. Read typed
+    // columns so fractional geometry survives exact conflict checks and undo/redo.
+    let columns = keys.sorted().joined(separator: ",")
+    guard let row = try Row.fetchOne(db, sql: "SELECT \(columns) FROM \(rawValue) WHERE \(idKey)=?", arguments: [id]) else { return nil }
+    var values: Fields = [:]
+    for key in keys {
+      switch key {
+      case "x", "y", "width", "height": values[key] = (row[key] as Double?) as Any? ?? NSNull()
+      case "collapsed": values[key] = (row[key] as Int?) as Any? ?? NSNull()
+      default: values[key] = (row[key] as String?) as Any? ?? NSNull()
+      }
+    }
+    return values
   }
 }
 
-private struct RegionEdit {
+struct RegionEdit {
   let table: RegionTable
   let id: String
   let before, after: Fields?
@@ -83,7 +100,7 @@ private struct RegionEdit {
     -> Self
   {
     guard let old = try table.image(db, id: id, keys: Set(values.keys)) else {
-      throw AtlasStoreError.invalid("画布对象已移除。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.画布卡片已移除)
     }
     return Self(table, id, old, values)
   }
@@ -91,10 +108,10 @@ private struct RegionEdit {
   func apply(_ db: Database, reverse: Bool = false) throws {
     let previous = reverse ? after : before
     let next = reverse ? before : after
-    guard let keys = (previous ?? next)?.keys else { throw AtlasStoreError.invalid("地域操作为空。") }
+    guard let keys = (previous ?? next)?.keys else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组操作为空) }
     let actual = try table.image(db, id: id, keys: Set(keys))
     guard (actual as NSDictionary?) == (previous as NSDictionary?) else {
-      throw AtlasStoreError.invalid("相关对象已变更，整批操作已取消。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.相关内容已变更)
     }
     if let next {
       if table == .region, let parentID = next["parent_region_id"] as? String {
@@ -104,22 +121,22 @@ private struct RegionEdit {
             WITH RECURSIVE ancestry(id) AS (SELECT ? UNION SELECT r.parent_region_id FROM region r JOIN ancestry a ON a.id=r.id WHERE r.parent_region_id IS NOT NULL)
             SELECT EXISTS(SELECT 1 FROM ancestry WHERE id=?)
             """, arguments: [parentID, id])
-        guard cycle != true else { throw AtlasStoreError.invalid("地域不能包含自己或祖先。") }
+        guard cycle != true else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组不能包含自己或祖先) }
       }
       let names = next.keys.sorted()
       guard Set(names).isSubset(of: table.columns) else {
-        throw AtlasStoreError.invalid("地域操作字段无效。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.分组操作字段无效)
       }
       let value = try json(next)
       if previous == nil {
-        guard next[table.idKey] as? String == id else { throw AtlasStoreError.invalid("地域操作标识无效。") }
+        guard next[table.idKey] as? String == id else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组操作标识无效) }
         try db.execute(
           sql:
             "INSERT INTO \(table.rawValue)(\(table.revision),\(names.joined(separator:","))) VALUES (1,\(names.map { "json_extract(:image,'$.\($0)')" }.joined(separator:",")))",
           arguments: ["image": value])
       } else {
         guard Set(names) == Set(keys), !names.contains(table.idKey) else {
-          throw AtlasStoreError.invalid("地域操作更新范围无效。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.分组操作更新范围无效)
         }
         let assign = names.map { "\($0)=json_extract(:image,'$.\($0)')" }.joined(separator: ",")
         try db.execute(
@@ -128,44 +145,100 @@ private struct RegionEdit {
           arguments: ["image": value, "id": id])
       }
     } else {
+      if table == .canvas_view {
+        guard id != "atlas", id != "reading",
+          try Bool.fetchOne(db, sql: """
+            SELECT EXISTS(SELECT 1 FROM placement WHERE view_id=?)
+              OR EXISTS(SELECT 1 FROM region WHERE view_id=?)
+              OR EXISTS(SELECT 1 FROM workspace_settings WHERE
+                (key GLOB 'canvas.question.*' AND json_extract(value_json,'$.canvasID')=?)
+                OR (key GLOB 'board.pending.*' AND json_extract(value_json,'$.destination.id')=?))
+            """, arguments: [id, id, id, id]) == false else {
+          throw AtlasStoreError.invalid(CoreL10n.Errors.该批次仍有依赖或已发生修改)
+        }
+        if try AtlasStore.activeCanvasID(db) == id {
+          try AtlasStore.writeViewState(db, key: "activeCanvas", json: try writingJSON("atlas"))
+        }
+      }
       try db.execute(sql: "DELETE FROM \(table.rawValue) WHERE \(table.idKey)=?", arguments: [id])
+    }
+    if table == .content_node {
+      let visible = next?["deleted_at"] is NSNull || next?["deleted_at"] == nil
+      try db.execute(sql: """
+        INSERT INTO index_outbox(entity_kind,entity_id,version_id,operation,created_at)
+        SELECT 'content',id,current_version_id,?,? FROM content_node WHERE id=?
+        """, arguments: [visible ? "upsert" : "delete", writingDate(), id])
     }
   }
 }
 
-private func saveRegionBatch(_ db: Database, _ edits: [RegionEdit], title: String, id: String = UUID().uuidString) throws {
-  let changes = edits.filter { ($0.before as NSDictionary?) != ($0.after as NSDictionary?) }
-  guard !changes.isEmpty else { return }
+func saveRegionBatch(_ db: Database, _ edits: [RegionEdit], title: String, id: String = UUID().uuidString,
+                     actor: String = "user", following: (() throws -> [RegionEdit])? = nil) throws {
+  var operations: [(RegionEdit, Int)] = []
+  try applyCanvasOperations(db, edits, into: &operations)
+  if let following { try applyCanvasOperations(db, following(), into: &operations) }
+  try recordAppliedCanvasBatch(db, operations, title: title, id: id, actor: actor)
+}
+
+func recordAppliedCanvasBatch(_ db: Database, _ operations: [(RegionEdit, Int)], title: String,
+                              id: String, actor: String) throws {
+  guard !operations.isEmpty else { return }
   var history = try MapHistory.read(db)
   let stamp = Date.now.ISO8601Format()
-  let scope = try json(changes.map { ["kind": $0.table.rawValue, "id": $0.id] })
-  var revisions = [String: Int]()
-  for c in changes {
-    revisions[c.id] =
-      try Int.fetchOne(
-        db, sql: "SELECT \(c.table.revision) FROM \(c.table.rawValue) WHERE \(c.table.idKey)=?",
-        arguments: [c.id]) ?? 0
-  }
   try db.execute(
     sql: """
       INSERT INTO change_batch(id,status,actor_kind,read_scope_json,write_scope_json,base_revisions_json,policy_revision_at_plan,summary,created_at,applied_at)
-      SELECT ?,'applied','user',?,?,?,policy_revision,?,?,? FROM workspace WHERE singleton=1
-      """, arguments: [id, scope, scope, try json(revisions), title, stamp, stamp])
-  for (i, c) in changes.enumerated() {
-    try c.apply(db)
+      SELECT ?,'applied',?,'[]','[]','{}',policy_revision,?,?,? FROM workspace WHERE singleton=1
+      """, arguments: [id, actor, title, stamp, stamp])
+  try recordCanvasOperations(db, operations, in: id, startingAt: 0)
+  history.applied.append(id)
+  history.undone.removeAll()
+  try history.save(db)
+}
+
+func appendCanvasOperations(_ db: Database, _ edits: [RegionEdit], to batch: String) throws {
+  var operations: [(RegionEdit, Int)] = []
+  try applyCanvasOperations(db, edits, into: &operations)
+  let next = try Int.fetchOne(db, sql: "SELECT coalesce(max(ordinal) + 1, 0) FROM change_operation WHERE batch_id=?",
+    arguments: [batch]) ?? 0
+  try recordCanvasOperations(db, operations, in: batch, startingAt: next)
+}
+
+private func applyCanvasOperations(_ db: Database, _ edits: [RegionEdit], into operations: inout [(RegionEdit, Int)]) throws {
+  for edit in edits where (edit.before as NSDictionary?) != (edit.after as NSDictionary?) {
+    let revision = try Int.fetchOne(db, sql: "SELECT \(edit.table.revision) FROM \(edit.table.rawValue) WHERE \(edit.table.idKey)=?",
+      arguments: [edit.id]) ?? 0
+    try edit.apply(db)
+    operations.append((edit, revision))
+  }
+}
+
+func recordCanvasOperations(_ db: Database, _ operations: [(RegionEdit, Int)], in batch: String, startingAt: Int) throws {
+  for (index, operation) in operations.enumerated() {
+    let (edit, revision) = operation
     try db.execute(
       sql: """
         INSERT INTO change_operation(id,batch_id,ordinal,operation_type,target_kind,target_id,facet,expected_revision,before_json,after_json)
         VALUES (?,?,?,?,?,?,?,?,?,?)
         """,
       arguments: [
-        UUID().uuidString, id, i, c.table == .semantic_relation ? "canvas_relation_edit" : "canvas_region_edit", c.table.rawValue, c.id, c.table.facet, revisions[c.id] ?? 0,
-        try c.before.map(json), try c.after.map(json),
+        UUID().uuidString, batch, startingAt + index, edit.table == .semantic_relation ? "canvas_relation_edit" : "canvas_region_edit",
+        edit.table.rawValue, edit.id, edit.table.facet, revision, try edit.before.map(json), try edit.after.map(json),
       ])
   }
-  history.applied.append(id)
-  history.undone.removeAll()
-  try history.save(db)
+  // Keep the history scope and initial revisions accurate when a growing answer extends the batch.
+  let rows = try Row.fetchAll(db, sql: "SELECT target_kind,target_id,expected_revision FROM change_operation WHERE batch_id=? ORDER BY ordinal",
+    arguments: [batch])
+  var revisions = [String: Int]()
+  var scope = [[String: String]]()
+  for row in rows {
+    let id: String = row["target_id"], kind: String = row["target_kind"]
+    if revisions[id] == nil { revisions[id] = row["expected_revision"] }
+    scope.append(["id": id, "kind": kind])
+  }
+  let encodedScope = try json(scope)
+  try db.execute(sql: "UPDATE change_batch SET read_scope_json=?,write_scope_json=?,base_revisions_json=? WHERE id=?",
+    arguments: [encodedScope, encodedScope, try json(revisions), batch])
 }
 
 extension AtlasStore {
@@ -178,53 +251,61 @@ extension AtlasStore {
   }
 
   static func replayRegionOperation(_ db: Database, row: Row, redo: Bool) throws {
+    try regionOperation(row, redo: redo).apply(db)
+  }
+
+  static func regionOperation(_ row: Row, redo: Bool) throws -> RegionEdit {
     guard let table = RegionTable(rawValue: row["target_kind"]) else {
-      throw AtlasStoreError.invalid("地域操作类型无效。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.分组操作类型无效)
     }
     func fields(_ key: String) throws -> Fields? {
       guard let value: String = row[key] else { return nil }
       guard let fields = try JSONSerialization.jsonObject(with: Data(value.utf8)) as? Fields else {
-        throw AtlasStoreError.invalid("地域操作快照无效。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.分组操作快照无效)
       }
       return fields
     }
-    try RegionEdit(table, row["target_id"], fields("before_json"), fields("after_json")).apply(
-      db, reverse: !redo)
+    let before = try fields("before_json"), after = try fields("after_json")
+    return RegionEdit(table, row["target_id"], redo ? before : after, redo ? after : before)
   }
 
-  public func canvasRegions(viewID: String = "atlas") throws -> [CanvasRegion] {
-    try database.read { db in
-      try Row.fetchAll(
-        db,
-        sql: """
-          SELECT r.*,coalesce(json_extract(s.value_json,'$'),t.title,'未命名地域') AS region_title
-          FROM region r LEFT JOIN topic t ON t.id=r.topic_id LEFT JOIN workspace_settings s ON s.key='region.title.' || r.id
-          WHERE r.view_id=? ORDER BY r.rowid
-          """, arguments: [viewID]
-      ).map { r in
-        .init(
-          id: r["id"], viewID: viewID, title: r["region_title"], topicID: r["topic_id"],
-          parentID: r["parent_region_id"],
-          frame: CGRect(
-            x: r["x"] as Double, y: r["y"] as Double, width: r["width"] as Double,
-            height: r["height"] as Double),
-          collapsed: r["collapsed"], revision: r["revision"])
-      }
+  public func canvasRegions() throws -> [CanvasRegion] { try canvasRegions(viewID: canvasID) }
+
+  public func canvasRegions(viewID: String) throws -> [CanvasRegion] {
+    try canvasDatabase.read { db in try Self.canvasRegions(db, viewID: viewID) }
+  }
+
+  static func canvasRegions(_ db: Database, viewID: String) throws -> [CanvasRegion] {
+    try Row.fetchAll(
+      db,
+      sql: """
+        SELECT r.*,coalesce(json_extract(s.value_json,'$'),t.title) AS region_title
+        FROM region r LEFT JOIN topic t ON t.id=r.topic_id LEFT JOIN workspace_settings s ON s.key='region.title.' || r.id
+        WHERE r.view_id=? ORDER BY r.rowid
+        """, arguments: [viewID]
+    ).map { r in
+      .init(
+        id: r["id"], viewID: viewID, title: (r["region_title"] as String?) ?? CoreL10n.Titles.未命名分组, topicID: r["topic_id"],
+        parentID: r["parent_region_id"],
+        frame: CGRect(
+          x: r["x"] as Double, y: r["y"] as Double, width: r["width"] as Double,
+          height: r["height"] as Double),
+        collapsed: r["collapsed"], revision: r["revision"])
     }
   }
 
   /// A nil topic creates a topic with its first region. Supplying a topic creates another instance.
   @discardableResult public func createMapRegion(
     title: String, topicID: String? = nil, parentID: String? = nil, frame: CGRect,
-    viewID: String = "atlas"
+    viewID: String? = nil, placementIDs: Set<String> = []
   ) throws -> String {
-    try insertMapRegion(title: title, topicID: topicID, parentID: parentID, frame: frame, viewID: viewID)
+    try canvas(viewID ?? canvasID).insertMapRegion(title: title, topicID: topicID, parentID: parentID, frame: frame, viewID: viewID ?? canvasID, placementIDs: placementIDs)
   }
 
-  func insertMapRegion(title: String, topicID: String?, parentID: String?, frame: CGRect?, viewID: String) throws -> String {
+  func insertMapRegion(title: String, topicID: String?, parentID: String?, frame: CGRect?, viewID: String, placementIDs: Set<String> = []) throws -> String {
     let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !name.isEmpty else { throw AtlasStoreError.invalid("请输入地域名。") }
-    return try database.write { db in
+    guard !name.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Errors.请输入分组名) }
+    return try canvasDatabase.write { db in
       let bounds: CGRect
       if let frame { bounds = frame }
       else {
@@ -235,14 +316,12 @@ extension AtlasStore {
         bounds = CGRect(origin: CanvasFootprint.available(near: .zero, size: size, obstacles: occupied, viewport: size), size: size)
       }
       let geom = try Self.regionGeometry(bounds)
-      if viewID == "atlas" {
-        try db.execute(sql: "INSERT OR IGNORE INTO canvas_view(id,title) VALUES ('atlas','图谱')")
-      }
+
       guard
         try Bool.fetchOne(
           db, sql: "SELECT EXISTS(SELECT 1 FROM canvas_view WHERE id=?)", arguments: [viewID])
           == true
-      else { throw AtlasStoreError.invalid("画布视图不存在。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.画布视图不存在) }
       if let parentID { try Self.requireRegion(db, parentID, in: viewID) }
       let id = UUID().uuidString
       let topic = topicID ?? UUID().uuidString
@@ -260,7 +339,7 @@ extension AtlasStore {
         db, sql: "SELECT EXISTS(SELECT 1 FROM topic WHERE id=? AND deleted_at IS NULL)",
         arguments: [topic]) != true
       {
-        throw AtlasStoreError.invalid("主题不存在。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.分组不存在)
       }
       var state: Fields = [
         "id": id, "view_id": viewID, "topic_id": topic,
@@ -273,7 +352,19 @@ extension AtlasStore {
         .init(
           .workspace_settings, key, nil,
           ["key": key, "value_json": try json(name), "updated_at": now]))
-      try saveRegionBatch(db, edits, title: "创建地域「\(name)」")
+      var groupedTargets = Set<String>()
+      for entrance in placementIDs.sorted() {
+        let placement = try Self.placementState(db, entrance)
+        guard placement["view_id"] as? String == viewID else {
+          throw AtlasStoreError.invalid(CoreL10n.Errors.所选卡片已离开当前图谱)
+        }
+        let target = try Self.targetOf(placement)
+        if groupedTargets.insert(target.kind + ":" + target.id).inserted {
+          edits += try Self.joinEdits(db, placement: placement, topic: topic)
+        }
+        edits.append(try .patch(db, .placement, entrance, ["parent_region_id": id]))
+      }
+      try saveRegionBatch(db, edits, title: CoreL10n.Titles.新建分组("\(name)"))
       return id
     }
   }
@@ -283,13 +374,13 @@ extension AtlasStore {
       try Bool.fetchOne(
         db, sql: "SELECT EXISTS(SELECT 1 FROM region WHERE id=? AND view_id=?)",
         arguments: [id, view]) == true
-    else { throw AtlasStoreError.invalid("地域与画布不匹配。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组与画布不匹配) }
   }
 
-  private static func regionGeometry(_ frame: CGRect) throws -> Fields {
+  static func regionGeometry(_ frame: CGRect) throws -> Fields {
     guard frame.origin.x.isFinite, frame.origin.y.isFinite, frame.size.width.isFinite,
       frame.size.height.isFinite, frame.size.width > 0, frame.size.height > 0
-    else { throw AtlasStoreError.invalid("地域边界无效。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组边界无效) }
     return [
       "x": Double(frame.minX), "y": Double(frame.minY), "width": Double(frame.width),
       "height": Double(frame.height),
@@ -300,12 +391,45 @@ extension AtlasStore {
     try editMapRegion(id, title: title, frame: nil)
   }
 
+  /// Finishing the inline name is part of the group creation while that command is still current.
+  @discardableResult public func nameNewMapRegion(_ id: String, title: String, creationBatch: String) throws -> Bool {
+    let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !name.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Errors.请输入分组名称) }
+    return try canvasDatabase.write { db in
+      guard try MapHistory.read(db).applied.last == creationBatch else { return false }
+      let key = "region.title." + id
+      let rows = try Row.fetchAll(db, sql: """
+        SELECT id,target_kind,target_id,after_json FROM change_operation
+        WHERE batch_id=? AND before_json IS NULL
+        AND ((target_kind='workspace_settings' AND target_id=?) OR
+             (target_kind='topic' AND target_id=(SELECT topic_id FROM region WHERE id=?)))
+        """, arguments: [creationBatch, key, id])
+      guard rows.contains(where: { ($0["target_id"] as String) == key }) else { return false }
+      for row in rows {
+        let kind: String = row["target_kind"]
+        let target: String = row["target_id"]
+        let raw: String = row["after_json"]
+        guard let table = RegionTable(rawValue: kind),
+          var after = try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? Fields,
+          try (table.image(db, id: target, keys: Set(after.keys)) as NSDictionary?) == (after as NSDictionary)
+        else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组已改变) }
+        let field = table == .topic ? "title" : "value_json"
+        let value = table == .topic ? name : try json(name)
+        try RegionEdit.patch(db, table, target, [field: value]).apply(db)
+        after[field] = value
+        try db.execute(sql: "UPDATE change_operation SET after_json=? WHERE id=?", arguments: [try json(after), row["id"] as String])
+      }
+      try db.execute(sql: "UPDATE change_batch SET summary=? WHERE id=?", arguments: [CoreL10n.Titles.新建分组(name), creationBatch])
+      return true
+    }
+  }
+
   public func editMapRegion(_ id: String, title: String, frame: CGRect?) throws {
     let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !name.isEmpty else { throw AtlasStoreError.invalid("请输入地域名。") }
-    try database.write { db in
-      guard try String.fetchOne(db, sql: "SELECT id FROM region WHERE id=?", arguments: [id]) != nil
-      else { throw AtlasStoreError.invalid("地域不存在。") }
+    guard !name.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Errors.请输入分组名) }
+    try canvasDatabase.write { db in
+      guard try String.fetchOne(db, sql: "SELECT id FROM region WHERE id=? AND view_id=atlas_canvas_id()", arguments: [id]) != nil
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组不存在) }
       let key = "region.title." + id
       let edit: RegionEdit
       if try RegionTable.workspace_settings.image(db, id: key, keys: ["key"]) != nil {
@@ -316,49 +440,82 @@ extension AtlasStore {
           ["key": key, "value_json": try json(name), "updated_at": Date.now.ISO8601Format()])
       }
       var edits = [edit]
-      if let frame { edits.append(try .patch(db, .region, id, Self.regionGeometry(frame))) }
-      try saveRegionBatch(db, edits, title: "编辑地域名称与边界")
+      if let frame { edits += try Self.manualRegionResize(db, id, fields: Self.regionGeometry(frame)) }
+      try saveRegionBatch(db, edits, title: CoreL10n.Status.编辑分组名称与边界)
     }
+  }
+
+  public func deleteMapRegion(_ id: String) throws {
+    try canvasDatabase.write { db in
+      try Self.requireRegion(db, id, in: canvasID)
+      guard let original = try RegionTable.region.image(db, id: id, keys: RegionTable.region.columns)
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组不存在) }
+      var edits = [RegionEdit]()
+      for table in [RegionTable.placement, .region] {
+        let children = try String.fetchAll(db, sql: "SELECT id FROM \(table.rawValue) WHERE view_id=? AND parent_region_id=?", arguments: [canvasID,id])
+        for child in children {
+          edits.append(try .patch(db, table, child, ["parent_region_id": original["parent_region_id"] ?? NSNull()]))
+        }
+      }
+      edits += try BoardSpatialLayout.setting(db, key: "region.pin." + id, value: nil)
+      edits.append(.init(.region, id, original, nil))
+      try saveRegionBatch(db, edits, title: CoreL10n.Boards.ungroup)
+    }
+  }
+
+  private static func manualRegionResize(_ db: Database, _ id: String, fields: Fields) throws -> [RegionEdit] {
+    let resize = try RegionEdit.patch(db, .region, id, fields)
+    guard (resize.before as NSDictionary?) != (resize.after as NSDictionary?) else { return [] }
+    return try [resize] + BoardSpatialLayout.setting(db, key: "region.pin." + id, value: "true")
   }
 
   public func resizeMapRegion(_ id: String, frame: CGRect) throws {
     let fields = try Self.regionGeometry(frame)
-    try database.write { db in
-      try saveRegionBatch(db, [.patch(db, .region, id, fields)], title: "调整地域边界")
+    try canvasDatabase.write { db in
+      try Self.requireRegion(db, id, in: canvasID)
+      try saveRegionBatch(db, Self.manualRegionResize(db, id, fields: fields), title: CoreL10n.Status.调整分组边界)
     }
   }
 
   public func setRegionCollapsed(_ id: String, collapsed: Bool) throws {
-    try database.write { db in
+    try canvasDatabase.write { db in
+      try Self.requireRegion(db, id, in: canvasID)
       try saveRegionBatch(
         db, [.patch(db, .region, id, ["collapsed": collapsed ? 1 : 0])],
-        title: collapsed ? "折叠地域" : "展开地域")
+        title: collapsed ? CoreL10n.Status.折叠分组 : CoreL10n.Status.展开分组) {
+        guard !collapsed else { return [] }
+        return try Self.canvasNudge(db, regions: [id])
+      }
     }
   }
 
   public func setRegionParent(_ id: String, parentID: String?) throws {
-    try database.write { db in
+    try canvasDatabase.write { db in
       guard
         let view = try String.fetchOne(
-          db, sql: "SELECT view_id FROM region WHERE id=?", arguments: [id])
-      else { throw AtlasStoreError.invalid("地域不存在。") }
+          db, sql: "SELECT view_id FROM region WHERE id=? AND view_id=atlas_canvas_id()", arguments: [id])
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组不存在) }
       if let parentID {
         try Self.requireRegion(db, parentID, in: view)
 
       }
       try saveRegionBatch(
         db, [.patch(db, .region, id, ["parent_region_id": parentID as Any? ?? NSNull()])],
-        title: "改变地域嵌套")
+        title: CoreL10n.Status.改变分组嵌套)
     }
   }
 
   public func moveCanvasSelection(
     regionIDs: Set<String>, placementIDs: Set<String>, dx: Double, dy: Double,
-    viewID: String = "atlas", batchID: String = UUID().uuidString
+    viewID: String? = nil, batchID: String = UUID().uuidString
   ) throws {
-    guard dx.isFinite, dy.isFinite else { throw AtlasStoreError.invalid("画布位移无效。") }
+    if let viewID, viewID != canvasID {
+      return try canvas(viewID).moveCanvasSelection(regionIDs: regionIDs, placementIDs: placementIDs, dx: dx, dy: dy, batchID: batchID)
+    }
+    let viewID = canvasID
+    guard dx.isFinite, dy.isFinite else { throw AtlasStoreError.invalid(CoreL10n.Errors.画布位移无效) }
     guard dx != 0 || dy != 0 else { return }
-    try database.write { db in
+    try canvasDatabase.write { db in
       let selected = try json(regionIDs.sorted())
       let placements = try json(placementIDs.sorted())
       let regions = try Row.fetchAll(
@@ -372,48 +529,60 @@ extension AtlasStore {
       let members = try Row.fetchAll(
         db,
         sql:
-          "SELECT id,x,y FROM placement WHERE view_id=? AND (id IN (SELECT value FROM json_each(?)) OR parent_region_id IN (SELECT value FROM json_each(?)))",
+          "SELECT id,x,y,reader_state_json FROM placement WHERE view_id=? AND (id IN (SELECT value FROM json_each(?)) OR parent_region_id IN (SELECT value FROM json_each(?)))",
         arguments: [viewID, placements, try json(ids.sorted())])
       guard regionIDs.isSubset(of: ids),
         placementIDs.isSubset(of: Set(members.map { $0["id"] as String }))
-      else { throw AtlasStoreError.invalid("选中的地域或入口已改变。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.选中的分组或卡片已改变) }
       var edits = [RegionEdit]()
       for (table, rows) in [(RegionTable.region, regions), (.placement, members)] {
         for row in rows {
           let x: Double = row["x"]
           let y: Double = row["y"]
-          edits.append(.init(table, row["id"], ["x": x, "y": y], ["x": x + dx, "y": y + dy]))
+          var values: Fields = ["x": x + dx, "y": y + dy]
+          if table == .placement, placementIDs.contains(row["id"]), let state: String = row["reader_state_json"],
+             var board = try? JSONDecoder().decode(BoardPlacement.self, from: Data(state.utf8)) {
+            board.pinLayout()
+            values["reader_state_json"] = try Self.mergedBoardState(state, board)
+          }
+          edits.append(try .patch(db, table, row["id"], values))
         }
       }
-      try saveRegionBatch(db, edits, title: "整体移动地域与入口", id: batchID)
+      for id in regionIDs.sorted() { edits += try BoardSpatialLayout.setting(db, key: "region.pin." + id, value: "true") }
+      try saveRegionBatch(db, edits, title: CoreL10n.Status.整体移动分组与卡片, id: batchID)
     }
   }
 }
 
 extension AtlasStore {
-  private static func placementState(_ db: Database, _ id: String) throws -> Fields {
+  static func placementState(_ db: Database, _ id: String) throws -> Fields {
     guard
-      let state = try RegionTable.placement.image(db, id: id, keys: RegionTable.placement.columns)
-    else { throw AtlasStoreError.invalid("画布入口不存在。") }
+      let state = try RegionTable.placement.image(db, id: id, keys: RegionTable.placement.columns),
+      state["view_id"] as? String == CanvasScope.id
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.画布卡片不存在) }
     return state
   }
 
   private static func targetOf(_ p: Fields) throws -> (kind: String, id: String) {
     guard let kind = p["target_kind"] as? String, ["turn", "content", "document"].contains(kind),
       let id = p[kind + "_id"] as? String
-    else { throw AtlasStoreError.invalid("入口引用无效。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.卡片引用无效) }
     return (kind, id)
   }
 
   private static func joinEdits(_ db: Database, placement p: Fields, region: String) throws
     -> [RegionEdit]
   {
-    guard let view = p["view_id"] as? String else { throw AtlasStoreError.invalid("入口视图无效。") }
+    guard let view = p["view_id"] as? String else { throw AtlasStoreError.invalid(CoreL10n.Errors.卡片视图无效) }
     try requireRegion(db, region, in: view)
     guard
       let topic = try String.fetchOne(
         db, sql: "SELECT topic_id FROM region WHERE id=?", arguments: [region])
-    else { throw AtlasStoreError.invalid("此地域尚未关联主题。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.这个分组缺少归属信息) }
+    return try joinEdits(db, placement: p, topic: topic)
+  }
+
+  private static func joinEdits(_ db: Database, placement p: Fields, topic: String) throws -> [RegionEdit] {
     let t = try targetOf(p)
     if try String.fetchOne(
       db,
@@ -432,26 +601,62 @@ extension AtlasStore {
   }
 
   public func joinMapRegion(placementID: String, regionID: String, x: Double, y: Double, batchID: String = UUID().uuidString) throws {
-    guard x.isFinite, y.isFinite else { throw AtlasStoreError.invalid("入口位置无效。") }
-    try database.write { db in
+    guard x.isFinite, y.isFinite else { throw AtlasStoreError.invalid(CoreL10n.Errors.卡片位置无效) }
+    try canvasDatabase.write { db in
       let p = try Self.placementState(db, placementID)
       var changes = try Self.joinEdits(db, placement: p, region: regionID)
-      changes.append(
-        try .patch(db, .placement, placementID, ["parent_region_id": regionID, "x": x, "y": y]))
-      try saveRegionBatch(db, changes, title: "加入主题并移入地域", id: batchID)
+      var patch: Fields = ["parent_region_id": regionID, "x": x, "y": y]
+      if let raw = p["reader_state_json"] as? String,
+         var meta = try? JSONDecoder().decode(BoardPlacement.self, from: Data(raw.utf8)) {
+        meta.pinLayout()
+        patch["reader_state_json"] = try Self.mergedBoardState(raw, meta)
+      }
+      changes.append(try .patch(db, .placement, placementID, patch))
+      try saveRegionBatch(db, changes, title: CoreL10n.Status.移入分组, id: batchID)
+    }
+  }
+
+  public func joinMapRegion(placementIDs: Set<String>, regionID: String, origin: CGPoint) throws {
+    guard origin.x.isFinite, origin.y.isFinite, !placementIDs.isEmpty else { return }
+    try canvasDatabase.write { db in
+      let entries = try Self.mapEntries(db).filter { placementIDs.contains($0.id) }
+      guard entries.count == placementIDs.count else { throw AtlasStoreError.invalid(CoreL10n.Errors.所选卡片已改变) }
+      let left = entries.map(\.x).min() ?? 0
+      let top = entries.map(\.y).min() ?? 0
+      var grouped = Set<String>()
+      var changes: [RegionEdit] = []
+      for entry in entries {
+        let placement = try Self.placementState(db, entry.id)
+        if grouped.insert(entry.kind + ":" + entry.target).inserted {
+          changes += try Self.joinEdits(db, placement: placement, region: regionID)
+        }
+        var patch: Fields = ["parent_region_id": regionID, "x": entry.x - left + origin.x, "y": entry.y - top + origin.y]
+        if let raw = placement["reader_state_json"] as? String,
+          var board = entry.board {
+          board.pinLayout()
+          patch["reader_state_json"] = try Self.mergedBoardState(raw, board)
+        }
+        changes.append(try .patch(db, .placement, entry.id, patch))
+      }
+      try saveRegionBatch(db, changes, title: CoreL10n.Status.归入分组)
     }
   }
 
   public func leaveMapRegion(placementID: String) throws {
-    try database.write { db in
-      try saveRegionBatch(
-        db, [.patch(db, .placement, placementID, ["parent_region_id": NSNull()])],
-        title: "移出地域，保留主题")
+    try leaveMapRegions(placementIDs: [placementID])
+  }
+
+  public func leaveMapRegions(placementIDs: Set<String>) throws {
+    try canvasDatabase.write { db in
+      let edits = try placementIDs.sorted().map {
+        try RegionEdit.patch(db, .placement, $0, ["parent_region_id": NSNull()])
+      }
+      try saveRegionBatch(db, edits, title: CoreL10n.Status.移出分组)
     }
   }
 
   public func topicIDsForPlacement(_ id: String) throws -> Set<String> {
-    try database.read { db in
+    try canvasDatabase.read { db in
       let t = try Self.targetOf(Self.placementState(db, id))
       return Set(
         try String.fetchAll(
@@ -461,7 +666,7 @@ extension AtlasStore {
   }
 
   public func departurePlacements(placementID: String, topicID: String) throws -> [String] {
-    try database.read { db in try Self.departures(db, placementID, topicID).entrances }
+    try canvasDatabase.read { db in try Self.departures(db, placementID, topicID).entrances }
   }
 
   private static func departures(_ db: Database, _ placement: String, _ topic: String) throws -> (
@@ -482,10 +687,10 @@ extension AtlasStore {
   public func leaveMapTopic(
     placementID: String, topicID: String, expectedEntrances: Set<String>? = nil
   ) throws {
-    try database.write { db in
+    try canvasDatabase.write { db in
       let (member, ids) = try Self.departures(db, placementID, topicID)
       if let expectedEntrances, Set(ids) != expectedEntrances {
-        throw AtlasStoreError.invalid("入口范围已发生变化，请重新核对。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.卡片范围已发生变化)
       }
       var edits = try ids.map {
         try RegionEdit.patch(db, .placement, $0, ["parent_region_id": NSNull()])
@@ -496,14 +701,14 @@ extension AtlasStore {
       {
         edits.append(.init(.topic_membership, member, old, nil))
       }
-      try saveRegionBatch(db, edits, title: "退出主题，保留内容及入口")
+      try saveRegionBatch(db, edits, title: CoreL10n.Status.移出分组并保留卡片)
     }
   }
 
   @discardableResult public func copyMapEntrance(placementID: String, regionID: String) throws
     -> String
   {
-    try database.write { db in try Self.copyEntrance(db, placementID, regionID, existing: nil) }
+    try canvasDatabase.write { db in try Self.copyEntrance(db, placementID, regionID, existing: nil) }
   }
 
   static func copyEntrance(_ db: Database, _ entry: String, _ region: String, existing: MapEntry?)
@@ -516,15 +721,15 @@ extension AtlasStore {
         (state["parent_region_id"] as? String) == existing.regionID,
         (state["x"] as? Double) == existing.x, (state["y"] as? Double) == existing.y,
         (state["display_mode"] as? String == "reading") == existing.expanded
-      else { throw AtlasStoreError.invalid("原入口已变更。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.原卡片已变更) }
     }
     var edits = try joinEdits(db, placement: state, region: region)
     let id = UUID().uuidString
     guard let r = try RegionTable.region.image(db, id: region, keys: ["x", "y"]) else {
-      throw AtlasStoreError.invalid("目标地域不存在。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.目标分组不存在)
     }
     let entries = try mapEntries(db)
-    guard let source = entries.first(where: { $0.id == entry }) else { throw AtlasStoreError.invalid("找不到原入口。") }
+    guard let source = entries.first(where: { $0.id == entry }) else { throw AtlasStoreError.invalid(CoreL10n.Errors.找不到原卡片) }
     let point = CanvasFootprint.available(near: CGPoint(x: (r["x"] as? Double ?? 0) + 24, y: (r["y"] as? Double ?? 0) + 48),
       size: CanvasFootprint.reserved(source).size, obstacles: entries.map { CanvasFootprint.reserved($0) },
       viewport: CGSize(width: 1200, height: 800))
@@ -534,81 +739,156 @@ extension AtlasStore {
     state["y"] = Double(point.y)
     // Each entrance starts with its own reader, while preserving the user's chosen card size.
     state["display_mode"] = "overview"
-    state["reader_state_json"] = "{}"
+    if let raw = state["reader_state_json"] as? String,
+      var board = try? JSONDecoder().decode(BoardPlacement.self, from: Data(raw.utf8)) {
+      board.boardID = nil
+      board.sourceKey = nil
+      board.parent = nil
+      board.moduleKey = nil
+      board.pinLayout()
+      state["reader_state_json"] = try mergedBoardState(raw, board)
+    } else {
+      state["reader_state_json"] = "{}"
+    }
     edits.append(.init(.placement, id, nil, state))
-    try saveRegionBatch(db, edits, title: "为同一内容创建主题入口")
+    try saveRegionBatch(db, edits, title: CoreL10n.Status.在分组中添加引用卡片)
     return id
   }
 
   /// Paste placements at the destination without assigning topic membership by geometry.
   public func pasteCanvasReferences(_ references: [CanvasReference], at origin: CGPoint) throws -> [String] {
-    guard let first = references.first else { return [] }
-    return try database.write { db in
+    try pasteCanvasObjects(references, at: origin).cards
+  }
+
+  /// Roots precede children in the insertion batch, so reverse replay removes children first.
+  public func pasteCanvasObjects(_ references: [CanvasReference], regions: [CanvasRegion] = [],
+                                 at origin: CGPoint, duplicate: Bool = false, exact: Bool = false) throws -> (cards: [String], regions: [String]) {
+    guard references.first != nil || !regions.isEmpty else { return ([], []) }
+    return try canvasDatabase.write { db in
       var edits: [RegionEdit] = []
       var ids: [String] = []
-      let group = references.reduce(CGRect.null) { $0.union(CanvasFootprint.reserved($1.entry)) }
-      let firstOffset = CGPoint(x: first.entry.x - group.minX, y: first.entry.y - group.minY)
-      let requested = CGPoint(x: origin.x - firstOffset.x, y: origin.y - firstOffset.y)
-      let destination = CanvasFootprint.available(near: requested, size: group.size,
-        obstacles: try Self.mapEntries(db).map { CanvasFootprint.reserved($0) }, viewport: CGSize(width: 1200, height: 800))
+      let group = (references.map { CanvasFootprint.reserved($0.entry) } + regions.map(\.frame))
+        .reduce(CGRect.null) { $0.union($1) }
+      let anchor = regions.first?.frame.origin ?? CGPoint(x: references[0].entry.x, y: references[0].entry.y)
+      let requested = CGPoint(x: origin.x + group.minX - anchor.x, y: origin.y + group.minY - anchor.y)
+      let saved = Dictionary(uniqueKeysWithValues: try Self.mapEntries(db).map { ($0.id, $0) })
+      let destination = duplicate || exact || !regions.isEmpty ? requested : CanvasFootprint.available(near: requested, size: group.size,
+        obstacles: saved.values.map { CanvasFootprint.reserved($0) }, viewport: CGSize(width: 1200, height: 800))
+      let dx = destination.x - group.minX, dy = destination.y - group.minY
+      var groupIDs = [String: String]()
+      for r in regions {
+        let id = writingID()
+        guard groupIDs[r.id] == nil else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组已改变) }
+        var state = try Self.regionGeometry(r.frame.offsetBy(dx: dx, dy: dy))
+        state["id"] = id
+        state["view_id"] = CanvasScope.id
+        state["topic_id"] = r.topicID as Any? ?? NSNull()
+        state["parent_region_id"] = r.parentID.flatMap { groupIDs[$0] ?? (duplicate ? $0 : nil) } as Any? ?? NSNull()
+        state["collapsed"] = r.collapsed ? 1 : 0
+        edits.append(.init(.region, id, nil, state))
+        edits += try BoardSpatialLayout.setting(db, key: "region.title." + id, value: writingJSON(r.title))
+        edits += try BoardSpatialLayout.setting(db, key: "region.pin." + id, value: "true")
+        groupIDs[r.id] = id
+      }
+      let sourceIDs = references.map { $0.entry.id }
+      guard Set(sourceIDs).count == sourceIDs.count else { throw AtlasStoreError.invalid(CoreL10n.Errors.选中的画布卡片已改变) }
+      let cardIDs = Dictionary(uniqueKeysWithValues: sourceIDs.map { ($0, writingID()) })
+      var versionPins = [String: [String: String]]()
       for ref in references {
         let entry = ref.entry
-        let id = writingID()
+        let id = cardIDs[entry.id]!
+        var target = entry.target
         let x = destination.x + (entry.x - group.minX), y = destination.y + (entry.y - group.minY)
-        guard abs(x) < 1e12, abs(y) < 1e12 else { throw AtlasStoreError.invalid("粘贴位置超出画布。") }
+        guard abs(x) < 1e12, abs(y) < 1e12 else { throw AtlasStoreError.invalid(CoreL10n.Errors.粘贴位置超出画布) }
         let table: String
         switch entry.kind {
         case "document": table = "document"
         case "content": table = "content_node"
         case "turn": table = "inquiry_turn"
-        default: throw AtlasStoreError.invalid("未知的画布对象。")
+        default: throw AtlasStoreError.invalid(CoreL10n.Errors.未知的画布卡片)
         }
         let query = entry.kind == "turn"
           ? "SELECT 1 FROM inquiry_turn t JOIN content_node q ON q.id=t.question_node_id WHERE t.id=? AND q.deleted_at IS NULL"
           : "SELECT 1 FROM " + table + " WHERE id=? AND deleted_at IS NULL"
         guard try Int.fetchOne(db, sql: query, arguments: [entry.target]) != nil else {
-          throw AtlasStoreError.invalid("引用的材料已移除。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.引用的材料已移除)
         }
         if let pin = ref.pin {
           let setting: String?
           switch entry.kind {
           case "turn":
             guard try Int.fetchOne(db, sql: "SELECT 1 FROM generation_run WHERE id=? AND turn_id=?", arguments: [pin, entry.target]) != nil
-            else { throw AtlasStoreError.invalid("引用的回答版本不可用。") }
+            else { throw AtlasStoreError.invalid(CoreL10n.Errors.引用的回答版本无法打开) }
             setting = "map.shown-runs"
           default:
             let sql = entry.kind == "document"
               ? "SELECT d.kind FROM document_version v JOIN document d ON d.id=v.document_id WHERE v.id=? AND d.id=?"
               : "SELECT 'idea' FROM content_version WHERE id=? AND node_id=?"
             guard let kind = try String.fetchOne(db, sql: sql, arguments: [pin, entry.target]) else {
-              throw AtlasStoreError.invalid("引用的材料版本不可用。")
+              throw AtlasStoreError.invalid(CoreL10n.Errors.引用的材料版本无法打开)
             }
             setting = kind == "pdf" ? "map.pdf-versions" : nil
           }
           if let setting {
-            let raw = try String.fetchOne(db, sql: "SELECT value_json FROM workspace_settings WHERE key=?", arguments: ["view." + setting]) ?? "{}"
-            var pins = try JSONDecoder().decode([String: String].self, from: Data(raw.utf8))
-            pins[id] = pin
-            try Self.writeViewState(db, key: setting, json: writingJSON(pins))
+            let key = "view." + CanvasScope.key(setting)
+            if versionPins[key] == nil {
+              let raw = try String.fetchOne(db, sql: "SELECT value_json FROM workspace_settings WHERE key=?", arguments: [key]) ?? "{}"
+              versionPins[key] = try JSONDecoder().decode([String: String].self, from: Data(raw.utf8))
+            }
+            versionPins[key]?[id] = pin
           } else {
-            try Self.writeViewState(db, key: "map.writing." + id, json: json(["pinnedVersion": pin, "editing": false] as Fields))
+            edits += try BoardSpatialLayout.setting(db, key: "view.map.writing." + id,
+              value: json(["pinnedVersion": pin, "editing": false] as Fields))
           }
         }
         var readerState = "{}"
+        if var board = entry.board, try Self.matchesBoardReference(db, entry: entry, local: saved[entry.id]) {
+          board.boardID = nil
+          board.sourceKey = nil
+          board.parent = board.parent.flatMap { cardIDs[$0] }
+          board.moduleKey = nil
+          board.pinLayout()
+          if duplicate, entry.kind == "content", let content = try Row.fetchOne(db, sql: """
+            SELECT n.title,v.body_markdown FROM content_node n JOIN content_version v ON n.current_version_id=v.id WHERE n.id=?
+            """, arguments: [target]) {
+            target = writingID()
+            try Self.newBoardContent(db, id: target)
+            edits.append(try Self.boardContentEdit(db, id: target, title: content["title"], body: content["body_markdown"],
+              imageAsset: board.imageAsset))
+          }
+          readerState = try Self.mergedBoardState("{}", board)
+        }
         if let page = entry.page {
           guard try String.fetchOne(db, sql: "SELECT document_id FROM document_version WHERE id=?", arguments: [page.version]) == entry.target
-          else { throw AtlasStoreError.invalid("无法复制这一页的来源版本。") }
+          else { throw AtlasStoreError.invalid(CoreL10n.Errors.无法复制这一页的来源版本) }
           readerState = String(decoding: try JSONEncoder().encode(["pdf_page": page]), as: UTF8.self)
         }
-        let state: Fields = ["id": id, "view_id": "atlas", "target_kind": entry.kind, entry.kind + "_id": entry.target,
-          "parent_region_id": NSNull(), "x": x, "y": y, "width": entry.readingWidth ?? 248,
-          "height": entry.readingHeight ?? 116, "display_mode": entry.page == nil ? "overview" : "reading", "reader_state_json": readerState]
+        let parent = entry.regionID.flatMap { groupIDs[$0] ?? (duplicate && regions.isEmpty ? $0 : nil) }
+        let state: Fields = ["id": id, "view_id": CanvasScope.id, "target_kind": entry.kind, entry.kind + "_id": target,
+          "parent_region_id": parent as Any? ?? NSNull(), "x": x, "y": y, "width": entry.readingWidth ?? 248,
+          "height": entry.readingHeight ?? 116, "display_mode": entry.page != nil || (duplicate && entry.expanded) ? "reading" : "overview", "reader_state_json": readerState]
+        if duplicate, target != entry.target, let region = entry.regionID,
+          let topic = try String.fetchOne(db, sql: "SELECT topic_id FROM region WHERE id=? AND view_id=atlas_canvas_id()", arguments: [region]) {
+          edits += try Self.joinEdits(db, placement: state, topic: topic)
+        }
         edits.append(.init(.placement, id, nil, state))
         ids.append(id)
       }
-      try saveRegionBatch(db, edits, title: "粘贴引用入口")
-      return ids
+      for (key, pins) in versionPins.sorted(by: { $0.key < $1.key }) {
+        edits += try BoardSpatialLayout.setting(db, key: key, value: writingJSON(pins))
+      }
+      try saveRegionBatch(db, edits, title: duplicate ? CoreL10n.Craft.duplicate : CoreL10n.Status.粘贴卡片引用)
+      return (ids, regions.filter { $0.parentID.flatMap { groupIDs[$0] } == nil }.compactMap { groupIDs[$0.id] })
     }
+  }
+
+  private static func matchesBoardReference(_ db: Database, entry: MapEntry, local: MapEntry?) throws -> Bool {
+    if let local { return local.target == entry.target && local.board == entry.board }
+    // Pasting between boards of the same project must retain the verified source artwork.
+    guard let raw = try String.fetchOne(db, sql: """
+      SELECT reader_state_json FROM placement WHERE id=? AND coalesce(turn_id,content_id,document_id)=?
+      """, arguments: [entry.id, entry.target]) else { return false }
+    return (try? JSONDecoder().decode(BoardPlacement.self, from: Data(raw.utf8))) == entry.board
   }
 
   static func removeCanvasEntrances(_ db: Database, _ entries: [MapEntry]) throws {
@@ -617,10 +897,10 @@ extension AtlasStore {
       let full = try placementState(db, e.id)
       guard (full["x"] as? Double) == e.x, (full["y"] as? Double) == e.y,
         (full["parent_region_id"] as? String) == e.regionID
-      else { throw AtlasStoreError.invalid("入口布局已发生变化。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.卡片布局已发生变化) }
       changes.append(.init(.placement, e.id, full, nil))
     }
-    try saveRegionBatch(db, changes, title: "移除画布入口")
+    try saveRegionBatch(db, changes, title: CoreL10n.Status.移出画布)
   }
 }
 
@@ -657,7 +937,7 @@ public struct CanvasRegionTree: Sendable {
       names.append(naming(region))
       next = region.parentID
     }
-    return names.isEmpty ? "画布根层" : names.reversed().joined(separator: " › ")
+    return names.isEmpty ? CoreL10n.Status.未分组 : names.reversed().joined(separator: " › ")
   }
   public func belongsToSelection(_ regionID: String?, selected: Set<String>) -> Bool {
     guard !selected.isEmpty else { return false }
@@ -679,19 +959,19 @@ extension AtlasStore {
   public func previewTopicDeparture(placementID: String, topicID: String) throws
     -> [RegionDepartureEntry]
   {
-    try database.read { db in
+    try canvasDatabase.read { db in
       let ids = try Self.departures(db, placementID, topicID).entrances
       return try Row.fetchAll(
         db,
         sql: """
-          SELECT p.id,v.title AS view_title,coalesce(json_extract(s.value_json,'$'),t.title,'未命名地域') AS region_title,p.x,p.y
+          SELECT p.id,v.title AS view_title,coalesce(json_extract(s.value_json,'$'),t.title) AS region_title,p.x,p.y
           FROM placement p JOIN canvas_view v ON v.id=p.view_id JOIN region r ON r.id=p.parent_region_id
           LEFT JOIN topic t ON t.id=r.topic_id LEFT JOIN workspace_settings s ON s.key='region.title.' || r.id
           WHERE p.id IN (SELECT value FROM json_each(?)) ORDER BY p.view_id,p.id
           """, arguments: [try json(ids)]
       ).map { row in
         RegionDepartureEntry(
-          id: row["id"], viewTitle: row["view_title"], regionTitle: row["region_title"],
+          id: row["id"], viewTitle: row["view_title"], regionTitle: (row["region_title"] as String?) ?? CoreL10n.Titles.未命名分组,
           x: row["x"], y: row["y"])
       }
     }

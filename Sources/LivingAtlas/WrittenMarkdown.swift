@@ -34,13 +34,13 @@ final class WrittenPage {
       of: "default-src 'none';", with: "default-src 'none'; img-src atlas-asset:;"
     ).replacingOccurrences(
       of:
-        "<article id=\"answer\"></article><button id=\"latest\" type=\"button\" hidden>↓ 新内容</button>",
+        "<article id=\"answer\"></article><button id=\"latest\" type=\"button\" hidden></button>",
       with: """
-        <style>html,body{overscroll-behavior:contain}body{padding:6px 8px 12px}article{font-size:15.5px;line-height:1.78}section{overflow-x:auto}section:first-child h1:first-child{font-size:1.12em;color:var(--atlas-ink,#574837);margin-bottom:.5em;padding-bottom:.25em;border-bottom:1px solid rgba(190,168,139,0.32)}a{color:var(--atlas-accent,#2a4c5d);text-underline-offset:3px}
+        <style>html,body{overscroll-behavior:contain}body{padding:6px 8px 12px}article{font-size:15.5px;line-height:1.65}section{overflow-x:auto}section:first-child h1:first-child{font-size:1.12em;color:var(--atlas-ink,#574837);margin-bottom:.5em;padding-bottom:.25em;border-bottom:1px solid rgba(190,168,139,0.32)}a{color:var(--atlas-accent,#2a4c5d);text-underline-offset:3px}
         ::highlight(highlight){background:#f2d891}::highlight(underline){text-decoration:underline solid #ac7945}
         ::highlight(text){text-decoration:underline dotted #735ba7}::highlight(target){background:var(--atlas-selection,#efd394)}
         .illustration{display:inline-block;font-size:.85em;color:#746349}.illustration img{display:block;max-width:100%;height:auto;border-radius:6px}
-        .missing::after{content:"（图片未载入）"}</style><article>\(html)</article>
+        .missing::after{content:attr(data-missing-label)}</style><article>\(html)</article>
         """)
 }
 
@@ -56,24 +56,35 @@ enum WrittenMarkdown {
       let extensionScript = try? String(contentsOf: callouts, encoding: .utf8),
       let context = JSContext()
     else { return nil }
+    context.evaluateScript(AnswerMarkdown.labelScript)
     context.evaluateScript(library)
     context.evaluateScript(extensionScript)
+    context.evaluateScript(AnswerMarkdown.diagramScript)
     return context.evaluateScript(
       """
       (function() {
         function makeParser(callouts) {
           const md = markdownit({html:false, xhtmlOut:true, breaks:true});
           const escape = md.utils.escapeHtml;
-          md.renderer.rules.image = (tokens,i) => '<span class="illustration missing" data-image-ref="'+
+          md.renderer.rules.image = (tokens,i) => '<span class="illustration missing" data-missing-label="'+escape(atlasLabels.missing)+'" data-image-ref="'+
             escape(tokens[i].attrGet('src')||'')+'">'+
-            escape('〔图 · '+(tokens[i].content || '未命名图片')+'〕')+'</span>';
+            escape('〔'+atlasLabels.image+' · '+(tokens[i].content || atlasLabels.untitledImage)+'〕')+'</span>';
+          md.inline.ruler.before("text", "atlas_source_key", (state, silent) => {
+            const match = /^<!--\\s*atlas:[\\w.-]+\\s*-->/.exec(state.src.slice(state.pos));
+            if (!match) return false;
+            state.pos += match[0].length;
+            return true;
+          });
+          const fence = md.renderer.rules.fence;
+          md.renderer.rules.fence = (ts,i,opts,env,self) =>
+            atlasMermaidFence(ts[i],env.lines,escape) ?? fence(ts,i,opts,env,self);
           if (callouts) installAtlasCallouts(md);
           return md;
         }
         const current = makeParser(true), legacy = makeParser(false);
         return function(source, callouts) {
           const md = callouts ? current : legacy;
-          const env={}, ts=md.parse(source,env), lines=source.split('\\n');
+          const lines=source.split('\\n'), env={lines}, ts=md.parse(source,env);
           let offsets=[0], at=0;
           for (let i=0;i<lines.length;i++) {
             at+=Array.from(lines[i]).length + (i<lines.length-1?1:0);
@@ -97,7 +108,7 @@ enum WrittenMarkdown {
 
   static func parse(_ source: String, callouts: Bool = true) throws -> WrittenPage {
     guard let parser, let result = parser.call(withArguments: [source, callouts])?.toString() else {
-      throw AtlasStoreError.invalid("本地 Markdown 解析器未能打开，草稿仍可编辑。")
+      throw AtlasStoreError.invalid(AtlasL10n.Library.本地Markdown解析器未能打开)
     }
     struct Block: Decodable {
       let kind: String
@@ -113,7 +124,7 @@ enum WrittenMarkdown {
         xml.delegate = collector
         xml.shouldResolveExternalEntities = false
         guard xml.parse() else {
-          throw xml.parserError ?? AtlasStoreError.invalid("无法提取本段 Markdown 原文。")
+          throw xml.parserError ?? AtlasStoreError.invalid(AtlasL10n.Library.无法提取本段Markdown原文)
         }
         return WrittenPage.Block(
           content: WrittenBlock(

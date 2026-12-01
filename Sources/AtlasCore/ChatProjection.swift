@@ -5,9 +5,9 @@ public enum ChatProjectionKind: String, Codable, CaseIterable, Sendable {
   case excerpt, interpretation, question
   public var label: String {
     switch self {
-    case .excerpt: "原文摘录"
-    case .interpretation: "手写综合解释"
-    case .question: "手写补充问题"
+    case .excerpt: CoreL10n.Status.原文摘录
+    case .interpretation: CoreL10n.Status.手写综合解释
+    case .question: CoreL10n.Status.手写补充问题
     }
   }
 }
@@ -49,10 +49,10 @@ extension AtlasStore {
   public func proposeChatProjection(_ items: [ChatProjectionItem], permittedVersionIDs: Set<String>)
     throws -> ChatProjectionPlan
   {
-    guard !items.isEmpty, items.count <= 64 else { throw ChatImportError("一次转换需包含 1 至 64 项。") }
+    guard !items.isEmpty, items.count <= 64 else { throw ChatImportError(CoreL10n.Errors.一次转换需包含1至64项) }
     let scope = Set(items.flatMap(\.sources).map(\.versionID))
-    guard scope.isSubset(of: permittedVersionIDs) else { throw ChatImportError("来源超出本次选定的消息。") }
-    return try database.write { db in
+    guard scope.isSubset(of: permittedVersionIDs) else { throw ChatImportError(CoreL10n.Errors.来源超出本次选定的消息) }
+    return try canvasDatabase.write { db in
       let signature = chatDigest([try chatJSON(items)])
       let stamp = projectionNow()
       for item in items {
@@ -60,7 +60,7 @@ extension AtlasStore {
           !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !item.sources.isEmpty,
           item.kind != .excerpt
             || (item.sources.count == 1 && item.body.utf8.elementsEqual(item.sources[0].exact.utf8))
-        else { throw ChatImportError("摘录须与一个精确原句一致；补写问题和解释需要正文与来源。") }
+        else { throw ChatImportError(CoreL10n.Errors.摘录须与一个精确原句一致) }
         for e in item.sources { _ = try checkChatExcerpt(db, e) }
       }
       if let existing = try String.fetchOne(
@@ -94,7 +94,7 @@ extension AtlasStore {
   }
 
   public func chatProjectionPlans() throws -> [ChatProjectionPlan] {
-    try database.read { db in
+    try canvasDatabase.read { db in
       try String.fetchAll(
         db, sql: "SELECT id FROM change_batch WHERE summary=? ORDER BY created_at DESC",
         arguments: [projectionSummary]
@@ -103,14 +103,13 @@ extension AtlasStore {
   }
 
   public func applyChatProjection(_ planID: String) throws -> ChatProjectionPlan {
-    try database.write { db in
+    try canvasDatabase.write { db in
       let p = try readProjectionPlan(db, planID)
       if p.status == "applied" { return p }
-      guard p.status == "reviewable" else { throw ChatImportError("此建议已关闭。") }
+      guard p.status == "reviewable" else { throw ChatImportError(CoreL10n.Errors.此建议已关闭) }
       let stamp = projectionNow()
-      try db.execute(sql: "INSERT OR IGNORE INTO canvas_view(id,title) VALUES('atlas','图谱')")
       var y =
-        try Double.fetchOne(db, sql: "SELECT max(y+height+32) FROM placement WHERE view_id='atlas'")
+        try Double.fetchOne(db, sql: "SELECT max(y+height+32) FROM placement WHERE view_id=atlas_canvas_id()")
         ?? 72
       for c in p.changes {
         let v = UUID().uuidString.lowercased()
@@ -141,8 +140,9 @@ extension AtlasStore {
         }
         try db.execute(
           sql:
-            "INSERT INTO placement(id,view_id,target_kind,content_id,x,y,width,height,display_mode) VALUES(?,'atlas','content',?,64,?,248,116,'overview')",
+            "INSERT INTO placement(id,view_id,target_kind,content_id,x,y,width,height,display_mode) VALUES(?,atlas_canvas_id(),'content',?,64,?,248,116,'overview')",
           arguments: ["map.content." + c.nodeID, c.nodeID, y])
+        try Self.markSeeded(db, kind: "content", target: c.nodeID)
         try db.execute(
           sql:
             "INSERT INTO index_outbox(entity_kind,entity_id,version_id,operation,created_at) VALUES('content',?,?,'upsert',?)",
@@ -158,18 +158,18 @@ extension AtlasStore {
 
   /// Declining a suggestion changes its status; archived messages stay immutable.
   public func discardChatProjection(_ id: String) throws {
-    try database.write { db in
+    try canvasDatabase.write { db in
       let p = try readProjectionPlan(db, id)
-      guard p.status == "reviewable" else { throw ChatImportError("只可放弃尚未应用的建议。") }
+      guard p.status == "reviewable" else { throw ChatImportError(CoreL10n.Errors.只可放弃尚未应用的建议) }
       try db.execute(sql: "UPDATE change_batch SET status='cancelled' WHERE id=?", arguments: [id])
     }
   }
 
   public func undoChatProjection(_ id: String) throws {
-    try database.write { db in
+    try canvasDatabase.write { db in
       let p = try readProjectionPlan(db, id)
       if p.status == "rolled_back" { return }
-      guard p.status == "applied" else { throw ChatImportError("这份建议尚未应用。") }
+      guard p.status == "applied" else { throw ChatImportError(CoreL10n.Errors.这份建议尚未应用) }
       let stamp = projectionNow()
       let rollback = UUID().uuidString.lowercased()
       for c in p.changes {
@@ -192,7 +192,7 @@ extension AtlasStore {
             c.nodeID, "map.content." + c.nodeID, c.nodeID, "map.content." + c.nodeID, c.nodeID,
             c.nodeID, c.nodeID,
           ])
-        guard conflict == 0 else { throw ChatImportError("「\(c.item.title)」已有后续引用或改动，已保留整批内容。") }
+        guard conflict == 0 else { throw ChatImportError(CoreL10n.Errors.已有后续引用或改动("\(c.item.title)")) }
       }
       try db.execute(
         sql:
@@ -217,7 +217,7 @@ extension AtlasStore {
   }
 
   public func chatProjection(nodeID: String) throws -> ChatProjectionNode? {
-    try database.read { db in
+    try canvasDatabase.read { db in
       guard
         let r = try Row.fetchOne(
           db,
@@ -232,17 +232,17 @@ extension AtlasStore {
     }
   }
   public func chatReference(_ excerpt: ChatArchiveExcerpt) throws -> String {
-    try database.write { try recordChatReference($0, excerpt) }
+    try canvasDatabase.write { try recordChatReference($0, excerpt) }
   }
   public func chatProjectionReference(nodeID: String) throws -> String {
-    try database.write { db in
+    try canvasDatabase.write { db in
       guard
         let r = try Row.fetchOne(
           db,
           sql:
             "SELECT v.id,v.plain_text FROM content_node n JOIN content_version v ON v.id=n.current_version_id WHERE n.id=? AND n.deleted_at IS NULL AND EXISTS(SELECT 1 FROM node_origin o WHERE o.content_version_id=v.id)",
           arguments: [nodeID])
-      else { throw ChatImportError("找不到这项转换。") }
+      else { throw ChatImportError(CoreL10n.Errors.找不到这项转换) }
       let v: String = r["id"]
       let body: String = r["plain_text"]
       let ref = chatID(["chat-projection-ref", v])
@@ -255,7 +255,7 @@ extension AtlasStore {
   }
   /// Returns archival evidence for both a direct message reference and a converted content reference.
   public func chatOrigins(referenceID: String) throws -> [ChatArchiveExcerpt] {
-    try database.read { db in
+    try canvasDatabase.read { db in
       guard
         let r = try Row.fetchOne(
           db, sql: "SELECT source_kind,content_version_id FROM reference_snapshot WHERE id=?",
@@ -298,7 +298,7 @@ extension AtlasStore {
     guard e.offsetUnit == "unicode_code_points", atlasHash(Data(s.body.utf8)) == e.textSHA256,
       let r = s.body.atlasUTF16Range(start: e.start, end: e.end),
       (s.body as NSString).substring(with: r).utf8.elementsEqual(e.exact.utf8)
-    else { throw ChatImportError("引文无法定位到原消息版本。") }
+    else { throw ChatImportError(CoreL10n.Errors.引文无法定位到原消息版本) }
     return s
   }
   private func recordChatReference(_ db: Database, _ e: ChatArchiveExcerpt) throws -> String {
@@ -319,7 +319,7 @@ extension AtlasStore {
       let state = try String.fetchOne(
         db, sql: "SELECT status FROM change_batch WHERE id=? AND summary=?",
         arguments: [id, projectionSummary])
-    else { throw ChatImportError("找不到这份聊天转换建议。") }
+    else { throw ChatImportError(CoreL10n.Errors.找不到这份聊天转换建议) }
     let rows = try Row.fetchAll(
       db,
       sql: "SELECT id,target_id,after_json FROM change_operation WHERE batch_id=? ORDER BY ordinal",

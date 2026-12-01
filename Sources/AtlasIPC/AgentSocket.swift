@@ -11,7 +11,7 @@ public struct AgentPaths: Sendable {
   ) { self.directory = directory }
   func checkedDirectory(create: Bool) throws {
     if create && mkdir(directory.path, 0o700) != 0 && errno != EEXIST {
-      throw AgentFault("IPC_UNAVAILABLE", "无法建立用户私有接口目录。")
+      throw AgentFault("IPC_UNAVAILABLE", IPCL10n.privateDirectory)
     }
     var s = stat()
     guard lstat(directory.path, &s) == 0 else { throw AgentFault.absent }
@@ -22,7 +22,7 @@ public struct AgentPaths: Sendable {
   func checkedSocket() throws -> ino_t {
     var s = stat()
     guard lstat(socket.path, &s) == 0 else { throw AgentFault.absent }
-    guard s.st_uid == geteuid(), s.st_mode & S_IFMT == S_IFSOCK, s.st_mode & 0o777 == 0o600 else {
+    guard s.st_uid == geteuid(), s.st_mode & S_IFMT == S_IFSOCK, [0o600, 0o700].contains(s.st_mode & 0o777) else {
       throw AgentFault.denied
     }
     return s.st_ino
@@ -43,20 +43,20 @@ public struct AgentPaths: Sendable {
     try checkedDirectory(create: true)
     let tmp = directory.appendingPathComponent(UUID().uuidString)
     let fd = open(tmp.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-    guard fd >= 0 else { throw AgentFault("IPC_UNAVAILABLE", "无法保存本机客户端授权。") }
+    guard fd >= 0 else { throw AgentFault("IPC_UNAVAILABLE", IPCL10n.saveGrant) }
     defer {
       close(fd)
       unlink(tmp.path)
     }
     try SocketIO.write(fd, data: JSONEncoder().encode(record))
     guard fsync(fd) == 0, rename(tmp.path, credential.path) == 0 else {
-      throw AgentFault("IPC_UNAVAILABLE", "无法登记客户端授权。")
+      throw AgentFault("IPC_UNAVAILABLE", IPCL10n.registerGrant)
     }
   }
   public func removeCredential() throws {
     try checkedDirectory(create: false)
     if unlink(credential.path) != 0 && errno != ENOENT {
-      throw AgentFault("IPC_UNAVAILABLE", "无法清理客户端授权。")
+      throw AgentFault("IPC_UNAVAILABLE", IPCL10n.removeGrant)
     }
   }
 }
@@ -84,7 +84,7 @@ enum SocketIO {
     var addr = sockaddr_un()
     let bytes = Array(path.utf8) + [0]
     guard !path.utf8.contains(0), bytes.count <= MemoryLayout.size(ofValue: addr.sun_path) else {
-      throw AgentFault("IPC_PATH_TOO_LONG", "本机接口路径过长。")
+      throw AgentFault("IPC_PATH_TOO_LONG", IPCL10n.pathLength)
     }
     addr.sun_family = sa_family_t(AF_UNIX)
     addr.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
@@ -108,7 +108,7 @@ enum SocketIO {
       while cursor < count {
         let n = Darwin.read(fd, base.advanced(by: cursor), count - cursor)
         if n < 0 && errno == EINTR { continue }
-        guard n > 0 else { throw AgentFault("IPC_CLOSED", "本机连接已关闭。") }
+        guard n > 0 else { throw AgentFault("IPC_CLOSED", IPCL10n.closed) }
         cursor += n
       }
     }
@@ -121,21 +121,21 @@ enum SocketIO {
       while cursor < data.count {
         let n = Darwin.write(fd, base.advanced(by: cursor), data.count - cursor)
         if n < 0 && errno == EINTR { continue }
-        guard n > 0 else { throw AgentFault("IPC_CLOSED", "本机连接已关闭。") }
+        guard n > 0 else { throw AgentFault("IPC_CLOSED", IPCL10n.closed) }
         cursor += n
       }
     }
   }
   static func frame(_ data: Data) throws -> Data {
     guard !data.isEmpty, data.count <= maximum else {
-      throw AgentFault("FRAME_SIZE", "单帧上限为 1 MiB。")
+      throw AgentFault("FRAME_SIZE", IPCL10n.frameSize)
     }
     var n = UInt32(data.count).bigEndian
     return withUnsafeBytes(of: &n) { Data($0) } + data
   }
   static func next(_ fd: Int32) throws -> Data {
     let size = try read(fd, count: 4).reduce(0) { ($0 << 8) | Int($1) }
-    guard size > 0, size <= maximum else { throw AgentFault("FRAME_SIZE", "单帧上限为 1 MiB。") }
+    guard size > 0, size <= maximum else { throw AgentFault("FRAME_SIZE", IPCL10n.frameSize) }
     return try read(fd, count: size)
   }
 }
@@ -160,7 +160,7 @@ public final class AgentSocketServer: @unchecked Sendable {
       defer { close(probe) }
       let result = try SocketIO.address(paths.socket.path) { connect(probe, $0, $1) }
       guard result != 0 && errno == ECONNREFUSED else {
-        throw AgentFault("IPC_IN_USE", "另一个应用实例正在使用本机接口。")
+        throw AgentFault("IPC_IN_USE", IPCL10n.inUse)
       }
       guard unlink(paths.socket.path) == 0 else { throw AgentFault.denied }
     }
@@ -168,10 +168,10 @@ public final class AgentSocketServer: @unchecked Sendable {
     var bound = false
     do {
       guard try SocketIO.address(paths.socket.path, { bind(fd, $0, $1) }) == 0 else {
-        throw AgentFault("IPC_IN_USE", "无法绑定本机接口。")
+        throw AgentFault("IPC_IN_USE", IPCL10n.bind)
       }
       bound = true
-      guard chmod(paths.socket.path, 0o600) == 0, listen(fd, 8) == 0 else {
+      guard chmod(paths.socket.path, 0o700) == 0, listen(fd, 8) == 0 else {
         throw AgentFault.denied
       }
       inode = try paths.checkedSocket()
@@ -226,7 +226,7 @@ public final class AgentSocketServer: @unchecked Sendable {
               encoded.count <= SocketIO.maximum
               ? encoded
               : try JSONEncoder().encode(
-                AgentReply(reply.requestID, error: AgentFault("PAGE_TOO_LARGE", "请减小 limit 分页读取。")))
+                AgentReply(reply.requestID, error: AgentFault("PAGE_TOO_LARGE", IPCL10n.pageSize)))
             try SocketIO.write(c, data: SocketIO.frame(dataToSend))
           }
         } catch {}
@@ -259,13 +259,17 @@ public enum AgentClient {
     }
     guard SocketIO.sameUser(fd) else { throw AgentFault.denied }
     let credentials = try paths.readCredential()
+    if method == "canvas.snapshot" || method == "board.export" {
+      var timeout = timeval(tv_sec: method == "board.export" ? 300 : 90, tv_usec: 0)
+      setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout)))
+    }
     let req = AgentRequest(
       method: method, workspace: workspace ?? credentials.workspace, params: params,
       capability: credentials.token, requestID: id)
     try SocketIO.write(fd, data: SocketIO.frame(JSONEncoder().encode(req)))
     let reply = try JSONDecoder().decode(AgentReply.self, from: SocketIO.next(fd))
     guard reply.protocolVersion == 1, reply.requestID == id else {
-      throw AgentFault("PROTOCOL_UNSUPPORTED", "接口版本或请求编号不匹配。")
+      throw AgentFault("PROTOCOL_UNSUPPORTED", IPCL10n.protocolMismatch)
     }
     return reply
   }

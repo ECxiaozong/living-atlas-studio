@@ -6,14 +6,14 @@ public enum AtlasSearchKind: String, CaseIterable, Codable, Sendable {
   case content, pdf, markdown, web, message, annotation, relation, topic
   public var label: String {
     switch self {
-    case .content: "问答与灵感"
+    case .content: CoreL10n.Status.问答与灵感
     case .pdf: "PDF"
     case .markdown: "Markdown"
-    case .web: "网页来源"
-    case .message: "档案消息"
-    case .annotation: "文字批注"
-    case .relation: "知识关系"
-    case .topic: "主题"
+    case .web: CoreL10n.Status.网页来源
+    case .message: CoreL10n.Status.档案消息
+    case .annotation: CoreL10n.Status.文字批注
+    case .relation: CoreL10n.Status.连线
+    case .topic: CoreL10n.Status.分组
     }
   }
 }
@@ -33,7 +33,8 @@ struct SearchEntity {
   let current, deleted: Bool
   let asset: String?
   var key: String { kind.rawValue + "|" + version }
-  var fingerprint: String { atlasHash(Data((key + "|" + title + "|" + detail).utf8)) }
+  var ocrStamp: String? = nil
+  var fingerprint: String { atlasHash(Data((key + "|" + title + "|" + detail + (ocrStamp.map { "|" + $0 } ?? "")).utf8)) }
 }
 
 public struct AtlasSearchHit: Identifiable, Sendable, Equatable {
@@ -72,17 +73,17 @@ public struct AtlasSearchSource: Sendable {
 
 extension AtlasStore {
   static let searchMetadata = """
-    SELECT 'content' k,n.id obj,v.id ver,n.title,n.kind detail,v.ordinal,v.id=n.current_version_id cur,n.deleted_at IS NOT NULL trash,NULL asset
-      FROM content_node n JOIN content_version v ON v.node_id=n.id
-    UNION ALL SELECT CASE d.kind WHEN 'web_snapshot' THEN 'web' ELSE d.kind END,d.id,v.id,d.title,d.kind,v.ordinal,v.id=d.current_version_id,d.deleted_at IS NOT NULL,v.original_asset_sha256
+    SELECT 'content' k,n.id obj,v.id ver,n.title,n.kind detail,v.ordinal,v.id=n.current_version_id cur,n.deleted_at IS NOT NULL trash,NULL asset,ocr.updated_at AS ocr_stamp
+      FROM content_node n JOIN content_version v ON v.node_id=n.id \(boardOCRJoin)
+    UNION ALL SELECT CASE d.kind WHEN 'web_snapshot' THEN 'web' ELSE d.kind END,d.id,v.id,d.title,d.kind,v.ordinal,v.id=d.current_version_id,d.deleted_at IS NOT NULL,v.original_asset_sha256,NULL
       FROM document d JOIN document_version v ON v.document_id=d.id WHERE d.kind<>'web_snapshot' OR v.extraction_status IN ('complete','partial')
-    UNION ALL SELECT 'message',m.id,v.id,c.title,coalesce(v.role,'unknown'),v.ordinal,v.id=m.current_version_id,a.deleted_at IS NOT NULL,a.raw_asset_sha256
+    UNION ALL SELECT 'message',m.id,v.id,c.title,coalesce(v.role,'unknown'),v.ordinal,v.id=m.current_version_id,a.deleted_at IS NOT NULL,a.raw_asset_sha256,NULL
       FROM import_message m JOIN import_message_version v ON v.message_id=m.id JOIN import_conversation c ON c.id=m.conversation_id JOIN import_archive a ON a.id=v.source_archive_id
-    UNION ALL SELECT 'annotation',a.id,v.id,d.title,v.kind,v.ordinal,v.id=a.current_version_id,(a.deleted_at IS NOT NULL OR d.deleted_at IS NOT NULL),NULL
+    UNION ALL SELECT 'annotation',a.id,v.id,d.title,v.kind,v.ordinal,v.id=a.current_version_id,(a.deleted_at IS NOT NULL OR d.deleted_at IS NOT NULL),NULL,NULL
       FROM annotation a JOIN annotation_version v ON v.annotation_id=a.id JOIN document d ON d.id=a.document_id WHERE v.kind<>'ink' AND v.text IS NOT NULL
-    UNION ALL SELECT 'relation',r.id,v.id,'',v.relation_type,v.ordinal,v.id=r.current_version_id,r.deleted_at IS NOT NULL,NULL
+    UNION ALL SELECT 'relation',r.id,v.id,'',v.relation_type,v.ordinal,v.id=r.current_version_id,r.deleted_at IS NOT NULL,NULL,NULL
       FROM semantic_relation r JOIN relation_version v ON v.relation_id=r.id
-    UNION ALL SELECT 'topic',id,id||':'||revision,title,'topic',revision,1,deleted_at IS NOT NULL,NULL FROM topic
+    UNION ALL SELECT 'topic',id,id||':'||revision,title,'topic',revision,1,deleted_at IS NOT NULL,NULL,NULL FROM topic
     """
 
   func searchEntities(_ db: Database, scope: AtlasSearchScope, version: String? = nil) throws
@@ -119,7 +120,7 @@ extension AtlasStore {
       }
       entities.append(SearchEntity(
         kind: kind, object: r["obj"], version: r["ver"], title: r["title"], detail: r["detail"],
-        ordinal: r["ordinal"], current: r["cur"], deleted: r["trash"], asset: asset))
+        ordinal: r["ordinal"], current: r["cur"], deleted: r["trash"], asset: asset, ocrStamp: r["ocr_stamp"]))
     }
     return entities
   }
@@ -134,7 +135,7 @@ extension AtlasStore {
       return [("body", text)]
     }
     switch entity.kind {
-    case .content: return try single("SELECT plain_text FROM content_version WHERE id=?")
+    case .content: return try single("SELECT v.plain_text || \(Self.boardOCRSQL) FROM content_version v WHERE id=?")
     case .message: return try single("SELECT body_text FROM import_message_version WHERE id=?")
     case .annotation: return try single("SELECT text FROM annotation_version WHERE id=?")
     case .relation: return try single("SELECT explanation FROM relation_version WHERE id=?")
@@ -196,7 +197,7 @@ extension AtlasStore {
   public func searchSource(_ hit: AtlasSearchHit, scope: AtlasSearchScope) throws
     -> AtlasSearchSource
   {
-    guard hit.workspaceID == workspaceID else { throw AtlasStoreError.invalid("该结果属于另一个 Atlas。") }
+    guard hit.workspaceID == workspaceID else { throw AtlasStoreError.invalid(CoreL10n.Errors.该结果属于另一个图谱) }
     return try database.read { db in
       guard
         let entity = try searchEntities(db, scope: scope, version: hit.versionID).first(where: {
@@ -206,7 +207,7 @@ extension AtlasStore {
         atlasHash(Data(text.utf8)) == hit.sourceSHA,
         let range = text.atlasUTF16Range(start: hit.start, end: hit.end),
         (text as NSString).substring(with: range).utf8.elementsEqual(hit.text.utf8)
-      else { throw AtlasStoreError.invalid("来源已变化、不可用或超出当前范围，请重新搜索。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.来源已变更或无法在当前范围内打开) }
       var anchor: PDFAnchor?
       if hit.kind == .pdf, let hash = entity.asset, let p = Int(hit.locator.dropFirst()),
         let pdf = PDFDocument(
@@ -240,7 +241,7 @@ extension AtlasStore {
   /// The kind picker filters hits. The independent object allow-list still applies to each endpoint.
   public func searchRelationReference(_ hit: AtlasSearchHit, scope: AtlasSearchScope) throws -> String {
     guard hit.kind == .relation, hit.workspaceID == workspaceID else {
-      throw AtlasStoreError.invalid("请选择当前图谱中的知识关系。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.请选择当前图谱中的连线)
     }
     return try database.write { db in
       guard let relation = try searchEntities(db, scope: scope, version: hit.versionID).first,
@@ -249,14 +250,14 @@ extension AtlasStore {
         atlasHash(Data(original.utf8)) == hit.sourceSHA,
         let range = original.atlasUTF16Range(start: hit.start, end: hit.end),
         (original as NSString).substring(with: range).utf8.elementsEqual(hit.text.utf8)
-      else { throw AtlasStoreError.invalid("关系已变化或超出当前搜索范围，请重新搜索。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.关系已变化或超出当前搜索范围) }
       var access = scope
       access.kinds = Set(AtlasSearchKind.allCases)
       access.includeHistory = true
       let source = try Self.canvasRelation(db, version: relation.version)
       for endpoint in [source.from, source.to] {
         guard try !searchEntities(db, scope: access, version: endpoint.versionID).isEmpty else {
-          throw AtlasStoreError.invalid("有端点超出可读范围。仍可单独引用关系说明。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.有卡片超出可读范围)
         }
       }
       return try Self.freezeCanvasRelation(db, version: relation.version)
@@ -264,7 +265,7 @@ extension AtlasStore {
   }
 
   public func searchReference(_ hit: AtlasSearchHit, scope: AtlasSearchScope) throws -> String {
-    guard hit.kind != .topic else { throw AtlasStoreError.invalid("主题可以打开；请选择有正文的对象追问。") }
+    guard hit.kind != .topic else { throw AtlasStoreError.invalid(CoreL10n.Errors.可以打开分组查看内容) }
     _ = try searchSource(hit, scope: scope)
     return try database.write { db in
       guard
@@ -273,7 +274,7 @@ extension AtlasStore {
         }),
         let (_, text) = try searchParts(db, permitted, locator: hit.locator).first,
         atlasHash(Data(text.utf8)) == hit.sourceSHA
-      else { throw AtlasStoreError.invalid("来源范围已变化。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.来源范围已变化) }
       let kind = ([.pdf, .web, .markdown].contains(hit.kind) ? "document" : hit.kind.rawValue)
       let id = UUID().uuidString.lowercased()
       try db.execute(
@@ -319,7 +320,7 @@ extension AtlasStore {
         else { return nil }
         let version: String = row["version"]
         guard let e = try searchEntities(db, scope: access, version: version).first else {
-          throw AtlasStoreError.invalid("原版本已不可用或超出范围。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.当前范围内无法打开原版本)
         }
         let loc =
           (row["document_block_id"] as String?) ?? (row["page_index"] as Int?).map {
@@ -329,7 +330,7 @@ extension AtlasStore {
           workspaceID: workspaceID, kind: e.kind, objectID: e.object, versionID: version,
           locator: loc, title: e.title, detail: e.detail, text: row["quote_snapshot"],
           sourceSHA: row["text_sha256"], start: row["start_offset"], end: row["end_offset"],
-          ordinal: e.ordinal, matchStart: row["matchStart"], matchEnd: row["matchEnd"], reason: "提交时的搜索引文")
+          ordinal: e.ordinal, matchStart: row["matchStart"], matchEnd: row["matchEnd"], reason: CoreL10n.Status.提交时的搜索引文)
       })
     else { return nil }
     return try searchSource(hit, scope: access)

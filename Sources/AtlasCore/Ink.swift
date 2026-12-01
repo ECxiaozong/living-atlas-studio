@@ -71,7 +71,7 @@ extension AtlasStore {
   }
   private static func requiredSurface(_ db: Database, id: String) throws -> InkSurface {
     guard let row = try Row.fetchOne(db, sql: surfaceRows + " WHERE s.id=?", arguments: [id]) else {
-      throw AtlasStoreError.invalid("墨迹版面不可用。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.墨迹版面无法打开)
     }
     return inkSurface(row)
   }
@@ -80,7 +80,7 @@ extension AtlasStore {
     let file = try pdf(versionID: version)
     let pdf = try readablePDF(file)
     guard page >= 0, page < pdf.pageCount, let p = pdf.page(at: page) else {
-      throw AtlasStoreError.invalid("PDF 页码无效。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.PDF页码无效)
     }
     let box = p.bounds(for: .cropBox)
     return try database.write { db in
@@ -112,7 +112,7 @@ extension AtlasStore {
       let src = CGImageSourceCreateWithData(png as CFData, nil),
       CGImageSourceGetType(src) as String? == "public.png",
       CGImageSourceGetCount(src) == 1, CGImageSourceCreateImageAtIndex(src, 0, nil) != nil
-    else { throw AtlasStoreError.invalid("无法保存这张 Markdown 版面。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.无法保存这张Markdown版面) }
     guard
       try database.read({ db in
         try Bool.fetchOne(
@@ -121,7 +121,7 @@ extension AtlasStore {
             SELECT EXISTS(SELECT 1 FROM document_version v JOIN document d ON d.id=v.document_id WHERE v.id=? AND d.kind='markdown')
             """, arguments: [version]) == true
       })
-    else { throw AtlasStoreError.invalid("需要实际的 Markdown 正式版本。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.需要实际的Markdown正式版本) }
     let asset = try stageAsset(png, mime: "image/png")
     return try database.write { db in
       let id = writingID()
@@ -140,10 +140,10 @@ extension AtlasStore {
   public func snapshotData(_ surface: InkSurface) throws -> Data {
     guard let hash = surface.snapshotHash, hash.utf8.count == 64,
       hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
-    else { throw AtlasStoreError.invalid("该版面没有快照。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.该版面没有快照) }
     let data = try Data(
       contentsOf: directory.appendingPathComponent("assets/\(hash.prefix(2))/\(hash)"))
-    guard atlasHash(data) == hash else { throw AtlasStoreError.invalid("版面资产校验失败。") }
+    guard atlasHash(data) == hash else { throw AtlasStoreError.invalid(CoreL10n.Errors.版面附件校验失败) }
     return data
   }
   public func inkPaths(surface: String) throws -> [InkPath] {
@@ -171,7 +171,7 @@ extension AtlasStore {
           p.x.isFinite && p.y.isFinite && p.x >= layout.minX && p.y >= layout.minY
             && p.x <= layout.minX + layout.width && p.y <= layout.minY + layout.height
         })
-      else { throw AtlasStoreError.invalid("笔迹超出版面或坐标无效。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.笔迹超出版面或坐标无效) }
       let ref = writingID()
       let id = writingID()
       let revision = writingID()
@@ -209,7 +209,7 @@ extension AtlasStore {
           UPDATE annotation SET deleted_at=?,revision=revision+1 WHERE id=? AND (deleted_at IS NULL)=? AND
           EXISTS(SELECT 1 FROM annotation_version v WHERE v.id=annotation.current_version_id AND v.kind='ink' AND v.surface_id=?)
           """, arguments: [removed ? writingDate() : nil, id, removed, surface])
-      guard db.changesCount == 1 else { throw AtlasStoreError.invalid("这笔墨迹已变更，请重开版面。") }
+      guard db.changesCount == 1 else { throw AtlasStoreError.invalid(CoreL10n.Errors.这笔墨迹已变更) }
     }
   }
 }

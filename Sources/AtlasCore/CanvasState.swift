@@ -32,7 +32,7 @@ extension AtlasStore {
 
   public func setCanvasZoom(_ scale: Double) throws {
     guard scale.isFinite, (0.75...1.5).contains(scale) else {
-      throw AtlasStoreError.invalid("图版缩放超出可用范围。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.卡片缩放超出可用范围)
     }
     try database.write { db in
       try Self.ensureCanvas(db)
@@ -75,7 +75,7 @@ extension AtlasStore {
           db, sql: "SELECT payload_sha256 FROM command_receipt WHERE request_id=?",
           arguments: [requestID])
         {
-          guard prior == digest else { throw AtlasStoreError.invalid("移动命令与已保存记录冲突。") }
+          guard prior == digest else { throw AtlasStoreError.invalid(CoreL10n.Errors.移动命令与已保存记录冲突) }
           return
         }
         let before = String(

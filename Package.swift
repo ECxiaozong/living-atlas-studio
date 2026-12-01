@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
   name: "LivingAtlasMac",
+  defaultLocalization: "zh-Hans",
   platforms: [.macOS(.v14)],
   products: [
     .executable(name: "LivingAtlas", targets: ["LivingAtlas"]),
@@ -11,15 +12,18 @@ let package = Package(
   dependencies: [.package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.0")],
   targets: [
     .systemLibrary(name: "CAtlasArchive"),
-    .target(name: "AtlasIPC"),
+    .target(name: "AtlasIPC", exclude: ["Localizations/schema.sql", "Localizations/ChineseSearch"],
+      resources: [.process("Localizations")]),
     .executableTarget(name: "AtlasCLI", dependencies: ["AtlasIPC"]),
     .target(
       name: "AtlasCore",
       dependencies: ["AtlasIPC", "CAtlasArchive", .product(name: "GRDB", package: "GRDB.swift")],
-      resources: [.copy("Resources/schema.sql"), .copy("Resources/ChineseSearch")]),
+      resources: [.process("Resources/zh-Hans.lproj"), .copy("Resources/schema.sql"), .copy("Resources/ChineseSearch")]),
     .executableTarget(
       name: "LivingAtlas", dependencies: ["AtlasCore", "AtlasIPC"],
-      resources: [.copy("Art"), .copy("AnswerRendering"), .copy("Fonts")]),
-    .testTarget(name: "AtlasCoreTests", dependencies: ["AtlasCore"]),
+      resources: [.process("Resources"), .copy("Art"), .copy("AnswerRendering"), .copy("Fonts")]),
+    .testTarget(name: "AtlasCoreTests", dependencies: ["AtlasCore"], resources: [.copy("Fixtures/oauth_server.py")]),
+    .testTarget(name: "NativeFlowTests", dependencies: ["LivingAtlas", "AtlasCore", "AtlasIPC"],
+      resources: [.copy("Fixtures/ReadWindowLabels.swift")]),
   ], swiftLanguageModes: [.v5]
 )

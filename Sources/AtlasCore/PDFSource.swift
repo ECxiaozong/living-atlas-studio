@@ -52,7 +52,7 @@ public struct PDFAnchor: Codable, Hashable, Sendable {
     for page in selection.pages {
       let index = document.index(for: page)
       guard index != NSNotFound, document.page(at: index) === page, let raw = page.string else {
-        throw AtlasStoreError.invalid("所选页面不属于当前原件。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.所选页面不属于当前原件)
       }
       let pageText = normalized(raw)
       let digest = atlasHash(Data(pageText.utf8))
@@ -61,7 +61,7 @@ public struct PDFAnchor: Codable, Hashable, Sendable {
         guard range.length > 0, let swiftRange = Range(range, in: raw),
           let part = page.selection(for: range)
         else {
-          throw AtlasStoreError.invalid("选区截断了字符或超出页面范围，请重新选取。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.选区截断了字符或超出页面范围)
         }
         let before = normalized(String(raw[..<swiftRange.lowerBound]))
         let after = normalized(String(raw[swiftRange.upperBound...]))
@@ -80,7 +80,7 @@ public struct PDFAnchor: Codable, Hashable, Sendable {
       }
     }
     guard !captured.isEmpty, let text = selection.string, !text.isEmpty else {
-      throw AtlasStoreError.invalid("此处没有可选文字。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.此处没有可选文字)
     }
     let result = Self(versionID: versionID, quote: normalized(text), segments: captured)
     _ = try result.selection(in: document)
@@ -97,14 +97,14 @@ public struct PDFAnchor: Codable, Hashable, Sendable {
         normalized((raw as NSString).substring(with: range)).utf8.elementsEqual(segment.exact.utf8),
         let part = page.selection(for: range)
       else {
-        throw AtlasStoreError.invalid("这一版本未能精确定位引文，已保留历史原句。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.这一版本未能精确定位引文)
       }
       result.add(part)
     }
     guard !segments.isEmpty, let text = result.string,
       normalized(text).utf8.elementsEqual(quote.utf8)
     else {
-      throw AtlasStoreError.invalid("选区与保存的引文不一致。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.选区与保存的引文不一致)
     }
     return result
   }

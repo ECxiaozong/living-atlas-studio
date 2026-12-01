@@ -42,7 +42,7 @@ extension AtlasStore {
   public func exportMarkdownFolder(_ choice: ExportVersion, to destination: URL) throws {
     guard choice.kind == .document, !choice.isPDF,
       !FileManager.default.fileExists(atPath: destination.path)
-    else { throw AtlasStoreError.invalid("请选择新的 Markdown 导出目录。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.请选择新的Markdown导出目录) }
     let links = try writingImageLinks(version: choice.id)
     try withTemporarySibling(destination) { tmp in
       let folder = tmp.appendingPathComponent("document")
@@ -55,13 +55,13 @@ extension AtlasStore {
           !parts.path.hasPrefix("/"),
           !parts.path.unicodeScalars.contains(where: { $0.value < 32 }),
           !parts.path.split(separator: "/").contains("..")
-        else { throw AtlasStoreError.invalid("无法在导出目录中重现图片路径：" + ref) }
+        else { throw AtlasStoreError.invalid(CoreL10n.Errors.无法在导出目录中重现图片路径(ref)) }
         let asset = folder.appendingPathComponent(parts.path).standardizedFileURL
         guard asset.pathComponents.starts(with: folder.standardizedFileURL.pathComponents),
           asset != main, asset.pathComponents.count > folder.pathComponents.count
-        else { throw AtlasStoreError.invalid("图片路径与正文冲突。") }
+        else { throw AtlasStoreError.invalid(CoreL10n.Errors.图片路径与正文冲突) }
         if let hash = installed[asset.path] {
-          guard hash == digest else { throw AtlasStoreError.invalid("两张图片使用了相同的文件名。") }
+          guard hash == digest else { throw AtlasStoreError.invalid(CoreL10n.Errors.两张图片使用了相同的文件名) }
           continue
         }
         let data = try readWritingImage(hash: digest, version: choice.id).0
@@ -77,7 +77,7 @@ extension AtlasStore {
   }
   public func exportContent(_ choice: ExportVersion, to destination: URL) throws {
     guard !FileManager.default.fileExists(atPath: destination.path) else {
-      throw AtlasStoreError.invalid("为保留现有文件，请选择新的文件名。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.为保留现有文件)
     }
     if choice.isPDF {
       let file = try pdf(versionID: choice.id)
@@ -86,12 +86,12 @@ extension AtlasStore {
       for (page, mark) in try pdfMarkLayers(for: file, in: doc) { page.addAnnotation(mark) }
       try withTemporarySibling(destination) { tmp in
         let created = tmp.appendingPathComponent("copy.pdf")
-        guard doc.write(to: created) else { throw AtlasStoreError.invalid("PDF 副本写入失败。") }
+        guard doc.write(to: created) else { throw AtlasStoreError.invalid(CoreL10n.Errors.PDF副本写入失败) }
         let verified = try Self.unlockedDocument(
           PDFDocument(url: created),
           password: pdfPasswords.password(for: file.url.lastPathComponent))
         guard verified.pageCount == oldCount else {
-          throw AtlasStoreError.invalid("导出 PDF 页数校验失败。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.导出PDF页数校验失败)
         }
         try publishFile(created, to: destination, replacing: false)
       }
@@ -102,7 +102,7 @@ extension AtlasStore {
           ? "SELECT markdown_text FROM document_version WHERE id=?"
           : "SELECT body_markdown FROM content_version WHERE id=?"
         guard let body = try String.fetchOne(db, sql: sql, arguments: [choice.id]) else {
-          throw AtlasStoreError.invalid("所选历史版本不可用。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.所选历史版本无法打开)
         }
         var result = body + "\n"
         let origins: [Row]
@@ -132,18 +132,18 @@ extension AtlasStore {
           origins = []
         }
         result +=
-          "\n---\n\n导出自 Living Atlas · " + choice.title + " · 版本 " + String(choice.ordinal) + "\n"
+          CoreL10n.Status.导出自LivingAtlas(choice.title, String(choice.ordinal))
         for r in origins {
           let label =
             (r["doc_title"] as String?)
-            ?? ((r["source_kind"] as String) == "message" ? "原聊天消息" : "来源内容")
+            ?? ((r["source_kind"] as String) == "message" ? CoreL10n.Status.原聊天消息 : CoreL10n.Status.来源内容)
           let version =
             (r["doc_version"] as Int?) ?? (r["content_version"] as Int?)
             ?? (r["message_version"] as Int?)
           let page: Int? = r["page_index"]
           result +=
-            "\n" + label + (version.map { " · 版本 " + String($0) } ?? "")
-            + (page.map { " · 第 " + String($0 + 1) + " 页" } ?? "") + "\n"
+            "\n" + label + (version.map { CoreL10n.Status.版本(String($0)) } ?? "")
+            + (page.map { CoreL10n.Status.第页3(String($0 + 1)) } ?? "") + "\n"
           if let quote: String = r["quote_snapshot"] {
             result +=
               "\n" + quote.components(separatedBy: "\n").map { "> " + $0 }.joined(separator: "\n")

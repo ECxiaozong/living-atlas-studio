@@ -122,7 +122,7 @@ extension AtlasStore {
   }
   public func setContextSettings(_ settings: ContextSettings) throws {
     guard (1...16000).contains(settings.inputBudget) else {
-      throw AtlasStoreError.invalid("普通问答输入预算为 1 至 16000。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.普通问答输入预算为1至16000)
     }
     let text = String(decoding: try JSONEncoder().encode(settings), as: UTF8.self)
     try database.write { db in
@@ -137,6 +137,34 @@ extension AtlasStore {
         sql: "UPDATE workspace SET policy_revision=policy_revision+1 WHERE singleton=1")
     }
   }
+  /// Local display names for the immutable versions listed in a run's material manifest.
+  public func materialVersionLabels(_ versions: Set<String>) throws -> [String: String] {
+    try database.read { db in
+      var labels: [String: String] = [:]
+      for version in versions {
+        let row = try Row.fetchOne(db, sql: """
+          SELECT coalesce(nullif(n.title,''), substr(v.plain_text,1,48)) AS title, v.ordinal
+          FROM content_version v JOIN content_node n ON n.id=v.node_id WHERE v.id=?1
+          UNION ALL
+          SELECT coalesce(json_extract(v.source_metadata_json,'$.document_title'),d.title), v.ordinal
+          FROM document_version v JOIN document d ON d.id=v.document_id WHERE v.id=?1
+          UNION ALL
+          SELECT coalesce(nullif(c.title,''), substr(v.body_text,1,48)), v.ordinal
+          FROM import_message_version v JOIN import_message m ON m.id=v.message_id
+          JOIN import_conversation c ON c.id=m.conversation_id WHERE v.id=?1
+          UNION ALL SELECT '知识关系', ordinal FROM relation_version WHERE id=?1
+          UNION ALL SELECT coalesce(nullif(substr(text,1,48),''),'批注'), ordinal FROM annotation_version WHERE id=?1
+          """, arguments: [version])
+        if let row {
+          let title: String = row["title"]
+          let ordinal: Int = row["ordinal"]
+          labels[version] = [title, CoreL10n.Status.版本2(String(ordinal))].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+      }
+      return labels
+    }
+  }
+
   public func materialManifest(_ run: String) throws -> String? {
     try database.read { db in
       try String.fetchOne(
@@ -154,7 +182,7 @@ extension AtlasStore {
           FROM generation_run r JOIN inquiry_turn t ON t.id=r.turn_id JOIN content_version q ON q.id=t.question_version_id
           JOIN workspace w ON w.singleton=1 WHERE r.id=?
           """, arguments: [run])
-    else { throw AtlasStoreError.invalid("生成记录不存在。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.生成记录不存在) }
     let settings: ContextSettings
     if let raw = try String.fetchOne(
       db, sql: "SELECT value_json FROM workspace_settings WHERE key='view.context'")
@@ -221,7 +249,7 @@ extension AtlasStore {
         } else if let p: Int = r["page_index"] {
           text = "引用第 \(p+1) 页，仅有页码，未读取图像或正文。"
         } else {
-          throw AtlasStoreError.invalid("指定的来源暂无法读取，问题已保留。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.指定的来源暂无法读取)
         }
         // A whole implicit ancestor is outside selection-only scope. Explicit excerpt triggers stay.
         if settings.scope == .selection, isParent, (r["selector_type"] as String?) == "whole" { continue }
@@ -248,8 +276,8 @@ extension AtlasStore {
               ? .history(text) : .quotation(text),
             full: ((r["selector_type"] as String?) == "whole" && r["document_title"] as String? == nil) || (r["whole_endpoint"] as Bool?) == true,
             locator: (r["file_title"] as String?).map { title in
-              title + " · 版本 " + String(r["document_ordinal"] as Int) +
-                ((r["page_index"] as Int?).map { " · 物理第 " + String($0 + 1) + " 页" } ?? "")
+              title + CoreL10n.Status.版本3 + String(r["document_ordinal"] as Int) +
+                ((r["page_index"] as Int?).map { CoreL10n.Status.第页3(String($0 + 1)) } ?? "")
             }, pageIndex: r["page_index"], sourceHash: r["content_hash"]))
       }
       rounds.append(group)
@@ -270,7 +298,7 @@ extension AtlasStore {
     }
     var prepared = try prepare(materials)
     guard prepared.body.count <= settings.inputBudget else {
-      throw AtlasStoreError.invalid("问题、明确引用和直接来源合计超过输入字节预算。草稿已保留，可缩短选段或调整预算。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.问题)
     }
     var omitted: [[String: Any]] = []
     for older in rounds.dropFirst() {
@@ -366,7 +394,7 @@ extension AtlasStore {
       guard let policy: String = row["policy"],
         atlasHash(Data(text.utf8)) == row["checksum"] as String?,
         atlasHash(Data(policy.utf8)) == row["policy_hash"] as String?
-      else { throw AtlasStoreError.invalid("冻结的 CLI 输入未通过校验。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.保存的命令行输入未通过完整性检查) }
       return CodexCLI.Input(instructions: policy, text: text)
     }
   }
@@ -377,7 +405,7 @@ extension AtlasStore {
         let json = try String.fetchOne(
           db, sql: "SELECT json_extract(config_json,'$.profile') FROM generation_run WHERE id=?",
           arguments: [run])
-      else { throw AtlasStoreError.invalid("无法读取生成时的模型配置。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.无法读取生成时的模型配置) }
       return try JSONDecoder().decode(ProviderProfile.self, from: Data(json.utf8))
     }
   }
@@ -391,7 +419,7 @@ extension AtlasStore {
           arguments: [run]),
         let b: String = r["body"], let data = Data(base64Encoded: b),
         atlasHash(data) == (r["digest"] as String?)
-      else { throw AtlasStoreError.invalid("冻结请求未通过校验。") }
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.保存的请求未通过完整性检查) }
       return data
     }
   }

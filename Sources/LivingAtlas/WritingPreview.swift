@@ -4,6 +4,7 @@ import SwiftUI
 import WebKit
 
 struct WritingPreview: NSViewRepresentable {
+  @Environment(\.canvasPreviews) private var cache
   struct Mark: Codable, Equatable {
     let kind: String
     let parts: [WritingSelection]
@@ -14,6 +15,7 @@ struct WritingPreview: NSViewRepresentable {
   var placementID: String? = nil
   var onFailure: ((String) -> Void)? = nil
   var imageLinks: [String: String] = [:]
+  var zoom: Double = 1
   let page: WrittenPage
   let marks: [Mark]
   let focus: [WritingSelection]?
@@ -139,7 +141,7 @@ struct WritingPreview: NSViewRepresentable {
     }
     """
   final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
-    WKURLSchemeHandler
+    WKURLSchemeHandler, CanvasWebScroller
   {
     struct Place: Codable, Equatable {
       let block: Int
@@ -149,6 +151,7 @@ struct WritingPreview: NSViewRepresentable {
       let parts: [WritingSelection]
       let backward: Bool
     }
+    var wheelBounds = CanvasWebWheelBounds()
     var selectionKey: String?
     var bookmark: SelectionBookmark?
     var pendingSelection = false
@@ -186,7 +189,9 @@ struct WritingPreview: NSViewRepresentable {
     func userContentController(
       _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
     ) {
-      guard message.frameInfo.isMainFrame, let body = message.body as? String else { return }
+      guard message.frameInfo.isMainFrame else { return }
+      if message.name == "wheelBounds" { wheelBounds.update(message.body); return }
+      guard let body = message.body as? String else { return }
       if message.name == "place", ready, let version = readingVersion,
         let next = try? JSONDecoder().decode(Place.self, from: Data(body.utf8)),
         next.block >= 0, next.offset.isFinite, next != lastPlace
@@ -232,8 +237,21 @@ struct WritingPreview: NSViewRepresentable {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
       guard let navigation, self.navigation === navigation else { return }
       ready = true
+      if markup?.contains("data-mermaid=\"ready\"") == true {
+        webView.evaluateJavaScript(AnswerMarkdown.diagramScript + "\n;\n" + AnswerMarkdown.mermaidScript,
+          in: nil, in: .defaultClient) { [weak self, weak webView] _ in
+          guard let self, let webView, self.navigation === navigation else { return }
+          self.finishDocumentLoad(webView, navigation: navigation)
+        }
+      } else {
+        finishDocumentLoad(webView, navigation: navigation)
+      }
+    }
+
+    private func finishDocumentLoad(_ webView: WKWebView, navigation: WKNavigation) {
       webView.callAsyncJavaScript(
         """
+        await window.atlasRenderDiagrams?.(document);
         await Promise.all([...document.querySelectorAll('[data-image-ref]')].map(async e=>{
           const hash=links[e.getAttribute('data-image-ref')];if(!hash)return;
           const img=new Image();img.alt='';img.src='atlas-asset://'+hash;
@@ -275,6 +293,7 @@ struct WritingPreview: NSViewRepresentable {
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
       if let markup {
+        wheelBounds = CanvasWebWheelBounds()
         ready = false
         navigation = webView.loadHTMLString(markup, baseURL: nil)
       }
@@ -291,11 +310,37 @@ struct WritingPreview: NSViewRepresentable {
       config.userContentController.add(
         context.coordinator, contentWorld: .defaultClient, name: name)
     }
+    if context.environment.canvasTextCoordinates != nil || cache != nil {
+      config.userContentController.add(context.coordinator, contentWorld: .defaultClient, name: "wheelBounds")
+      let report = AnswerMarkdown.wheelBoundsScript + """
+        ;(() => {
+          const root = document.querySelector("article");
+          let last = "", scheduled = false;
+          function report() {
+            scheduled = false;
+            const bounds = window.atlasWheelBounds(root, false, "section,pre,.table-wrap,.math-block,.diagram-image");
+            const key = JSON.stringify(bounds);
+            if (key !== last) { last = key; window.webkit.messageHandlers.wheelBounds.postMessage(bounds); }
+          }
+          function schedule() {
+            if (!scheduled) { scheduled = true; setTimeout(report, 0); }
+          }
+          new ResizeObserver(schedule).observe(root);
+          window.addEventListener("resize", schedule);
+          window.addEventListener("scroll", schedule, true);
+          report();
+        })();
+        """
+      config.userContentController.addUserScript(WKUserScript(source: report, injectionTime: .atDocumentEnd,
+        forMainFrameOnly: true, in: .defaultClient))
+    }
     config.userContentController.addUserScript(
       WKUserScript(
         source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true,
         in: .defaultClient))
     let web = context.environment.canvasReaderFactory.web(config)
+    context.environment.canvasTextCoordinates?.register(web, at: placementID)
+    web.clipsToBounds = true
     context.environment.canvasTextCoordinates?.installPinch(on: web)
     web.navigationDelegate = context.coordinator
     web.setValue(false, forKey: "drawsBackground")
@@ -316,6 +361,7 @@ struct WritingPreview: NSViewRepresentable {
     web.stopLoading()
   }
   func updateNSView(_ web: WKWebView, context: Context) {
+    if abs(web.pageZoom - zoom) > 0.001 { web.pageZoom = zoom }
     let c = context.coordinator
     let readingKey =
       placementID.map { CanvasWritingState.positionPrefix($0) }.flatMap { prefix in
@@ -342,11 +388,18 @@ struct WritingPreview: NSViewRepresentable {
     let changed = c.marks != marks || c.focus != focus
     c.marks = marks
     c.focus = focus
-    let doc = page.previewDocument
+    let key = readingVersion.flatMap { $0 == "draft" ? nil : "markdown." + $0 }
+    let doc: String
+    if let key, let saved: String = cache?.value(for: key) { doc = saved }
+    else {
+      doc = page.previewDocument
+      if let key { cache?.insert(doc, for: key, cost: doc.utf16.count * 2) }
+    }
     if c.markup != doc || changedReader {
       c.saveSelection()
       c.dragging = false
       c.ready = false
+      c.wheelBounds = CanvasWebWheelBounds()
       c.markup = doc
       c.navigation = web.loadHTMLString(doc, baseURL: nil)
     } else if changed {

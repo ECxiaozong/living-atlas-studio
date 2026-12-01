@@ -2,6 +2,22 @@ import AppKit
 import AtlasCore
 import SwiftUI
 
+struct CanvasRegionEdges: OptionSet {
+  let rawValue: Int
+  static let left = Self(rawValue: 1)
+  static let top = Self(rawValue: 2)
+  static let right = Self(rawValue: 4)
+  static let bottom = Self(rawValue: 8)
+
+  func resize(_ frame: CGRect, by delta: CGSize) -> CGRect {
+    let left = contains(.left) ? min(frame.maxX - 96, frame.minX + delta.width) : frame.minX
+    let right = contains(.right) ? max(frame.minX + 96, frame.maxX + delta.width) : frame.maxX
+    let top = contains(.top) ? min(frame.maxY - 64, frame.minY + delta.height) : frame.minY
+    let bottom = contains(.bottom) ? max(frame.minY + 64, frame.maxY + delta.height) : frame.maxY
+    return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+  }
+}
+
 /// Draw the paper perimeter independently of its four input strips. The interior remains available
 /// to cards, text, selection, panning and the blank-canvas action.
 struct CanvasRegionChrome: View {
@@ -9,22 +25,64 @@ struct CanvasRegionChrome: View {
   let size: CGSize
   let selected, accepting, canAccept: Bool
   let externalEdges: Int
+  var interactive = true
+  var designBoard = false
+  var zoom: CGFloat = 1
+  var presentationZoom: (() -> CGFloat)?
   let select: () -> Void
   let track: (CGSize) -> Void
   let finish: (CGSize) -> Void
   let toggle, edit: () -> Void
+  var tidy: (() -> Void)? = nil
+  var askAI: (() -> Void)? = nil
+  var review: (() -> Void)? = nil
+  var ungroup: (() -> Void)? = nil
+  var resize: ((CanvasRegionEdges, CGSize, Bool) -> Void)? = nil
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  private var style: AtlasPalette.RegionStyle {
-    AtlasPalette.regionStyle(for: region.topicID ?? region.id)
+  var mineral: AtlasPalette.RegionStyle? = nil
+  private var style: AtlasPalette.RegionStyle { mineral ?? AtlasPalette.regionStyle(for: region.topicID ?? region.id) }
+  private var ink: Color { style.stroke }
+
+  // Reserve distinct inks for a topic's closest neighbours. Regions of the same topic
+  // share an ink. The store returns creation order, so appending a group preserves the earlier assignments.
+  static func mineralIndices(for regions: [CanvasRegion]) -> [String: Int] {
+    var assigned: [String: Int] = [:]
+    var result: [String: Int] = [:]
+    var anchors: [(CGPoint, Int)] = []
+    let count = AtlasPalette.regionStyles.count
+    for region in regions {
+      let key = region.topicID ?? region.id
+      let center = CGPoint(x: region.frame.midX, y: region.frame.midY)
+      let index: Int
+      if let existing = assigned[key] {
+        index = existing
+      } else {
+        let preferred = AtlasPalette.regionIndex(for: key)
+        var distances = Array(repeating: CGFloat.infinity, count: count)
+        for (point, ink) in anchors {
+          distances[ink] = min(distances[ink], hypot(point.x - center.x, point.y - center.y))
+        }
+        let farthest = distances.max() ?? .infinity
+        index = (0..<count).map { (preferred + $0) % count }.first { distances[$0] == farthest } ?? preferred
+        assigned[key] = index
+      }
+      anchors.append((center, index))
+      result[region.id] = index
+    }
+    return result
   }
-  private var ink: Color { selected || accepting ? AtlasPalette.blueInk : style.stroke }
+
   nonisolated static func displaySize(_ region: CanvasRegion, zoom: Double) -> CGSize {
     if region.collapsed {
       return CGSize(width: max(124, min(240, region.frame.width * zoom)), height: 34)
     }
     return CGSize(
       width: max(1, region.frame.width * zoom), height: max(1, region.frame.height * zoom))
+  }
+  static func overviewTitleOpacity(at zoom: CGFloat) -> Double {
+    let t = min(1, max(0, (0.58 - zoom) / 0.16))
+    return t * t * (3 - 2 * t)
   }
   static func dropRect(in frame: CGRect) -> CGRect {
     guard frame.width >= 120 else { return .null }
@@ -33,70 +91,47 @@ struct CanvasRegionChrome: View {
   var body: some View {
     let seed = region.topicID ?? region.id
     let collapsedShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-    let organic = OrganicRegionShape(seed: seed)
-    let organicOuter = OrganicRegionShape(seed: seed, inset: -4)
+    let bounds = CGRect(origin: .zero, size: size)
+    let organic = OrganicRegionShape(seed: seed).path(in: bounds)
+    let organicOuter = OrganicRegionShape(seed: seed, inset: -4).path(in: bounds)
     ZStack(alignment: .topLeading) {
       ZStack(alignment: .bottomTrailing) {
         if region.collapsed {
-          collapsedShape.fill(style.fill.opacity(0.14))
-          collapsedShape.stroke(ink.opacity(selected ? 0.85 : 0.48), lineWidth: selected ? 1.6 : 1.05)
+          collapsedShape.fill(style.fill.opacity(0.11))
+          collapsedShape.stroke(ink.opacity(selected ? 0.80 : 0.44), lineWidth: selected ? 1.55 : 1.0)
         } else {
-          // Layered watercolor island terrain: lush coastal wash at the shoreline, calm bright interior for reading cards
-          organic.fill(
-            RadialGradient(
-              colors: [
-                style.fill.opacity(0.145),
-                style.fill.opacity(0.105),
-                style.fill.opacity(0.055),
-              ],
-              center: .center,
-              startRadius: min(size.width, size.height) * 0.08,
-              endRadius: max(size.width, size.height) * 0.62
-            )
-          )
-          if size.width > 160, size.height > 120 {
-            let terraceInset = min(24, min(size.width, size.height) * 0.085)
-            let innerTerrace = OrganicRegionShape(seed: seed + ".terrace", inset: terraceInset)
-            innerTerrace.fill(style.fill.opacity(0.055))
-            innerTerrace.stroke(ink.opacity(selected ? 0.24 : 0.14), lineWidth: 0.75)
-          }
-          if size.width > 260, size.height > 190 {
-            let plateauInset = min(56, min(size.width, size.height) * 0.18)
-            let plateau = OrganicRegionShape(seed: seed + ".plateau", inset: plateauInset)
-            plateau.fill(AtlasPalette.cream.opacity(0.24))
-          }
+          organic.fill(AtlasPalette.cream.opacity(0.42))
+          organic.fill(EllipticalGradient(stops: [
+            .init(color: style.fill.opacity(0.045), location: 0),
+            .init(color: style.fill.opacity(0.068), location: 0.52),
+            .init(color: style.fill.opacity(0.140), location: 1),
+          ], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.68))
           if size.width > 120, size.height > 90 {
             AtlasArt.regionContour
               .resizable()
               .scaledToFill()
               .frame(width: size.width, height: size.height)
-              .opacity(0.15)
+              .opacity(0.13)
               .blendMode(.multiply)
               .clipShape(organic)
           }
-          if size.width > 180, size.height > 150 {
+          let scale = designBoard ? min(1, max(0.5, zoom)) : 1
+          if size.width > 180 * scale, size.height > 150 * scale {
             AtlasArt.regionMotif(for: seed)
               .resizable()
               .interpolation(.high)
               .scaledToFit()
-              .frame(width: 66, height: 56)
+              .frame(width: 66 * scale, height: 56 * scale)
               .blendMode(.multiply)
               .opacity(0.46)
-              .padding(.trailing, 14)
-              .padding(.bottom, 12)
+              .padding(.trailing, 14 * scale)
+              .padding(.bottom, 12 * scale)
           }
-          // Outer cartographic companion contour hairline
-          organicOuter
-            .stroke(ink.opacity(selected ? 0.36 : 0.20), lineWidth: 0.75)
-          // Primary organic dashed coastline boundary
-          organic.stroke(
-            ink.opacity(selected ? 0.88 : 0.56),
-            style: StrokeStyle(
-              lineWidth: selected ? 1.65 : 1.15,
-              lineCap: .round,
-              dash: selected ? [] : [6.5, 4.5]
-            )
-          )
+          organicOuter.stroke(ink.opacity(selected || accepting ? 0.34 : 0.20), lineWidth: 0.75)
+          organic.stroke(ink.opacity(selected || accepting ? 0.88 : 0.58),
+            style: StrokeStyle(lineWidth: selected || accepting ? 1.65 : (designBoard ? 1.2 : 1.05),
+              lineCap: .round, dash: designBoard || selected ? [] : [5.5, 3.8]))
+            .shadow(color: ink.opacity(selected || accepting ? 0.24 : 0), radius: 3.5)
         }
       }
       .frame(width: size.width, height: size.height)
@@ -109,23 +144,23 @@ struct CanvasRegionChrome: View {
           .frame(width: 14, height: 18)
         Image(systemName: "mountain.2")
           .font(.system(size: 10, weight: .medium))
-          .foregroundStyle(ink.opacity(0.75))
+          .foregroundStyle(ink)
           .accessibilityHidden(true)
         Text(region.title)
-          .font(AtlasTypeface.reading.font(13).weight(.medium))
+          .font(AtlasTypeface.reading.font(13).weight(.bold))
           .lineLimit(1)
         if region.collapsed && externalEdges > 0 {
-          Text(String(externalEdges) + " 条连线")
+          Text(AtlasL10n.Groups.lineCount(externalEdges))
             .font(.system(size: 10.5))
             .foregroundStyle(AtlasPalette.umber)
             .fixedSize()
         }
       }
-      .foregroundStyle(selected ? AtlasPalette.blueInk : style.badgeInk)
+      .foregroundStyle(style.badgeInk)
       .padding(.horizontal, 9)
       .padding(.vertical, 3.5)
       .background(
-        style.badgeBg.opacity(0.92),
+        style.badgeBg.opacity(0.95),
         in: RoundedRectangle(cornerRadius: 7.5, style: .continuous)
       )
       .overlay {
@@ -135,12 +170,13 @@ struct CanvasRegionChrome: View {
       .shadow(color: Color.brown.opacity(0.07), radius: 2, y: 1)
       .frame(maxWidth: max(1, size.width - (canAccept ? 104 : 12)), alignment: .leading)
       .fixedSize(horizontal: false, vertical: true)
-      .offset(x: 6, y: 4)
+      .offset(x: region.collapsed ? 6 : 11, y: region.collapsed ? 4 : min(8, max(0, BoardLayoutEngine.header * zoom - 28)))
+      .modifier(RegionTitleFade(collapsed: region.collapsed, zoom: presentationZoom ?? { zoom }))
       .allowsHitTesting(false)
       .accessibilityHidden(true)
 
       if canAccept && size.width >= 120 {
-        Text(accepting ? "松开加入" : "加入此主题")
+        Text(accepting ? AtlasL10n.Groups.松开加入 : AtlasL10n.Groups.归入分组)
           .font(.system(size: 11, weight: .semibold))
           .foregroundStyle(accepting ? Color.white : ink)
           .frame(width: 90, height: min(26, size.height))
@@ -155,12 +191,21 @@ struct CanvasRegionChrome: View {
           .offset(x: size.width - 96, y: 4)
           .allowsHitTesting(false)
       }
-      RegionInput(chrome: self)
-        .frame(width: size.width, height: size.height)
+      if interactive { RegionInput(chrome: self).frame(width: size.width, height: size.height) }
     }
     .frame(width: size.width, height: size.height, alignment: .topLeading)
     .animation(AtlasMotion.micro(reduceMotion), value: accepting)
     .animation(AtlasMotion.micro(reduceMotion), value: selected)
+  }
+}
+
+/// Observe the live zoom on the label without rebuilding the watercolor terrain on each camera tick.
+private struct RegionTitleFade: ViewModifier {
+  let collapsed: Bool
+  let zoom: () -> CGFloat
+
+  func body(content: Content) -> some View {
+    content.opacity(collapsed ? 1 : 1 - CanvasRegionChrome.overviewTitleOpacity(at: zoom()))
   }
 }
 
@@ -170,6 +215,8 @@ final class RegionHitSurface: NSView {
   private var origin = CGPoint.zero
   private var moving = false
   private var disclosure = false
+  private var resizing: CanvasRegionEdges = []
+  private var clickCount = 0
   override var isFlipped: Bool { true }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override var mouseDownCanMoveWindow: Bool { false }
@@ -179,7 +226,7 @@ final class RegionHitSurface: NSView {
       .font: NSFont.boldSystemFont(ofSize: 12)
     ]).width
     return min(
-      bounds.width, 38 + text + (chrome.region.collapsed && chrome.externalEdges > 0 ? 65 : 0))
+      bounds.width, 67 + text + (chrome.region.collapsed && chrome.externalEdges > 0 ? 65 : 0))
   }
   override func hitTest(_ point: NSPoint) -> NSView? {
     if let event = NSApp.currentEvent,
@@ -189,27 +236,38 @@ final class RegionHitSurface: NSView {
     }
     let local = convert(point, from: superview)
     guard !isHidden, bounds.contains(local) else { return nil }
-    return local.y < 28 && local.x < titleWidth || !bounds.insetBy(dx: 6, dy: 6).contains(local)
+    return local.y < 34 && local.x < titleWidth || !bounds.insetBy(dx: 6, dy: 6).contains(local)
       ? self : nil
   }
   override func mouseDown(with event: NSEvent) {
     origin = event.locationInWindow
     moving = false
     let p = convert(origin, from: nil)
-    disclosure = p.x >= 4 && p.x < 32 && p.y >= 2 && p.y < 28
+    disclosure = p.x >= 4 && p.x < 32 && p.y >= 2 && p.y < 34
+    clickCount = event.clickCount
+    resizing = []
+    if chrome?.region.collapsed == false, !(p.y < 34 && p.x < titleWidth) {
+      if p.x < 7 { resizing.insert(.left) }
+      else if p.x > bounds.width - 7 { resizing.insert(.right) }
+      if p.y < 7 { resizing.insert(.top) }
+      else if p.y > bounds.height - 7 { resizing.insert(.bottom) }
+    }
   }
   override func mouseDragged(with event: NSEvent) {
     let p = event.locationInWindow
     let d = CGSize(width: p.x - origin.x, height: origin.y - p.y)
     if !moving && hypot(d.width, d.height) < 3 { return }
     moving = true
-    chrome?.track(d)
+    if resizing.isEmpty { chrome?.track(d) }
+    else { chrome?.resize?(resizing, d, false) }
   }
   override func mouseUp(with event: NSEvent) {
     if moving {
-      chrome?.finish(
-        CGSize(
-          width: event.locationInWindow.x - origin.x, height: origin.y - event.locationInWindow.y))
+      let delta = CGSize(width: event.locationInWindow.x - origin.x, height: origin.y - event.locationInWindow.y)
+      if resizing.isEmpty { chrome?.finish(delta) }
+      else { chrome?.resize?(resizing, delta, true) }
+    } else if clickCount == 2 && !disclosure && resizing.isEmpty {
+      chrome?.edit()
     } else if disclosure {
       chrome?.toggle()
     } else {
@@ -219,18 +277,27 @@ final class RegionHitSurface: NSView {
   }
   override func menu(for event: NSEvent) -> NSMenu? {
     let menu = NSMenu()
-    for (title, action) in [
-      ("选择地域", #selector(selectRegion)), ("编辑名称与边界…", #selector(editRegion)),
-      (chrome?.region.collapsed == true ? "展开地域" : "折叠地域", #selector(toggleRegion)),
-    ] {
+    var commands = [
+      (AtlasL10n.Groups.选择分组, #selector(selectRegion)), (AtlasL10n.Groups.重命名分组, #selector(editRegion)),
+      (chrome?.region.collapsed == true ? AtlasL10n.Groups.展开分组 : AtlasL10n.Groups.折叠分组, #selector(toggleRegion)),
+    ]
+    if chrome?.askAI != nil { commands.append((AtlasL10n.Collaborator.ask, #selector(askAI))) }
+    if chrome?.review != nil { commands.append((AtlasL10n.Groups.记疑问M, #selector(reviewRegion))) }
+    if chrome?.tidy != nil { commands.append((AtlasL10n.Groups.整理排版, #selector(tidyRegion))) }
+    if chrome?.ungroup != nil { commands.append((AtlasL10n.Boards.ungroup, #selector(ungroupRegion))) }
+    for (title, action) in commands {
       let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
       item.target = self
     }
     return menu
   }
+  @objc private func ungroupRegion() { chrome?.ungroup?() }
   @objc private func selectRegion() { chrome?.select() }
   @objc private func editRegion() { chrome?.edit() }
   @objc private func toggleRegion() { chrome?.toggle() }
+  @objc private func askAI() { chrome?.askAI?() }
+  @objc private func reviewRegion() { chrome?.review?() }
+  @objc private func tidyRegion() { chrome?.tidy?() }
   override func accessibilityPerformPress() -> Bool {
     guard let chrome else { return false }
     chrome.toggle()
@@ -249,79 +316,6 @@ private struct RegionInput: NSViewRepresentable {
     v.chrome = chrome
     v.setAccessibilityElement(true)
     v.setAccessibilityRole(.button)
-    v.setAccessibilityLabel((chrome.region.collapsed ? "展开地域 " : "折叠地域 ") + chrome.region.title)
-  }
-}
-
-struct RegionEditForm: View {
-  let region: CanvasRegion
-  let save: (String, CGRect) -> Void
-  let cancel: () -> Void
-  @ViewState private var title = ""
-  @ViewState private var width = 0.0
-  @ViewState private var height = 0.0
-  var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Text("编辑地域").font(.system(.title3, design: .serif)).fontWeight(.medium)
-      PaperRule()
-      TextField("地域名称", text: $title).textFieldStyle(.roundedBorder)
-      HStack(spacing: 10) {
-        Text("宽").foregroundStyle(AtlasPalette.umber)
-        TextField("宽度", value: $width, format: .number).textFieldStyle(.roundedBorder)
-        Text("高").foregroundStyle(AtlasPalette.umber)
-        TextField("高度", value: $height, format: .number).textFieldStyle(.roundedBorder)
-      }
-      HStack {
-        Spacer()
-        Button("取消", action: cancel).buttonStyle(PaperButton())
-        Button("保存") {
-          save(
-            title, CGRect(origin: region.frame.origin, size: CGSize(width: width, height: height)))
-        }
-        .buttonStyle(PaperButton(primary: true))
-        .disabled(
-          width <= 0 || height <= 0 || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        )
-      }
-    }.padding(22).frame(width: 340).background(AtlasPalette.paper).onAppear {
-      title = region.title
-      width = region.frame.width
-      height = region.frame.height
-    }
-  }
-}
-
-struct TopicDeparturePreview: Identifiable {
-  let placementID, topicID, title: String
-  let rows: [RegionDepartureEntry]
-  var id: String { placementID + "." + topicID }
-}
-struct TopicDepartureForm: View {
-  let preview: TopicDeparturePreview
-  let confirm, cancel: () -> Void
-  var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Text("退出「" + preview.title + "」").font(.system(.title3, design: .serif)).fontWeight(.medium)
-      PaperRule()
-      Text(preview.rows.isEmpty ? "将移除这项内容的主题归属。所有入口保留当前位置。" : "以下入口将从直属地域移到画布根层，坐标与正文保留。")
-        .font(.callout).foregroundStyle(AtlasPalette.ink)
-      ScrollView {
-        VStack(alignment: .leading, spacing: 9) {
-          ForEach(preview.rows) { row in
-            HStack {
-              Text(row.viewTitle + " · " + row.regionTitle)
-              Spacer()
-              Text("(" + String(Int(row.x)) + ", " + String(Int(row.y)) + ")").monospacedDigit()
-                .foregroundStyle(AtlasPalette.umber)
-            }
-          }
-        }
-      }.frame(maxHeight: 160)
-      HStack {
-        Spacer()
-        Button("取消", action: cancel).buttonStyle(PaperButton())
-        Button("退出主题", action: confirm).buttonStyle(PaperButton(primary: true))
-      }
-    }.padding(22).frame(width: 420).background(AtlasPalette.paper)
+    v.setAccessibilityLabel((chrome.region.collapsed ? AtlasL10n.Groups.展开分组2 : AtlasL10n.Groups.折叠分组2) + chrome.region.title)
   }
 }

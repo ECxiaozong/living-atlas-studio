@@ -91,7 +91,7 @@ private struct SheetGrip: NSViewRepresentable {
     let view = SheetMover()
     view.setAccessibilityElement(true)
     view.setAccessibilityRole(.button)
-    view.setAccessibilityLabel("拖动图版标题，方向键微移，双击归位")
+    view.setAccessibilityLabel(AtlasL10n.Canvas.拖动卡片标题)
     return view
   }
   func updateNSView(_ view: SheetMover, context: Context) {
@@ -109,7 +109,7 @@ struct SheetTitle: View {
       .lineLimit(1).truncationMode(.middle)
       .frame(maxWidth: .infinity, alignment: .leading)
       .overlay(SheetGrip(move: move, reset: reset))
-      .help("拖动标题摆放图版，聚焦后用方向键微移，双击归位")
+      .help(AtlasL10n.Canvas.拖动标题摆放卡片)
   }
 }
 

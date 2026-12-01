@@ -1,0 +1,1034 @@
+import AppKit
+import AtlasCore
+import ImageIO
+import PDFKit
+import SwiftUI
+import WebKit
+
+extension BoardTag.Color {
+  var ink: Color {
+    switch self {
+    case .terracotta: AtlasPalette.terracotta
+    case .sage: AtlasPalette.sage
+    case .ochre: Color(red: 0.49, green: 0.36, blue: 0.18)
+    case .slate: AtlasPalette.blueInk
+    case .plum: Color(red: 0.41, green: 0.33, blue: 0.47)
+    }
+  }
+  var label: String {
+    switch self {
+    case .terracotta: AtlasL10n.Board.朱砂红
+    case .sage: AtlasL10n.Board.青松绿
+    case .ochre: AtlasL10n.Board.琥珀金
+    case .slate: AtlasL10n.Board.普鲁士蓝
+    case .plum: AtlasL10n.Board.灰梅紫
+    }
+  }
+}
+
+private extension BoardTag {
+  var stampInk: SwiftUI.Color {
+    switch name {
+    case "风险", "P0": AtlasPalette.color(0x9A382B)
+    case "联动": AtlasPalette.color(0x286B70)
+    default: color.ink
+    }
+  }
+}
+
+struct BoardStamp: View {
+  let name: String
+  let ink: Color
+  var body: some View {
+    Text(name).font(.system(size: 10.5, weight: .semibold)).lineLimit(1).fixedSize()
+      .foregroundStyle(ink).padding(.horizontal, 5).padding(.vertical, 2)
+      .background(ink.opacity(0.11), in: RoundedRectangle(cornerRadius: 4))
+      .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(ink.opacity(0.21), lineWidth: 0.6) }
+  }
+}
+
+enum BoardPaperLevel {
+  case root, branch, leaf, sticky
+
+  init(meta: BoardPlacement?, hasChildren: Bool) {
+    if meta?.presentation == .stickyNote { self = .sticky }
+    else if meta?.presentation == .compactNode && (meta?.role == .module || meta?.parent == nil) { self = .root }
+    else if meta?.presentation == .compactNode && hasChildren { self = .branch }
+    else { self = .leaf }
+  }
+
+  func titleInk(for mineral: AtlasPalette.RegionStyle) -> Color {
+    self == .root ? mineral.badgeInk : AtlasPalette.ink
+  }
+}
+
+/// The same paper, binding and title contrast at reading scale and in the overview.
+struct BoardNodePaper: View {
+  let level: BoardPaperLevel
+  let mineral: AtlasPalette.RegionStyle
+  let selected: Bool
+  var scale: CGFloat = 1
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: max(2, 8 * scale), style: .continuous)
+    ZStack(alignment: .leading) {
+      switch level {
+      case .root:
+        shape.fill(LinearGradient(colors: [mineral.badgeBg, mineral.root],
+          startPoint: .topLeading, endPoint: .bottomTrailing))
+        Capsule().fill(mineral.stroke.opacity(0.82)).frame(width: max(1.8, 3.5 * scale))
+          .padding(.vertical, 5 * scale).padding(.leading, 3 * scale)
+      case .sticky:
+        shape.fill(AtlasPalette.stickyPaper)
+          .overlay(alignment: .top) {
+            Capsule().fill(AtlasPalette.stickyLine.opacity(0.74))
+              .frame(width: 46 * scale, height: max(1, 3 * scale)).padding(.top, 2 * scale)
+          }
+      case .branch:
+        shape.fill(AtlasPalette.color(0xFFFDF9))
+          .overlay { shape.fill(mineral.stroke.opacity(0.065)) }
+        Capsule().fill(mineral.stroke.opacity(0.76)).frame(width: max(1.5, 3 * scale))
+          .padding(.vertical, 6 * scale).padding(.leading, 3 * scale)
+      case .leaf:
+        shape.fill(AtlasPalette.paper)
+      }
+      shape.strokeBorder(selected ? AtlasPalette.linkGold :
+        (level == .sticky ? AtlasPalette.stickyLine : mineral.stroke.opacity(level == .root ? 0.62 : 0.30)),
+        lineWidth: selected ? 1.35 : max(0.5, (level == .root ? 1.1 : 0.75) * scale))
+    }
+  }
+}
+
+struct BoardPaperCard: View {
+  let card: BoardCard
+  let meta: BoardPlacement
+  let mineral: AtlasPalette.RegionStyle
+  let level: BoardPaperLevel
+  let lifted: Bool
+  let selected: Bool
+  let image: NSImage?
+  let diagram: NSImage?
+  let outlineAction: (() -> Void)?
+  let openSource: (() -> Void)?
+  let foldedCount: Int
+  let toggleFold: (() -> Void)?
+  @AppStorage(AtlasTypeface.readingStyleKey) private var readingFontStyleRaw = AtlasReadingFontStyle.wenkai.rawValue
+
+  private var readingFontStyle: AtlasReadingFontStyle {
+    AtlasReadingFontStyle(rawValue: readingFontStyleRaw) ?? .wenkai
+  }
+  private var readingText: BoardReadingText { BoardReadingText(title: card.title, body: card.body) }
+  private var inlineTags: [BoardTag] { meta.tags.count <= 2 ? meta.tags : [] }
+  private var narrative: Bool { BoardNode.isNarrative(anchor: meta.anchor, body: card.body, role: meta.role) }
+  @ViewBuilder private var additionalTags: some View {
+    if meta.tags.count > 2 {
+      AtlasFlowLayout {
+        ForEach(meta.tags, id: \.name) { BoardStamp(name: $0.displayName, ink: $0.stampInk) }
+      }
+    }
+  }
+  private var titleInk: Color { level.titleInk(for: mineral) }
+  private var ink: Color { mineral.stroke }
+  var body: some View {
+    Group {
+      switch meta.presentation {
+      case .compactNode: outline
+      case .stickyNote:
+        if let url = meta.bookmarkURL { bookmark(url) } else { note }
+      case .imageCard: illustration
+      case .standard: figure
+      }
+    }
+    .foregroundStyle(titleInk)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .background {
+      BoardNodePaper(level: level, mineral: mineral, selected: selected)
+        .atlasPaperShadow(lifted: lifted || selected || level == .root)
+    }
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(card.title)
+  }
+
+  private func bookmark(_ url: URL) -> some View {
+    VStack(alignment: .leading, spacing: 7) {
+      if card.title == url.host {
+        Label(card.title, systemImage: "globe").font(AtlasTypeface.reading.font(16, weight: .semibold))
+      } else {
+        Label(url.host ?? "", systemImage: "globe").font(.caption.weight(.medium)).foregroundStyle(ink)
+        BoardInlineText(
+          markdown: card.title,
+          size: 15.5,
+          weight: .semibold,
+          tone: .title,
+          baseColor: titleInk,
+          boldColor: titleInk
+        ).lineLimit(2)
+      }
+      if !card.body.isEmpty {
+        BoardInlineText(
+          markdown: card.body,
+          size: 12.5,
+          tone: .body,
+          baseColor: AtlasPalette.umber,
+          boldColor: AtlasPalette.ink
+        ).lineSpacing(2).lineLimit(2)
+      }
+      Link(url.absoluteString, destination: url).font(.caption).lineLimit(1).truncationMode(.middle)
+    }.padding(13)
+  }
+
+  private var outline: some View {
+    let text = readingText
+    let titleSize: CGFloat = level == .root ? 16.5 : 14.5
+    let titleWeight: Font.Weight = level == .leaf ? .semibold : .bold
+    let rootKey = level == .root ? String(describing: mineral.stroke) : ""
+    return HStack(spacing: 0) {
+      VStack(alignment: .leading, spacing: 5) {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+          BoardInlineText(
+            markdown: text.title,
+            size: titleSize,
+            weight: titleWeight,
+            tone: .title,
+            colorKey: rootKey,
+            baseColor: titleInk,
+            boldColor: titleInk
+          )
+            .fixedSize(horizontal: false, vertical: true)
+          Spacer(minLength: 0)
+          ForEach(inlineTags, id: \.name) { tag in
+            BoardStamp(name: tag.displayName, ink: tag.stampInk)
+              .background(level == .root ? AtlasPalette.paper.opacity(0.75) : .clear, in: RoundedRectangle(cornerRadius: 4))
+          }
+          if let toggleFold, foldedCount > 0 {
+            Button(action: toggleFold) { BoardStamp(name: "+\(foldedCount)", ink: ink) }
+              .buttonStyle(.plain).accessibilityLabel(AtlasL10n.Board.展开条("\(foldedCount)"))
+          }
+        }
+        additionalTags
+        HStack(spacing: 5) {
+          let summary = text.summary
+          if !summary.isEmpty {
+            BoardInlineText(
+              markdown: summary,
+              size: narrative ? 13.5 : 12.5,
+              tone: level == .root ? .rootBody : .body,
+              colorKey: rootKey,
+              baseColor: level == .root ? titleInk.opacity(0.80) : AtlasPalette.umber,
+              boldColor: level == .root ? titleInk : AtlasPalette.ink
+            )
+              .lineSpacing(2.5)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          Spacer(minLength: 0)
+          if selected {
+            if let openSource {
+              Button(action: openSource) { Image(systemName: "arrow.up.left.square") }
+                .accessibilityLabel(AtlasL10n.Board.查看原文).help(AtlasL10n.Board.查看原文)
+            }
+            if let outlineAction {
+              Button(action: outlineAction) { Image(systemName: "doc.text") }
+                .accessibilityLabel(AtlasL10n.Board.展开正文).help(AtlasL10n.Board.展开正文)
+            }
+            if let toggleFold, foldedCount == 0 {
+              Button(action: toggleFold) { Image(systemName: "point.3.connected.trianglepath.dotted") }
+                .accessibilityLabel(AtlasL10n.Board.折叠子树).help(AtlasL10n.Board.折叠子树)
+            }
+          }
+        }.font(.system(size: 10)).buttonStyle(.plain).foregroundStyle(ink)
+      }.padding(.horizontal, (level == .branch || level == .root) ? 15 : 12).padding(.vertical, 7)
+        .frame(maxHeight: .infinity, alignment: .center)
+    }
+  }
+
+  private var note: some View {
+    let text = readingText
+    return VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .firstTextBaseline) {
+          BoardInlineText(
+            markdown: text.title,
+            size: 14.5,
+            weight: .semibold,
+            tone: .title,
+            baseColor: titleInk,
+            boldColor: titleInk
+          ).fixedSize(horizontal: false, vertical: true)
+          Spacer()
+          ForEach(inlineTags, id: \.name) { BoardStamp(name: $0.displayName, ink: $0.stampInk) }
+        }
+        additionalTags
+        if !text.summary.isEmpty {
+          BoardInlineText(
+            markdown: text.summary,
+            size: 13,
+            tone: .body,
+            baseColor: AtlasPalette.umber,
+            boldColor: AtlasPalette.ink
+          ).fixedSize(horizontal: false, vertical: true).lineSpacing(2.5)
+        } else if card.body.isEmpty {
+          if let outlineAction {
+            Button(AtlasL10n.Board.写便签, action: outlineAction).buttonStyle(AtlasChipButtonStyle())
+          }
+        }
+      }.padding(.horizontal, 12).padding(.top, 13)
+    }
+  }
+
+  private var illustration: some View {
+    VStack(spacing: 0) {
+      Group {
+        if let image { Image(nsImage: image).resizable().scaledToFit().accessibilityLabel(card.title) }
+        else { Image(systemName: "photo").font(.system(size: 25)).foregroundStyle(AtlasPalette.umber.opacity(0.6)) }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .padding(5)
+      HStack(spacing: 5) {
+        if !card.body.isEmpty {
+          BoardInlineText(
+            markdown: card.body,
+            size: 12,
+            tone: .body,
+            baseColor: AtlasPalette.umber,
+            boldColor: AtlasPalette.ink
+          ).lineLimit(1)
+        }
+        Spacer(minLength: 0)
+        ForEach(inlineTags, id: \.name) { BoardStamp(name: $0.displayName, ink: $0.stampInk) }
+        if card.ocr != nil { Image(systemName: "text.viewfinder").accessibilityLabel(AtlasL10n.Board.识别文字) }
+      }.font(.system(size: 11)).foregroundStyle(AtlasPalette.umber).padding(.horizontal, 8)
+        .frame(height: 22)
+      additionalTags
+    }
+  }
+
+  private var figure: some View {
+    VStack(alignment: .leading, spacing: 7) {
+      HStack {
+        BoardInlineText(
+          markdown: card.title,
+          size: 15.5,
+          weight: .semibold,
+          tone: .title,
+          baseColor: titleInk,
+          boldColor: titleInk
+        ).lineLimit(1)
+        Spacer()
+        ForEach(inlineTags, id: \.name) { BoardStamp(name: $0.displayName, ink: $0.stampInk) }
+      }
+      additionalTags
+      PaperRule()
+      if meta.role == .table {
+        BoardTablePreview(markdown: card.body).equatable()
+      } else if let diagram {
+        Image(nsImage: diagram).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        Text(card.body).font(.system(size: 11, design: .monospaced)).lineLimit(8)
+      }
+    }.padding(12)
+  }
+}
+
+private struct BoardTablePreview: View, Equatable {
+  let markdown: String
+
+  var body: some View {
+    let table = BoardTable(markdown)
+    GeometryReader { geometry in
+      let heights = table.heights(at: geometry.size.width + 24)
+      let columns = table.columns
+      let width = geometry.size.width / CGFloat(columns)
+      let cells = VStack(alignment: .leading, spacing: 0) {
+        ForEach(Array(table.rows.enumerated()), id: \.offset) { index, row in
+          HStack(spacing: 0) {
+            ForEach(0..<columns, id: \.self) { col in
+              BoardInlineText(
+                markdown: col < row.count ? row[col] : "",
+                size: 12,
+                weight: index == 0 ? .semibold : .regular,
+                tone: index == 0 ? .tableHeader : .tableCell,
+                baseColor: index == 0 ? AtlasPalette.ink : AtlasPalette.umber,
+                boldColor: AtlasPalette.ink
+              )
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 6)
+                .frame(width: width, height: heights[index], alignment: .leading)
+            }
+          }
+          .background(index == 0 ? AtlasPalette.paperHeader :
+            (index.isMultiple(of: 2) ? AtlasPalette.paperInset.opacity(0.5) : .clear))
+          .overlay(alignment: .bottom) { Divider() }
+        }
+      }
+      if heights.reduce(0, +) > geometry.size.height {
+        ScrollView(.vertical) { cells }
+      } else { cells }
+    }.clipShape(RoundedRectangle(cornerRadius: 4))
+  }
+}
+
+struct BoardCardDetail: View {
+  let entry: MapEntry
+  let card: BoardCard
+  let image: NSImage?
+  let startsEditing: Bool
+  let close: () -> Void
+  let save: (String, String, [BoardTag]) throws -> Void
+  @ViewState private var title = ""
+  @ViewState private var text = ""
+  @ViewState private var tags: [BoardTag] = []
+  @ViewState private var editing = false
+  @ViewState private var error: String?
+  @ViewState private var custom = ""
+  @ViewState private var color: BoardTag.Color = .slate
+  @FocusState private var titleFocused: Bool
+
+  private var kind: (String, Color, String) {
+    switch entry.board?.presentation {
+    case .compactNode: (AtlasL10n.Board.大纲条目, AtlasPalette.blueInk, "list.bullet.indent")
+    case .stickyNote: (AtlasL10n.Board.便签, BoardTag.Color.ochre.ink, "note.text")
+    case .imageCard: (AtlasL10n.Board.卡片, AtlasPalette.sage, "photo")
+    default: entry.board?.role == .table
+      ? (AtlasL10n.Board.表格, BoardTag.Color.plum.ink, "tablecells")
+      : (AtlasL10n.Board.图表, BoardTag.Color.plum.ink, "chart.bar")
+    }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      AtlasSheetHeader(title: editing ? AtlasL10n.Board.编辑画板条目 : card.title, icon: kind.2) {
+        AtlasStamp(title: kind.0, ink: kind.1)
+        if !editing {
+          Button(AtlasL10n.Board.编辑) { editing = true; titleFocused = entry.board?.presentation == .compactNode }
+            .buttonStyle(AtlasChipButtonStyle(emphasized: true))
+          Button(AtlasL10n.Board.关闭, action: close).buttonStyle(PaperButton(compact: true))
+            .keyboardShortcut(.cancelAction)
+        }
+      }
+      if editing {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 12) {
+            AtlasTextField(AtlasL10n.Board.标题, text: $title, focus: $titleFocused)
+              .font(AtlasTypeface.reading.font(17).weight(.medium))
+            let placeholder = entry.board?.presentation == .imageCard ? AtlasL10n.Board.图注 : AtlasL10n.Board.正文
+            BoardTextEditor(text: $text, placeholder: placeholder, focus: entry.board?.presentation == .stickyNote)
+              .frame(height: entry.board?.presentation == .imageCard ? 64 : 102)
+              .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                  Text(placeholder).font(.system(size: 14)).foregroundStyle(AtlasPalette.umber)
+                    .padding(.leading, 13).padding(.top, 8)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+                }
+              }
+              .modifier(AtlasInputWell())
+            tagEditor
+            framedImage
+            ocrDetails
+          }.padding(2)
+        }
+        .frame(maxHeight: 525)
+        PaperRule()
+        HStack {
+          if let error { Text(error).font(.caption).foregroundStyle(AtlasPalette.terracotta) }
+          Spacer()
+          Button(AtlasL10n.Board.取消, action: close).buttonStyle(AtlasChipButtonStyle()).keyboardShortcut(.cancelAction)
+          Button(AtlasL10n.Board.保存) { commit() }.buttonStyle(PaperButton(primary: true, compact: true))
+            .keyboardShortcut(.defaultAction)
+        }
+      } else {
+        framedImage
+        if entry.board?.presentation == .imageCard {
+          if !card.body.isEmpty {
+            BoardInlineText(markdown: card.body, size: 14, baseColor: AtlasPalette.ink, boldColor: AtlasPalette.ink)
+              .lineSpacing(3)
+              .textSelection(.enabled)
+          }
+        } else {
+          AnswerReader(text: card.body).frame(minHeight: 230)
+        }
+        if !tags.isEmpty {
+          AtlasFlowLayout {
+            ForEach(tags, id: \.name) { BoardStamp(name: $0.displayName, ink: $0.stampInk) }
+          }
+        }
+        ocrDetails
+      }
+    }
+    .padding(20).frame(width: 560).frame(minHeight: 260, maxHeight: 720).background(AtlasPalette.paper)
+    .onAppear {
+      title = card.title
+      text = card.body
+      tags = entry.board?.tags ?? []
+      editing = startsEditing
+      if startsEditing && entry.board?.presentation == .compactNode { titleFocused = true }
+    }
+  }
+
+  @ViewBuilder private var framedImage: some View {
+    if let image {
+      Image(nsImage: image).resizable().scaledToFit()
+        .frame(maxWidth: .infinity, maxHeight: editing ? 164 : 240)
+        .padding(10)
+        .background(AtlasPalette.paperHeader, in: RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(AtlasPalette.line, lineWidth: 0.85) }
+        .accessibilityLabel(card.title)
+    }
+  }
+
+  @ViewBuilder private var ocrDetails: some View {
+    if let ocr = card.ocr {
+      AtlasDisclosureCard(title: AtlasL10n.Board.识别文字, icon: "text.viewfinder") {
+        VStack(alignment: .leading, spacing: 8) {
+          ScrollView { Text(ocr).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+            .frame(maxHeight: 120)
+          Button(AtlasL10n.Board.复制识别文字) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(ocr, forType: .string)
+          }.buttonStyle(PaperButton(compact: true))
+        }
+      }
+    }
+  }
+
+  private var tagEditor: some View {
+    AtlasSectionCard(title: AtlasL10n.Board.标签) {
+      if !tags.isEmpty {
+        AtlasFlowLayout {
+          ForEach(tags, id: \.name) { tag in
+            HStack(spacing: 3) {
+              BoardStamp(name: tag.displayName, ink: tag.stampInk)
+              Button { tags.removeAll { $0.name == tag.name } } label: { Image(systemName: "xmark") }
+                .buttonStyle(AtlasIconButtonStyle(size: 17, destructive: true))
+                .accessibilityLabel(AtlasL10n.Board.移除标签(tag.displayName))
+            }
+          }
+        }
+        PaperRule()
+      }
+      AtlasFlowLayout {
+        ForEach(BoardTag.presets, id: \.name) { tag in
+          let chosen = tags.contains { $0.name == tag.name }
+          AtlasPillOption(title: tag.displayName, ink: tag.stampInk, selected: chosen) {
+            if chosen { tags.removeAll { $0.name == tag.name } }
+            else { tags.append(tag) }
+          }.disabled(!chosen && tags.count >= 12)
+        }
+      }
+      HStack(spacing: 8) {
+        AtlasTextField(AtlasL10n.Board.自定义标签, text: $custom).onSubmit(addCustom)
+        HStack(spacing: 2) {
+          ForEach(BoardTag.Color.allCases, id: \.self) { swatch in
+            Button { color = swatch } label: {
+              Circle().fill(swatch.ink).frame(width: 18, height: 18)
+                .overlay {
+                  if color == swatch {
+                    Circle().inset(by: 2).strokeBorder(AtlasPalette.paper, lineWidth: 1)
+                    Circle().inset(by: -3).strokeBorder(swatch.ink, lineWidth: 1.1)
+                  }
+                }
+                .frame(width: 27, height: 30)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(swatch.label)
+            .accessibilityAddTraits(swatch == color ? .isSelected : [])
+            .help(swatch.label)
+          }
+        }.accessibilityElement(children: .contain).accessibilityLabel(AtlasL10n.Board.颜色)
+        Button(AtlasL10n.Board.添加, action: addCustom)
+          .buttonStyle(PaperButton(compact: true)).disabled(!canAddCustom)
+      }
+    }
+  }
+
+  private var customName: String { custom.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var canAddCustom: Bool {
+    !customName.isEmpty && customName.count <= 40 && tags.count < 12 && !tags.contains { $0.name == customName }
+  }
+  private func addCustom() {
+    guard canAddCustom else { return }
+    tags.append(.init(customName, color))
+    custom = ""
+  }
+
+  private func commit() {
+    do { try save(title, text, tags); close() }
+    catch { self.error = error.localizedDescription }
+  }
+}
+
+private struct BoardTextEditor: NSViewRepresentable {
+  @Binding var text: String
+  let placeholder: String
+  let focus: Bool
+
+  final class Coordinator: NSObject, NSTextViewDelegate {
+    var text: Binding<String>
+    init(_ text: Binding<String>) { self.text = text }
+    func textDidChange(_ notification: Notification) {
+      if let view = notification.object as? NSTextView { text.wrappedValue = view.string }
+    }
+  }
+
+  func makeCoordinator() -> Coordinator { .init($text) }
+  func makeNSView(context: Context) -> NSScrollView {
+    let field = AtlasTypingTextView(frame: .zero)
+    field.string = text
+    field.delegate = context.coordinator
+    field.drawsBackground = false
+    field.isRichText = false
+    field.allowsUndo = true
+    field.font = .systemFont(ofSize: 14)
+    field.textColor = NSColor(AtlasPalette.ink)
+    field.insertionPointColor = NSColor(AtlasPalette.blueInk)
+    field.textContainerInset = NSSize(width: 8, height: 8)
+    field.isVerticallyResizable = true
+    field.autoresizingMask = [.width]
+    field.textContainer?.widthTracksTextView = true
+    field.setAccessibilityLabel(placeholder)
+    let scroll = NSScrollView()
+    scroll.drawsBackground = false
+    scroll.documentView = field
+    scroll.hasVerticalScroller = true
+    scroll.autohidesScrollers = true
+    if focus { DispatchQueue.main.async { [weak field] in
+      if let field { field.window?.makeFirstResponder(field) }
+    } }
+    return scroll
+  }
+  func updateNSView(_ scroll: NSScrollView, context: Context) { context.coordinator.text = $text }
+}
+
+struct BoardReviewOptions: View {
+  let request: BoardReviewChoices
+  let source: String
+  let board: String?
+  let enhanced: Bool
+  let sourceChanged: (String) -> Void
+  let boardChanged: (String) -> Void
+  let enhance: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      if request.sources.count > 1 {
+        Menu {
+          ForEach(request.sources) { item in
+            Button(item.title + (item.ordinal.map { " · v" + String($0) } ?? "")) { sourceChanged(item.id) }
+          }
+        } label: {
+          AtlasMenuPillLabel(title: request.sources.first { $0.id == source }?.title ?? AtlasL10n.Board.来源文档, compact: true)
+        }.menuStyle(.button).buttonStyle(AtlasMenuButtonStyle(compact: true)).accessibilityLabel(AtlasL10n.Board.来源文档)
+      }
+      if request.boards.count > 1 {
+        Menu {
+          ForEach(request.boards) { item in Button(item.title) { boardChanged(item.id) } }
+        } label: {
+          AtlasMenuPillLabel(title: request.boards.first { $0.id == board }?.title ?? AtlasL10n.Board.目标画板, compact: true)
+        }.menuStyle(.button).buttonStyle(AtlasMenuButtonStyle(compact: true)).accessibilityLabel(AtlasL10n.Board.目标画板)
+      }
+      Button(action: enhance) {
+        Label(enhanced ? AtlasL10n.Board.使用文档结构 : AtlasL10n.Board.用当前模型深度提取,
+          systemImage: enhanced ? "doc.text" : "sparkles")
+      }.buttonStyle(AtlasChipButtonStyle())
+        .help(enhanced ? AtlasL10n.Board.恢复本地提取的结构 : AtlasL10n.Board.将这份文档交给当前模型提取结构)
+    }
+  }
+}
+
+struct BoardReviewPanel: View {
+  let plan: BoardSyncPlan
+  @Binding var selected: Set<String>
+  let focus: (BoardSyncPlan.Change) -> Void
+  let cancel: () -> Void
+  let apply: () -> Void
+  let error: String?
+  var options: BoardReviewOptions? = nil
+  var separateCanvas: Binding<Bool>? = nil
+  var working = false
+  var maxChangeListHeight: CGFloat = 460
+  @ViewState private var listHeight: CGFloat = 460
+
+  static func ink(_ change: BoardSyncPlan.Change) -> Color {
+    switch change.kind {
+    case .added: AtlasPalette.sage
+    case .updated: AtlasPalette.regionStyles[0].stroke
+    case .removed: AtlasPalette.terracotta
+    }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      AtlasSheetHeader(plan.synchronizing ? AtlasL10n.Board.同步设计画板 : AtlasL10n.Board.展开设计画板,
+        subtitle: plan.source.title, icon: "rectangle.2.swap")
+      if let options { options.disabled(working) }
+      if let separateCanvas {
+        Picker(AtlasL10n.Boards.switchBoard, selection: separateCanvas) {
+          Text(AtlasL10n.Boards.current).tag(false)
+          Text(AtlasL10n.Boards.separate).tag(true)
+        }.pickerStyle(.segmented).labelsHidden()
+      }
+      if working {
+        HStack(spacing: 7) {
+          ProgressView().controlSize(.small)
+          Text(AtlasL10n.Board.正在提取画板结构).font(.caption)
+        }
+      }
+      if !plan.changes.isEmpty { changeSummary }
+      if plan.changes.isEmpty {
+        Text(plan.layoutOnly ? AtlasL10n.Canvas.整理排版 : AtlasL10n.Board.画板与这份文档一致).font(.callout)
+      } else {
+        ScrollView {
+          changeList.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
+        }
+        .frame(height: min(maxChangeListHeight, listHeight))
+        .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 9))
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+      }
+      if let error { Text(error).font(.caption).foregroundStyle(AtlasPalette.terracotta) }
+      HStack {
+        Button(AtlasL10n.Board.关闭, action: cancel).buttonStyle(AtlasChipButtonStyle()).keyboardShortcut(.cancelAction)
+        Spacer()
+        Button(plan.synchronizing ? AtlasL10n.Board.应用所选更新 : AtlasL10n.Board.创建所选条目, action: apply)
+          .buttonStyle(PaperButton(primary: true, compact: true)).disabled((selected.isEmpty && !plan.layoutOnly) || working)
+      }
+    }.padding(18).frame(width: 354).paperSheet(cornerRadius: 14, elevated: true)
+  }
+
+  private var changeList: some View {
+    LazyVStack(alignment: .leading, spacing: 0) {
+      ForEach(plan.changes) { change in
+        row(change)
+        if change.id != plan.changes.last?.id {
+          Rectangle().fill(AtlasPalette.line.opacity(0.33)).frame(height: 0.5)
+        }
+      }
+    }
+  }
+
+  private func row(_ change: BoardSyncPlan.Change) -> some View {
+    let label = change.kind == .removed ? AtlasL10n.Board.已移除 : (change.kind == .updated ? AtlasL10n.Board.更新 : AtlasL10n.Board.新增)
+    let ink = Self.ink(change)
+    return HStack(alignment: .top, spacing: 8) {
+      Toggle(isOn: Binding(get: { selected.contains(change.id) }, set: { on in
+        if on { selected.insert(change.id) } else { selected.remove(change.id) }
+      })) { EmptyView() }
+        .toggleStyle(AtlasCheckRow()).frame(width: 19).disabled(change.protected)
+        .accessibilityLabel((change.kind == .removed ? AtlasL10n.Board.移除 : AtlasL10n.Board.应用) + change.title)
+      VStack(alignment: .leading, spacing: 5) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          Button { focus(change) } label: {
+            Text(change.title).font(.system(size: 13.5, weight: .medium))
+              .multilineTextAlignment(.leading).foregroundStyle(AtlasPalette.ink)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }.buttonStyle(.plain)
+          if (change.after ?? change.before)?.role == .module {
+            Text(AtlasL10n.Board.分组).font(.caption2).foregroundStyle(AtlasPalette.umber).fixedSize()
+          }
+          Text(label).font(.system(size: 11, weight: .semibold)).foregroundStyle(ink).fixedSize()
+        }
+        if change.protected { Text(AtlasL10n.Board.保留原内容).font(.caption).foregroundStyle(AtlasPalette.umber) }
+        if change.kind == .updated {
+          if let before = change.before, let after = change.after {
+            if before.title != after.title { value(AtlasL10n.Board.原题, before.title, original: true); value(AtlasL10n.Board.新题, after.title) }
+            if before.body != after.body { value(AtlasL10n.Board.原文, before.body, original: true); value(AtlasL10n.Board.新文, after.body) }
+            if before.tags != after.tags {
+              value(AtlasL10n.Board.原标签, before.tags.map(\.displayName).joined(separator: "、"), original: true)
+              value(AtlasL10n.Board.新标签, after.tags.map(\.displayName).joined(separator: "、"))
+            }
+          } else {
+            value(AtlasL10n.Board.原关系, change.oldRelation?.explanation ?? "", original: true)
+            value(AtlasL10n.Board.新关系, change.newRelation?.explanation ?? "")
+          }
+        }
+      }.frame(maxWidth: .infinity, alignment: .leading)
+    }.padding(.horizontal, 9).padding(.vertical, 10)
+      .background(change.kind == .removed ? AtlasPalette.terracotta.opacity(0.045) : .clear)
+  }
+
+  private var changeSummary: some View {
+    let pending = plan.changes.filter { $0.kind == .removed || $0.protected }.count
+    let added = plan.changes.filter { $0.kind == .added && !$0.protected }.count
+    let updated = plan.changes.filter { $0.kind == .updated && !$0.protected }.count
+    return AtlasFlowLayout {
+      if added > 0 { AtlasStamp(title: AtlasL10n.Board.新增2("\(added)"), ink: AtlasPalette.sage) }
+      if updated > 0 { AtlasStamp(title: AtlasL10n.Board.更新2("\(updated)"), ink: AtlasPalette.regionStyles[0].stroke) }
+      if pending > 0 { AtlasStamp(title: AtlasL10n.Board.待核对("\(pending)"), ink: AtlasPalette.terracotta) }
+    }
+  }
+
+  private func value(_ label: String, _ text: String, original: Bool = false) -> some View {
+    let ink = original ? AtlasPalette.terracotta : AtlasPalette.sage
+    return VStack(alignment: .leading, spacing: 2) {
+      Text(label).font(.caption2).foregroundStyle(ink)
+      Text(text.isEmpty ? AtlasL10n.Board.空白 : text).font(.caption).textSelection(.enabled)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.leading, 8).padding(.vertical, 4)
+    .background(AtlasPalette.paper.opacity(0.72))
+    .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 1).fill(ink.opacity(0.45)).frame(width: 2) }
+  }
+}
+
+/// A single offscreen renderer produces vector images. Canvas cards only hold the finished illustration.
+@MainActor final class BoardDiagramRenderer: NSObject, WKNavigationDelegate {
+  static let shared = BoardDiagramRenderer()
+  private var web: WKWebView?
+  private var ready: Task<Void, Error>?
+  private var navigation: CheckedContinuation<Void, Error>?
+  private let cache = NSCache<NSString, NSImage>()
+  private let vectors = NSCache<NSString, NSData>()
+  func svg(for markdown: String) async -> Data? {
+    if let vector = vectors.object(forKey: markdown as NSString) { return vector as Data }
+    // The vector and PDF caches can evict independently.
+    cache.removeObject(forKey: markdown as NSString)
+    _ = await image(for: markdown)
+    return vectors.object(forKey: markdown as NSString) as Data?
+  }
+  private var exports: [String: Task<NSImage?, Never>] = [:]
+  private var lastExport: Task<NSImage?, Never>?
+
+  func image(for markdown: String) async -> NSImage? {
+    let key = markdown as NSString
+    if let saved = cache.object(forKey: key) { return saved }
+    if let pending = exports[markdown] { return await pending.value }
+    let previous = lastExport
+    let pending = Task {
+      _ = await previous?.value
+      return await export(markdown)
+    }
+    exports[markdown] = pending
+    lastExport = pending
+    let image = await pending.value
+    exports.removeValue(forKey: markdown)
+    if exports.isEmpty { lastExport = nil }
+    if let image {
+      cache.countLimit = 40
+      cache.setObject(image, forKey: key)
+    }
+    return image
+  }
+
+  private func export(_ markdown: String) async -> NSImage? {
+    if ready == nil {
+      ready = Task {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        config.userContentController.addUserScript(WKUserScript(source: AnswerMarkdown.diagramScript + "\n;\n" + AnswerMarkdown.mermaidScript,
+          injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 600, height: 500), configuration: config)
+        web = view; view.navigationDelegate = self
+        try await withCheckedThrowingContinuation { continuation in
+          navigation = continuation
+          view.loadHTMLString(AnswerMarkdown.document, baseURL: nil)
+        }
+      }
+    }
+    do {
+      try await ready?.value
+      let lines = markdown.components(separatedBy: "\n")
+      guard lines.count >= 3 else { return nil }
+      let code = lines.dropFirst().dropLast().joined(separator: "\n")
+      guard let web, let size = try await web.callAsyncJavaScript("return await window.atlasPrepareDiagramExport(code)",
+        arguments: ["code": code], in: nil, contentWorld: .defaultClient) as? [Double], size.count == 2 else { return nil }
+      if let markup = try await web.callAsyncJavaScript("return new XMLSerializer().serializeToString(document.body.firstElementChild)",
+        arguments: [:], in: nil, contentWorld: .defaultClient) as? String {
+        vectors.totalCostLimit = 8_000_000
+        let data = Data(markup.utf8)
+        vectors.setObject(data as NSData, forKey: markdown as NSString, cost: data.count)
+      }
+      let pdf = WKPDFConfiguration()
+      pdf.rect = CGRect(x: 0, y: 0, width: size[0], height: size[1])
+      pdf.allowTransparentBackground = true
+      return NSImage(data: try await web.pdf(configuration: pdf))
+    } catch { return nil }
+  }
+
+  func webView(_ webView: WKWebView, didFinish _: WKNavigation!) { navigation?.resume(); navigation = nil }
+  func webView(_ webView: WKWebView, didFail _: WKNavigation!, withError error: Error) { navigation?.resume(throwing: error); navigation = nil }
+  func webView(_ webView: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: Error) {
+    navigation?.resume(throwing: error); navigation = nil
+  }
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    navigation?.resume(throwing: AtlasStoreError.invalid(AtlasL10n.Board.图表渲染已中断))
+    navigation = nil; web = nil; ready = nil
+  }
+}
+
+struct BoardSourceSheet: View {
+  let source: BoardSource
+  let anchor: BoardAnchor
+  let store: AtlasStore
+  let close: () -> Void
+  @ViewState private var issue: String?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      AtlasSheetHeader(title: source.title, icon: "doc.text") {
+        Button(AtlasL10n.Board.返回画布, action: close).buttonStyle(PaperButton(compact: true))
+          .keyboardShortcut(.cancelAction)
+      }
+      let line = anchor.page.map { AtlasL10n.Board.第页("\($0 + 1)") } ?? AtlasL10n.Board.第行("\(anchor.line + 1)")
+      let ordinal = try? store.boardSourceOrdinal(source)
+      AtlasFlowLayout {
+        if let ordinal { AtlasStamp(title: AtlasL10n.Board.版本("\(ordinal)"), ink: AtlasPalette.blueInk) }
+        if !anchor.heading.isEmpty { AtlasStamp(title: anchor.heading) }
+        AtlasStamp(title: line)
+      }
+      sourceReader
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(8)
+        .background(AtlasPalette.paperInset.opacity(0.58), in: RoundedRectangle(cornerRadius: 8))
+        .clipShape(.rect(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(AtlasPalette.line.opacity(0.72), lineWidth: 0.85)
+          .allowsHitTesting(false) }
+      if let issue { Text(issue).font(.caption).foregroundStyle(AtlasPalette.terracotta) }
+    }.padding(20).frame(width: 665, height: 590).background(AtlasPalette.paper)
+  }
+
+  @ViewBuilder private var sourceReader: some View {
+    if source.isOCR {
+      VStack(alignment: .leading) {
+        Text(AtlasL10n.Board.识别文字).font(.caption).foregroundStyle(AtlasPalette.umber)
+        ScrollViewReader { proxy in
+          ScrollView {
+            VStack(alignment: .leading) {
+              ForEach(Array(source.body.components(separatedBy: "\n").enumerated()), id: \.offset) { index, line in
+                Text(line).padding(3).background(index == anchor.line ? AtlasPalette.gold.opacity(0.24) : .clear).id(index)
+              }
+            }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+          }.onAppear { proxy.scrollTo(anchor.line, anchor: .center) }
+        }
+      }
+    } else if let page = anchor.page, let file = try? store.pdfInfo(versionID: source.version) {
+      let selection = pdfSelection(file, page: page)
+      DocumentReader(file: file, store: store, remembersPlace: false, focus: selection,
+        citation: selection, selected: { _ in }, failure: { issue = $0 })
+    } else if let parsed = try? WrittenMarkdown.parse(source.body) {
+      WritingPreview(imageStore: store, imageVersion: source.version, onFailure: { issue = $0 },
+        imageLinks: source.images, page: parsed, marks: [], focus: focus(in: parsed), onSelect: { _ in })
+    }
+  }
+
+  private func focus(in page: WrittenPage) -> [WritingSelection]? {
+    let lines = source.body.components(separatedBy: "\n")
+    let offset = lines.prefix(anchor.line).reduce(0) { $0 + $1.unicodeScalars.count + 1 }
+    guard let index = page.blocks.firstIndex(where: { $0.content.start <= offset && offset < $0.content.end }) else { return nil }
+    let text = page.blocks[index].content.text
+    let quote = anchor.quote.replacingOccurrences(of: #"\s*<!--\s*atlas:[\w.-]+\s*-->\s*$"#, with: "", options: .regularExpression)
+      .replacingOccurrences(of: #"^\s*(?:#{1,6}|[-+*]|\d+[.)])\s+"#, with: "", options: .regularExpression)
+    let range = text.range(of: quote)
+    let start = range.map { text[..<$0.lowerBound].unicodeScalars.count } ?? 0
+    let shown = range.map { String(text[$0]) } ?? text
+    guard !shown.isEmpty else { return nil }
+    return [.init(block: index, start: start, end: start + shown.unicodeScalars.count, quote: shown)]
+  }
+
+  private func pdfSelection(_ file: AtlasPDF, page index: Int) -> PDFAnchor? {
+    guard let pdf = try? store.readablePDF(file), let page = pdf.page(at: index), let text = page.string else { return nil }
+    let ns = text as NSString
+    let match = ns.range(of: anchor.quote)
+    let range = match.location != NSNotFound ? match : ns.lineRange(for: NSRange(location: 0, length: 0))
+    guard let selection = page.selection(for: range) else { return nil }
+    return try? PDFAnchor.capture(selection, document: pdf, versionID: file.versionID)
+  }
+}
+
+struct BoardDetailRequest: Identifiable {
+  var id: String { entry.id }
+  let entry: MapEntry
+  let editing: Bool
+}
+
+struct BoardSourceVisit: Identifiable {
+  let id = UUID()
+  let source: BoardSource
+  let anchor: BoardAnchor
+}
+
+struct BoardReviewChoices {
+  struct Source: Identifiable {
+    let id, title: String
+    let version: String?
+    var ordinal: Int? = nil
+    var format = "MD"
+  }
+  let sources: [Source]
+  let boards: [BoardSummary]
+}
+
+@MainActor final class BoardImageCache {
+  private enum Preview: Sendable {
+    case bitmap(CGImage), vector(Data)
+
+    static func load(_ hash: String, store: AtlasStore) -> Preview? {
+      guard let asset = try? store.readBoardImage(hash: hash) else { return nil }
+      if asset.mime == "image/svg+xml" { return .vector(asset.bytes) }
+      guard let source = CGImageSourceCreateWithData(asset.bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+        let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+          kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceCreateThumbnailWithTransform: true,
+          kCGImageSourceShouldCacheImmediately: true,
+          kCGImageSourceThumbnailMaxPixelSize: 1600,
+        ] as CFDictionary) else { return nil }
+      return .bitmap(thumbnail)
+    }
+  }
+
+  private let images = NSCache<NSString, NSImage>()
+  private var pending: [String: Task<Preview?, Never>] = [:]
+  init() { images.totalCostLimit = 40_000_000; images.countLimit = 72 }
+
+  func image(hash: String, store: AtlasStore) async -> NSImage? {
+    let key = hash as NSString
+    if let saved = images.object(forKey: key) { return saved }
+    let task: Task<Preview?, Never>
+    if let loading = pending[hash] { task = loading }
+    else {
+      task = Task.detached(priority: .utility) { Preview.load(hash, store: store) }
+      pending[hash] = task
+    }
+    let preview = await task.value
+    pending.removeValue(forKey: hash)
+    if let saved = images.object(forKey: key) { return saved }
+    guard let preview else { return nil }
+    let image: NSImage?, cost: Int
+    switch preview {
+    case .bitmap(let bitmap):
+      image = NSImage(cgImage: bitmap, size: .zero)
+      cost = bitmap.bytesPerRow * bitmap.height
+    case .vector(let data):
+      image = NSImage(data: data)
+      cost = data.count
+    }
+    if let image { images.setObject(image, forKey: key, cost: cost) }
+    return image
+  }
+}
+
+struct BoardImageCard<Content: View>: View {
+  let hash: String
+  let store: AtlasStore
+  let cache: BoardImageCache
+  let content: (NSImage?) -> Content
+  @ViewState private var loaded: (hash: String, image: NSImage)?
+
+  var body: some View {
+    content(loaded?.hash == hash ? loaded?.image : nil).task(id: hash) {
+      let image = await cache.image(hash: hash, store: store)
+      if let image, !Task.isCancelled { loaded = (hash, image) }
+    }
+  }
+}
+
+struct BoardDiagramCard: View {
+  let markdown: String
+  let content: (NSImage?) -> BoardPaperCard
+  @ViewState private var image: NSImage?
+  var body: some View {
+    content(image).task(id: markdown) {
+      image = await BoardDiagramRenderer.shared.image(for: markdown)
+    }
+  }
+}

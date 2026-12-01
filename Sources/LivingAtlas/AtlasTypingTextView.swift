@@ -1,88 +1,365 @@
 import AppKit
+import QuartzCore
+import SwiftUI
 
-/// Share the insertion caret while leaving composition, undo and persistence to each editor.
+/// Persistent 120Hz damped-glide caret engine (VS Code / obsidian-prism inspired)
+/// while leaving IME composition, undo, and persistence to each editor.
 class AtlasTypingTextView: NSTextView {
   var smoothTyping = true {
-    didSet { if !smoothTyping { finishCaretMotion() } }
+    didSet {
+      guard smoothTyping != oldValue else { return }
+      if smoothTyping {
+        syncSmoothCaret(animated: false)
+      } else {
+        teardownCaret()
+      }
+    }
   }
-  private var movingCaret: CALayer?
+
+  private final class CaretLinkProxy: NSObject {
+    weak var owner: AtlasTypingTextView?
+    init(owner: AtlasTypingTextView) { self.owner = owner }
+    @objc func tick(_ link: CADisplayLink) {
+      if let owner {
+        owner.stepCaret(link)
+      } else {
+        link.invalidate()
+      }
+    }
+  }
+
+  private var caretLayer: CALayer?
   private var originalCaretColor: NSColor?
-  private func finishCaretMotion() {
-    movingCaret?.removeFromSuperlayer()
-    movingCaret = nil
-    if let originalCaretColor { insertionPointColor = originalCaretColor }
+  private var displayLink: CADisplayLink?
+  private var currentRect: CGRect = .zero
+  private var targetRect: CGRect = .zero
+  private var lastTick: CFTimeInterval = 0
+  private var lastActivityTime: CFTimeInterval = 0
+  private var isGliding = false
+  private var lastLayoutWidth: CGFloat = 0
+  private var geometryUpdatePending = false
+  private var geometryObservers: [NSObjectProtocol] = []
+
+  deinit {
+    for token in geometryObservers { NotificationCenter.default.removeObserver(token) }
+    displayLink?.invalidate()
+  }
+
+  private var isActiveSmoothSession: Bool {
+    smoothTyping
+      && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+      && window?.firstResponder === self
+      && !hasMarkedText()
+      && selectedRange().length == 0
+  }
+
+  /// Exposed for tests & inspection: whether the custom smooth caret is currently gliding toward a new target.
+  var isCaretGliding: Bool { isGliding }
+
+  private func teardownCaret() {
+    displayLink?.invalidate()
+    displayLink = nil
+    isGliding = false
+    caretLayer?.removeAllAnimations()
+    caretLayer?.removeFromSuperlayer()
+    caretLayer = nil
+    if let originalCaretColor {
+      insertionPointColor = originalCaretColor
+    }
     originalCaretColor = nil
   }
-  private func caretRect() -> CGRect? {
+
+  private func nativeCaretRect() -> CGRect? {
     guard let window, window.firstResponder === self, selectedRange().length == 0 else { return nil }
-    var rect = CGRect.zero
-    // TextKit already knows the insertion location. Re-converting a UTF-16 offset
-    // from the beginning of a long document for each keystroke can force extra layout.
-    if let layout = textLayoutManager, let range = layout.textSelections.first?.textRanges.first, range.isEmpty {
-      layout.enumerateTextSegments(in: range, type: .standard, options: .rangeNotRequired) { _, frame, _, _ in
-        rect = frame.offsetBy(dx: self.textContainerOrigin.x, dy: self.textContainerOrigin.y)
-        return false
-      }
-    } else {
-      let screen = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
-      rect = convert(window.convertFromScreen(screen), from: nil)
-    }
+    // NSTextInputClient resolves the insertion affinity at soft wraps and BiDi boundaries.
+    let screen = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
+    var rect = convert(window.convertFromScreen(screen), from: nil)
     guard rect.height > 0 else { return nil }
-    rect.size.width = 1.5
+    rect.size.width = 2.1
     return visibleRect.intersects(rect) ? convertToLayer(rect) : nil
   }
-  private func moveCaret(from start: CGRect, to end: CGRect) {
-    guard abs(start.midY - end.midY) < 1, abs(start.midX - end.midX) < 48, start.midX != end.midX else {
-      finishCaretMotion()
+
+  private func ensureCaretLayer(at rect: CGRect) -> CALayer? {
+    wantsLayer = true
+    guard let hostLayer = layer else { return nil }
+    if let existing = caretLayer {
+      return existing
+    }
+    let savedColor = insertionPointColor ?? .textColor
+    originalCaretColor = savedColor
+    insertionPointColor = .clear
+
+    let caret = CALayer()
+    caret.name = "AtlasInsertionPoint"
+    caret.cornerRadius = 1.05
+    caret.cornerCurve = .continuous
+    caret.backgroundColor = savedColor.cgColor
+    caret.shadowColor = savedColor.cgColor
+    caret.shadowOpacity = 0.28
+    caret.shadowRadius = 2.2
+    caret.shadowOffset = .zero
+    caret.zPosition = 20
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    caret.frame = rect
+    CATransaction.commit()
+    hostLayer.addSublayer(caret)
+    caretLayer = caret
+    currentRect = rect
+    targetRect = rect
+    return caret
+  }
+
+  private func ensureDisplayLink() {
+    guard displayLink == nil, window != nil else { return }
+    let proxy = CaretLinkProxy(owner: self)
+    let link = displayLink(target: proxy, selector: #selector(CaretLinkProxy.tick(_:)))
+    let hz = Float(min(120, max(1, window?.screen?.maximumFramesPerSecond ?? 60)))
+    link.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, hz), maximum: hz, preferred: hz)
+    link.add(to: .main, forMode: .common)
+    lastTick = CACurrentMediaTime()
+    displayLink = link
+  }
+
+  private func syncSmoothCaret(animated: Bool) {
+    guard isActiveSmoothSession, let end = nativeCaretRect() else {
+      teardownCaret()
       return
     }
-    let previous = movingCaret?.presentation()?.position.x ?? start.midX
-    finishCaretMotion()
-    wantsLayer = true
-    guard let layer else { return }
-    let caret = CALayer()
-    originalCaretColor = insertionPointColor
-    caret.backgroundColor = insertionPointColor.cgColor
-    insertionPointColor = .clear
-    caret.frame = end
-    layer.addSublayer(caret)
-    movingCaret = caret
-    let slide = CABasicAnimation(keyPath: "position.x")
-    slide.fromValue = previous
-    slide.toValue = end.midX
-    slide.duration = 0.065
-    slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
-    CATransaction.begin()
-    CATransaction.setCompletionBlock { [weak self, weak caret] in
-      guard let self, let caret, movingCaret === caret else { return }
-      finishCaretMotion()
+    let hadExisting = caretLayer != nil
+    guard let caret = ensureCaretLayer(at: end) else { return }
+
+    let now = CACurrentMediaTime()
+    lastActivityTime = now
+    targetRect = end
+
+    let dx = abs(currentRect.midX - end.midX)
+    let dy = abs(currentRect.midY - end.midY)
+    let shouldGlide = animated && hadExisting && (dx > 0.25 || dy > 0.25)
+
+    if !shouldGlide {
+      currentRect = end
+      isGliding = false
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      caret.frame = end
+      caret.opacity = 1.0
+      CATransaction.commit()
+    } else {
+      isGliding = true
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      caret.opacity = 1.0
+      CATransaction.commit()
     }
-    caret.add(slide, forKey: "typing")
+    ensureDisplayLink()
+  }
+
+  @objc private func stepCaret(_ link: CADisplayLink) {
+    guard isActiveSmoothSession, let caret = caretLayer else {
+      teardownCaret()
+      return
+    }
+    let now = CACurrentMediaTime()
+    let dt = CGFloat(min(1.0 / 24.0, max(1.0 / 240.0, now - lastTick)))
+    lastTick = now
+
+    // Integrate by elapsed time to keep the trajectory independent of display refresh rate.
+    let chaseRate: CGFloat = 28.0
+    let factor = 1.0 - exp(-chaseRate * dt)
+
+    let dx = targetRect.origin.x - currentRect.origin.x
+    let dy = targetRect.origin.y - currentRect.origin.y
+    let dh = targetRect.height - currentRect.height
+
+    if abs(dx) < 0.15 && abs(dy) < 0.15 && abs(dh) < 0.15 {
+      currentRect = targetRect
+      isGliding = false
+    } else {
+      let stepX = dx * factor
+      currentRect = CGRect(
+        x: currentRect.origin.x + stepX,
+        y: currentRect.origin.y + dy * factor,
+        width: targetRect.width,
+        height: currentRect.height + dh * factor
+      )
+      isGliding = true
+    }
+
+    let idle = now - lastActivityTime
+    let opacity: Float
+    if isGliding || idle < 0.45 {
+      opacity = 1.0
+    } else {
+      let wave = 0.5 * (1.0 + cos((idle - 0.45) * .pi * 1.85))
+      opacity = Float(0.20 + 0.80 * wave)
+    }
+
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    caret.frame = currentRect
+    caret.opacity = opacity
     CATransaction.commit()
   }
+
+  override func becomeFirstResponder() -> Bool {
+    let accepted = super.becomeFirstResponder()
+    if accepted {
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.caretLayer == nil else { return }
+        self.syncSmoothCaret(animated: false)
+      }
+    }
+    return accepted
+  }
+
+  override func resignFirstResponder() -> Bool {
+    let accepted = super.resignFirstResponder()
+    if accepted { teardownCaret() }
+    return accepted
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    let center = NotificationCenter.default
+    for token in geometryObservers { center.removeObserver(token) }
+    geometryObservers.removeAll()
+    guard let window else { teardownCaret(); return }
+    if let clip = enclosingScrollView?.contentView {
+      clip.postsBoundsChangedNotifications = true
+      geometryObservers.append(center.addObserver(forName: NSView.boundsDidChangeNotification, object: clip,
+        queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.scheduleGeometryUpdate() } })
+    }
+    geometryObservers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window,
+      queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.scheduleGeometryUpdate() } })
+    geometryObservers.append(center.addObserver(forName: NSWindow.didResignKeyNotification, object: window,
+      queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.teardownCaret() } })
+  }
+
+  override func layout() {
+    super.layout()
+    if lastLayoutWidth != bounds.width {
+      lastLayoutWidth = bounds.width
+      scheduleGeometryUpdate()
+    }
+  }
+
+  @objc private func scheduleGeometryUpdate() {
+    guard !geometryUpdatePending, isActiveSmoothSession else { return }
+    geometryUpdatePending = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.geometryUpdatePending = false
+      guard self.isActiveSmoothSession else { return }
+      if self.nativeCaretRect() != self.targetRect || self.caretLayer == nil {
+        self.syncSmoothCaret(animated: true)
+      }
+    }
+  }
+
   override func mouseDown(with event: NSEvent) {
-    finishCaretMotion()
+    let hadCaret = caretLayer != nil && isActiveSmoothSession
     super.mouseDown(with: event)
+    // Glide smoothly to clicked insertion point too (VS Code / obsidian-prism signature feel!)
+    syncSmoothCaret(animated: hadCaret)
   }
+
+  override func setSelectedRange(_ charRange: NSRange, affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
+    super.setSelectedRange(charRange, affinity: affinity, stillSelecting: stillSelectingFlag)
+    if charRange.length > 0 {
+      teardownCaret()
+    } else if !stillSelectingFlag && isActiveSmoothSession {
+      syncSmoothCaret(animated: caretLayer != nil)
+    }
+  }
+
   override func doCommand(by selector: Selector) {
-    finishCaretMotion()
+    let hadCaret = caretLayer != nil && isActiveSmoothSession
     super.doCommand(by: selector)
+    syncSmoothCaret(animated: hadCaret)
   }
+
   override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
-    finishCaretMotion()
+    teardownCaret()
     super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
   }
+
   override func insertText(_ string: Any, replacementRange: NSRange) {
-    let animates = smoothTyping && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-      && !hasMarkedText() && selectedRange().length == 0 && replacementRange.length == 0
-      && (string as? String)?.count == 1
-    let before = animates ? caretRect() : nil
+    let wasMarked = hasMarkedText()
+    let hadCaret = !wasMarked && isActiveSmoothSession
+    if hadCaret && caretLayer == nil, let start = nativeCaretRect() {
+      _ = ensureCaretLayer(at: start)
+    }
     super.insertText(string, replacementRange: replacementRange)
-    if let before, let end = caretRect(), animates { moveCaret(from: before, to: end) }
-    else { finishCaretMotion() }
+    // Yield cleanly on IME commit right out of marked composition, glide smoothly on direct/confirmed typing
+    syncSmoothCaret(animated: hadCaret && !wasMarked)
   }
-  override func resignFirstResponder() -> Bool {
-    finishCaretMotion()
-    return super.resignFirstResponder()
+
+  override func unmarkText() {
+    super.unmarkText()
+    syncSmoothCaret(animated: false)
+  }
+}
+
+/// Unified smooth-caret plain Markdown editor for sidebar WritingDesk (matching canvas editing feel).
+struct AtlasPlainTextEditor: NSViewRepresentable {
+  @AppStorage("writing.smoothCaret") private var smoothCaret = true
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  let text: String
+  var accessibilityLabel: String = AtlasL10n.Canvas.Markdown源码
+  let onEdit: (String) -> Void
+
+  final class Coordinator: NSObject, NSTextViewDelegate {
+    var onEdit: ((String) -> Void)?
+    func textDidChange(_ notification: Notification) {
+      guard let field = notification.object as? NSTextView, !field.hasMarkedText() else { return }
+      onEdit?(field.string)
+    }
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  func makeNSView(context: Context) -> NSScrollView {
+    let scroll = NSScrollView()
+    scroll.hasVerticalScroller = true
+    scroll.autohidesScrollers = true
+    scroll.drawsBackground = false
+    let field = AtlasTypingTextView(frame: .zero)
+    field.isVerticallyResizable = true
+    field.isHorizontallyResizable = false
+    field.autoresizingMask = [.width]
+    field.minSize = .zero
+    field.maxSize = .init(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+    field.textContainer?.widthTracksTextView = true
+    field.textContainer?.containerSize = .init(width: 0, height: CGFloat.greatestFiniteMagnitude)
+    field.isRichText = false
+    field.allowsUndo = true
+    field.isAutomaticQuoteSubstitutionEnabled = false
+    field.isAutomaticDashSubstitutionEnabled = false
+    field.isAutomaticTextReplacementEnabled = false
+    field.drawsBackground = false
+    field.font = AtlasTypeface.code.native(14)
+    field.textColor = AtlasTheme.current.nativeColor(.ink) ?? NSColor(calibratedRed: 0.145, green: 0.173, blue: 0.192, alpha: 1)
+    field.insertionPointColor = NSColor(calibratedRed: 0.145, green: 0.329, blue: 0.431, alpha: 1)
+    if let selection = AtlasTheme.current.nativeColor(.selection) {
+      field.selectedTextAttributes[.backgroundColor] = selection
+    }
+    field.textContainerInset = NSSize(width: 6, height: 8)
+    field.setAccessibilityLabel(accessibilityLabel)
+    field.delegate = context.coordinator
+    field.string = text
+    scroll.documentView = field
+    return scroll
+  }
+
+  func updateNSView(_ scroll: NSScrollView, context: Context) {
+    guard let field = scroll.documentView as? AtlasTypingTextView else { return }
+    context.coordinator.onEdit = onEdit
+    field.smoothTyping = smoothCaret && !reduceMotion
+    if !field.hasMarkedText(), field.string != text {
+      let oldRange = field.selectedRange()
+      field.string = text
+      field.setSelectedRange(NSRange(location: min(oldRange.location, field.string.utf16.count), length: 0))
+    }
   }
 }

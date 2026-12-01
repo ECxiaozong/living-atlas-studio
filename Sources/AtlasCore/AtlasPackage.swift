@@ -40,7 +40,7 @@ private func safeDigest(_ s: String) -> Bool {
 private func verifiedFile(_ url: URL, expected: PackageFile? = nil) throws -> PackageFile {
   let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
   guard values.isRegularFile == true, values.isSymbolicLink != true else {
-    throw AtlasStoreError.invalid("不是普通文件：" + url.lastPathComponent)
+    throw AtlasStoreError.invalid(CoreL10n.Errors.不是普通文件(url.lastPathComponent))
   }
   let handle = try FileHandle(forReadingFrom: url)
   defer { try? handle.close() }
@@ -52,7 +52,7 @@ private func verifiedFile(_ url: URL, expected: PackageFile? = nil) throws -> Pa
   }
   let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
   if let expected, expected.sha256 != digest || expected.bytes != size {
-    throw AtlasStoreError.invalid("文件校验失败：" + expected.path)
+    throw AtlasStoreError.invalid(CoreL10n.Errors.文件校验失败(expected.path))
   }
   return PackageFile(
     path: expected?.path ?? url.lastPathComponent, sha256: digest, bytes: size,
@@ -64,7 +64,7 @@ private func validFile(_ f: PackageFile, isDatabase: Bool) throws {
       ? f.path == "workspace.sqlite" && f.media_type == nil
       : f.path == "assets/" + f.sha256.prefix(2) + "/" + f.sha256 && !(f.media_type ?? "").isEmpty
         && (f.media_type?.count ?? 0) <= 128
-  else { throw AtlasStoreError.invalid("清单中的文件记录无效：" + f.path) }
+  else { throw AtlasStoreError.invalid(CoreL10n.Errors.清单中的文件记录无效(f.path)) }
 }
 private func assetsInDatabase(_ db: Database) throws -> [PackageFile] {
   try Row.fetchAll(
@@ -75,7 +75,7 @@ private func assetsInDatabase(_ db: Database) throws -> [PackageFile] {
       media_type: r["media_type"])
     try validFile(f, isDatabase: false)
     guard (r["status"] as String) == "ready" else {
-      throw AtlasStoreError.invalid("缺失资产：" + f.path)
+      throw AtlasStoreError.invalid(CoreL10n.Errors.缺失附件(f.path))
     }
     return f
   }
@@ -141,15 +141,15 @@ extension AtlasStore {
     let dest = destination.deletingLastPathComponent().resolvingSymlinksInPath()
       .appendingPathComponent(destination.lastPathComponent).standardizedFileURL
     guard !dest.pathComponents.starts(with: root.pathComponents) else {
-      throw AtlasStoreError.invalid("请选择 Atlas 目录之外的备份位置。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.请选择图谱目录之外的备份位置)
     }
     if fm.fileExists(atPath: dest.path) {
-      guard replacing else { throw AtlasStoreError.invalid("目标文件已存在。") }
+      guard replacing else { throw AtlasStoreError.invalid(CoreL10n.Errors.目标文件已存在) }
       guard dest.pathExtension.lowercased() == "latlas",
         let existing = try? ValidatedPackage(url: dest),
         existing.manifest.workspace_id == workspaceID
       else {
-        throw AtlasStoreError.invalid("为保留已有文件，请为本项目包选择新的文件名。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.同名文件已存在)
       }
     }
     return try withTemporarySibling(dest) { tmp in
@@ -157,7 +157,7 @@ extension AtlasStore {
       let archive = tmp.appendingPathComponent("backup.zip")
       try fm.createDirectory(at: folder, withIntermediateDirectories: false)
       let databaseURL = folder.appendingPathComponent("workspace.sqlite")
-      try progress("正在创建数据库一致快照")
+      try progress(CoreL10n.Status.正在创建数据库一致快照)
       let snap = try DatabaseQueue(path: databaseURL.path)
       try database.backup(to: snap)
       try snap.write { db in try removeLocalAuthorizations(db) }
@@ -177,10 +177,10 @@ extension AtlasStore {
       try snap.writeWithoutTransaction { db in try db.execute(sql: "VACUUM") }
       try snap.close()
       for (index, file) in info.3.enumerated() {
-        try progress("校验资产 \(index+1)/\(info.3.count)")
+        try progress(CoreL10n.Status.校验附件("\(index+1)", "\(info.3.count)"))
         let src = root.appendingPathComponent(file.path)
         guard src.resolvingSymlinksInPath().standardizedFileURL.path == src.standardizedFileURL.path
-        else { throw AtlasStoreError.invalid("资产路径包含链接：" + file.path) }
+        else { throw AtlasStoreError.invalid(CoreL10n.Errors.附件路径包含链接(file.path)) }
         _ = try verifiedFile(src, expected: file)
       }
       let dbFile = try verifiedFile(databaseURL)
@@ -197,7 +197,7 @@ extension AtlasStore {
       }
       try JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys])
         .write(to: folder.appendingPathComponent("manifest.json"))
-      try progress("正在写入与核验项目包")
+      try progress(CoreL10n.Status.正在写入并检查备份)
       let files =
         [
           ("manifest.json", folder.appendingPathComponent("manifest.json")),
@@ -206,7 +206,7 @@ extension AtlasStore {
       try ProjectZIP.write(files, to: archive) { try Task.checkCancellation() }
       let parsed = try ValidatedPackage(url: archive)
       try parsed.visitFiles { _ in nil }
-      try progress("发布已核验的项目包")
+      try progress(CoreL10n.Status.正在保存已核验的备份)
       try publishFile(archive, to: dest, replacing: replacing)
       return ProjectArchiveSummary(
         workspaceID: info.0, title: info.1, assets: info.3.count,
@@ -221,14 +221,14 @@ extension AtlasStore {
   ) throws -> String {
     let fm = FileManager.default
     guard !fm.fileExists(atPath: destination.path) else {
-      throw AtlasStoreError.invalid("恢复目标已存在，请选择新的目录名。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.恢复目标已存在)
     }
-    try progress("检查项目包与清单")
+    try progress(CoreL10n.Status.检查图谱备份与清单)
     let parsed = try ValidatedPackage(url: source)
     var required = parsed.manifest.database.bytes
     for asset in parsed.manifest.assets {
       let value = required.addingReportingOverflow(asset.bytes)
-      guard !value.overflow else { throw AtlasStoreError.invalid("恢复内容总量超出支持范围。") }
+      guard !value.overflow else { throw AtlasStoreError.invalid(CoreL10n.Errors.恢复内容总量超出支持范围) }
       required = value.partialValue
     }
     if let available = try destination.deletingLastPathComponent().resourceValues(forKeys: [
@@ -242,7 +242,7 @@ extension AtlasStore {
       let result = tmp.appendingPathComponent("Atlas")
       try fm.createDirectory(at: result, withIntermediateDirectories: false)
       try parsed.visitFiles { file in
-        try progress("校验并恢复 " + file.path)
+        try progress(CoreL10n.Status.校验并恢复(file.path))
         let dest = result.appendingPathComponent(file.path)
         try fm.createDirectory(
           at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -250,7 +250,7 @@ extension AtlasStore {
       }
       let id = UUID().uuidString.lowercased()
       let databaseURL = result.appendingPathComponent("workspace.sqlite")
-      try progress("验证数据库、工作区身份与资产关系")
+      try progress(CoreL10n.Status.正在检查图谱数据和附件)
       try validateRecoveredDatabase(url: databaseURL, manifest: parsed.manifest)
       let copy = try DatabaseQueue(path: databaseURL.path)
       try copy.write { db in
@@ -278,7 +278,7 @@ extension AtlasStore {
       let finalCache = try AtlasSearchIndex.cacheDirectory(
         for: destination.standardizedFileURL, workspaceID: id)
       guard !fm.fileExists(atPath: finalCache.path) else {
-        throw AtlasStoreError.invalid("新副本的索引目录已存在，未发布副本。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.新副本的索引目录已存在)
       }
       var published = false
       defer {
@@ -288,12 +288,12 @@ extension AtlasStore {
       }
       do {
         let recovered = try AtlasStore(directory: result)
-        try progress("重建恢复副本的检索索引")
+        try progress(CoreL10n.Status.重建恢复副本的检索索引)
         _ = try AtlasSearchIndex(store: recovered, cacheDirectory: finalCache).rebuild()
         try recovered.database.close()
       }
       try syncFile(databaseURL)
-      try progress("登记恢复副本")
+      try progress(CoreL10n.Status.登记恢复副本)
       guard Darwin.renamex_np(result.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
         throw POSIXError(.init(rawValue: errno) ?? .EIO)
       }
@@ -321,12 +321,12 @@ private struct ValidatedPackage {
       fileNames.insert(member.path)
       if member.path == "manifest.json" {
         guard member.size > 0, member.size <= 16 * 1024 * 1024 else {
-          throw AtlasStoreError.invalid("manifest.json 长度无效。")
+          throw AtlasStoreError.invalid(CoreL10n.Errors.manifestjson长度无效)
         }
         try member.stream { bytes.append($0) }
       }
     }
-    guard !bytes.isEmpty else { throw AtlasStoreError.invalid("项目包缺少 manifest.json。") }
+    guard !bytes.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Errors.图谱备份缺少manifestjson) }
     self.metadataBytes = bytes
     guard let obj = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
       let manifest = try? JSONDecoder().decode(PackageManifest.self, from: bytes),
@@ -340,13 +340,13 @@ private struct ValidatedPackage {
       manifest.origin_workspace_id.map({ UUID(uuidString: $0) != nil }) ?? true,
       !manifest.producer_app_version.isEmpty, manifest.producer_app_version.count <= 64,
       manifest.created_at.hasSuffix("Z"), validPackageDate(manifest.created_at)
-    else { throw AtlasStoreError.invalid("不支持的项目包格式、数据库版本或清单字段。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.不支持的图谱备份格式) }
     guard (manifest.required_features ?? []).isEmpty else {
       throw AtlasStoreError.invalid(
-        "此版本缺少项目包必须的能力：" + (manifest.required_features ?? []).joined(separator: "、"))
+        CoreL10n.Status.此版本缺少图谱备份必须的能力 + (manifest.required_features ?? []).joined(separator: "、"))
     }
     if let ext = obj["extensions"] {
-      guard ext is [String: Any] else { throw AtlasStoreError.invalid("可选扩展必须是对象。") }
+      guard ext is [String: Any] else { throw AtlasStoreError.invalid(CoreL10n.Errors.备份中的扩展信息格式有误) }
       self.extensions = String(
         decoding: try JSONSerialization.data(withJSONObject: ext, options: .sortedKeys),
         as: UTF8.self)
@@ -365,7 +365,7 @@ private struct ValidatedPackage {
       (obj["assets"] as? [[String: Any]])?.allSatisfy({
         Set($0.keys) == ["path", "sha256", "bytes", "media_type"]
       }) == true
-    else { throw AtlasStoreError.invalid("项目包目录与清单不一致，存在缺失、重复或额外成员。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.图谱备份目录与清单不一致) }
     self.zip = archive
     self.manifest = manifest
   }
@@ -377,13 +377,13 @@ private struct ValidatedPackage {
       if m.directory { return }
       if m.path == "manifest.json" {
         var check = Data()
-        guard m.size == metadataBytes.count else { throw AtlasStoreError.invalid("读取期间项目包已改变。") }
+        guard m.size == metadataBytes.count else { throw AtlasStoreError.invalid(CoreL10n.Errors.读取期间图谱备份已改变) }
         try m.stream { check.append($0) }
-        guard check == metadataBytes else { throw AtlasStoreError.invalid("读取期间项目包已改变。") }
+        guard check == metadataBytes else { throw AtlasStoreError.invalid(CoreL10n.Errors.读取期间图谱备份已改变) }
         return
       }
       guard let f = files[m.path], m.size == f.bytes else {
-        throw AtlasStoreError.invalid("成员或长度与清单不符：" + m.path)
+        throw AtlasStoreError.invalid(CoreL10n.Errors.成员或长度与清单不符(m.path))
       }
       let url = try destination(f)
       var handle: FileHandle?
@@ -391,7 +391,7 @@ private struct ValidatedPackage {
         guard !FileManager.default.fileExists(atPath: url.path),
           FileManager.default.createFile(
             atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
-        else { throw AtlasStoreError.invalid("无法写入恢复文件：" + f.path) }
+        else { throw AtlasStoreError.invalid(CoreL10n.Errors.无法写入恢复文件(f.path)) }
         handle = try FileHandle(forWritingTo: url)
       }
       defer { try? handle?.close() }
@@ -402,12 +402,12 @@ private struct ValidatedPackage {
         try handle?.write(contentsOf: chunk)
       }
       guard hasher.finalize().map({ String(format: "%02x", $0) }).joined() == f.sha256 else {
-        throw AtlasStoreError.invalid("SHA-256 校验失败：" + f.path)
+        throw AtlasStoreError.invalid(CoreL10n.Errors.SHA256校验失败(f.path))
       }
       try handle?.synchronize()
       visited.insert(m.path)
     }
-    guard visited == Set(files.keys) else { throw AtlasStoreError.invalid("项目包缺少清单内的文件。") }
+    guard visited == Set(files.keys) else { throw AtlasStoreError.invalid(CoreL10n.Errors.图谱备份缺少清单内的文件) }
   }
 }
 
@@ -418,7 +418,7 @@ private func validateRecoveredDatabase(url: URL, manifest: PackageManifest) thro
   let input = try DatabaseQueue(path: url.path, configuration: config)
   let expected = try DatabaseQueue()
   guard let sql = Bundle.module.url(forResource: "schema", withExtension: "sql") else {
-    throw AtlasStoreError.invalid("缺少本机数据库规格。")
+    throw AtlasStoreError.invalid(CoreL10n.Errors.缺少本机数据库规格)
   }
   try expected.writeWithoutTransaction { db in
     try db.execute(sql: String(contentsOf: sql, encoding: .utf8))
@@ -433,11 +433,11 @@ private func validateRecoveredDatabase(url: URL, manifest: PackageManifest) thro
   let schema = try expected.read(definitions)
   try input.read { db in
     guard try definitions(db) == schema else {
-      throw AtlasStoreError.invalid("数据库结构与已支持的版本不符，暂未登记副本。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.数据库结构与已支持的版本不符)
     }
     guard try String.fetchOne(db, sql: "PRAGMA integrity_check") == "ok",
       try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").isEmpty
-    else { throw AtlasStoreError.invalid("数据库完整性或外键校验失败。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.数据库完整性或外键校验失败) }
     guard
       try Int.fetchOne(
         db,
@@ -447,7 +447,7 @@ private func validateRecoveredDatabase(url: URL, manifest: PackageManifest) thro
       try String.fetchOne(db, sql: "SELECT id FROM workspace WHERE singleton=1")
         == manifest.workspace_id,
       try assetsInDatabase(db) == manifest.assets.sorted(by: { $0.sha256 < $1.sha256 })
-    else { throw AtlasStoreError.invalid("数据库与清单中的工作区、版本或资产不一致。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.数据库与清单中的图谱) }
   }
   try input.close()
 }

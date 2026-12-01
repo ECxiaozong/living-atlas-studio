@@ -8,7 +8,7 @@ struct OrganizationTextMatches {
 /// The provider translates the user's words into predicates. The local catalog resolves all entrance IDs.
 public enum OrganizationRangeDescription {
   public static let instruction = """
-    将用户描述转成只读的画布入口筛选条件。只输出 JSON 对象，形如 {"include":[{"region":"地域原名","type":"markdown","version":1}],"exclude":[]}。
+    将用户描述转成只读的画板卡片筛选条件。只输出 JSON 对象，形如 {"include":[{"region":"分组原名","type":"markdown","version":1}],"exclude":[]}。
     每个条件内取交集，各 include 之间取并集，再去掉符合任一 exclude 的入口。body 是要求已显示版本的正文片段逐字包含的短语，也必须逐字取自用户描述。字段均可省略，但每个条件至少有一个字段。
     title 是标题包含的字词，region 是入口所属地域或其上级地域名，必须逐字取自用户描述，保留内外地域的区别。type 可为 pdf、markdown、turn（问答）、idea（灵感）、web_snapshot（网页）、content（内容节点）。version 是入口显示的正整数版本号。
     不得忽略否定、范围或时序限定。若需要按非字面语义、日期、未解状态或其他不可表示的条件判断，或指代不明，输出 {"unsupported":true}。不得生成 ID、动作或提案。
@@ -36,14 +36,14 @@ public enum OrganizationRangeDescription {
     let name = AtlasSearchText.fold(text.trimmingCharacters(in: .whitespacesAndNewlines))
     guard !name.isEmpty else { return nil }
     let matched = choices.filter {
-      AtlasSearchText.fold($0.title) == name || includesRegion(name, path: $0.regionID.flatMap { paths[$0] } ?? "画布根层")
+      AtlasSearchText.fold($0.title) == name || includesRegion(name, path: $0.regionID.flatMap { paths[$0] } ?? CoreL10n.Status.未分组)
     }
     return matched.isEmpty ? nil : Set(matched.map(\.id))
   }
 
   public static func resolve(_ response: String, description: String, choices: [AtlasStore.OrganizationChoice],
                              paths: [String: String], store: AtlasStore) async throws -> Set<String> {
-    let invalid = organizationError("无法完整匹配这段描述。可指定地域、材料标题、类型或版本，再试一次。")
+    let invalid = organizationError(CoreL10n.Errors.无法完整匹配这段描述)
     var json = response.trimmingCharacters(in: .whitespacesAndNewlines)
     if json.hasPrefix("```"), json.hasSuffix("```"), let start = json.firstIndex(of: "\n") {
       json = String(json[json.index(after: start)...].dropLast(3))
@@ -71,7 +71,7 @@ public enum OrganizationRangeDescription {
     }
     let include = try rules("include"), exclude = try rules("exclude")
     guard !include.isEmpty else { throw invalid }
-    func path(_ item: AtlasStore.OrganizationChoice) -> String { item.regionID.flatMap { paths[$0] } ?? "画布根层" }
+    func path(_ item: AtlasStore.OrganizationChoice) -> String { item.regionID.flatMap { paths[$0] } ?? CoreL10n.Status.未分组 }
     let bodyRules = (include + exclude).filter { $0.body != nil }
     var texts = OrganizationTextMatches()
     if !bodyRules.isEmpty {

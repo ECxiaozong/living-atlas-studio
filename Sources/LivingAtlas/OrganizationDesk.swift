@@ -22,7 +22,7 @@ struct OrganizationDesk: View {
                         onQuestion: @escaping (String, OrganizationObject?) -> Void) -> Self {
     let model: ((OrganizationScope) async throws -> OrganizationModelEnvelope)? = session.profile == nil
       ? nil : { scope in
-        guard session.store === store else { throw AtlasStoreError.invalid("项目已切换，请在原项目重新开始整理。") }
+        guard session.store === store else { throw AtlasStoreError.invalid(AtlasL10n.Organize.图谱已切换) }
         return try await session.organize(scope)
       }
     return Self(store: store, onQuestion: onQuestion, initialPlanID: initialPlanID, modelProposal: model,
@@ -77,23 +77,23 @@ struct OrganizationDesk: View {
             (plan?.status == "reviewable" && plan?.assessment != nil && plan?.edits.isEmpty == false ? .discovery : .calm))
         }
         VStack(alignment: .leading, spacing: 2) {
-          Text(localLayout ? "排开图版" : "整理图谱")
+          Text(localLayout ? AtlasL10n.Organize.排开卡片 : AtlasL10n.Organize.整理图谱)
             .font(AtlasTypeface.reading.font(22).weight(.medium))
             .foregroundStyle(AtlasPalette.ink)
-          Text(plan.map { state($0.status) } ?? (scope == nil ? "选择范围" : "拟定修改"))
+          Text(plan.map { state($0.status) } ?? (scope == nil ? AtlasL10n.Organize.选择范围 : AtlasL10n.Organize.拟定修改))
             .font(.system(size: 12.5))
             .foregroundStyle(AtlasPalette.umber)
         }
         Spacer()
         if task != nil {
-          Button("取消分析") {
+          Button(AtlasL10n.Organize.取消分析) {
             task?.cancel()
             task = nil
-            feedback = "分析已取消。"
+            feedback = AtlasL10n.Organize.分析已取消
           }
           .buttonStyle(PaperButton(compact: true))
         }
-        Button("关闭") {
+        Button(AtlasL10n.Organize.关闭) {
           task?.cancel()
           dismiss()
         }
@@ -105,7 +105,7 @@ struct OrganizationDesk: View {
           if let plan {
             if localLayout { layoutReview(plan) } else { review(plan) }
           } else if let scope {
-            Button("返回选区") {
+            Button(AtlasL10n.Organize.返回选区) {
               self.scope = nil
               task?.cancel()
               task = nil
@@ -113,9 +113,9 @@ struct OrganizationDesk: View {
             }
             .buttonStyle(AtlasChipButtonStyle(emphasized: true))
             OrganizationComposer(scope: scope, edits: $edits)
-            Button("查看整理对照") {
+            Button(AtlasL10n.Organize.查看整理对照) {
               attempt {
-                let p = try store.previewOrganization(scope, edits: edits, title: "手动整理")
+                let p = try store.previewOrganization(scope, edits: edits, title: AtlasL10n.Organize.手动整理)
                 try open(p)
               }
             }.buttonStyle(PaperButton(primary: true)).disabled(edits.isEmpty)
@@ -127,7 +127,7 @@ struct OrganizationDesk: View {
           }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(4)
       }
-    }.padding(18).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.cream).frame(
+    }.padding(18).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.paper).frame(
       minWidth: 500, idealWidth: localLayout ? 700 : 960, minHeight: 460, idealHeight: localLayout ? 550 : 760
     )
     .frame(maxWidth: localLayout ? 720 : nil, maxHeight: localLayout ? 550 : nil)
@@ -160,9 +160,9 @@ struct OrganizationDesk: View {
   }
   private func state(_ raw: String) -> String {
     [
-      "reviewable": "待决定", "applied": "已应用", "rolled_back": "已撤回", "stale": "已过时",
-      "cancelled": "已放弃", "applying": "应用中", "failed": "分析失败",
-    ][raw] ?? raw
+      "reviewable": AtlasL10n.Organize.待决定, "applied": AtlasL10n.Organize.已应用, "rolled_back": AtlasL10n.Organize.已撤回, "stale": AtlasL10n.Organize.已过时,
+      "cancelled": AtlasL10n.Organize.已放弃, "applying": AtlasL10n.Organize.应用中, "failed": AtlasL10n.Organize.分析失败,
+    ][raw] ?? AtlasL10n.Feedback.unknownStatus
   }
   private func attempt(_ action: () throws -> Void) {
     do {
@@ -220,7 +220,7 @@ struct OrganizationDesk: View {
   }
   private func useRange(_ ids: Set<String>) {
     guard !ids.isEmpty else {
-      rangeStatus = "没有匹配的入口，保留当前勾选。"
+      rangeStatus = AtlasL10n.Organize.没有匹配的卡片
       return
     }
     let materials = Set(choices.lazy.filter { ids.contains($0.id) }.map(\.targetID)).count
@@ -228,12 +228,12 @@ struct OrganizationDesk: View {
     areas = []
     allowed = [.move]
     onlySelected = true
-    rangeStatus = "已匹配 " + String(ids.count) + " 个入口，涉及 " + String(materials) + " 份材料，可继续调整。"
+    rangeStatus = AtlasL10n.Organize.已匹配张卡片(String(ids.count), String(materials))
   }
   private func matchDescription() {
     let text = descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, text.utf8.count <= 1800 else {
-      rangeStatus = "请输入较短的范围描述。"
+      rangeStatus = AtlasL10n.Organize.请输入较短的范围描述
       return
     }
     if let ids = OrganizationRangeDescription.literal(text, choices: choices, paths: regionPaths) {
@@ -241,10 +241,10 @@ struct OrganizationDesk: View {
       return
     }
     guard let interpretRange else {
-      rangeStatus = "可输入完整标题或地域名；按描述组合匹配需先配置模型。"
+      rangeStatus = AtlasL10n.Organize.可输入完整标题或分组名
       return
     }
-    rangeStatus = "正在解析描述…"
+    rangeStatus = AtlasL10n.Organize.正在解析描述
     matching = Task { @MainActor in
       do {
         let result = try await interpretRange(text)
@@ -265,31 +265,40 @@ struct OrganizationDesk: View {
     rangeStatus = ""
   }
   @ViewBuilder private var rangeControls: some View {
-    HStack {
-      Button(describing ? "收起范围描述" : "按描述选择…") {
+    HStack(spacing: 8) {
+      Button(describing ? AtlasL10n.Organize.收起范围描述 : AtlasL10n.Organize.按描述选择) {
         cancelRange()
         describing.toggle()
       }
-      Button("选择整个 Atlas") {
+      .buttonStyle(PaperButton(compact: true))
+      Button(AtlasL10n.Organize.选择整个图谱) {
         cancelRange()
         useRange(Set(choices.map(\.id)))
-      }.disabled(choices.isEmpty)
+      }
+      .buttonStyle(PaperButton(compact: true))
+      .disabled(choices.isEmpty)
       if let showOnCanvas {
-        Button("在画布标出所选入口") { showOnCanvas(selected) }
+        Button(AtlasL10n.Organize.在画布标出所选卡片) { showOnCanvas(selected) }
+          .buttonStyle(AtlasChipButtonStyle(emphasized: !selected.isEmpty))
           .disabled(selected.isEmpty || exceedsLimit || matching != nil)
       }
     }.disabled(task != nil)
     if describing {
-      HStack {
-        TextField("例如，历史版本核对里的 Markdown，只要版本 1", text: $descriptionText)
-          .accessibilityLabel("整理范围描述").onSubmit { if matching == nil { matchDescription() } }
+      HStack(spacing: 8) {
+        AtlasTextField(AtlasL10n.Organize.例如, text: $descriptionText,
+          icon: "magnifyingglass", accessibilityLabel: AtlasL10n.Organize.整理范围描述)
+          .onSubmit { if matching == nil { matchDescription() } }
           .onChange(of: descriptionText) { _, _ in cancelRange() }
-        Button("匹配并勾选") { matchDescription() }
+        Button(AtlasL10n.Organize.匹配并勾选) { matchDescription() }
+          .buttonStyle(PaperButton(primary: true, compact: true))
           .disabled(descriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || matching != nil)
-        if matching != nil { Button("取消匹配") { cancelRange() } }
+        if matching != nil {
+          Button(AtlasL10n.Organize.取消匹配) { cancelRange() }
+            .buttonStyle(AtlasChipButtonStyle())
+        }
       }.disabled(task != nil)
-      Text("完整标题或地域名在本机匹配。组合描述仅将这句话发送给当前模型。匹配成功后先勾选移动入口。")
-        .font(.caption).foregroundStyle(.secondary)
+      Text(AtlasL10n.Organize.输入卡片或分组名可在本机定位)
+        .font(.system(size: 11.5)).foregroundStyle(AtlasPalette.umber)
     }
     if !rangeStatus.isEmpty { Text(rangeStatus).font(.callout).foregroundStyle(AtlasPalette.umber) }
   }
@@ -297,100 +306,146 @@ struct OrganizationDesk: View {
     rangeControls
     rangePicker.disabled(matching != nil)
     if !history.isEmpty {
-      Divider()
-      Text("整理历史").font(.headline)
-      ForEach(history) { p in
-        Button(p.summary + " · " + state(p.status)) { attempt { try open(p) } }
+      PaperRule()
+      Text(AtlasL10n.Organize.整理记录).font(AtlasTypeface.reading.font(15.5).weight(.medium))
+      VStack(alignment: .leading, spacing: 6) {
+        ForEach(history) { p in
+          Button {
+            attempt { try open(p) }
+          } label: {
+            HStack(spacing: 8) {
+              Text(p.summary)
+                .font(AtlasTypeface.reading.font(13.5))
+                .foregroundStyle(AtlasPalette.ink)
+                .lineLimit(1)
+              Spacer()
+              Text(state(p.status))
+                .font(.system(size: 11))
+                .foregroundStyle(AtlasPalette.umber)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(AtlasPalette.paperInset.opacity(0.75), in: Capsule())
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(AtlasPalette.paperInset.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay {
+              RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(AtlasPalette.line.opacity(0.35), lineWidth: 0.7)
+            }
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(p.summary + " · " + state(p.status))
+        }
       }
     }
   }
   @ViewBuilder private var rangePicker: some View {
-    Text("可读取的材料 · 已选 " + String(selected.count) + " 个入口").font(.headline)
+    Text(AtlasL10n.Organize.可读取的材料(String(selected.count))).font(AtlasTypeface.reading.font(15.5).weight(.medium))
     if exceedsLimit {
-      Text("每批最多整理 \(OrganizationScope.maxPlacements) 个入口、使用 \(OrganizationScope.maxRegions) 个地域。请缩小本次范围。")
+      Text(AtlasL10n.Organize.selectionLimit(OrganizationScope.maxPlacements, OrganizationScope.maxRegions))
         .foregroundStyle(AtlasPalette.umber)
     }
-    if choices.isEmpty { Text("图谱里还没有材料。先从阅读或聊天原档加入内容。").foregroundStyle(.secondary) }
-    if !choices.isEmpty { Toggle("只看已选入口", isOn: $onlySelected).toggleStyle(.checkbox) }
+    if choices.isEmpty { Text(AtlasL10n.Organize.图谱里还没有材料).foregroundStyle(AtlasPalette.umber) }
+    if !choices.isEmpty { Toggle(AtlasL10n.Organize.只看已选卡片, isOn: $onlySelected).toggleStyle(AtlasCheckRow()).font(.system(size: 12.5)) }
     LazyVStack(alignment: .leading) {
       ForEach(onlySelected ? choices.filter { selected.contains($0.id) } : choices) { o in
-        let label = (o.title.isEmpty ? "无标题" : o.title) + " · " + String(o.id.suffix(6))
-        let path = o.regionID.flatMap { regionPaths[$0] } ?? "画布根层"
-        let detail = [path, o.versionOrdinal.map { "版本 " + String($0) }].compactMap { $0 }.joined(separator: " · ")
+        let label = (o.title.isEmpty ? AtlasL10n.Organize.无标题 : o.title) + " · " + String(o.id.suffix(6))
+        let path = o.regionID.flatMap { regionPaths[$0] } ?? AtlasL10n.Organize.未分组
+        let detail = [path, o.versionOrdinal.map { AtlasL10n.Organize.版本(String($0)) }].compactMap { $0 }.joined(separator: " · ")
         HStack {
           Toggle(isOn: member($selected, o.id)) {
-          HStack { Text(label); Text(detail).font(.caption).foregroundStyle(.secondary) }
-        }.toggleStyle(.checkbox).accessibilityLabel(label).accessibilityHint(detail).accessibilityIdentifier("organization.placement." + o.id)
+          HStack { Text(label).font(AtlasTypeface.reading.font(13)); Text(detail).font(.system(size: 11.5)).foregroundStyle(AtlasPalette.umber) }
+        }.toggleStyle(AtlasCheckRow()).accessibilityLabel(label).accessibilityHint(detail).accessibilityIdentifier("organization.placement." + o.id)
           if selected.contains(o.id) {
             Spacer()
-            Toggle("仅作参考", isOn: member($readOnly, o.id)).toggleStyle(.checkbox)
-              .accessibilityLabel(label + "仅作参考")
+            Toggle(AtlasL10n.Organize.仅作参考, isOn: member($readOnly, o.id)).toggleStyle(AtlasCheckRow()).font(.system(size: 12))
+              .accessibilityLabel(label + AtlasL10n.Organize.仅作参考)
           }
         }
       }
     }
     if !regions.isEmpty {
-      Text("可用主题地域").font(.headline)
-      ForEach(regions) { r in Toggle(regionPaths[r.id] ?? r.title, isOn: member($areas, r.id)).toggleStyle(.checkbox) }
+      Text(AtlasL10n.Organize.可选分组).font(AtlasTypeface.reading.font(15.5).weight(.medium))
+      ForEach(regions) { r in Toggle(regionPaths[r.id] ?? r.title, isOn: member($areas, r.id)).toggleStyle(AtlasCheckRow()).font(AtlasTypeface.reading.font(13)) }
     }
-    Text("可提出的修改").font(.headline)
-    Text("移动和移除只影响所选入口。修订解释会更新共享正文，添加主题入口会改变材料的主题归属。").font(.caption).foregroundStyle(.secondary)
+    Text(AtlasL10n.Organize.可提出的修改).font(AtlasTypeface.reading.font(15.5).weight(.medium))
+    Text(AtlasL10n.Organize.移动或移出画布只影响所选卡片).font(.system(size: 11.5)).foregroundStyle(AtlasPalette.umber)
     LazyVGrid(
       columns: [GridItem(.adaptive(minimum: 112), alignment: .leading)], alignment: .leading
     ) {
       ForEach(OrganizationAction.allCases, id: \.self) { a in
-        Toggle(a.label, isOn: member($allowed, a)).toggleStyle(.checkbox)
+        Toggle(a.label, isOn: member($allowed, a)).toggleStyle(AtlasCheckRow())
       }
     }
+    if modelProposal != nil {
+      Text(AtlasL10n.Organize.分析时会把所选材料发给当前模型).font(.caption)
+    }
     if modelProposal != nil, choices.contains(where: { selected.contains($0.id) && $0.materialKind == "pdf" }) {
-      Text("分析时会将所选 PDF 版本中可提取的文字按页发送给当前模型。").font(.caption).foregroundStyle(.secondary)
+      Text(AtlasL10n.Organize.PDF按页发送所选版本中可提取的文字).font(.caption).foregroundStyle(.secondary)
     }
     HStack {
-      Button("手动拟案") {
+      Button(AtlasL10n.Organize.手动拟案) {
         attempt {
           scope = try captureScope()
           edits = []
         }
       }.buttonStyle(PaperButton(primary: generate == nil))
       if generate != nil || modelProposal != nil {
-        Button("分析所选材料") { analyze() }.buttonStyle(PaperButton(primary: true))
+        Button(AtlasL10n.Organize.分析所选材料) { analyze() }.buttonStyle(PaperButton(primary: true))
       }
     }.disabled(selected.isEmpty || exceedsLimit || allowed.isEmpty || task != nil)
-    DisclosureGroup("自动应用授权") {
+    AtlasDisclosureCard(title: AtlasL10n.Organize.自动应用授权) {
       VStack(alignment: .leading, spacing: 6) {
         if let grant {
           Text(
-            "已授权 " + String(grant.placements.count) + " 个入口 · "
+            AtlasL10n.Organize.已授权张卡片(String(grant.placements.count))
               + grant.actions.map(\.label).joined(separator: "、"))
-          Button("撤销自动应用授权") {
+          Button(AtlasL10n.Organize.撤销自动应用授权) {
             attempt {
               try store.setOrganizationGrant(nil)
               refresh()
             }
-          }
+          }.buttonStyle(PaperButton(compact: true))
         } else {
-          Text("当前逐批评审。").foregroundStyle(.secondary)
+          Text(AtlasL10n.Organize.当前逐批评审).foregroundStyle(.secondary)
         }
-        Button("授权在所选范围内自动应用非移除修改") {
+        let actions = OrganizationAction.allCases.filter { allowed.contains($0) && $0 != .removeEntrance }
+        if !selected.isEmpty && !actions.isEmpty {
+          Text(AtlasL10n.Organize.已选张卡片(String(selected.count)) + actions.map(\.label).joined(separator: "、"))
+          Text(AtlasL10n.Organize.移出画布前仍需确认).font(.caption)
+        }
+        Button(AtlasL10n.Organize.允许自动应用) {
           attempt {
             let captured = try captureScope()
             try store.setOrganizationGrant(
               captured, actions: allowed.subtracting([.removeEntrance]))
             refresh()
           }
-        }.disabled(selected.isEmpty || exceedsLimit || allowed.subtracting([.removeEntrance]).isEmpty)
+        }.buttonStyle(PaperButton(compact: true))
+          .disabled(selected.isEmpty || exceedsLimit || allowed.subtracting([.removeEntrance]).isEmpty)
       }.frame(maxWidth: .infinity, alignment: .leading)
     }
   }
+  private func retainedEdits(in plan: OrganizationPlan, for conflicts: Set<String>) -> Set<String> {
+    var retained = conflicts
+    var previous: Set<String>
+    repeat {
+      previous = retained
+      for edit in plan.edits where retained.contains(edit.id) { retained.formUnion(edit.requires) }
+    } while retained != previous
+    return retained
+  }
+
   private func analyze() {
     attempt {
       let selection = try captureScope()
-      feedback = "正在读取 " + String(selection.objects.count) + " 个所选入口。"
+      feedback = AtlasL10n.Organize.正在读取张所选卡片(String(selection.objects.count))
       task = Task { @MainActor in
         do {
           let captured = try await store.organizationScopeWithPDFText(selection)
           try Task.checkCancellation()
-          feedback = "已读取所选版本，正在请求整理建议…"
+          feedback = AtlasL10n.Organize.已读取所选版本
           let proposed: [OrganizationEdit]
           let assessment: OrganizationAssessment?
           let title: String
@@ -401,14 +456,14 @@ struct OrganizationDesk: View {
             proposed = envelope.edits
           } else if let generate {
             proposed = try await generate(captured)
-            title = "模型整理"
+            title = AtlasL10n.Organize.模型整理
             assessment = nil
           } else {
-            throw AtlasStoreError.invalid("模型整理服务未配置。")
+            throw AtlasStoreError.invalid(AtlasL10n.Organize.模型整理服务未配置)
           }
           try Task.checkCancellation()
           guard !proposed.isEmpty else {
-            feedback = ([title + " · 没有提出修改。"] + (assessment?.coverage ?? []) + (assessment?.openQuestions.map { "未解决 · " + $0 } ?? [])).joined(separator: "\n")
+            feedback = ([title + AtlasL10n.Organize.没有提出修改] + (assessment?.coverage ?? []) + (assessment?.openQuestions.map { AtlasL10n.Organize.未解决($0) } ?? [])).joined(separator: "\n")
             task = nil
             return
           }
@@ -421,8 +476,8 @@ struct OrganizationDesk: View {
             refresh()
             feedback =
               result.applied == nil
-              ? "建议已保存到整理历史，等待评审。"
-              : result.pending == nil ? "已按授权应用，详情见整理历史。" : "独立且已授权的修改已应用；其余修改保留在整理历史中待决定。"
+              ? AtlasL10n.Organize.建议已保存到整理记录
+              : result.pending == nil ? AtlasL10n.Organize.已按授权应用 : AtlasL10n.Organize.已应用允许的修改
           } else {
             try open(p)
             feedback = ""
@@ -435,10 +490,10 @@ struct OrganizationDesk: View {
     }
   }
   @ViewBuilder private func layoutReview(_ p: OrganizationPlan) -> some View {
-    Picker("预览位置", selection: $after) {
-      Text("排开前").tag(false)
-      Text("排开后").tag(true)
-    }.pickerStyle(.segmented).labelsHidden()
+    HStack(spacing: 6) {
+      AtlasPillOption(title: AtlasL10n.Organize.排开前, selected: !after) { after = false }
+      AtlasPillOption(title: AtlasL10n.Organize.排开后, selected: after) { after = true }
+    }.accessibilityElement(children: .contain).accessibilityLabel(AtlasL10n.Organize.预览位置)
     OrganizationDiff(plan: p, selection: Set(p.edits.map(\.id)), focused: nil, after: after,
                      savedCamera: false, previewStore: store)
     ForEach(p.scope.objects) { object in
@@ -447,7 +502,7 @@ struct OrganizationDesk: View {
         Image(systemName: moving ? "arrow.right" : "pin")
         Text(object.title)
         Spacer()
-        Text(moving ? "移动" : "保持原位").foregroundStyle(.secondary)
+        Text(moving ? AtlasL10n.Organize.移动 : AtlasL10n.Organize.保持原位).foregroundStyle(.secondary)
       }
       if let info = p.scope.entranceDescriptions?[object.id] { Text(info).font(.caption).foregroundStyle(AtlasPalette.umber) }
     }
@@ -455,8 +510,8 @@ struct OrganizationDesk: View {
     HStack {
       Spacer()
       if p.status == "reviewable" {
-        Button("取消") { attempt { try store.abandonOrganization(p.id); dismiss() } }
-        Button("应用移动") {
+        Button(AtlasL10n.Organize.取消) { attempt { try store.abandonOrganization(p.id); dismiss() } }.buttonStyle(AtlasChipButtonStyle())
+        Button(AtlasL10n.Organize.应用移动) {
           attempt {
             try validateLayout?(p.scope)
             try showCommitted(store.applyOrganization(p.id))
@@ -464,13 +519,13 @@ struct OrganizationDesk: View {
         }
           .buttonStyle(PaperButton(primary: true))
       } else if p.status == "applied" {
-        Button("撤回移动") { attempt { try showCommitted(store.undoOrganization(p.id)) } }.buttonStyle(PaperButton())
+        Button(AtlasL10n.Organize.撤回移动) { attempt { try showCommitted(store.undoOrganization(p.id)) } }.buttonStyle(PaperButton())
       }
     }
   }
   @ViewBuilder private func review(_ p: OrganizationPlan) -> some View {
     HStack(spacing: 8) {
-      Button("返回整理范围") {
+      Button(AtlasL10n.Organize.返回整理范围) {
         plan = nil
         scope = nil
         editMode = false
@@ -482,27 +537,26 @@ struct OrganizationDesk: View {
       Spacer()
     }
     HStack(spacing: 8) {
-      Button("整理前") {
+      Button(AtlasL10n.Organize.整理前) {
         after = false
       }.buttonStyle(PaperButton(primary: !after, compact: true))
         .accessibilityAddTraits(after ? [] : .isSelected)
       Button(
         ["rolled_back", "cancelled"].contains(p.status)
-          ? "原批次效果" : p.status == "reviewable" ? "提案效果" : "整理后"
+          ? AtlasL10n.Organize.原批次效果 : p.status == "reviewable" ? AtlasL10n.Organize.提案效果 : AtlasL10n.Organize.整理后
       ) { after = true }.buttonStyle(
         PaperButton(primary: after, compact: true)
       ).accessibilityAddTraits(after ? .isSelected : [])
-      Toggle("沿用图谱视口", isOn: $savedCamera).toggleStyle(.checkbox)
+      Toggle(AtlasL10n.Organize.保留当前视角, isOn: $savedCamera).toggleStyle(AtlasCheckRow())
       Spacer()
       if p.status == "reviewable", let previewOnCanvas {
         Button {
           dismiss()
           previewOnCanvas(p, picked)
         } label: {
-          Label("在画布中对照预览", systemImage: "map")
+          Label(AtlasL10n.Organize.在画布中对照, systemImage: "map")
         }
         .buttonStyle(PaperButton(compact: true))
-        .help("回到真实画布查看虚线移动轨迹、暖金新建关系与整理前后平滑切换")
       }
     }.zIndex(1)
     OrganizationDiff(
@@ -510,15 +564,15 @@ struct OrganizationDesk: View {
       focused: focused, after: after, savedCamera: savedCamera
     ).allowsHitTesting(false)
     if let ids = p.scope.readOnlyPlacements, !ids.isEmpty {
-      Text("仅作参考 · " + p.scope.objects.filter { ids.contains($0.id) }.map(\.title).joined(separator: "、"))
+      Text(AtlasL10n.Organize.仅作参考2 + p.scope.objects.filter { ids.contains($0.id) }.map(\.title).joined(separator: "、"))
     }
     ForEach(p.scope.objects.filter { $0.pdfTextByFilePage != nil }) { object in
       if let pages = object.pdfTextByFilePage {
-        DisclosureGroup("《" + object.title + "》送审原文 · " + String(pages.compactMap { $0 }.count) + "/" + String(pages.count) + " 页有文字") {
+        AtlasDisclosureCard(title: AtlasL10n.Organize.pagesWithText(object.title, pages.compactMap { $0 }.count, pages.count)) {
           ForEach(pages.indices, id: \.self) { index in
             VStack(alignment: .leading, spacing: 4) {
-              Text("文件第 " + String(index + (object.pdfPageIndex ?? 0) + 1) + " 页").font(.caption).foregroundStyle(.secondary)
-              Text(pages[index] ?? "本页没有可提取的文字。").textSelection(.enabled)
+              Text(AtlasL10n.Organize.文件第页(String(index + (object.pdfPageIndex ?? 0) + 1))).font(.caption).foregroundStyle(.secondary)
+              Text(pages[index] ?? AtlasL10n.Organize.本页没有可提取的文字).textSelection(.enabled)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
           }
         }
@@ -526,36 +580,41 @@ struct OrganizationDesk: View {
     }
     if let assessment = p.assessment {
       if !assessment.coverage.isEmpty {
-        DisclosureGroup("覆盖的材料") {
+        AtlasDisclosureCard(title: AtlasL10n.Organize.覆盖的材料) {
           ForEach(Array(assessment.coverage.enumerated()), id: \.offset) { _, text in Text(text) }
         }
       }
       if !assessment.openQuestions.isEmpty {
-        DisclosureGroup("保留的未解问题") {
+        AtlasDisclosureCard(title: AtlasL10n.Organize.保留的未解问题) {
           ForEach(Array(assessment.openQuestions.enumerated()), id: \.offset) { _, text in
             Text(text)
           }
         }
       }
     }
-    Text("修改明细").font(AtlasTypeface.reading.font(15.5).weight(.medium))
+    let blocked = Set(issues.map(\.id))
+    let retained = retainedEdits(in: p, for: blocked)
+    Text(AtlasL10n.Organize.修改明细).font(AtlasTypeface.reading.font(15.5).weight(.medium))
     ForEach(p.edits) { e in
       HStack(alignment: .firstTextBaseline) {
         if p.status == "reviewable" {
-          Toggle("", isOn: member($picked, e.id)).labelsHidden().toggleStyle(.checkbox)
+          Toggle("", isOn: member($picked, e.id)).labelsHidden().toggleStyle(AtlasCheckRow())
+            .frame(width: 19).accessibilityLabel(AtlasL10n.Organize.应用这项(e.action.label))
         }
         Button {
           focused = e.id
           editMode = false
         } label: {
           Text(
-            e.action.label + " · " + (p.scope.objects.first { $0.id == e.target }?.title ?? "入口")
+            e.action.label + " · " + (p.scope.objects.first { $0.id == e.target }?.title ?? AtlasL10n.Organize.卡片2)
           ).fontWeight(focused == e.id ? .semibold : .regular)
         }.buttonStyle(.plain)
         Spacer()
-        if p.status == "applied" && !remaining.contains(e.id) { Text("已撤回").font(.caption) }
-        if issues.contains(where: { $0.id == e.id }) {
-          Image(systemName: "exclamationmark.circle").accessibilityLabel("有冲突")
+        if p.status == "applied" && !remaining.contains(e.id) { Text(AtlasL10n.Organize.已撤回).font(.caption) }
+        if blocked.contains(e.id) {
+          Label(AtlasL10n.Organize.保留, systemImage: "exclamationmark.circle").font(.caption)
+        } else if retained.contains(e.id) && remaining.contains(e.id) {
+          Text(AtlasL10n.Organize.保留2).font(.caption)
         }
       }
     }
@@ -566,9 +625,9 @@ struct OrganizationDesk: View {
         Text(e.action.label + " · " + s.title).font(.system(.headline, design: .serif))
         switch e.action {
         case .rewrite:
-          Text("原文").font(.caption).foregroundStyle(.secondary)
+          Text(AtlasL10n.Organize.原文).font(.caption).foregroundStyle(.secondary)
           Text(s.body).textSelection(.enabled)
-          Text("提议修改").font(.caption).foregroundStyle(.secondary)
+          Text(AtlasL10n.Organize.提议修改).font(.caption).foregroundStyle(.secondary)
           Text(e.body ?? "").textSelection(.enabled)
         case .move:
           Text(
@@ -577,71 +636,86 @@ struct OrganizationDesk: View {
           ).monospacedDigit()
         case .relate:
           Text(
-            s.title + "  " + (MapRelation(rawValue: e.relation ?? "")?.label ?? "关系") + "  "
+            s.title + "  " + (MapRelation(rawValue: e.relation ?? "")?.label ?? AtlasL10n.Organize.关系) + "  "
               + (p.scope.objects.first { $0.id == e.peer }?.title ?? ""))
         case .addEntrance:
-          Text("添加到" + (p.scope.regions.first { $0.id == e.region }?.title ?? "主题") + "，使用原内容版本。")
-        case .removeEntrance: Text("此入口将从图谱移除。原文、原消息和其他入口仍可回看。")
+          Text(AtlasL10n.Organize.addToGroup(p.scope.regions.first { $0.id == e.region }?.title ?? AtlasL10n.Organize.分组))
+        case .removeEntrance: Text(AtlasL10n.Organize.这张卡片将移出画布)
         }
         Text(e.reason).font(.callout)
         if !e.requires.isEmpty {
           Text(
-            "需要先采用 "
+            AtlasL10n.Organize.需要先采用2
               + e.requires.compactMap { key in p.edits.first { $0.id == key }?.action.label }
               .joined(separator: "、")
           ).font(.caption)
         }
-        Text("入口 " + s.id + " · 版本 " + s.version).font(.caption2).foregroundStyle(.secondary)
-          .textSelection(.enabled)
-        HStack {
+        AtlasDisclosureCard(title: AtlasL10n.Organize.编号与版本记录) {
+          Text(AtlasL10n.Organize.卡片3(s.id, s.version))
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(AtlasPalette.umber)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 2)
+        }
+        .font(.system(size: 11.5))
+        .foregroundStyle(AtlasPalette.umber)
+        HStack(spacing: 8) {
           if onQuestion != nil {
-            Button("从整理前版本继续问") {
+            Button(AtlasL10n.Organize.从整理前版本继续问) {
               attempt {
                 let ref = try store.organizationReference(plan: p.id, placement: e.target)
                 dismiss()
                 onQuestion?(ref, s)
               }
             }
+            .buttonStyle(PaperButton(compact: true))
           }
           if ["applied", "rolled_back"].contains(p.status),
             [OrganizationAction.rewrite, .relate].contains(e.action), onQuestion != nil
           {
-            Button("从此项结果继续问") {
+            Button(AtlasL10n.Organize.从此项结果继续问) {
               attempt {
                 let ref = try store.organizationResultReference(plan: p.id, editID: e.id)
                 dismiss()
                 onQuestion?(ref, nil)
               }
             }
+            .buttonStyle(PaperButton(compact: true))
           }
-          Button("查看原始依据") {
+          Button(AtlasL10n.Organize.查看原始依据) {
             attempt {
               let ref = try store.organizationReference(plan: p.id, placement: e.target)
               originals = try store.chatOrigins(referenceID: ref)
               if originals.count == 1 {
                 rawOrigin = originals[0]
               } else if originals.isEmpty {
-                feedback = "此版本没有来自聊天原档的选段。"
+                feedback = AtlasL10n.Organize.此版本没有来自聊天记录的选段
               }
             }
           }
+          .buttonStyle(PaperButton(compact: true))
           if p.status == "reviewable" {
-            Button("修改这项") {
+            Button(AtlasL10n.Organize.修改这项) {
               reason = e.reason
               bodyCorrection = e.body ?? ""
               editMode.toggle()
             }
+            .buttonStyle(AtlasChipButtonStyle(emphasized: editMode))
           }
         }
         if originals.count > 1 {
           ForEach(Array(originals.enumerated()), id: \.offset) { i, e in
-            Button("原消息 " + String(i + 1) + " · " + String(e.exact.prefix(48))) { rawOrigin = e }
+            Button(AtlasL10n.Organize.原消息(String(i + 1), String(e.exact.prefix(48)))) { rawOrigin = e }
+              .buttonStyle(PaperButton(compact: true))
           }
         }
         if editMode && p.status == "reviewable" {
-          TextField("说明这项修改的依据", text: $reason).textFieldStyle(.roundedBorder)
-          if e.action == .rewrite { TextEditor(text: $bodyCorrection).frame(minHeight: 60) }
-          Button("保存修改") {
+          AtlasTextField(AtlasL10n.Organize.说明这项修改的依据, text: $reason)
+          if e.action == .rewrite {
+            AtlasTextArea(text: $bodyCorrection, placeholder: AtlasL10n.Organize.修改后的正文, label: AtlasL10n.Organize.修改后的正文).frame(height: 90)
+          }
+          Button(AtlasL10n.Organize.保存修改) {
             attempt {
               var next = p.edits
               if let i = next.firstIndex(where: { $0.id == e.id }) {
@@ -650,7 +724,7 @@ struct OrganizationDesk: View {
               }
               try open(store.reviseOrganization(p.id, edits: next))
             }
-          }
+          }.buttonStyle(PaperButton(primary: true, compact: true))
         }
       }.padding(12).frame(maxWidth: .infinity, alignment: .leading).modifier(PaperSurface())
     }
@@ -659,7 +733,7 @@ struct OrganizationDesk: View {
     }
     HStack {
       if p.status == "reviewable" {
-        Button("应用选中修改") {
+        Button(AtlasL10n.Organize.应用选中修改) {
           attempt {
             let subset = p.edits.filter { picked.contains($0.id) }
             let approved =
@@ -667,7 +741,7 @@ struct OrganizationDesk: View {
             try showCommitted(store.applyOrganization(approved.id))
           }
         }.buttonStyle(PaperButton(primary: true)).disabled(picked.isEmpty)
-        Button("放弃提案") {
+        Button(AtlasL10n.Organize.放弃提案) {
           attempt {
             try store.abandonOrganization(p.id)
             refresh()
@@ -676,24 +750,16 @@ struct OrganizationDesk: View {
         }
         .buttonStyle(PaperButton())
       } else if p.status == "applied" {
-        Button("撤回整批") { attempt { try showCommitted(store.undoOrganization(p.id)) } }.buttonStyle(
+        Button(AtlasL10n.Organize.撤回整批) { attempt { try showCommitted(store.undoOrganization(p.id)) } }.buttonStyle(
           PaperButton())
         if !issues.isEmpty {
-          Button("保留冲突，撤回可独立修改") {
-            attempt {
-              let blocked = Set(issues.map(\.id))
-              var keep = blocked
-              var n = 0
-              repeat {
-                n = keep.count
-                for e in p.edits where keep.contains(e.id) { keep.formUnion(e.requires) }
-              } while n != keep.count
-              try showCommitted(store.undoOrganization(p.id, selected: remaining.subtracting(keep)))
-            }
-          }
+          let reversible = remaining.subtracting(retained)
+          Button(AtlasL10n.Organize.撤回可独立撤销的修改) {
+            attempt { try showCommitted(store.undoOrganization(p.id, selected: reversible)) }
+          }.buttonStyle(PaperButton()).disabled(reversible.isEmpty)
         }
       } else if p.status == "stale" {
-        Button("按当前版本重新选范围") {
+        Button(AtlasL10n.Organize.按当前版本重新选范围) {
           selected = Set(p.scope.objects.map(\.id))
           areas = Set(p.scope.regions.map(\.id))
           readOnly = Set(p.scope.readOnlyPlacements ?? [])
@@ -701,7 +767,7 @@ struct OrganizationDesk: View {
           plan = nil
           scope = nil
           refresh()
-        }
+        }.buttonStyle(PaperButton())
       }
     }
   }

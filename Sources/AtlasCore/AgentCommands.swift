@@ -10,7 +10,7 @@ extension AtlasStore {
     public let id, title, kind: String
   }
   public func agentObjectOptions() throws -> [AgentObjectOption] {
-    try database.read { db in
+    try canvasDatabase.read { db in
       try searchEntities(db, scope: .init()).map {
         .init(
           id: $0.object, title: $0.title.isEmpty ? $0.kind.label : $0.title, kind: $0.kind.label)
@@ -29,13 +29,21 @@ extension AtlasAgentService {
       "search": ["scope", "kind", "version", "query", "limit", "cursor"],
       "content.create": ["kind", "body"],
       "proposal.submit": ["title", "placements", "regions", "edits"],
+      "canvas.list": [], "canvas.create": ["title", "focus"],
+      "board.list": ["id"],
+      "board.create": ["title", "markdown", "structure", "images", "apply", "focus", "canvas", "new-canvas", "into-current"],
+      "board.layout": ["board", "mode"], "board.move": ["board", "key", "x", "y"],
+      "board.sync": ["board", "relayout", "markdown", "structure", "images", "apply", "focus"],
+      "board.marks": ["board", "unresolved", "kind", "offset", "limit", "canvas"],
+      "board.mark-resolve": ["id", "resolution"],
+      "board.submit": ["source", "version", "board", "structure"],
       "batch.diff": ["id", "offset", "limit"],
       "batch.apply": ["id"], "batch.rollback": ["id"],
     ]
-    guard let fields = supported[req.method] else { throw AgentFault("UNKNOWN_COMMAND", "此命令未开放。") }
+    guard let fields = supported[req.method] else { throw AgentFault("UNKNOWN_COMMAND", CoreL10n.Errors.此命令未开放) }
     guard Set(params.keys).isSubset(of: fields) else { throw AgentFault.invalid }
     if req.method == "workspace.list" {
-      let title = try store.database.read { db in
+      let title = try store.canvasDatabase.read { db in
         try String.fetchOne(
           db, sql: "SELECT title FROM workspace WHERE id=?", arguments: [store.workspaceID]) ?? ""
       }
@@ -47,7 +55,101 @@ extension AtlasAgentService {
         ])
       ])
     }
+    if req.method == "canvas.list" {
+      guard grant.objects == nil else { throw AgentFault.denied }
+      return try store.database.read { db in
+        let active = try AtlasStore.activeCanvasID(db)
+        return .object(["canvases": .list(try AtlasStore.canvasViews(db).map { canvas in
+          .object(["id": .string(canvas.id), "title": .string(canvas.title), "is_active": .bool(canvas.id == active),
+                   "card_count": .number(Double(canvas.cardCount)), "region_count": .number(Double(canvas.regionCount))])
+        })])
+      }
+    }
+    if req.method == "canvas.create" {
+      guard grant.create, grant.apply else { throw AgentFault.denied }
+      guard let raw = params["title"]?.text else { throw AgentFault.invalid }
+      let name = try AtlasStore.canvasTitle(raw), focus = try boolean("focus", in: req)
+      return try mutate(req, store) { db in
+        let id = writingID()
+        let batch = writingID()
+        try saveRegionBatch(db, [.init(.canvas_view, id, nil, ["id": id, "title": name])],
+          title: CoreL10n.Status.设计画板, id: batch, actor: "cli")
+        try DirectAgentBatch(kind: .canvas, target: id, canvas: store.canvasID).save(db, id: batch)
+        if focus { try AtlasStore.writeViewState(db, key: "activeCanvas", json: try writingJSON(id)) }
+        return .object(["id": .string(id), "batch_id": .string(batch), "canvas_id": .string(id), "canvas_title": .string(name), "status": .string("applied"),
+                        "focus_canvas": focus ? .string(id) : .null])
+      }
+    }
     if ["read", "search"].contains(req.method) { return try page(req, store, grant) }
+    if req.method == "board.list" {
+      return try store.canvasDatabase.read { db in
+        let scope = try allowedScope(store: store, db: db, grant: grant)
+        let boards = try AtlasStore.allBoardSummaries(db).filter { board in
+          (id == nil || board.id == id) && board.entries.allSatisfy { scope.placements.contains($0.id) } &&
+          Set(board.sourceIDs).isSubset(of: scope.objects)
+        }
+        let visible = try boards.prefix(50).map { board in
+          var result = board
+          try CanvasScope.$id.withValue(board.canvas_id ?? store.canvasID) {
+            let neighbours = try BoardSpatialLayout.neighbours(db, of: board.regions).filter {
+              grant.objects == nil || scope.regions.contains($0.id)
+            }
+            let outOfBounds = try BoardSpatialLayout.outOfBoundsCards(db, board: board.id, groups: board.regions)
+            result.layout_warnings = BoardSpatialLayout.warnings(board.regions, neighbours: neighbours, outOfBounds: outOfBounds)
+          }
+          return result
+        }
+        return .object(["boards": try .encoded(visible)])
+      }
+    }
+    if ["board.layout", "board.move"].contains(req.method) { return try layoutBoard(req, store, grant) }
+    if ["board.create", "board.sync"].contains(req.method) { return try writeBoard(req, store, grant) }
+    if req.method == "board.marks" || req.method == "board.mark-resolve" {
+      return try reviewCommand(req, store, grant)
+    }
+    if let id, ["batch.diff", "batch.rollback"].contains(req.method),
+       let batch = try store.canvasDatabase.read({ try DirectAgentBatch.load($0, id: id) }) {
+      return try directBatch(req, store, grant, id: id, batch: batch)
+    }
+    if let id, ["batch.diff", "batch.apply", "batch.rollback"].contains(req.method),
+      let batch = try store.canvasDatabase.read({ try BoardAgentBatch.load($0, id: id) }) {
+      return try boardBatch(req, store, grant, id: id, batch: batch)
+    }
+    if req.method == "board.submit" {
+      guard grant.propose else { throw AgentFault.denied }
+      guard let source = params["source"]?.text, !source.isEmpty else { throw AgentFault.invalid }
+      let board = params["board"]?.text
+      func authorize(_ db: Database) throws {
+        let scope = try allowedScope(store: store, db: db, grant: grant)
+        guard scope.objects.contains(source) else { throw AgentFault.denied }
+        if let board {
+          guard let current = try AtlasStore.allBoardSummaries(db).first(where: { $0.id == board }),
+            current.entries.allSatisfy({ scope.placements.contains($0.id) }),
+            Set(current.sourceIDs).isSubset(of: scope.objects) else { throw AgentFault.denied }
+        }
+      }
+      try store.canvasDatabase.read(authorize)
+      let material = try store.boardSource(id: source, version: grant.history ? params["version"]?.text : nil)
+      if let requested = params["version"]?.text, requested != material.version { throw AgentFault.denied }
+      let draft: BoardStructure
+      if let structure = params["structure"] {
+        draft = try BoardStructure.decodeModel(JSONEncoder().encode(structure), source: material)
+      } else {
+        draft = try BoardDocumentParser.parse(material)
+      }
+      let plan = try store.planBoard(source: material, updating: board, structure: draft)
+      return try mutate(req, store, check: { db, _, _ in try authorize(db) }) { db in
+        try authorize(db)
+        let id = UUID().uuidString
+        var proposal = BoardAgentProposal(id: id, source: source, version: material.version, title: material.title,
+          board: board, structure: draft)
+        proposal.destination = plan.destination
+        try db.execute(sql: """
+          INSERT INTO workspace_settings(key,value_json,revision,updated_at) VALUES (?,?,1,?)
+          """, arguments: [BoardAgentProposal.prefix + id, try writingJSON(proposal), writingDate()])
+        return .object(["id": .string(id), "status": .string("reviewable"), "changes": .number(Double(plan.changes.count))])
+      }
+    }
     if req.method == "content.create" {
       guard grant.create else { throw AgentFault.denied }
       guard params["kind"]?.text ?? "idea" == "idea", let raw = params["body"]?.text,
@@ -66,8 +168,19 @@ extension AtlasAgentService {
         let item = try store.createAgentIdea(
           raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(
             of: "\r", with: "\n"), db: db)
+        let batch = writingID()
+        let place = "map.content." + item.id
+        guard let image = try RegionTable.placement.image(db, id: place, keys: RegionTable.placement.columns),
+          let published = try RegionTable.content_node.image(db, id: item.id, keys: RegionTable.content_node.columns)
+        else { throw AgentFault.invalid }
+        // Keep the immutable source version when undoing creation; remove its initial placement and recycle the idea.
+        var recycled = published
+        recycled["deleted_at"] = writingDate()
+        try recordAppliedCanvasBatch(db, [(.init(.content_node, item.id, recycled, published), 1),
+          (.init(.placement, place, nil, image), 0)], title: CoreL10n.Status.灵感, id: batch, actor: "cli")
+        try DirectAgentBatch(kind: .idea, target: item.id, canvas: store.canvasID).save(db, id: batch)
         return .object([
-          "id": .string(item.id), "version": .string(item.currentVersionID!),
+          "batch_id": .string(batch), "id": .string(item.id), "version": .string(item.currentVersionID!),
           "kind": .string("idea"),
         ])
       }
@@ -83,7 +196,7 @@ extension AtlasAgentService {
       guard !placements.isEmpty, placements.count <= 64, regions.count <= 16, !edits.isEmpty,
         edits.count <= 64
       else { throw AgentFault.invalid }
-      let ids = try store.database.read { db in try allowedScope(store: store, db: db, grant: grant)
+      let ids = try store.canvasDatabase.read { db in try allowedScope(store: store, db: db, grant: grant)
       }
       guard placements.isSubset(of: ids.placements), regions.isSubset(of: ids.regions) else {
         throw AgentFault.denied
@@ -99,7 +212,7 @@ extension AtlasAgentService {
       }
     }
     guard ["batch.diff", "batch.apply", "batch.rollback"].contains(req.method) else {
-      throw AgentFault("UNKNOWN_COMMAND", "此命令未开放。")
+      throw AgentFault("UNKNOWN_COMMAND", CoreL10n.Errors.此命令未开放)
     }
     guard let id, !id.isEmpty else { throw AgentFault.invalid }
     let authorizedPlan: (Database) throws -> OrganizationPlan = { db in
@@ -125,7 +238,7 @@ extension AtlasAgentService {
         guard permittedAction,
           grant.removeEntrance || !plan.edits.contains(where: { $0.action == .removeEntrance })
         else {
-          throw AgentFault("approval_required", "请在本机应用中审批批次 " + id)
+          throw AgentFault("approval_required", CoreL10n.Errors.请在LivingAtlas中确认这批修改(id))
         }
       }
       return plan
@@ -167,19 +280,375 @@ extension AtlasAgentService {
       // Recheck policy, forward revisions and reverse dependencies in the same database transaction.
       if req.method == "batch.apply" {
         if (try store.applyOrganizationInsideTransaction(db, id)) != nil {
-          throw AgentFault("VERSION_CONFLICT", "批次依据已经变化。")
+          throw AgentFault("VERSION_CONFLICT", CoreL10n.Errors.批次依据已经变化)
         }
       } else {
         do { _ = try store.undoOrganizationInsideTransaction(db, id, actor: "cli") } catch {
-          throw AgentFault("VERSION_CONFLICT", "该批次仍有依赖或已发生修改。")
+          throw AgentFault("VERSION_CONFLICT", CoreL10n.Errors.该批次仍有依赖或已发生修改)
         }
       }
       return .object([
         "id": .string(id), "status": .string(try store.loadOrganization(db, id).status),
       ])
     }
-    if req.method == "batch.diff" { return try store.database.read(run) }
+    if req.method == "batch.diff" { return try store.canvasDatabase.read(run) }
     return try mutate(req, store, check: { db, _, _ in _ = try authorizedPlan(db) }, run)
+  }
+
+  /// Moving a group also moves its hand-added and nested placements.
+  private func authorizeBoardGeometry(_ board: BoardSummary, _ db: Database, _ store: AtlasStore,
+                                      _ grant: AtlasAgentGrant) throws {
+    guard grant.objects != nil else { return }
+    let scope = try allowedScope(store: store, db: db, grant: grant)
+    let members = try String.fetchAll(db, sql: """
+      WITH RECURSIVE groups(id) AS (SELECT value FROM json_each(?) UNION
+        SELECT r.id FROM region r JOIN groups g ON r.parent_region_id=g.id)
+      SELECT p.id FROM placement p JOIN groups g ON p.parent_region_id=g.id
+      """, arguments: [try writingJSON(board.regions.map(\.id))])
+    guard Set(board.sourceIDs).isSubset(of: scope.objects),
+      Set(members).union(board.entries.map(\.id)).isSubset(of: scope.placements) else { throw AgentFault.denied }
+  }
+
+  private func layoutBoard(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant) throws -> AgentValue {
+    guard grant.apply else { throw AgentFault.denied }
+    guard let board = req.params["board"]?.text else { throw AgentFault.invalid }
+    return try mutate(req, store, check: { db, _, issuer in
+      if grant.objects != nil {
+        guard issuer == self.grantID, let current = try AtlasStore.allBoardSummaries(db).first(where: { $0.id == board })
+        else { throw AgentFault.denied }
+        try self.authorizeBoardGeometry(current, db, store, grant)
+      }
+    }) { db in
+      let destination = try BoardDestination.existing(db, board: board, fallback: store.canvasID)
+      return try CanvasScope.$id.withValue(destination.id) {
+        guard let current = try AtlasStore.boardSummaries(db).first(where: { $0.id == board }),
+          let source = current.sourceIDs.first else { throw AgentFault.invalid }
+        try authorizeBoardGeometry(current, db, store, grant)
+        let edits: [RegionEdit]
+        if req.method == "board.move" {
+          guard let key = req.params["key"]?.text,
+            let group = current.regions.first(where: { $0.id == key || $0.key == key || $0.key == "id/" + key }),
+            case .number(let x) = req.params["x"], case .number(let y) = req.params["y"],
+            x.ulp <= 1, y.ulp <= 1 else { throw AgentFault.invalid }
+          edits = try BoardSpatialLayout.translate(db, group: group, to: CGPoint(x: x, y: y))
+            + BoardSpatialLayout.setting(db, key: "region.pin." + group.id, value: "true")
+        } else {
+          let mode = try layoutMode(req.params["mode"])
+          guard mode != .keep else { throw AgentFault.invalid }
+          edits = try BoardSpatialLayout.edits(db, board: board, mode: mode)
+        }
+        let batch = writingID()
+        if !edits.isEmpty {
+          try saveRegionBatch(db, edits, title: CoreL10n.Status.整理排版, id: batch, actor: "cli")
+          try BoardAgentBatch(board: board, source: source, destination: destination,
+            originObjects: Set(current.sourceIDs)).save(db, id: batch)
+        }
+        let groups = try BoardSpatialLayout.groups(db, board: board)
+        return .object(["board_id": .string(board), "canvas_id": .string(destination.id),
+          "status": .string(edits.isEmpty ? "unchanged" : "applied"), "batch_id": edits.isEmpty ? .null : .string(batch),
+          "regions": try .encoded(groups), "layout_warnings": try layoutWarnings(db, board: board, groups: groups, store: store, grant: grant)])
+      }
+    }
+  }
+
+  private func layoutMode(_ value: AgentValue?) throws -> BoardRelayout {
+    guard let value else { return .auto }
+    guard let raw = value.text, let mode = BoardRelayout(rawValue: raw) else { throw AgentFault.invalid }
+    return mode
+  }
+
+  private func writeBoard(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant) throws -> AgentValue {
+    guard grant.create, grant.propose else { throw AgentFault.denied }
+    let mode = try layoutMode(req.params["relayout"])
+    let creating = req.method == "board.create"
+    let requestedBoard = req.params["board"]?.text
+    guard creating || requestedBoard?.isEmpty == false else { throw AgentFault.invalid }
+    let requestedTitle = req.params["title"]?.text?.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !creating || (requestedTitle.map { (1...240).contains($0.count) } == true) else { throw AgentFault.invalid }
+    let apply = try boolean("apply", in: req), focus = try boolean("focus", in: req)
+    func authorizeBoard(_ db: Database) throws -> BoardSummary? {
+      guard let requestedBoard else { return nil }
+      let scope = try allowedScope(store: store, db: db, grant: grant)
+      guard let board = try AtlasStore.allBoardSummaries(db).first(where: { $0.id == requestedBoard }),
+        board.entries.allSatisfy({ scope.placements.contains($0.id) }),
+        Set(board.sourceIDs).isSubset(of: scope.objects) else { throw AgentFault.denied }
+      try authorizeBoardGeometry(board, db, store, grant)
+      return board
+    }
+    let initial = try? store.canvasDatabase.read(authorizeBoard)
+    let title = requestedTitle ?? initial?.title ?? CoreL10n.Status.设计画板
+    let usesModuleHeadings = try store.canvasDatabase.read { db in
+      try requestedBoard == nil || Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM workspace_settings WHERE key=?)",
+        arguments: ["board.title." + (requestedBoard ?? "")]) == true
+    }
+    return try mutate(req, store, check: { db, _, issuer in
+      if grant.objects != nil {
+        guard let issuer, issuer == self.grantID else { throw AgentFault.denied }
+        _ = try authorizeBoard(db)
+      }
+    }) { db in
+      let existing = try authorizeBoard(db)
+      guard creating || title == existing?.title else {
+        throw AgentFault("VERSION_CONFLICT", CoreL10n.Errors.画板名称已改变)
+      }
+      let images = try store.stageBoardImages(req.params)
+      let input = try AgentBoardMaterial(params: req.params, title: title, moduleLevel: usesModuleHeadings ? 1 : 2, images: images.mapValues(\.hash))
+      let board = existing?.id ?? writingID()
+      let active = try AtlasStore.activeCanvasID(db)
+      let intoCurrent = try boolean("into-current", in: req), separate = try boolean("new-canvas", in: req)
+      let named = req.params["canvas"]?.text
+      guard req.params["canvas"] == nil || named != nil else { throw AgentFault.invalid }
+      guard [intoCurrent, separate, named != nil].filter({ $0 }).count <= 1 else { throw AgentFault.invalid }
+      let destination: BoardDestination
+      if !creating || intoCurrent || named != nil {
+        destination = try .existing(db, board: requestedBoard, fallback: named ?? active)
+      } else {
+        guard let current = try AtlasStore.canvasViews(db).first(where: { $0.id == active }) else { throw AgentFault.invalid }
+        let new = separate || current.cardCount > 0 || current.regionCount > 0
+        destination = .init(id: new ? writingID() : active, title: title, action: new ? .create : .renameEmpty, previousTitle: new ? nil : current.title)
+      }
+      return try CanvasScope.$id.withValue(destination.id) {
+        let source = try AtlasStore.createAgentBoardSource(input.body, title: title, db: db, images: images)
+        let plan = try destination.plan { try AtlasStore.planBoard(db, source: source, boardID: board, syncing: !creating,
+          structure: input.structure, id: writingID(), preservesManualLayout: true, replacesRelations: input.replacesRelations, relayout: mode) }
+        let permitted = plan.changes.filter { !$0.protected }
+        let canApply = apply && grant.apply && (grant.removeEntrance || !permitted.contains { $0.kind == .removed && $0.placement != nil })
+        if creating {
+          try db.execute(sql: "INSERT INTO workspace_settings VALUES (?,?,1,?)",
+            arguments: ["board.title." + board, try writingJSON(title), writingDate()])
+        }
+        let oldTargets: Set<String>
+        if let existing {
+          let entryIDs = Set(existing.entries.map(\.id))
+          oldTargets = Set(try AtlasStore.mapEntries(db).filter { entryIDs.contains($0.id) }.map(\.target))
+            .union(existing.sourceIDs)
+        } else { oldTargets = [] }
+        let batch = BoardAgentBatch(board: board, source: source.id, destination: destination, originObjects: oldTargets)
+        if permitted.isEmpty {
+          let order = plan.structure.nodes.filter { $0.role == .module }.sorted { ($0.anchor.line, $0.key) < ($1.anchor.line, $1.key) }.map(\.key)
+          if try BoardSpatialLayout.edits(db, board: board, mode: mode, order: order).isEmpty {
+            return try boardResult(db, plan, grant: grant, store: store, changes: [], status: "unchanged", batch: nil, focus: focus)
+          }
+        }
+        try batch.save(db, id: plan.id)
+        if canApply {
+          try destination.prepare(db)
+          _ = try store.applyBoardInsideTransaction(db, plan, selected: Set(permitted.map(\.id)),
+            at: CGPoint(x: 80, y: 100), actor: "cli")
+        } else {
+          var proposal = BoardAgentProposal(id: plan.id, source: source.id, version: source.version,
+            title: title, board: existing?.id, structure: input.structure, newBoardID: board, focusOnApply: focus,
+            replacesRelations: input.replacesRelations)
+          proposal.relayout = mode
+          proposal.destination = destination
+          try db.execute(sql: "INSERT INTO workspace_settings VALUES (?,?,1,?)",
+            arguments: [BoardAgentProposal.prefix + plan.id, try writingJSON(proposal), writingDate()])
+        }
+        if canApply && focus { try AtlasStore.writeViewState(db, key: "activeCanvas", json: try writingJSON(destination.id)) }
+        return try boardResult(db, plan, grant: grant, store: store, changes: permitted, status: canApply ? "applied" : "reviewable",
+          batch: plan.id, focus: canApply && focus)
+      }
+    }
+  }
+
+  private func layoutWarnings(_ db: Database, board: String, groups: [BoardGroupGeometry], store: AtlasStore,
+                              grant: AtlasAgentGrant) throws -> AgentValue {
+    let permitted = try grant.objects == nil ? nil : allowedScope(store: store, db: db, grant: grant).regions
+    let neighbours = try BoardSpatialLayout.neighbours(db, of: groups).filter { permitted?.contains($0.id) != false }
+    let outOfBounds = try BoardSpatialLayout.outOfBoundsCards(db, board: board, groups: groups)
+    return BoardSpatialLayout.warnings(groups, neighbours: neighbours, outOfBounds: outOfBounds)
+  }
+
+  private func boardResult(_ db: Database, _ plan: BoardSyncPlan, grant: AtlasAgentGrant, store: AtlasStore, changes: [BoardSyncPlan.Change], status: String,
+                           batch: String?, focus: Bool) throws -> AgentValue {
+    let groups = try BoardSpatialLayout.groups(db, board: plan.boardID)
+    return .object([
+      "regions": try .encoded(groups), "layout_warnings": try layoutWarnings(db, board: plan.boardID, groups: groups, store: store, grant: grant),
+      "canvas_id": .string(plan.destination?.id ?? CanvasScope.id), "canvas_title": .string(plan.destination?.title ?? ""),
+      "focus_canvas": focus ? .string(plan.destination?.id ?? CanvasScope.id) : .null,
+      "board_id": .string(plan.boardID), "source_id": .string(plan.source.id),
+      "batch_id": batch.map(AgentValue.string) ?? .null, "status": .string(status),
+      "focus_board": focus ? .string(plan.boardID) : .null,
+      "module_count": .number(Double(plan.structure.nodes.filter { $0.role == .module }.count)),
+      "node_count": .number(Double(plan.structure.nodes.count)),
+      "added": .number(Double(changes.filter { $0.kind == .added }.count)),
+      "updated": .number(Double(changes.filter { $0.kind == .updated }.count)),
+      "removed": .number(Double(changes.filter { $0.kind == .removed }.count)),
+      "protected": .number(Double(plan.changes.filter(\.protected).count)),
+    ])
+  }
+
+  private func directBatch(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant,
+                           id: String, batch: DirectAgentBatch) throws -> AgentValue {
+    func authorize(_ db: Database) throws {
+      guard let objects = grant.objects else { return }
+      switch batch.kind {
+      case .canvas: throw AgentFault.denied
+      case .idea: guard objects.contains(batch.target) else { throw AgentFault.denied }
+      case .mark:
+        let scope = try allowedScope(store: store, db: db, grant: grant)
+        guard scope.placements.contains(batch.target) || scope.regions.contains(batch.target) else { throw AgentFault.denied }
+      }
+    }
+    func status(_ db: Database) throws -> String {
+      guard let value = try String.fetchOne(db, sql: "SELECT status FROM change_batch WHERE id=?", arguments: [id])
+      else { throw AgentFault.invalid }
+      return value
+    }
+    if req.method == "batch.diff" {
+      return try store.canvasDatabase.read { db in
+        try authorize(db)
+        return .object(["id": .string(id), "target": .string(batch.target), "status": .string(try status(db))])
+      }
+    }
+    guard grant.rollback, batch.kind != .idea || grant.removeEntrance else { throw AgentFault.denied }
+    return try mutate(req, store, check: { db, _, _ in try authorize(db) }) { db in
+      try authorize(db)
+      if try status(db) == "applied" {
+        _ = try CanvasScope.$id.withValue(batch.canvas) { try BoardAgentBatch.reverseOperations(db, id: id) }
+      }
+      return .object(["id": .string(id), "status": .string(try status(db)),
+        "focus_canvas": batch.kind == .canvas ? .string(try AtlasStore.activeCanvasID(db)) : .null])
+    }
+  }
+
+  private func boardBatch(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant, id: String,
+                          batch: BoardAgentBatch) throws -> AgentValue {
+    func authorize(_ db: Database) throws {
+      let scope = try allowedScope(store: store, db: db, grant: grant)
+      let existing = try AtlasStore.allBoardSummaries(db).first { $0.id == batch.board }
+      if let existing { try authorizeBoardGeometry(existing, db, store, grant) }
+      if grant.objects == nil {
+        // Removed items are intentionally absent from the live search scope.
+        guard scope.objects.contains(batch.source),
+          existing?.entries.allSatisfy({ scope.placements.contains($0.id) }) != false else { throw AgentFault.denied }
+      } else {
+        guard batch.originObjects.isSubset(of: grant.objects ?? []), scope.objects.contains(batch.source),
+          existing?.entries.allSatisfy({ scope.placements.contains($0.id) }) != false else { throw AgentFault.denied }
+      }
+    }
+    if req.method == "batch.rollback" {
+      guard grant.rollback else { throw AgentFault("approval_required", CoreL10n.Errors.请在应用中授权撤回) }
+      return try mutate(req, store, check: { db, _, _ in try authorize(db) }) { db in
+        try authorize(db)
+        // Keep board rollback consistent with organization batches that removed entrances.
+        let removes = try Bool.fetchOne(db, sql: """
+          SELECT EXISTS(SELECT 1 FROM change_operation WHERE batch_id=? AND target_kind='placement' AND after_json IS NULL)
+          """, arguments: [id]) == true
+        guard !removes || grant.removeEntrance else {
+          throw AgentFault("approval_required", CoreL10n.Errors.请在应用中允许将卡片移出画布)
+        }
+        return try CanvasScope.$id.withValue(batch.destination?.id ?? "atlas") { try batch.rollback(db, id: id) }
+      }
+    }
+    let proposal = try store.pendingBoardProposals().first { $0.id == id }
+    if req.method == "batch.diff" {
+      try store.canvasDatabase.read(authorize)
+      let plan = try proposal.map(store.previewBoardProposal)
+      let offset = req.params["offset"]?.integer ?? 0, limit = req.params["limit"]?.integer ?? 12
+      let count = plan?.changes.count ?? 0
+      guard (0...count).contains(offset), (1...64).contains(limit) else { throw AgentFault.invalid }
+      let items = (plan?.changes ?? []).dropFirst(offset).prefix(limit)
+      let status = try store.canvasDatabase.read {
+        try String.fetchOne($0, sql: "SELECT status FROM change_batch WHERE id=?", arguments: [id])
+      } ?? "reviewable"
+      return .object(["id": .string(id), "status": .string(status), "board_id": .string(batch.board),
+        "items": .list(items.map { change in .object(["id": .string(change.id), "change": .string(change.kind.rawValue),
+          "title": .string(change.title), "protected": .bool(change.protected)]) }),
+        "next_offset": offset + items.count < count ? .number(Double(offset + items.count)) : .null])
+    }
+    guard grant.apply else { throw AgentFault("approval_required", CoreL10n.Errors.请在应用中授权应用画板提案) }
+    return try mutate(req, store, check: { db, _, _ in try authorize(db) }) { db in
+      try authorize(db)
+      guard let proposal else { throw AgentFault("VERSION_CONFLICT", CoreL10n.Errors.画板提案已处理) }
+      let body = try String.fetchOne(db, sql: """
+        SELECT v.markdown_text FROM document_version v JOIN document d ON d.id=v.document_id
+        WHERE d.deleted_at IS NULL AND v.id=? AND d.id=?
+        """, arguments: [proposal.version, proposal.source])
+      guard let body else { throw AgentFault("VERSION_CONFLICT", CoreL10n.Errors.画板的回来源文档已移除) }
+      let source = BoardSource(id: proposal.source, version: proposal.version, title: proposal.title, body: body,
+        images: try AtlasStore.writingImageLinks(db, version: proposal.version))
+      let destination = try proposal.destination ?? BoardDestination.existing(db, board: proposal.board, fallback: "atlas")
+      try destination.prepare(db)
+      return try CanvasScope.$id.withValue(destination.id) {
+        let plan = try destination.plan { try AtlasStore.planBoard(db, source: source, boardID: batch.board, syncing: proposal.board != nil,
+          structure: proposal.structure, id: id, preservesManualLayout: true, replacesRelations: proposal.replacesRelations == true, relayout: proposal.relayout) }
+        let permitted = plan.changes.filter { !$0.protected }
+        guard grant.removeEntrance || !permitted.contains(where: { $0.kind == .removed && $0.placement != nil }) else {
+          throw AgentFault("approval_required", CoreL10n.Errors.这项画板修改会将卡片移出画布)
+        }
+        let applied = try store.applyBoardInsideTransaction(db, plan, selected: Set(permitted.map(\.id)),
+          at: CGPoint(x: 80, y: 100), accepting: id, actor: "cli")
+        if proposal.focusOnApply == true { try AtlasStore.writeViewState(db, key: "activeCanvas", json: try writingJSON(destination.id)) }
+        return try boardResult(db, plan, grant: grant, store: store, changes: permitted, status: applied == nil ? "unchanged" : "applied",
+          batch: applied, focus: proposal.focusOnApply == true)
+      }
+    }
+  }
+
+  private func boolean(_ key: String, in req: AgentRequest) throws -> Bool {
+    guard let value = req.params[key] else { return false }
+    guard case .bool(let enabled) = value else { throw AgentFault.invalid }
+    return enabled
+  }
+
+  private func reviewCommand(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant) throws -> AgentValue {
+    let resolving = req.method == "board.mark-resolve"
+    func visible(_ db: Database, matching id: String? = nil) throws -> [(BoardReviewMark, BoardReviewTarget)] {
+      let scope = try allowedScope(store: store, db: db, grant: grant)
+      return try AtlasStore.boardReviewMarks(db).compactMap { mark in
+        guard id == nil || mark.id == id, scope.placements.contains(mark.targetID) || scope.regions.contains(mark.targetID),
+          let target = try AtlasStore.boardReviewTarget(db, mark.targetID) else { return nil }
+        return (mark, target)
+      }
+    }
+    if resolving {
+      guard grant.apply else { throw AgentFault("approval_required", CoreL10n.Errors.请在应用中授权修改评审疑问) }
+      guard let id = req.params["id"]?.text, !id.isEmpty,
+        let raw = req.params["resolution"]?.text, let text = try? AtlasStore.reviewText(raw) else { throw AgentFault.invalid }
+      return try mutate(req, store, check: { db, _, _ in
+        guard try !visible(db, matching: id).isEmpty else { throw AgentFault.denied }
+      }) { db in
+        guard let (mark, _) = try visible(db, matching: id).first else { throw AgentFault.denied }
+        guard let target = try AtlasStore.boardReviewTarget(db, mark.targetID) else { throw AgentFault.denied }
+        let batch = try CanvasScope.$id.withValue(target.canvasID) { () throws -> String? in
+          guard try AtlasStore.resolveReviewMark(db, mark, resolution: text, actor: "cli"),
+            let batch = try MapHistory.read(db).applied.last else { return nil }
+          try DirectAgentBatch(kind: .mark, target: mark.targetID, canvas: target.canvasID).save(db, id: batch)
+          return batch
+        }
+        return .object(["id": .string(id), "batch_id": batch.map(AgentValue.string) ?? .null, "resolved": .bool(true), "resolution": .string(text)])
+      }
+    }
+    let unresolved = try boolean("unresolved", in: req)
+    let board = req.params["board"]?.text
+    let kind = req.params["kind"]?.text.flatMap(BoardReviewMark.Kind.init(rawValue:))
+    guard req.params["kind"] == nil || kind != nil else { throw AgentFault.invalid }
+    let offset = req.params["offset"]?.integer ?? 0, limit = req.params["limit"]?.integer ?? 32
+    guard offset >= 0, (1...32).contains(limit) else { throw AgentFault.invalid }
+    return try store.canvasDatabase.read { db in
+      let marks = try visible(db).filter { mark, target in
+        (req.params["canvas"]?.text == nil || req.params["canvas"]?.text == target.canvasID) && (board == nil || target.boardID == board) && (!unresolved || !mark.resolved) && (kind == nil || mark.kind == kind)
+      }
+      var results: [AgentValue] = []
+      var size = 0
+      for (mark, target) in marks.dropFirst(offset).prefix(limit) {
+        var fields = try AgentValue.encoded(mark).fields ?? [:]
+        fields["canvas_id"] = .string(target.canvasID)
+        fields["canvas_title"] = .string(target.canvasTitle)
+        fields["target_title"] = .string(target.title)
+        fields["region_title"] = target.regionTitle.map(AgentValue.string) ?? .null
+        fields["target_excerpt"] = .string(target.excerpt)
+        fields["board_id"] = target.boardID.map(AgentValue.string) ?? .null
+        fields["resolution"] = mark.resolution.map(AgentValue.string) ?? .null
+        let row = AgentValue.object(fields)
+        size += try JSONEncoder().encode(row).count
+        guard size < 900_000 else { break }
+        results.append(row)
+      }
+      return .object(["marks": .list(results), "total": .number(Double(marks.count)),
+        "next_offset": offset + results.count < marks.count ? .number(Double(offset + results.count)) : .null])
+    }
   }
 
   private func allowedScope(store: AtlasStore, db: Database, grant: AtlasAgentGrant) throws -> (
@@ -191,14 +660,14 @@ extension AtlasAgentService {
     for r in try Row.fetchAll(
       db,
       sql:
-        "SELECT p.id,p.content_id,p.document_id,t.question_node_id,t.answer_node_id FROM placement p LEFT JOIN inquiry_turn t ON t.id=p.turn_id WHERE p.view_id='atlas'"
+        "SELECT p.id,p.content_id,p.document_id,t.question_node_id,t.answer_node_id FROM placement p LEFT JOIN inquiry_turn t ON t.id=p.turn_id WHERE p.view_id<>'reading'"
     ) {
       let sources: [String] = ["content_id", "document_id", "question_node_id", "answer_node_id"]
         .compactMap { r[$0] as String? }
       if !sources.isEmpty, Set(sources).isSubset(of: objects) { placements.insert(r["id"]) }
     }
     let regions = Set(
-      try Row.fetchAll(db, sql: "SELECT id,topic_id FROM region WHERE view_id='atlas'").compactMap {
+      try Row.fetchAll(db, sql: "SELECT id,topic_id FROM region WHERE view_id<>'reading'").compactMap {
         r in objects.contains(r["topic_id"] as String) ? r["id"] as String : nil
       })
     return (objects, placements, regions)
@@ -217,13 +686,13 @@ extension AtlasAgentService {
     ])
     // Retries with the same ID cannot duplicate a write after credential rotation.
     let key = "agent." + chatDigest([store.workspaceID, req.requestID])
-    let (result, didWrite) = try store.database.write { db -> (AgentValue, Bool) in
+    let (result, didWrite) = try store.canvasDatabase.write { db -> (AgentValue, Bool) in
       if let receipt = try Row.fetchOne(
         db, sql: "SELECT payload_sha256,result_json FROM command_receipt WHERE request_id=?",
         arguments: [key])
       {
         guard (receipt["payload_sha256"] as String) == digest else {
-          throw AgentFault("REQUEST_CONFLICT", "该 request_id 已绑定不同载荷。")
+          throw AgentFault("REQUEST_CONFLICT", CoreL10n.Errors.该requestid已绑定不同载荷)
         }
         let saved = try JSONDecoder().decode(
           AgentValue.self, from: Data((receipt["result_json"] as String).utf8))
@@ -247,10 +716,26 @@ extension AtlasAgentService {
     if didWrite {
       DispatchQueue.main.async {
         NotificationCenter.default.post(
-          name: .atlasAgentCommitted, object: store, userInfo: ["method": req.method])
+          name: .atlasAgentCommitted, object: store,
+          userInfo: ["method": req.method, "focusBoard": result.fields?["focus_board"]?.text as Any, "focusCanvas": result.fields?["focus_canvas"]?.text as Any])
       }
     }
     return result
   }
 
+}
+
+private struct DirectAgentBatch: Codable {
+  enum Kind: String, Codable { case idea, canvas, mark }
+  let kind: Kind
+  let target, canvas: String
+
+  func save(_ db: Database, id: String) throws {
+    try db.execute(sql: "INSERT INTO workspace_settings VALUES (?,?,1,?)",
+      arguments: ["agent.undo." + id, try writingJSON(self), writingDate()])
+  }
+  static func load(_ db: Database, id: String) throws -> Self? {
+    let json = try String.fetchOne(db, sql: "SELECT value_json FROM workspace_settings WHERE key=?", arguments: ["agent.undo." + id])
+    return try json.map { try JSONDecoder().decode(Self.self, from: Data($0.utf8)) }
+  }
 }

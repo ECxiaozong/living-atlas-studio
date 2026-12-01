@@ -92,7 +92,7 @@ extension AtlasStore {
     let aid = archiveID(preview)
     let stamp = chatNow()
     let subset = preview.conversations.filter { selected.contains($0.id) }
-    guard selected.count == subset.count else { throw ChatImportError("选择包含当前预览以外的会话。") }
+    guard selected.count == subset.count else { throw ChatImportError(CoreL10n.Errors.选择包含当前预览以外的会话) }
     let relative = "assets/\(preview.sha256.prefix(2))/\(preview.sha256)"
     let dest = directory.appendingPathComponent(relative)
     try FileManager.default.createDirectory(
@@ -103,14 +103,14 @@ extension AtlasStore {
       try preview.bytes.write(to: temporary, options: .withoutOverwriting)
       guard atlasHash(try Data(contentsOf: temporary, options: .mappedIfSafe)) == preview.sha256
       else {
-        throw ChatImportError("暂存原件校验失败：\(preview.filename)")
+        throw ChatImportError(CoreL10n.Errors.暂存原件校验失败("\(preview.filename)"))
       }
       if link(temporary.path, dest.path) != 0, errno != EEXIST {
         throw POSIXError(.init(rawValue: errno) ?? .EIO)
       }
     }
     guard atlasHash(try Data(contentsOf: dest, options: .mappedIfSafe)) == preview.sha256 else {
-      throw ChatImportError("原件字节校验不一致：\(preview.filename)")
+      throw ChatImportError(CoreL10n.Errors.原件字节校验不一致("\(preview.filename)"))
     }
     try database.write { db in
       try db.execute(
@@ -247,7 +247,7 @@ extension AtlasStore {
           "SELECT a.provider_kind,s.value_json FROM import_archive a JOIN workspace_settings s ON s.key='chat-import/'||a.id WHERE a.id=? AND a.deleted_at IS NULL",
         arguments: [id])
     }
-    guard let row else { throw ChatImportError("找不到聊天档案。") }
+    guard let row else { throw ChatImportError(CoreL10n.Errors.找不到聊天档案) }
     let d = try chatDecode(ArchiveDetails.self, row["value_json"])
     let bytes = try rawChatBytes(d.sha256)
     return try ChatArchiveParser.preview(
@@ -275,7 +275,7 @@ extension AtlasStore {
         db, sql: "SELECT raw_asset_sha256 FROM import_archive WHERE id=?",
         arguments: [source.archiveID])
     }
-    guard let hash else { throw ChatImportError("原件不存在。") }
+    guard let hash else { throw ChatImportError(CoreL10n.Errors.原件不存在) }
     let bytes = try rawChatBytes(hash)
     let loc = source.location
     if loc.pointer.isEmpty { return String(decoding: bytes, as: UTF8.self) }
@@ -283,7 +283,7 @@ extension AtlasStore {
     if let name = loc.member {
       let archive = try ChatExportZIP(bytes)
       guard let entry = archive.members.first(where: { $0.name == name }) else {
-        throw ChatImportError("原档缺少成员：\(name)")
+        throw ChatImportError(CoreL10n.Errors.聊天记录缺少成员("\(name)"))
       }
       json = try archive.bytes(entry)
     } else {
@@ -298,7 +298,7 @@ extension AtlasStore {
       } else if let arr = value as? [Any], let i = Int(token), arr.indices.contains(i) {
         value = arr[i]
       } else {
-        throw ChatImportError("原消息定位不匹配：\(loc.pointer)")
+        throw ChatImportError(CoreL10n.Errors.原消息定位不匹配("\(loc.pointer)"))
       }
     }
     return String(
@@ -310,12 +310,12 @@ extension AtlasStore {
 
   private func rawChatBytes(_ hash: String) throws -> Data {
     guard hash.count == 64, hash.allSatisfy({ $0.isHexDigit }) else {
-      throw ChatImportError("原档摘要无效。")
+      throw ChatImportError(CoreL10n.Errors.聊天记录摘要无效)
     }
     let bytes = try Data(
       contentsOf: directory.appendingPathComponent("assets/\(hash.prefix(2))/\(hash)"),
       options: .mappedIfSafe)
-    guard atlasHash(bytes) == hash else { throw ChatImportError("原件校验失败：\(hash)") }
+    guard atlasHash(bytes) == hash else { throw ChatImportError(CoreL10n.Errors.原件校验失败("\(hash)")) }
     return bytes
   }
   private func currentDigest(_ db: Database, _ id: String) throws -> String? {
@@ -343,7 +343,7 @@ extension AtlasStore {
           SELECT v.*,m.external_message_id,c.id AS cid,c.title,s.value_json FROM import_message_version v JOIN import_message m ON m.id=v.message_id
           JOIN import_conversation c ON c.id=m.conversation_id JOIN workspace_settings s ON s.key='chat-import/'||v.source_archive_id WHERE v.id=?
           """, arguments: [version])
-    else { throw ChatImportError("无法定位原消息版本。") }
+    else { throw ChatImportError(CoreL10n.Errors.无法定位原消息版本) }
     let s = try chatDecode(SavedMessage.self, row["raw_locator_json"])
     return .init(
       id: version, conversationID: row["cid"], conversationTitle: row["title"],
@@ -369,7 +369,7 @@ public struct ChatArchiveExcerpt: Codable, Equatable, Sendable {
       text.indices.contains(bounds.lowerBound),
       bounds.upperBound == text.endIndex || text.indices.contains(bounds.upperBound)
     else {
-      throw ChatImportError("选区必须落在完整字符边界。")
+      throw ChatImportError(CoreL10n.Errors.选区必须落在完整字符边界)
     }
     return .init(
       versionID: source.id, start: text[..<bounds.lowerBound].unicodeScalars.count,
@@ -382,7 +382,7 @@ public struct ChatArchiveExcerpt: Codable, Equatable, Sendable {
       let r = source.body.atlasUTF16Range(start: start, end: end),
       (source.body as NSString).substring(with: r).utf8.elementsEqual(exact.utf8)
     else {
-      throw ChatImportError("该版本片段无法精确定位，已保留引文。")
+      throw ChatImportError(CoreL10n.Errors.该版本片段无法精确定位)
     }
     return (source, r)
   }

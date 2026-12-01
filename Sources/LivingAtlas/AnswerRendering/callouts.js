@@ -1,6 +1,6 @@
 // Both offline readers install this after their own code-fence renderer.
 function installAtlasCallouts(md) {
-  const labels = new Map([["note", "笔记"], ["tip", "提示"], ["warning", "注意"], ["question", "问题"]]);
+  const labels = new Map([["note", atlasLabels.note], ["tip", atlasLabels.tip], ["warning", atlasLabels.warning], ["question", atlasLabels.question]]);
   function open(kind, title) {
     const heading = title ? '<div class="callout-title">' + md.utils.escapeHtml(title) + '</div>'
       : '<div class="callout-title" data-label="' + labels.get(kind) + '" aria-label="' + labels.get(kind) + '"></div>';

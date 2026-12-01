@@ -42,8 +42,10 @@
   });
   md.renderer.rules.table_open = () => '<div class="table-wrap"><table>';
   md.renderer.rules.table_close = () => "</table></div>";
-  md.renderer.rules.fence = (tokens, i) => {
+  md.renderer.rules.fence = (tokens, i, _options, env) => {
     const token = tokens[i];
+    const diagram = atlasMermaidFence(token, env.lines, escape);
+    if (diagram) return diagram;
     const language = token.info.trim().split(/\s+/)[0];
     const label = language ? `<div class="language">${escape(language)}</div>` : "";
     return `<section>${label}<pre><code>${escape(token.content)}</code></pre></section>`;
@@ -52,7 +54,7 @@
   installAtlasCallouts(md);
 
   function renderBlocks(value) {
-    const env = {};
+    const env = {lines: value.split(/\r\n?|\n/)};
     const tokens = md.parse(value, env);
     const offsets = [0];
     for (const match of value.matchAll(/\r\n?|\n/g)) offsets.push(match.index + match[0].length);
@@ -123,6 +125,7 @@
 
   let previous = "", blocks = [], dragging = false, pending;
   const latest = document.getElementById("latest");
+  latest.textContent = atlasLabels.latest;
   let paused = false, wasStreaming = false;
   const atEnd = () => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 3;
   window.addEventListener("scroll", () => { if (wasStreaming && !atEnd()) paused = true; });
@@ -202,7 +205,7 @@
 
   const ask = document.createElement("button");
   ask.type = "button";
-  ask.textContent = "就选句追问";
+  ask.textContent = atlasLabels.ask;
   ask.id = "ask-fragment";
   ask.hidden = true;
   if (window.webkit?.messageHandlers?.atlasExcerpt) {
@@ -335,20 +338,7 @@
   let wheelTimer = 0, lastLayout = "", lastScrollReport = -Infinity;
   function publishWheelLayout() {
     if (!wheelHandler || !canvasWheelMode) return;
-    const page = document.scrollingElement;
-    const layout = {
-      above: !naturalHeight && page.scrollTop > 1,
-      below: !naturalHeight && page.scrollTop + page.clientHeight < page.scrollHeight - 1,
-      horizontal: []
-    };
-    for (const item of root.querySelectorAll("pre,.table-wrap,.math-block")) {
-      if (item.scrollWidth <= item.clientWidth + 1) continue;
-      const r = item.getBoundingClientRect();
-      if (r.bottom >= 0 && r.top <= innerHeight) {
-        layout.horizontal.push([r.x, r.y, r.width, r.height, Number(item.scrollLeft > 1),
-          Number(item.scrollLeft + item.clientWidth < item.scrollWidth - 1)]);
-      }
-    }
+    const layout = window.atlasWheelBounds(root, naturalHeight, "pre,.table-wrap,.math-block,.diagram-image");
     const key = JSON.stringify(layout);
     if (key !== lastLayout) { lastLayout = key; wheelHandler.postMessage(layout); }
   }
@@ -368,7 +358,7 @@
   }
   window.renderAnswer = (value, streaming = false, natural = false, picking = false, initialPlace = null, wheelMode = 0) => {
     canvasWheelMode = wheelMode;
-    const label = picking ? "把回答选句加入本题" : "就选句追问";
+    const label = picking ? atlasLabels.attach : atlasLabels.ask;
     if (ask.textContent !== label) ask.textContent = label;
     if (dragging) { pending = [value, streaming, natural, picking, initialPlace || pending?.[4], wheelMode]; return; }
     const toFixed = naturalHeight && !natural;
@@ -416,6 +406,10 @@
     });
     while (root.children.length > next.length) root.lastElementChild.remove();
     restoreSelection(saved);
+    window.atlasRenderDiagrams(root, () => {
+      if (follow && !paused) window.scrollTo(0, document.documentElement.scrollHeight);
+      publishWheelLayout();
+    });
     if (follow) {
       window.scrollTo(0, document.documentElement.scrollHeight);
     } else {
@@ -426,5 +420,8 @@
     blocks = next;
     resumePlace(initialPlace, toFixed);
     publishWheelLayout();
+  };
+  window.appendAnswer = (suffix, streaming, natural, picking, place, wheelMode) => {
+    window.renderAnswer((pending?.[0] ?? previous) + suffix, streaming, natural, picking, place, wheelMode);
   };
 })();

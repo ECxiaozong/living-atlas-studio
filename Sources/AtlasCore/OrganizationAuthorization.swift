@@ -10,7 +10,7 @@ public struct OrganizationDisposition: Codable, Equatable, Sendable {
 }
 extension AtlasStore {
   public func organizationGrant() throws -> OrganizationGrant? {
-    try database.read { db in try readOrganizationGrant(db) }
+    try canvasDatabase.read { db in try readOrganizationGrant(db) }
   }
   private func readOrganizationGrant(_ db: Database) throws -> OrganizationGrant? {
     try String.fetchOne(
@@ -20,15 +20,15 @@ extension AtlasStore {
   public func setOrganizationGrant(
     _ scope: OrganizationScope?, actions: Set<OrganizationAction> = []
   ) throws {
-    try database.write { db in
+    try canvasDatabase.write { db in
       let grant: OrganizationGrant?
       if let scope {
         guard !actions.isEmpty, actions.isSubset(of: Set(scope.allowed)),
           Set(scope.objects.map(\.id)).count == scope.objects.count
-        else { throw organizationError("授权超出所选动作或材料。") }
+        else { throw organizationError(CoreL10n.Errors.授权超出所选动作或材料) }
         for s in scope.objects {
           guard try organizationObject(db, s.id)?.target == s.target else {
-            throw organizationError("授权材料已经改变。")
+            throw organizationError(CoreL10n.Errors.授权材料已经改变)
           }
         }
         grant = OrganizationGrant(
@@ -55,7 +55,7 @@ extension AtlasStore {
   /// The entire dependency component remains pending if an operation lacks a grant.
   /// A disjoint authorized component is separated and committed in the same database transaction.
   public func applyAuthorizedOrganization(_ id: String) throws -> OrganizationDisposition {
-    try database.write { db in
+    try canvasDatabase.write { db in
       let ticket = "organization.auto." + id
       if let json = try String.fetchOne(
         db, sql: "SELECT result_json FROM command_receipt WHERE request_id=?", arguments: [ticket])
@@ -107,10 +107,10 @@ extension AtlasStore {
           try String.fetchOne(
             db, sql: "SELECT actor_kind FROM change_batch WHERE id=?", arguments: [id]) ?? "user"
         try recordOrganization(
-          db, id: apply, scope: p.scope, edits: safe, title: p.summary + "（已授权范围）", actor: actor)
+          db, id: apply, scope: p.scope, edits: safe, title: p.summary + CoreL10n.Status.已授权范围, actor: actor)
         try recordOrganization(
           db, id: wait, scope: p.scope, edits: p.edits.filter { blocked.contains($0.id) },
-          title: p.summary + "（待决定范围）", actor: actor)
+          title: p.summary + CoreL10n.Status.待决定范围, actor: actor)
         try db.execute(
           sql: "UPDATE change_batch SET status='cancelled' WHERE id=?", arguments: [id])
       }

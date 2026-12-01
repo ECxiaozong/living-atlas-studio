@@ -11,20 +11,25 @@ public enum ServiceError: LocalizedError {
   case truncated
   public var errorDescription: String? {
     switch self {
-    case .address: return "请输入 HTTPS 服务地址，或使用本机回环地址。"
-    case .preparedProfile: return "模型或账号已改变，请重新准备本次请求。"
-    case .outputBudget: return "请在服务允许的范围内设置正数输出预算。"
-    case .model: return "请输入服务中的模型名称。"
-    case .http(let code): return "服务返回 HTTP \(code)。请检查模型、凭据和服务地址。"
-    case .protocolError: return "服务返回的内容不符合 Chat Completions 流协议。"
-    case .emptyAnswer: return "模型已结束生成，未返回可显示的回答。"
-    case .streamError: return "模型服务在生成途中返回了错误，已有回答已保留。"
-    case .streamQuota: return "模型服务报告余额或可用额度不足，请检查账号额度。"
-    case .streamAuth: return "模型服务未接受本次身份验证，请检查模型配置。"
-    case .streamRateLimit: return "模型服务暂时限制请求频率，请稍后重试。"
-    case .interrupted: return "连接在生成结束前中断，已收到的回答仍可查看。"
-    case .truncated: return "服务提前结束了回答，已保留收到的内容。"
-    case .keychain(let status): return "钥匙串操作失败（\(status)）。"
+    case .address: return CoreL10n.Errors.请输入HTTPS服务地址
+    case .preparedProfile: return CoreL10n.Errors.模型或账号已改变
+    case .outputBudget: return CoreL10n.Errors.请在服务允许的范围内设置正数输出预算
+    case .model: return CoreL10n.Errors.请输入服务中的模型名称
+    case .http(401): return CoreL10n.Errors.服务未接受凭据
+    case .http(403): return CoreL10n.Errors.当前账号无权使用这项服务
+    case .http(429): return CoreL10n.Errors.服务限制了本次请求
+    case .http(let code) where (500...599).contains(code):
+      return CoreL10n.Errors.暂时连不上模型服务("\(code)")
+    case .http(let code): return CoreL10n.Errors.请求未完成("\(code)")
+    case .protocolError: return CoreL10n.Errors.服务返回的内容不符合ChatCompletion
+    case .emptyAnswer: return CoreL10n.Errors.模型已结束生成
+    case .streamError: return CoreL10n.Errors.模型服务在生成途中返回了错误
+    case .streamQuota: return CoreL10n.Errors.模型服务报告余额或可用额度不足
+    case .streamAuth: return CoreL10n.Errors.模型服务未接受本次身份验证
+    case .streamRateLimit: return CoreL10n.Errors.模型服务暂时限制请求频率
+    case .interrupted: return CoreL10n.Errors.连接在生成结束前中断
+    case .truncated: return CoreL10n.Errors.服务提前结束了回答
+    case .keychain(let status): return CoreL10n.Errors.钥匙串操作失败("\(status)")
     }
   }
 }
@@ -34,7 +39,7 @@ public struct ProviderProfile: Codable, Equatable, Sendable {
   /// Issued registration identifier only. OAuth credentials live in Keychain.
   public let subscriptionAccount: String?
   public let model: String
-  static let legacyResponses = URL(string: "https://api.openai.com/v1/responses")!
+  static let responsesEndpoint = URL(string: "https://api.openai.com/v1/responses")!
   private static let cliEndpoint = URL(string: "codex-cli://local")!
   public var isCodexCLI: Bool { endpoint == Self.cliEndpoint }
   public var usesAPIKey: Bool { !isCodexCLI && subscriptionAccount == nil }
@@ -45,14 +50,14 @@ public struct ProviderProfile: Codable, Equatable, Sendable {
     model = codexModel
   }
   public var serviceLabel: String {
-    if isCodexCLI { return "本机 Codex CLI" }
-    return subscriptionAccount == nil ? (endpoint.host ?? endpoint.absoluteString) : "ChatGPT 套餐"
+    if isCodexCLI { return CoreL10n.Errors.本机CodexCLI }
+    return subscriptionAccount == nil ? (endpoint.host ?? endpoint.absoluteString) : CoreL10n.Errors.ChatGPT套餐
   }
   public init(subscriptionAccount account: String, model: String) throws {
     guard !account.isEmpty, !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       throw ServiceError.model
     }
-    endpoint = Self.legacyResponses
+    endpoint = Self.responsesEndpoint
     subscriptionAccount = account
     self.model = model
   }
@@ -132,8 +137,10 @@ public struct ProviderProfile: Codable, Equatable, Sendable {
       try await CodexCLI.stream(body: body, model: model, input: cliInput, onUsage: onUsage, onFinish: onFinish, onText: onText)
       return
     }
-    guard subscriptionAccount == nil else {
-      throw AtlasStoreError.invalid("旧套餐连接已停用。请在模型设置中选择本机 Codex CLI 或 API 密钥。")
+    if subscriptionAccount != nil {
+      try await SubscriptionService.shared.send(body: body, profile: self, onUsage: onUsage, onText: onText)
+      try onFinish("stop")
+      return
     }
     let session = URLSession(
       configuration: .ephemeral, delegate: DirectRequest(), delegateQueue: nil)

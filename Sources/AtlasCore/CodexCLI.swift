@@ -37,7 +37,7 @@ public enum CodexCLI {
         return fm.fileExists(atPath: path, isDirectory: &directory) && !directory.boolValue
           && fm.isExecutableFile(atPath: path)
       })
-    else { throw AtlasStoreError.invalid("未找到 Codex CLI。请安装官方 CLI，或在设置中选择可执行文件。") }
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.未找到CodexCLI) }
     return URL(fileURLWithPath: path)
   }
 
@@ -45,7 +45,7 @@ public enum CodexCLI {
   static func configuredExecutable() throws -> URL {
     if let path = UserDefaults.standard.string(forKey: pathPreference), !path.isEmpty {
       guard FileManager.default.isExecutableFile(atPath: path) else {
-        throw AtlasStoreError.invalid("已选的 Codex CLI 不可执行，请重新选择。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.已选的CodexCLI不可执行)
       }
       return URL(fileURLWithPath: path)
     }
@@ -163,7 +163,7 @@ public enum CodexCLI {
         }
         if let id = event["id"] as? Int, event["method"] == nil {
           if let error = event["error"] as? Object {
-            throw AtlasStoreError.invalid("Codex CLI：" + (error["message"] as? String ?? "请求失败"))
+            throw AtlasStoreError.invalid("Codex CLI：" + (error["message"] as? String ?? CoreL10n.Errors.请求失败))
           }
           let result = event["result"] as? Object ?? [:]
           switch id {
@@ -172,7 +172,7 @@ public enum CodexCLI {
             try request(2, "account/read", ["refreshToken": false])
           case 2:
             guard (result["account"] as? Object)?["type"] as? String == "chatgpt" else {
-              throw AtlasStoreError.invalid("请在终端运行 codex login，使用自己的 ChatGPT 账号登录，然后重新检测。")
+              throw AtlasStoreError.invalid(CoreL10n.Errors.请在终端运行codexlogin)
             }
             if let model {
               try request(
@@ -214,7 +214,7 @@ public enum CodexCLI {
             guard let models = result["data"] as? [Object],
               let name = models.first(where: { $0["isDefault"] as? Bool == true })?["model"]
                 as? String
-            else { throw AtlasStoreError.invalid("Codex CLI 未返回默认模型，请检查 CLI 版本和账号状态。") }
+            else { throw AtlasStoreError.invalid(CoreL10n.Errors.CodexCLI未返回默认模型) }
             return name
           default: break
           }
@@ -262,14 +262,14 @@ public enum CodexCLI {
           if let status = turn?["status"] as? String { try onFinish(status) }
           guard turn?["status"] as? String == "completed", received else {
             let message = (turn?["error"] as? Object)?["message"] as? String
-            throw AtlasStoreError.invalid(message ?? "Codex CLI 提前结束，已收到的文字已保留。")
+            throw AtlasStoreError.invalid(message ?? CoreL10n.Errors.CodexCLI提前结束)
           }
           return model ?? ""
         default: break
         }
       }
       try Task.checkCancellation()
-      throw AtlasStoreError.invalid("本机 Codex CLI 连接中断。请在模型设置里重新检测，已有回答可重试。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.本机CodexCLI连接中断)
     } onCancel: {
       connection.interrupt()
     }

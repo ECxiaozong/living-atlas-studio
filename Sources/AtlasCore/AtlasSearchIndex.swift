@@ -365,7 +365,7 @@ public final class AtlasSearchIndex: Sendable {
             else { continue }
             let chunkID: Int64 = candidate["id"]
             guard let r = try Row.fetchOne(detail, arguments: [chunkID]) else {
-              throw AtlasStoreError.invalid("检索片段不存在")
+              throw AtlasStoreError.invalid(CoreL10n.Errors.检索片段不存在)
             }
             selectedChunks.append(chunkID)
             let raw: String = r["text"]
@@ -384,9 +384,9 @@ public final class AtlasSearchIndex: Sendable {
               }.first
             let reason: String
             if let conceptRange, exactRange == nil, !phrase.contains(AtlasSearchText.fold(String(raw[conceptRange]))) {
-              reason = "相关词项匹配"
+              reason = CoreL10n.Status.相关词项匹配
             } else {
-              reason = range == nil ? "来源标题或类型匹配" : "原文词项匹配"
+              reason = range == nil ? CoreL10n.Titles.来源标题或类型匹配 : CoreL10n.Status.原文词项匹配
             }
             let middle = range?.lowerBound ?? raw.startIndex
             var begin = raw.index(middle, offsetBy: -56, limitedBy: raw.startIndex) ?? raw.startIndex
@@ -418,7 +418,7 @@ public final class AtlasSearchIndex: Sendable {
                 matchEnd: range.map {
                   (r["start"] as Int) + raw[..<$0.upperBound].unicodeScalars.count
                 },
-                reason: semantic ? "本机语义匹配" : reason))
+                reason: semantic ? CoreL10n.Status.本机语义匹配 : reason))
           }
         }
         // Exact matching uses only the scoped chunks, including single characters and punctuation-rich code.

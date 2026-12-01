@@ -15,26 +15,22 @@ struct ResearchDesk: View {
   @ViewState private var issue = ""
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack(spacing: 9) {
-        AtlasArt.compass.resizable().scaledToFit().frame(width: 19, height: 19).accessibilityHidden(true)
-        Text("外部研究").font(AtlasTypeface.reading.font(21).weight(.medium)).foregroundStyle(AtlasPalette.ink)
-        Spacer()
-        Button("关闭") { dismiss() }.buttonStyle(PaperButton(compact: true))
+      AtlasSheetHeader(title: AtlasL10n.Organize.外部研究, icon: "globe") {
+        Button(AtlasL10n.Organize.关闭) { dismiss() }.buttonStyle(PaperButton(compact: true)).keyboardShortcut(.cancelAction)
       }
-      PaperRule()
-      TextField("搜索公开材料", text: $query).textFieldStyle(.roundedBorder)
+      AtlasTextField(AtlasL10n.Organize.搜索公开材料, text: $query, icon: "magnifyingglass", clearable: true)
       HStack(spacing: 8) {
-        Button("搜索") { request(search: true, value: query) }
+        Button(AtlasL10n.Organize.搜索) { request(search: true, value: query) }
           .buttonStyle(PaperButton(primary: true, compact: true))
           .disabled(
             query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
               || query.unicodeScalars.count > 128 || busy || count("Search") >= 2)
-        Text("DeepSeek · 搜索 \(count("Search"))/2 · 读取 \(count("Fetch"))/3")
+        Text(AtlasL10n.Organize.DeepSeek("\(count("Search"))", "\(count("Fetch"))"))
           .font(.system(size: 11.5))
           .foregroundStyle(AtlasPalette.umber)
         Spacer()
-        if running != nil { Button("取消研究") { cancel() }.buttonStyle(PaperButton(compact: true)) }
-        Button("新研究") {
+        if running != nil { Button(AtlasL10n.Organize.取消研究) { cancel() }.buttonStyle(PaperButton(compact: true)) }
+        Button(AtlasL10n.Organize.新研究) {
           act {
             cancel()
             log = try store.createResearch()
@@ -46,6 +42,13 @@ struct ResearchDesk: View {
           }
         }.buttonStyle(AtlasChipButtonStyle())
       }
+      if log?.cancelled == true {
+        Text(AtlasL10n.Organize.本次研究已取消).font(.callout)
+      } else if query.unicodeScalars.count > 128 {
+        Text(AtlasL10n.Organize.搜索内容过长).font(.callout)
+      } else if count("Search") >= 2 {
+        Text(AtlasL10n.Organize.本次搜索次数已用完).font(.callout)
+      }
       if let log {
         ForEach(log.candidates) { candidate in
           HStack(alignment: .top, spacing: 10) {
@@ -54,7 +57,7 @@ struct ResearchDesk: View {
               Text(candidate.snippet).font(.system(size: 11.5)).foregroundStyle(AtlasPalette.umber).lineLimit(2)
             }
             Spacer()
-            Button("读取网页") {
+            Button(AtlasL10n.Organize.读取网页) {
               address = candidate.url.absoluteString
               request(search: false, value: address)
             }
@@ -77,25 +80,24 @@ struct ResearchDesk: View {
               }
             }
           } label: {
-            AtlasMenuPillLabel(title: "已读取的网页", icon: "globe", compact: true)
+            AtlasMenuPillLabel(title: AtlasL10n.Organize.已读取的网页, icon: "globe", compact: true)
           }
           .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasMenuButtonStyle(compact: true)).fixedSize()
         }
       }
       HStack(spacing: 8) {
-        TextField("网页地址", text: $address).textFieldStyle(.roundedBorder)
-        Button("读取") { request(search: false, value: address) }
+        AtlasTextField(AtlasL10n.Organize.网页地址, text: $address, icon: "link", clearable: true)
+        Button(AtlasL10n.Organize.读取) { request(search: false, value: address) }
           .buttonStyle(PaperButton(compact: true))
           .disabled(address.isEmpty || busy || count("Fetch") >= 3)
       }
-      DisclosureGroup("手动粘贴正文") {
+      if log?.cancelled != true && count("Fetch") >= 3 {
+        Text(AtlasL10n.Organize.本次读取次数已用完).font(.callout)
+      }
+      AtlasDisclosureCard(title: AtlasL10n.Organize.手动粘贴正文, icon: "doc.on.clipboard") {
         VStack(alignment: .leading, spacing: 8) {
-          TextEditor(text: $pasted)
-            .font(AtlasTypeface.reading.font(13.5))
-            .frame(height: 76)
-            .padding(4)
-            .background(AtlasPalette.paperInset.opacity(0.65), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-          Button("使用粘贴的正文") {
+          AtlasTextArea(text: $pasted, placeholder: AtlasL10n.Organize.粘贴网页正文, label: AtlasL10n.Organize.网页正文).frame(height: 84)
+          Button(AtlasL10n.Organize.使用粘贴的正文) {
             act {
               page = try ExternalResearch.pasted(pasted, url: ExternalResearch.address(address))
               selection = nil
@@ -109,9 +111,9 @@ struct ResearchDesk: View {
         Text(page.url.absoluteString).font(AtlasTypeface.code.font(11.5)).foregroundStyle(AtlasPalette.umber).textSelection(.enabled)
         SourceText(bodyText: page.text, initial: nil, changed: { selection = $0 }).id(page.id)
         HStack(spacing: 8) {
-          Button(selection?.length ?? 0 > 0 ? "用选段提问" : "用全文提问") { adopt(page, save: false) }
+          Button(selection?.length ?? 0 > 0 ? AtlasL10n.Organize.用选段提问 : AtlasL10n.Organize.用全文提问) { adopt(page, save: false) }
             .buttonStyle(PaperButton(primary: true))
-          Button("收藏到图谱") { adopt(page, save: true) }
+          Button(AtlasL10n.Organize.收藏到图谱) { adopt(page, save: true) }
             .buttonStyle(PaperButton())
         }
       } else {
@@ -141,6 +143,7 @@ struct ResearchDesk: View {
   private func cancel() {
     running?.cancel()
     running = nil
+    issue = ""
     if let log { act { self.log = try store.cancelResearch(log.id) } }
   }
   private func request(search: Bool, value: String) {
@@ -149,12 +152,12 @@ struct ResearchDesk: View {
       if !search { _ = try ExternalResearch.address(value) }
       let credentials = try ProviderProfile(address: "https://api.deepseek.com", model: "research")
       guard let key = try Credentials.read(credentials), !key.isEmpty else {
-        throw AtlasStoreError.invalid("请在设置中保存 DeepSeek 的 API 密钥。")
+        throw AtlasStoreError.invalid(AtlasL10n.Organize.请在设置中保存DeepSeek的API密钥)
       }
       let a = try store.beginResearchAttempt(log.id, search: search, input: value)
       self.log = try store.latestResearch()
       let sourceQuery = log.candidates.first(where: { $0.url.absoluteString == value })?.query
-      issue = search ? "正在搜索…" : "正在读取…"
+      issue = search ? AtlasL10n.Organize.正在搜索 : AtlasL10n.Organize.正在读取
       running = Task { @MainActor in
         do {
           let candidates = search ? try await ExternalResearch.search(value, key: key) : []
@@ -172,7 +175,7 @@ struct ResearchDesk: View {
             page = fetched
             selection = nil
           }
-          issue = search ? "返回 \(candidates.count) 个候选。" : "已取得网页正文。"
+          issue = search ? AtlasL10n.Organize.返回个候选("\(candidates.count)") : AtlasL10n.Organize.已取得网页正文
         } catch {
           guard !Task.isCancelled else { return }
           let msg = error.localizedDescription
@@ -193,7 +196,7 @@ struct ResearchDesk: View {
       }
       let ref = try store.freezeWeb(p, quote: quote, offset: offset, save: save)
       if save {
-        issue = "已收藏，可从图谱打开当时的正文。"
+        issue = AtlasL10n.Organize.已收藏
       } else {
         dismiss()
         ask(ref)

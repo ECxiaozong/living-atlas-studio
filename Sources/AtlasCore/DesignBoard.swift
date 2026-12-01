@@ -1,0 +1,326 @@
+import AppKit
+
+public enum BoardPresentation: String, Codable, Sendable {
+  case standard, compactNode = "compact_node", stickyNote = "sticky_note", imageCard = "image_card"
+}
+
+public struct BoardTag: Codable, Equatable, Hashable, Sendable {
+  public enum Color: String, CaseIterable, Codable, Sendable {
+    case terracotta, sage, ochre, slate, plum
+  }
+  public var name: String
+  public var color: Color
+  public init(_ name: String, _ color: Color) { self.name = name; self.color = color }
+
+  public var displayName: String {
+    switch name {
+    case "核心机制": CoreL10n.Titles.coreMechanic
+    case "待定": CoreL10n.Titles.pending
+    case "已定稿": CoreL10n.Titles.approved
+    case "风险": CoreL10n.Titles.risk
+    case "核心": CoreL10n.Tag.core
+    case "砍项": CoreL10n.Tag.cut
+    case "去重": CoreL10n.Tag.dedup
+    case "边界": CoreL10n.Tag.boundary
+    case "知识锁": CoreL10n.Tag.knowledge
+    case "联动": CoreL10n.Tag.combo
+    case "进阶": CoreL10n.Tag.advanced
+    case "已确认": CoreL10n.Tag.confirmed
+    case "P0": CoreL10n.Tag.priority
+    default: name
+    }
+  }
+
+  public static let presets = [
+    Self("核心机制", .slate), Self("P0", .terracotta), Self("待定", .ochre),
+    Self("已定稿", .sage), Self("风险", .terracotta),
+    Self("核心", .slate),
+    Self("砍项", .terracotta),
+    Self("去重", .terracotta),
+    Self("边界", .terracotta),
+    Self("知识锁", .plum),
+    Self("联动", .sage),
+    Self("进阶", .plum),
+    Self("已确认", .sage),
+
+  ]
+}
+
+public struct BoardAnchor: Codable, Equatable, Sendable {
+  public var heading: String
+  public var line: Int
+  public var quote: String
+  public var page: Int? = nil
+}
+
+/// Additive placement metadata. Other reader-state keys belong to their existing readers.
+public struct BoardPlacement: Codable, Equatable, Sendable {
+  public var presentation: BoardPresentation
+  public var tags: [BoardTag] = []
+  public var parent: String?
+  public var sourceKey: String?
+  public var documentID: String?
+  public var versionID: String?
+  public var anchor: BoardAnchor?
+  public var bookmarkURL: URL?
+  public var imageAsset: String?
+  public var pinnedByUser = false
+  var layoutPinOnly: Bool?
+
+  mutating func pinLayout() {
+    if !pinnedByUser { layoutPinOnly = true }
+    pinnedByUser = true
+  }
+  public var boardID: String?
+  public var role: BoardNode.Role?
+  public var moduleKey: String?
+  public var aspect: Double?
+
+  public init(presentation: BoardPresentation) { self.presentation = presentation }
+
+  enum CodingKeys: String, CodingKey {
+    case presentation, tags, anchor, role, aspect, bookmarkURL
+    case parent = "board_parent", sourceKey = "source_key", documentID = "source_doc_id"
+    case versionID = "source_version_id", imageAsset = "image_asset", pinnedByUser = "pinned_by_user"
+    case boardID = "board_id", moduleKey = "board_module"
+    case layoutPinOnly = "layout_pin_only"
+    case heading = "source_heading"
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    presentation = try c.decode(BoardPresentation.self, forKey: .presentation)
+    tags = try c.decodeIfPresent([BoardTag].self, forKey: .tags) ?? []
+    parent = try c.decodeIfPresent(String.self, forKey: .parent)
+    sourceKey = try c.decodeIfPresent(String.self, forKey: .sourceKey)
+    documentID = try c.decodeIfPresent(String.self, forKey: .documentID)
+    versionID = try c.decodeIfPresent(String.self, forKey: .versionID)
+    anchor = try c.decodeIfPresent(BoardAnchor.self, forKey: .anchor)
+    imageAsset = try c.decodeIfPresent(String.self, forKey: .imageAsset)
+    pinnedByUser = try c.decodeIfPresent(Bool.self, forKey: .pinnedByUser) ?? false
+    layoutPinOnly = try c.decodeIfPresent(Bool.self, forKey: .layoutPinOnly)
+    boardID = try c.decodeIfPresent(String.self, forKey: .boardID)
+    role = try c.decodeIfPresent(BoardNode.Role.self, forKey: .role)
+    moduleKey = try c.decodeIfPresent(String.self, forKey: .moduleKey)
+    bookmarkURL = try c.decodeIfPresent(URL.self, forKey: .bookmarkURL)
+    aspect = try c.decodeIfPresent(Double.self, forKey: .aspect)
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(presentation, forKey: .presentation)
+    try c.encode(tags, forKey: .tags)
+    try c.encodeIfPresent(parent, forKey: .parent)
+    try c.encodeIfPresent(sourceKey, forKey: .sourceKey)
+    try c.encodeIfPresent(documentID, forKey: .documentID)
+    try c.encodeIfPresent(versionID, forKey: .versionID)
+    try c.encodeIfPresent(anchor, forKey: .anchor)
+    try c.encodeIfPresent(anchor?.heading, forKey: .heading)
+    try c.encodeIfPresent(imageAsset, forKey: .imageAsset)
+    try c.encode(pinnedByUser, forKey: .pinnedByUser)
+    try c.encodeIfPresent(layoutPinOnly, forKey: .layoutPinOnly)
+    try c.encodeIfPresent(boardID, forKey: .boardID)
+    try c.encodeIfPresent(role, forKey: .role)
+    try c.encodeIfPresent(moduleKey, forKey: .moduleKey)
+    try c.encodeIfPresent(bookmarkURL, forKey: .bookmarkURL)
+    try c.encodeIfPresent(aspect, forKey: .aspect)
+  }
+}
+
+extension BoardReadingText {
+  func size(for role: BoardNode.Role, tags: [BoardTag], narrative: Bool = false) -> CGSize {
+    let note = role == .note
+    let plainTitle = BoardInlineMarkdown.plainText(title)
+    let plainSummary = BoardInlineMarkdown.plainText(summary)
+    let short = plainTitle.count <= 13 && plainSummary.isEmpty
+    let width: CGFloat = narrative ? 392 : note ? (plainTitle.count + plainSummary.count <= 24 ? 268 : 296) : (short ? 256 : 292)
+    let titleFont = NSFont.systemFont(ofSize: role == .module ? 16.5 : 14.5, weight: role == .module ? .bold : .semibold)
+    let badgeWidth = tags.prefix(2).reduce(CGFloat.zero) { total, tag in
+      total + (tag.displayName as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 10.5)]).width + 17
+    }
+    let stackedTags = tags.count > 2
+    func textHeight(_ text: String, font: NSFont, width: CGFloat) -> CGFloat {
+      guard !text.isEmpty else { return 0 }
+      return ceil((text as NSString).boundingRect(with: CGSize(width: max(1, width), height: .greatestFiniteMagnitude),
+        options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font]).height)
+    }
+    let titleHeight = textHeight(plainTitle, font: titleFont, width: width - 34 - (stackedTags ? 0 : badgeWidth))
+    let font = NSFont.systemFont(ofSize: note ? 13 : (narrative ? 13.5 : 12.5))
+    let bodyHeight = textHeight(plainSummary, font: font, width: width - 36)
+    let tagHeight: CGFloat = stackedTags ? ceil(CGFloat(tags.count) / 3) * 20 : 0
+    let height = 28 + titleHeight + bodyHeight * 1.24 + tagHeight
+    return CGSize(width: width, height: max(note ? 96 : (short ? 58 : 68), ceil(height)))
+  }
+}
+
+public struct BoardNode: Codable, Equatable, Sendable {
+  public enum Role: String, Codable, Sendable {
+    case module, outline, table, note, image, diagram
+    var isFigure: Bool { self == .diagram || self == .table || self == .image }
+    public var presentation: BoardPresentation {
+      switch self {
+      case .module, .outline: .compactNode
+      case .note: .stickyNote
+      case .image: .imageCard
+      case .table, .diagram: .standard
+      }
+    }
+    public var size: CGSize {
+      switch self {
+      case .module, .outline: CGSize(width: 254, height: 58)
+      case .note: CGSize(width: 254, height: 136)
+      case .image: CGSize(width: 300, height: 220)
+      case .table, .diagram: CGSize(width: 420, height: 260)
+      }
+    }
+  }
+
+  public var preferredSize: CGSize {
+    switch role {
+    case .module, .outline, .note:
+      return BoardReadingText(title: title, body: body).size(for: role, tags: tags, narrative: isNarrative)
+    case .table:
+      let table = BoardTable(body)
+      return CGSize(width: table.width, height: table.height)
+    case .diagram: return CGSize(width: 500, height: 250)
+    default:
+      return role.size
+    }
+  }
+
+  public var isNarrative: Bool { Self.isNarrative(anchor: anchor, body: body, role: role) }
+  public static func isNarrative(anchor: BoardAnchor?, body: String, role: Role?) -> Bool {
+    (role == .module || role == .outline) && !body.isEmpty && anchor?.quote.hasPrefix("#") == true
+  }
+
+  public var key: String
+  public var parent: String?
+  public var role: Role
+  public var title: String
+  public var body: String
+  public var tags: [BoardTag]
+  public var anchor: BoardAnchor
+  public var imageReference: String?
+}
+
+public struct BoardRelation: Codable, Equatable, Sendable {
+  public let from: String
+  public let to: String
+  public let type: MapRelation
+  public let explanation: String
+  public var key: String { from + "|" + type.rawValue + "|" + to }
+}
+
+public struct BoardStructure: Codable, Equatable, Sendable {
+  public var nodes: [BoardNode]
+  public var relations: [BoardRelation]
+  
+  /// Check shape, evidence, and image aliases before a model proposal is eligible for layout.
+  public func validated(against source: BoardSource) throws -> Self {
+    guard !nodes.isEmpty, nodes.count <= 1_200, relations.count <= 300 else {
+      throw AtlasStoreError.invalid(CoreL10n.Errors.画板需包含1至1200个条目)
+    }
+    let lines = source.body.components(separatedBy: "\n")
+    var byKey: [String: BoardNode] = [:]
+    for node in nodes {
+      guard !node.key.isEmpty, node.key.utf8.count <= 240, !node.key.contains("|"),
+        byKey[node.key] == nil, !node.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        node.title.count <= 240, node.body.utf8.count <= 1_048_576,
+        node.tags.count <= 12, Set(node.tags.map(\.name)).count == node.tags.count,
+        node.tags.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.name.count <= 40 }),
+        lines.indices.contains(node.anchor.line), !node.anchor.quote.isEmpty,
+        lines[node.anchor.line].contains(node.anchor.quote),
+        node.anchor.page == source.pages[node.anchor.line],
+        node.anchor.heading.count <= 400,
+        (node.role == .image ? node.imageReference.flatMap { source.images[$0] } != nil : node.imageReference == nil)
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.画板条目) }
+      guard (node.parent == nil) == (node.role == .module) else {
+        throw AtlasStoreError.invalid(CoreL10n.Errors.画板条目需要归入分组)
+      }
+      byKey[node.key] = node
+    }
+    for node in nodes {
+      var parent = node.parent
+      var visited: Set<String> = [node.key]
+      while let id = parent {
+        guard visited.count <= 32, visited.insert(id).inserted, let ancestor = byKey[id] else {
+          throw AtlasStoreError.invalid(CoreL10n.Errors.画板父条目缺失)
+        }
+        parent = ancestor.parent
+      }
+    }
+    var keys = Set<String>()
+    for relation in relations {
+      guard relation.from != relation.to, byKey[relation.from] != nil, byKey[relation.to] != nil,
+        keys.insert(relation.key).inserted,
+        !relation.explanation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        relation.explanation.count <= 800 else { throw AtlasStoreError.invalid(CoreL10n.Errors.画板关系无效) }
+    }
+    return self
+  }
+
+  public static func decodeModel(_ data: Data, source: BoardSource) throws -> Self {
+    guard data.count <= 2_000_000,
+      let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+      Set(object.keys) == ["nodes", "relations"],
+      let nodes = object["nodes"] as? [[String: Any]],
+      let relations = object["relations"] as? [[String: Any]],
+      nodes.allSatisfy({ node in
+        Set(node.keys).isSubset(of: ["key", "parent", "role", "title", "body", "tags", "anchor", "imageReference"])
+          && (node["anchor"] as? [String: Any]).map { Set($0.keys).isSubset(of: ["heading", "line", "quote", "page"]) } == true
+          && (node["tags"] as? [[String: Any]]).map { $0.allSatisfy { Set($0.keys) == ["name", "color"] } } == true
+      }),
+      relations.allSatisfy({ Set($0.keys) == ["from", "to", "type", "explanation"] })
+    else { throw AtlasStoreError.invalid(CoreL10n.Errors.模型返回了无效的画板结构) }
+    return try JSONDecoder().decode(Self.self, from: data).validated(against: source)
+  }
+}
+
+public struct BoardSource: Equatable, Sendable {
+  public let id, version, title, body: String
+  public var images: [String: String] = [:]
+  /// Maps a source line to its zero-based PDF page, when the source is a PDF.
+  public var pages: [Int: Int] = [:]
+  public var isOCR = false
+
+  public init(id: String, version: String, title: String, body: String, images: [String: String] = [:],
+              pages: [Int: Int] = [:], isOCR: Bool = false) {
+    self.id = id; self.version = version; self.title = title; self.body = body
+    self.images = images; self.pages = pages; self.isOCR = isOCR
+  }
+}
+
+
+/// A pipe table's dimensions and cells are shared by placement and the native preview.
+public struct BoardTable: Sendable {
+  public static let rowHeight: CGFloat = 24
+  public static let chromeHeight: CGFloat = 62
+  public let rows: [[String]]
+
+  public init(_ markdown: String) {
+    rows = markdown.split(separator: "\n").enumerated().compactMap { index, line in
+      guard index != 1 else { return nil }
+      var cells = line.trimmingCharacters(in: .whitespaces)
+        .replacingOccurrences(of: "\\|", with: "\u{1f}")
+        .split(separator: "|", omittingEmptySubsequences: false)
+      if cells.first == "" { cells.removeFirst() }
+      if cells.last == "" { cells.removeLast() }
+      return cells.map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\u{1f}", with: "|") }
+    }
+  }
+
+  public var columns: Int { max(1, rows.map(\.count).max() ?? 1) }
+  public var width: CGFloat { max(460, CGFloat(columns) * 118 + 24) }
+  public func heights(at width: CGFloat) -> [CGFloat] {
+    let space = max(1, (width - 24) / CGFloat(columns) - 14)
+    return rows.enumerated().map { index, row in
+      let font = NSFont.systemFont(ofSize: 12, weight: index == 0 ? .semibold : .regular)
+      return row.reduce(Self.rowHeight) { height, cell in
+        let box = (cell as NSString).boundingRect(with: CGSize(width: space, height: .greatestFiniteMagnitude),
+          options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
+        return max(height, ceil(box.height) + 8)
+      }
+    }
+  }
+  public var height: CGFloat { Self.chromeHeight + heights(at: width).reduce(0, +) }
+}

@@ -1,39 +1,63 @@
 import AppKit
+import QuartzCore
 import SwiftUI
 
 /// Centralized, restrained motion tokens and accessibility-first helpers for Living Atlas.
-/// Every animation is short (110–240ms), interruptible, and degrades gracefully under Reduce Motion.
+/// Interaction motion respects the system Reduce Motion setting.
 enum AtlasMotion {
   static func micro(_ reduceMotion: Bool) -> Animation? {
-    reduceMotion ? nil : .easeOut(duration: 0.12)
+    reduceMotion ? nil : .easeOut(duration: 0.13)
+  }
+
+  /// Crisp tactile spring detent for button presses, hover lifts, and chips.
+  static func tactile(_ reduceMotion: Bool) -> Animation? {
+    reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72)
+  }
+
+  /// Smooth physical desk pickup/settle spring for card elevation and expand/collapse.
+  static func lift(_ reduceMotion: Bool) -> Animation? {
+    reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78)
   }
 
   static func surface(_ reduceMotion: Bool) -> Animation? {
-    reduceMotion ? nil : .easeOut(duration: 0.17)
+    reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.82)
   }
 
   static func layout(_ reduceMotion: Bool) -> Animation? {
-    reduceMotion ? nil : .easeOut(duration: 0.19)
+    reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.84)
   }
 
   static func companion(_ reduceMotion: Bool) -> Animation? {
-    reduceMotion ? nil : .easeInOut(duration: 0.20)
+    reduceMotion ? nil : .easeInOut(duration: 0.22)
   }
 
   static func echo(_ reduceMotion: Bool) -> Animation? {
-    reduceMotion ? nil : .easeOut(duration: 0.34)
+    reduceMotion ? nil : .easeOut(duration: 0.42)
   }
 
-  static func surfaceTransition(_ reduceMotion: Bool, offsetY: CGFloat = 5) -> AnyTransition {
+  static func surfaceTransition(_ reduceMotion: Bool, offsetY: CGFloat = 6) -> AnyTransition {
     if reduceMotion { return .opacity }
-    return .opacity.combined(with: .offset(y: offsetY))
+    return .opacity
+      .combined(with: .scale(scale: 0.965, anchor: .center))
+      .combined(with: .offset(y: offsetY))
   }
 
-  /// Cubic ease-out interpolation curve: brisk start, calm settled arrival with zero bounce.
-  static func easeOutCubic(_ t: Double) -> Double {
-    let clamped = min(1, max(0, t))
-    let inv = 1 - clamped
-    return 1 - inv * inv * inv
+  static func cameraEase(_ progress: Double) -> Double {
+    let progress = min(1, max(0, progress))
+    if progress == 0 || progress == 1 { return progress }
+    // Solve x(t), then read y(t) for cubic-bezier(0.22, 1, 0.36, 1).
+    var low = 0.0, high = 1.0
+    for _ in 0..<20 {
+      let t = (low + high) / 2, u = 1 - t
+      let x = 3 * u * u * t * 0.22 + 3 * u * t * t * 0.36 + t * t * t
+      if x < progress { low = t } else { high = t }
+    }
+    return 1 - pow(1 - (low + high) / 2, 3)
+  }
+
+  static func detailOpacity(at zoom: Double) -> Double {
+    let t = min(1, max(0, (zoom - 0.42) / (0.68 - 0.42)))
+    return t * t * (3 - 2 * t)
   }
 }
 
@@ -61,79 +85,135 @@ struct CameraPose: Equatable {
   }
 }
 
-/// Interruptible 60fps camera interpolator for user-initiated canvas jumps (return to origin,
-/// overview toggle, fit-all, directory locate). Any user scroll, pinch, or drag cancels it
-/// synchronously on the main actor so the user always owns the viewport.
+extension CameraPose {
+  func worldCenter(in size: CGSize) -> CGPoint {
+    CGPoint(x: (size.width / 2 - x) / zoom, y: (size.height / 2 - y) / zoom)
+  }
+
+  func worldRect(in size: CGSize) -> CGRect {
+    CGRect(x: -x / zoom, y: -y / zoom, width: size.width / zoom, height: size.height / zoom)
+  }
+
+  static func looking(at center: CGPoint, zoom: Double, in size: CGSize) -> CameraPose {
+    CameraPose(x: size.width / 2 - center.x * zoom, y: size.height / 2 - center.y * zoom, zoom: zoom)
+  }
+}
+
+struct CameraFlight {
+  let from, to: CameraPose
+  let viewport: CGSize
+  var apex: Double? = nil
+
+  var distance: Double {
+    let a = from.worldCenter(in: viewport), b = to.worldCenter(in: viewport)
+    return hypot((a.x - b.x) / max(1, viewport.width), (a.y - b.y) / max(1, viewport.height)) * from.zoom
+  }
+
+  var duration: TimeInterval {
+    min(0.64, max(0.26, 0.26 + 0.13 * distance + 0.075 * abs(log(to.zoom / from.zoom))))
+  }
+
+  func pose(at progress: Double) -> CameraPose {
+    if progress <= 0 { return from }
+    if progress >= 1 { return to }
+    let eased = apex == nil ? AtlasMotion.cameraEase(progress) : progress * progress * (3 - 2 * progress)
+    let a = from.worldCenter(in: viewport), b = to.worldCenter(in: viewport)
+    let center = CGPoint(x: a.x + (b.x - a.x) * eased, y: a.y + (b.y - a.y) * eased)
+    let logZoom: Double
+    if let apex {
+      // Join two parabolas at a common minimum, with zero zoom velocity at the apex.
+      let shoulder = 1 - 2 * progress
+      let edge = progress < 0.5 ? from.zoom : to.zoom
+      logZoom = log(apex) + (log(edge) - log(apex)) * shoulder * shoulder
+    } else {
+      logZoom = log(from.zoom) + log(to.zoom / from.zoom) * eased
+    }
+    return .looking(at: center, zoom: exp(logZoom), in: viewport)
+  }
+
+  var coverage: CGRect {
+    (0...16).reduce(.null) { $0.union(pose(at: Double($1) / 16).worldRect(in: viewport)) }
+  }
+}
+
+/// The link belongs to the canvas window, so its clock follows the active display.
 @MainActor final class CanvasCameraGlide {
-  private var timer: Timer?
+  private final class Target: NSObject {
+    weak var owner: CanvasCameraGlide?
+    @objc @MainActor func frame(_ link: CADisplayLink) { owner?.tick(link) }
+  }
+
+  private let target = Target()
+  private var link: CADisplayLink?
+  private var flight: CameraFlight?
   private var startTime: TimeInterval = 0
-  private var duration: TimeInterval = 0.21
-  private var from = CameraPose(x: 0, y: 0, zoom: 1)
-  private var to = CameraPose(x: 0, y: 0, zoom: 1)
-  private var onStep: ((CameraPose) -> Void)?
+  private var pausedAt: TimeInterval?
+  private var duration: TimeInterval = 0
+  private var onStep: ((CameraPose, Double) -> Void)?
   private var onFinish: (() -> Void)?
+  var presentation: CameraPose?
+  var isRunning: Bool { link != nil }
 
-  var isRunning: Bool { timer != nil }
-
-  func glide(
-    from start: CameraPose,
-    to target: CameraPose,
-    duration: TimeInterval = 0.21,
-    reduceMotion: Bool,
-    step: @escaping (CameraPose) -> Void,
-    finish: (() -> Void)? = nil
-  ) {
+  func glide(_ flight: CameraFlight, in view: NSView?, duration: TimeInterval? = nil,
+             reduceMotion: Bool, step: @escaping (CameraPose, Double) -> Void, finish: (() -> Void)? = nil) {
     cancel()
-    let deltaPos = hypot(target.x - start.x, target.y - start.y)
-    let deltaZoom = abs(target.zoom - start.zoom)
-    if reduceMotion || duration <= 0 || (deltaPos < 2 && deltaZoom < 0.005) {
-      step(target)
+    let duration = duration ?? flight.duration
+    guard !reduceMotion, duration > 0, flight.from != flight.to, let view, view.window?.screen != nil else {
+      step(flight.to, 1)
       finish?()
       return
     }
-    self.from = start
-    self.to = target
+    self.flight = flight
     self.duration = duration
-    self.startTime = ProcessInfo.processInfo.systemUptime
-    self.onStep = step
-    self.onFinish = finish
-
-    let frameTimer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-      Task { @MainActor [weak self] in self?.tick() }
-    }
-    RunLoop.main.add(frameTimer, forMode: .common)
-    timer = frameTimer
+    startTime = CACurrentMediaTime()
+    presentation = flight.from
+    onStep = step
+    onFinish = finish
+    target.owner = self
+    let link = view.displayLink(target: target, selector: #selector(Target.frame(_:)))
+    let limit = Float(view.window?.screen?.maximumFramesPerSecond ?? 60)
+    link.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, limit), maximum: limit, preferred: limit)
+    self.link = link
+    link.add(to: .main, forMode: .common)
   }
 
-  func cancel() {
-    timer?.invalidate()
-    timer = nil
+  /// Hold the current display frame while diagnostics read the content layer.
+  func holdPresentation(_ hold: Bool) {
+    guard let link else { return }
+    if hold, pausedAt == nil {
+      pausedAt = CACurrentMediaTime()
+      link.isPaused = true
+    } else if !hold, let pausedAt {
+      startTime += CACurrentMediaTime() - pausedAt
+      self.pausedAt = nil
+      link.isPaused = false
+    }
+  }
+
+  @discardableResult func cancel() -> CameraPose? {
+    let stopped = presentation
+    link?.invalidate()
+    link = nil
+    flight = nil
+    pausedAt = nil
     onStep = nil
     onFinish = nil
+    presentation = nil
+    return stopped
   }
 
-  /// Pure interpolation step for deterministic testing and frame updates.
-  static func interpolate(from: CameraPose, to: CameraPose, progress: Double) -> CameraPose {
-    let e = AtlasMotion.easeOutCubic(progress)
-    return CameraPose(
-      x: from.x + (to.x - from.x) * e,
-      y: from.y + (to.y - from.y) * e,
-      zoom: from.zoom + (to.zoom - from.zoom) * e
-    )
-  }
-
-  private func tick() {
-    let elapsed = ProcessInfo.processInfo.systemUptime - startTime
-    let progress = min(1, max(0, elapsed / duration))
-    let pose = Self.interpolate(from: from, to: to, progress: progress)
-    let stepHandler = onStep
-    if progress >= 1 {
-      let finishHandler = onFinish
+  private func tick(_ sender: CADisplayLink) {
+    guard let flight else { return }
+    let progress = min(1, max(0, (sender.targetTimestamp - startTime) / duration))
+    let pose = flight.pose(at: progress)
+    presentation = pose
+    if progress == 1 {
+      let step = onStep, finish = onFinish
       cancel()
-      stepHandler?(to)
-      finishHandler?()
+      step?(pose, progress)
+      finish?()
     } else {
-      stepHandler?(pose)
+      onStep?(pose, progress)
     }
   }
 }
@@ -201,7 +281,7 @@ struct AtlasArrivalHalo: ViewModifier {
     content.overlay {
       if active {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-          .strokeBorder(AtlasPalette.gold.opacity(0.88), lineWidth: 2.2)
+          .strokeBorder(AtlasPalette.gold.opacity(0.88), lineWidth: 1.5)
           .shadow(color: AtlasPalette.gold.opacity(0.36), radius: 10)
           .transition(.opacity)
       }
@@ -262,7 +342,7 @@ struct AtlasHomingCompass: View {
     .onHover { hovering = $0 }
     .animation(AtlasMotion.micro(reduceMotion), value: hovering)
     .animation(AtlasMotion.micro(reduceMotion), value: offscreenAngle != nil)
-    .accessibilityLabel(offscreenAngle != nil ? "回到图谱内容方向" : "适合全图")
-    .help(offscreenAngle != nil ? "图谱内容在指针方向 · 点击平滑回到全图 (⌘0)" : "适合全图 (⌘0)")
+    .accessibilityLabel(offscreenAngle != nil ? AtlasL10n.Canvas.回到图谱内容方向 : AtlasL10n.Canvas.适合全图)
+    .help(offscreenAngle != nil ? AtlasL10n.Canvas.图谱内容在指针方向 : AtlasL10n.Canvas.适合全图0)
   }
 }

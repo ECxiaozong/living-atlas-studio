@@ -8,7 +8,7 @@ extension Notification.Name {
 public enum WritingKind: String, Sendable {
   case idea, markdown, question
   public var label: String {
-    switch self { case .idea: return "灵感"; case .markdown: return "Markdown"; case .question: return "问题" }
+    switch self { case .idea: return CoreL10n.Status.灵感; case .markdown: return "Markdown"; case .question: return CoreL10n.Status.问题 }
   }
 }
 
@@ -22,8 +22,15 @@ public struct WritingItem: Identifiable, Equatable, Sendable {
   public var displayTitle: String {
     guard title.isEmpty else { return title }
     let line = (draft ?? "").lazy.drop(while: \.isNewline).prefix(60).prefix(while: { !$0.isNewline })
-    return line.isEmpty ? "未命名" + kind.label : String(line)
+    return line.isEmpty ? CoreL10n.Titles.未命名(kind.label) : String(line)
   }
+}
+
+public struct WritingCardVersion: Sendable {
+  public let label: String
+  public let ordinal: Int?
+  public let followsLatest: Bool
+  public let historical: Bool
 }
 
 public struct WritingVersion: Identifiable, Equatable, Sendable {
@@ -91,7 +98,7 @@ extension AtlasStore {
   /// Version identity without loading document bodies into collapsed canvas cards.
   /// Read one short fragment per canvas entrance from the version that entrance displays.
   public func writingFragments(document: String? = nil) throws -> [String: String] {
-    try database.read { db in
+    try canvasDatabase.read { db in
       var sql = """
         SELECT p.id, substr(coalesce(
           (SELECT b.plain_text FROM document_block b WHERE b.document_version_id =
@@ -103,7 +110,7 @@ extension AtlasStore {
         LEFT JOIN content_node n ON p.content_id=n.id
         LEFT JOIN content_version v ON n.current_version_id=v.id
         LEFT JOIN workspace_settings w ON w.key='view.map.writing.'||p.id
-        WHERE p.view_id='atlas' AND (d.kind='markdown' OR n.id IS NOT NULL)
+        WHERE p.view_id=atlas_canvas_id() AND (d.kind='markdown' OR n.id IS NOT NULL)
         """
       var arguments = StatementArguments()
       if let document { sql += " AND coalesce(d.id,n.id)=?"; arguments = [document] }
@@ -116,7 +123,11 @@ extension AtlasStore {
   }
 
   public func markdownEntranceLabels(document: String? = nil) throws -> [String: String] {
-    try database.read { db in
+    try writingCardVersions(document: document).mapValues(\.label)
+  }
+
+  public func writingCardVersions(document: String? = nil) throws -> [String: WritingCardVersion] {
+    try canvasDatabase.read { db in
       var sql = """
         SELECT p.id, v.ordinal, d.current_version_id, v.id AS version,
           json_extract(w.value_json,'$.pinnedVersion') AS pin, draft.id AS draft,
@@ -127,23 +138,26 @@ extension AtlasStore {
           AND v.document_id=d.id
         LEFT JOIN document_version first ON first.document_id=d.id AND first.ordinal=1
         LEFT JOIN draft ON draft.document_id=d.id
-        WHERE p.view_id='atlas' AND d.kind='markdown' AND d.deleted_at IS NULL
+        WHERE p.view_id=atlas_canvas_id() AND d.kind='markdown' AND d.deleted_at IS NULL
         """
       var args = StatementArguments()
       if let document { sql += " AND d.id=?"; args = [document] }
-      var labels = [String: String]()
+      var labels = [String: WritingCardVersion]()
       for row in try Row.fetchAll(db, sql: sql, arguments: args) {
         let pin: String? = row["pin"], ordinal: Int? = row["ordinal"]
         let label: String
         if let pin {
           let current: String? = row["current_version_id"]
-          label = ordinal.map { (pin == current ? "固定 · v" : "历史 · v") + String($0) } ?? "固定版本不可用"
+          label = ordinal.map { (pin == current ? CoreL10n.Status.固定 : CoreL10n.Status.历史) + String($0) } ?? CoreL10n.Status.无法打开固定版本
         } else {
           let draft: String? = row["draft"]
-          label = ordinal.map { "跟随当前 · v" + String($0) + (draft == nil ? "" : " · 草稿") } ?? "草稿"
+          label = ordinal.map { CoreL10n.Status.最新2(String($0)) + (draft == nil ? "" : CoreL10n.Status.草稿) } ?? CoreL10n.Status.草稿2
         }
         let origin: Int? = row["originOrdinal"]
-        labels[row["id"]] = label + (origin.map { " · 独立副本 · 派生自 v" + String($0) } ?? "")
+        let description = label + (origin.map { CoreL10n.Status.独立副本(String($0)) } ?? "")
+        let current: String? = row["current_version_id"]
+        labels[row["id"]] = WritingCardVersion(label: description, ordinal: ordinal,
+          followsLatest: pin == nil, historical: pin != nil && pin != current)
       }
       return labels
     }
@@ -151,7 +165,7 @@ extension AtlasStore {
 
   /// Start a new Markdown document from the published version displayed at this entrance.
   public func deriveMarkdown(placement: String, at point: CGPoint) throws -> WritingItem {
-    try database.write { db in
+    try canvasDatabase.write { db in
       guard let row = try Row.fetchOne(db, sql: """
         SELECT d.id AS document, v.id AS version, v.ordinal, coalesce(
           (SELECT plain_text FROM document_block WHERE document_version_id=v.id
@@ -159,10 +173,10 @@ extension AtlasStore {
         FROM placement p JOIN document d ON d.id=p.document_id
         LEFT JOIN workspace_settings w ON w.key='view.map.writing.'||p.id
         JOIN document_version v ON v.document_id=d.id AND v.id=coalesce(json_extract(w.value_json,'$.pinnedVersion'),d.current_version_id)
-        WHERE p.id=? AND p.view_id='atlas' AND d.kind='markdown' AND d.deleted_at IS NULL
+        WHERE p.id=? AND p.view_id=atlas_canvas_id() AND d.kind='markdown' AND d.deleted_at IS NULL
           AND (json_extract(w.value_json,'$.pinnedVersion') IS NOT NULL OR NOT EXISTS(SELECT 1 FROM draft WHERE document_id=d.id))
         """, arguments: [placement]) else {
-        throw AtlasStoreError.invalid("请先保存 Markdown 草稿，或选择已保存的版本创建独立副本。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.请先保存Markdown草稿)
       }
       let doc = writingID(), version = writingID(), stamp = writingDate()
       let source: String = row["version"]
@@ -190,7 +204,7 @@ extension AtlasStore {
   }
 
   public func writings() throws -> [WritingItem] {
-    try database.read { db in
+    try canvasDatabase.read { db in
       try Row.fetchAll(
         db, sql: "SELECT * FROM (" + Self.writingRows + ") ORDER BY created_at DESC, id"
       ).map(Self.writingItem)
@@ -202,13 +216,13 @@ extension AtlasStore {
       let row = try Row.fetchOne(
         db, sql: "SELECT * FROM (\(writingRows)) WHERE id=?", arguments: [id])
     else {
-      throw AtlasStoreError.invalid("写作材料已不可用。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.写作材料已无法打开)
     }
     return writingItem(row)
   }
 
   public func createWriting(_ kind: WritingKind, canvasOrigin: CGPoint? = nil, initialText: String = "") throws -> WritingItem {
-    try database.write { db in
+    try canvasDatabase.write { db in
       let id = writingID()
       let stamp = writingDate()
       let isDoc = kind == .markdown
@@ -224,21 +238,23 @@ extension AtlasStore {
         arguments: [writingID(), id, initialText, stamp])
       if let canvasOrigin {
         try Self.placeNewMaterial(db, kind: isDoc ? "document" : "content", target: id, at: canvasOrigin)
+      } else if canvasID != "atlas" {
+        try Self.markSeeded(db, kind: isDoc ? "document" : "content", target: id)
       }
       return try Self.writing(id, db: db)
     }
   }
 
   public func writing(id: String) throws -> WritingItem {
-    try database.read { try Self.writing(id, db: $0) }
+    try canvasDatabase.read { try Self.writing(id, db: $0) }
   }
 
   public func saveWritingDraft(_ item: WritingItem, body: String) throws -> WritingItem {
-    let saved = try database.write { db in
+    let saved = try canvasDatabase.write { db in
       let actual = try Self.writing(item.id, db: db)
       guard actual.currentVersionID == item.currentVersionID, actual.editSerial == item.editSerial
       else {
-        throw AtlasStoreError.invalid("这份草稿或正式版本已在别处修改。请保留当前文字，再重新打开材料。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.这份草稿或正式版本已在别处修改)
       }
       // AppKit supplies an NSString-backed draft. Search its native representation
       // before allocating a normalized copy of the full note.
@@ -271,17 +287,17 @@ extension AtlasStore {
   }
 
   public func markdownVersion(_ id: String, documentID: String) throws -> WritingVersion {
-    try database.read { db in
+    try canvasDatabase.read { db in
       guard let row = try Row.fetchOne(db, sql: """
         SELECT v.ordinal,v.markdown_text,v.renderer_version FROM document_version v JOIN document d ON d.id=v.document_id
         WHERE v.id=? AND d.id=? AND d.kind='markdown' AND d.deleted_at IS NULL
-        """, arguments: [id, documentID]) else { throw AtlasStoreError.invalid("此 Markdown 版本不可用。") }
+        """, arguments: [id, documentID]) else { throw AtlasStoreError.invalid(CoreL10n.Errors.此Markdown版本无法打开) }
       return WritingVersion(id: id, ordinal: row["ordinal"], supportsCallouts: (row["renderer_version"] as String?) == "atlas-markdown-it-2", body: row["markdown_text"])
     }
   }
 
   public func writingVersions(_ item: WritingItem) throws -> [WritingVersion] {
-    try database.read { db in
+    try canvasDatabase.read { db in
       let sql =
         item.kind == .markdown
         ? "SELECT id,ordinal,renderer_version,markdown_text AS body FROM document_version WHERE document_id=? ORDER BY ordinal DESC"
@@ -293,7 +309,7 @@ extension AtlasStore {
   }
 
   public func publishWriting(_ item: WritingItem, blocks: [WrittenBlock]) throws -> WritingItem {
-    let saved = try database.write { db in try Self.publishWriting(item, blocks: blocks, db: db) }
+    let saved = try canvasDatabase.write { db in try Self.publishWriting(item, blocks: blocks, db: db) }
     notifyWritingChange(saved.id)
     return saved
   }
@@ -302,13 +318,30 @@ extension AtlasStore {
     -> WritingItem
   {
     guard let raw = String(data: original, encoding: .utf8) else {
-      throw AtlasStoreError.invalid("该文件不是 UTF-8 Markdown。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.该文件不是UTF8Markdown)
     }
     let body = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(
       of: "\r", with: "\n")
     let asset = try stageAsset(original, mime: "text/markdown")
     let images = try stageMarkdownImages(Set(blocks.flatMap(\.images)), beside: url)
-    return try database.write { db in
+    return try importBoardDocument(from: url, body: body, asset: asset, images: images, blocks: blocks, canvasOrigin: canvasOrigin)
+  }
+
+  public func importBoardDocument(from url: URL, original: Data, document: BoardImportedDocument,
+                                  blocks: [WrittenBlock], canvasOrigin: CGPoint? = nil) throws -> WritingItem {
+    let asset = try stageAsset(original, mime: document.mime)
+    var images = try stageMarkdownImages(Set(blocks.flatMap(\.images)), beside: url)
+    for (ref, image) in document.images {
+      images[ref] = try stageAsset(image.bytes, mime: image.mime)
+    }
+    return try importBoardDocument(from: url, body: document.markdown, asset: asset, images: images,
+      blocks: blocks, canvasOrigin: canvasOrigin)
+  }
+
+  private func importBoardDocument(from url: URL, body: String, asset: StagedAsset,
+                                   images: [String: StagedAsset], blocks: [WrittenBlock],
+                                   canvasOrigin: CGPoint?) throws -> WritingItem {
+    try canvasDatabase.write { db in
       let id = writingID()
       let stamp = writingDate()
       try db.execute(
@@ -319,9 +352,26 @@ extension AtlasStore {
           "INSERT INTO draft(id,owner_kind,document_id,edit_serial,body_text,saved_at) VALUES (?,'document',?,0,?,?)",
         arguments: [writingID(), id, body, stamp])
       if let canvasOrigin { try Self.placeNewMaterial(db, kind: "document", target: id, at: canvasOrigin) }
+      else if canvasID != "atlas" { try Self.markSeeded(db, kind: "document", target: id) }
       return try Self.publishWriting(
-        Self.writing(id, db: db), blocks: blocks, db: db, original: asset, incoming: images)
+        Self.writing(id, db: db), blocks: blocks, db: db, original: asset, incoming: images, filename: url.lastPathComponent)
     }
+  }
+
+  static func createAgentBoardSource(_ body: String, title: String, db: Database, images: [String: StagedAsset] = [:]) throws -> BoardSource {
+    let id = writingID(), now = writingDate()
+    try db.execute(sql: "INSERT INTO document(id,kind,title,source_only,created_at) VALUES (?,'markdown',?,1,?)",
+      arguments: [id, title, now])
+    try db.execute(sql: "INSERT INTO draft(id,owner_kind,document_id,edit_serial,body_text,saved_at) VALUES (?,'document',?,0,?,?)",
+      arguments: [writingID(), id, body, now])
+    let version = try publishWriting(writing(id, db: db),
+      blocks: [.init(kind: "paragraph", start: 0, end: body.unicodeScalars.count, text: body)],
+      db: db, incoming: images, actor: "cli", filename: title)
+    guard let head = version.currentVersionID else { throw AtlasStoreError.invalid(CoreL10n.Errors.回来源文档未保存) }
+    try db.execute(sql: "UPDATE document SET title=? WHERE id=?", arguments: [title, id])
+    try db.execute(sql: "INSERT INTO index_outbox(entity_kind,entity_id,version_id,operation,created_at) VALUES ('document',?,?,'upsert',?)",
+      arguments: [id, head, now])
+    return .init(id: id, version: head, title: title, body: body, images: images.mapValues(\.hash))
   }
 
   func createAgentIdea(_ body: String, db: Database) throws -> WritingItem {
@@ -337,7 +387,6 @@ extension AtlasStore {
       Self.writing(id, db: db),
       blocks: [.init(kind: "paragraph", start: 0, end: body.unicodeScalars.count, text: body)],
       db: db, actor: "cli")
-    try db.execute(sql: "INSERT OR IGNORE INTO canvas_view(id,title) VALUES ('atlas','图谱')")
     var entries = try Self.mapEntries(db)
     try Self.seedEntry(
       db, id: "map.content." + id, kind: "content", target: id, parent: nil, entries: &entries)
@@ -350,19 +399,19 @@ extension AtlasStore {
 
   private static func publishWriting(
     _ item: WritingItem, blocks: [WrittenBlock], db: Database, original: StagedAsset? = nil,
-    incoming: [String: StagedAsset] = [:], actor: String = "user"
+    incoming: [String: StagedAsset] = [:], actor: String = "user", filename: String? = nil
   ) throws -> WritingItem {
     let actual = try Self.writing(item.id, db: db)
     guard actual.currentVersionID == item.currentVersionID, actual.editSerial == item.editSerial,
       let body = actual.draft, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     else {
-      throw AtlasStoreError.invalid("草稿为空或已改变，请重新检查后保存版本。")
+      throw AtlasStoreError.invalid(CoreL10n.Errors.草稿为空或已改变)
     }
     let length = body.unicodeScalars.count
     var previousEnd = 0
     for block in blocks {
       guard block.start >= previousEnd, block.end > block.start, block.end <= length else {
-        throw AtlasStoreError.invalid("Markdown 块范围与当前草稿不一致。")
+        throw AtlasStoreError.invalid(CoreL10n.Errors.Markdown块范围与当前草稿不一致)
       }
       previousEnd = block.end
     }
@@ -388,7 +437,11 @@ extension AtlasStore {
         }
       }
       for asset in incoming.values { try asset.register(db) }
-      let metadata = try writingJSON(["image_aliases": images])
+      var sourceInfo: [String: Any] = ["image_aliases": images]
+      if let originalName = try filename ?? actual.currentVersionID.flatMap({ version in
+        try String.fetchOne(db, sql: "SELECT json_extract(source_metadata_json,'$.original_filename') FROM document_version WHERE id=?", arguments: [version])
+      }) { sourceInfo["original_filename"] = originalName }
+      let metadata = String(decoding: try JSONSerialization.data(withJSONObject: sourceInfo, options: [.sortedKeys]), as: UTF8.self)
       try db.execute(
         sql: """
           INSERT INTO document_version(id,document_id,ordinal,markdown_text,plain_text,text_sha256,renderer_version,original_asset_sha256,source_metadata_json,created_at)

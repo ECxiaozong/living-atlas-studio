@@ -1,4 +1,5 @@
 import AtlasCore
+import Combine
 import PDFKit
 import SwiftUI
 import WebKit
@@ -6,6 +7,28 @@ import WebKit
 final class QuestionText: AtlasTypingTextView {
   private let draftUndo = UndoManager()
   override var undoManager: UndoManager? { draftUndo }
+  var gainedFocus: (() -> Void)?
+  var blur: (() -> Void)?
+  override func becomeFirstResponder() -> Bool {
+    let accepted = super.becomeFirstResponder()
+    if accepted { gainedFocus?() }
+    return accepted
+  }
+  override func resignFirstResponder() -> Bool {
+    let accepted = super.resignFirstResponder()
+    if accepted { blur?() }
+    return accepted
+  }
+  var sidebarPrompt: String? {
+    didSet { if oldValue != sidebarPrompt { needsDisplay = true } }
+  }
+  override func draw(_ dirtyRect: NSRect) {
+    super.draw(dirtyRect)
+    guard let sidebarPrompt, string.isEmpty, !hasMarkedText(), let font else { return }
+    (sidebarPrompt as NSString).draw(at: textContainerOrigin, withAttributes: [
+      .font: font, .foregroundColor: NSColor(AtlasPalette.umber).withAlphaComponent(0.78)
+    ])
+  }
   var submit: (() -> Void)?
   var afterComposition: ((String) -> Void)?
   private func finishPendingAction() {
@@ -66,10 +89,16 @@ final class QuestionText: AtlasTypingTextView {
   }
 
   override func keyDown(with event: NSEvent) {
-    if event.keyCode == 36, event.modifierFlags.contains(.command), !hasMarkedText() {
-      submit?()
-    } else {
-      super.keyDown(with: event)
+    guard sidebarPrompt != nil else {
+      if event.keyCode == 36, event.modifierFlags.contains(.command), !hasMarkedText() { submit?() }
+      else { super.keyDown(with: event) }
+      return
+    }
+    guard [36, 76].contains(event.keyCode), !hasMarkedText() else { super.keyDown(with: event); return }
+    switch event.modifierFlags.intersection([.command, .option, .shift, .control]) {
+    case [], .command: submit?()
+    case .shift: insertNewline(nil)
+    default: super.keyDown(with: event)
     }
   }
 }
@@ -78,10 +107,16 @@ struct Composer: NSViewRepresentable {
   @AppStorage("writing.smoothCaret") private var smoothCaret = true
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var value: String
+  var sidebarPrompt: String?
+  var onFocus: (() -> Void)?
   var focusRequest: UUID? = nil
+  var blur: (() -> Void)?
   var changed: (String) -> Void
   var send: () -> Void
-  init(value: String, focusRequest: UUID? = nil, changed: @escaping (String) -> Void, send: @escaping () -> Void) {
+  init(value: String, focusRequest: UUID? = nil, blur: (() -> Void)? = nil, sidebarPrompt: String? = nil, onFocus: (() -> Void)? = nil, changed: @escaping (String) -> Void, send: @escaping () -> Void) {
+    self.sidebarPrompt = sidebarPrompt
+    self.onFocus = onFocus
+    self.blur = blur
     self.value = value
     self.focusRequest = focusRequest
     self.changed = changed
@@ -110,19 +145,36 @@ struct Composer: NSViewRepresentable {
     field.allowsUndo = true
     field.drawsBackground = false
     field.textColor = AtlasTheme.current.nativeColor(.ink) ?? NSColor(calibratedRed: 0.145, green: 0.173, blue: 0.192, alpha: 1)
+    field.insertionPointColor = NSColor(calibratedRed: 0.145, green: 0.329, blue: 0.431, alpha: 1)
     field.textContainerInset = NSSize(width: 8, height: 8)
     field.isVerticallyResizable = true
     field.isHorizontallyResizable = false
     field.autoresizingMask = [.width]
     field.textContainer?.widthTracksTextView = true
-    field.setAccessibilityLabel("输入问题")
+    field.setAccessibilityLabel(AtlasL10n.Library.输入问题)
+    if let sidebarPrompt {
+      field.font = .systemFont(ofSize: 14)
+      field.sidebarPrompt = sidebarPrompt
+      field.textContainerInset = .zero
+      field.textContainer?.lineFragmentPadding = 0
+      field.setAccessibilityLabel(sidebarPrompt)
+      field.identifier = .init("assistant.input")
+      out.scrollerStyle = .overlay
+      out.autohidesScrollers = true
+    }
     out.documentView = field
     return out
   }
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     guard let view = scroll.documentView as? QuestionText else { return }
     context.coordinator.changed = changed
+    view.gainedFocus = onFocus
+    if let sidebarPrompt {
+      view.sidebarPrompt = sidebarPrompt
+      view.setAccessibilityLabel(sidebarPrompt)
+    }
     view.smoothTyping = smoothCaret && !reduceMotion
+    view.blur = blur
     view.submit = send
     if !view.hasMarkedText(), view.string != value { view.string = value }
     view.requestFocus(focusRequest)
@@ -130,6 +182,9 @@ struct Composer: NSViewRepresentable {
   static func dismantleNSView(_ scroll: NSScrollView, coordinator: Delegate) {
     coordinator.changed = nil
     guard let field = scroll.documentView as? QuestionText else { return }
+    field.blur?()
+    field.gainedFocus = nil
+    field.blur = nil
     field.requestFocus(nil)
     field.afterComposition = nil
     field.submit = nil
@@ -238,13 +293,20 @@ struct DocumentReader: NSViewRepresentable {
     private var widthFitPending = false
 
     func scheduleWidthFit() {
-      guard scaleMode == .fitWidth, !restoring, !widthFitPending else { return }
+      // A newly mounted canvas reader can receive its first nonzero width after open().
+      let needsCanvasFit = placementID != nil && scaleMode == .automatic
+      guard needsCanvasFit || scaleMode == .fitWidth, !restoring, !widthFitPending else { return }
       widthFitPending = true
       // PDFKit may lay out several intermediate widths within one AppKit update.
       DispatchQueue.main.async { [weak self] in
         guard let self else { return }
         self.widthFitPending = false
-        if let view = self.view { self.zoom(in: view, forResize: true) }
+        guard let view = self.view, !self.restoring else { return }
+        if self.placementID != nil, self.scaleMode == .automatic, let doc = view.document {
+          self.fitCanvasBook(in: view, document: doc)
+        } else {
+          self.zoom(in: view, forResize: true)
+        }
       }
     }
 
@@ -287,15 +349,28 @@ struct DocumentReader: NSViewRepresentable {
         scaleMode = .fixed
         setScale(view.scaleFactor / 1.25, in: view)
       case .fitWidth:
-        scaleMode = .fitWidth
+        scaleMode = placementID == nil ? .fitWidth : .fixed
         setScale(fitScale(in: view, page: page), in: view, layoutImmediately: !forResize)
       }
       if let position { view.go(to: PDFDestination(page: page, at: position)) }
       scheduleSave()
     }
 
+    func fitCanvasBook(in view: PDFView, document: PDFDocument, page index: Int = 0) {
+      guard view.bounds.width > 1, let page = document.page(at: index) ?? document.page(at: 0) else {
+        scaleMode = .automatic
+        return
+      }
+      scaleMode = .fixed
+      setScale(fitScale(in: view, page: page), in: view)
+    }
+
     func restoreScale(_ place: PDFReadingPlace, in view: PDFView, document: PDFDocument) {
       scaleMode = place.scaleMode ?? .automatic
+      if placementID != nil, scaleMode != .fixed || place.scale == nil {
+        fitCanvasBook(in: view, document: document, page: place.page)
+        return
+      }
       switch scaleMode {
       case .automatic: view.autoScales = true
       case .fixed: if let scale = place.scale { setScale(scale, in: view) }
@@ -345,10 +420,21 @@ struct DocumentReader: NSViewRepresentable {
       guard remembersPlace, !restoring, let view, let doc = view.document, let target = view.currentDestination,
         let page = target.page, !version.isEmpty, let store
       else { return }
-      let index = doc.index(for: page)
-      guard index != NSNotFound, target.point.x.isFinite, target.point.y.isFinite else { return }
+      var readingPage = page
+      var point = target.point
+      // In continuous mode the top-left destination can still be on the preceding
+      // page when PDFKit considers the following page current. A taller folio header
+      // or a layout pass can move that point across the inter-page gap.
+      if let visiblePage = view.currentPage, visiblePage !== page {
+        readingPage = visiblePage
+        point = view.convert(view.convert(point, from: page), to: visiblePage)
+        let bounds = visiblePage.bounds(for: view.displayBox)
+        point.y = min(bounds.maxY, max(bounds.minY, point.y))
+      }
+      let index = doc.index(for: readingPage)
+      guard index != NSNotFound, point.x.isFinite, point.y.isFinite else { return }
       let place = PDFReadingPlace(
-        page: index, x: target.point.x, y: target.point.y, selection: selection,
+        page: index, x: point.x, y: point.y, selection: selection,
         navigation: appliedRequest, scaleMode: scaleMode,
         scale: scaleMode == .fixed ? view.scaleFactor : nil)
       guard place != lastSaved else { return }
@@ -412,6 +498,9 @@ struct DocumentReader: NSViewRepresentable {
 
     // PDFKit can replace its internal scroll view after mounting a document.
     // Resolve the owner when the live gesture arrives.
+    @objc func scaleChanged() {
+      if scaleMode == .fixed { scheduleSave() }
+    }
     @objc func liveMagnification(_ note: Notification) {
       guard let scroll = note.object as? NSScrollView, let view,
         scroll === view.documentView?.enclosingScrollView else { return }
@@ -461,11 +550,11 @@ struct DocumentReader: NSViewRepresentable {
       }catch {
         view.document=nil;restoring=false;failure?(error.localizedDescription);return
       }
-      view.autoScales = true
+      view.autoScales = placementID == nil
       guard let doc = view.document else {
         restoring = false
         selected?(nil)
-        failure?("无法打开这份 PDF 的原件。")
+        failure?(AtlasL10n.Library.无法打开这份PDF的原件)
         return
       }
       do { lastSaved = remembersPlace ? try store?.readViewState(PDFReadingPlace.self, key: placeKey) : nil } catch
@@ -480,6 +569,7 @@ struct DocumentReader: NSViewRepresentable {
           self.selected?(self.selection)
         }
         if let place = self.lastSaved { self.restoreScale(place, in: view, document: doc) }
+        else if placementID != nil { self.fitCanvasBook(in: view, document: doc) }
         self.paint(in: view, document: doc)
         defer { self.zoom(in: view) }
         if let anchor = self.requestedAnchor, anchor.versionID == self.version,
@@ -515,10 +605,12 @@ struct DocumentReader: NSViewRepresentable {
   func makeCoordinator() -> Coordinator { Coordinator() }
   func makeNSView(context: Context) -> PDFView {
     let view = context.environment.canvasReaderFactory.pdf()
+    context.environment.canvasTextCoordinates?.register(view, at: placementID)
+    view.clipsToBounds = true
     view.setAccessibilityIdentifier("canvas.reader.pdf")
     let coordinator = context.coordinator
     view.widthChanged = { [weak coordinator] in coordinator?.scheduleWidthFit() }
-    view.autoScales = true
+    view.autoScales = placementID == nil
     view.displayMode = .singlePageContinuous
     view.displaysPageBreaks = true
     view.backgroundColor = NSColor(
@@ -534,7 +626,9 @@ struct DocumentReader: NSViewRepresentable {
       NotificationCenter.default.addObserver(coordinator, selector: #selector(Coordinator.liveMagnification(_:)),
         name: name, object: nil)
     }
-    view.setAccessibilityLabel("PDF 阅读区")
+    NotificationCenter.default.addObserver(coordinator, selector: #selector(Coordinator.scaleChanged),
+      name: .PDFViewScaleChanged, object: view)
+    view.setAccessibilityLabel(AtlasL10n.Library.PDF阅读区)
     context.coordinator.view = view
     NotificationCenter.default.addObserver(
       context.coordinator, selector: #selector(Coordinator.selectionChanged),
@@ -608,6 +702,7 @@ extension Notification.Name {
 struct AnswerReader: NSViewRepresentable {
   let text: String
   var streaming = false
+  var stream: CurrentValueSubject<String, Never>?
   var zoom:Double = 1
   var reading: CanvasAnswerReading?
   var measured: ((Double) -> Void)?
@@ -619,25 +714,17 @@ struct AnswerReader: NSViewRepresentable {
   var onSelectText: (() -> Void)?
   var selectedSource: ((String,NSRange?,CGPoint?) -> Void)?
 
-  final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+  final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler, CanvasWebScroller {
     var measured: ((Double) -> Void)?
     var onSelectText: (() -> Void)?
     var selectedSource: ((String,NSRange?,CGPoint?) -> Void)?
     var naturalCanvasHeight = false
     var onReaderScroll: (() -> Void)?
     var renderedWheelMode: Int?
-    private(set) var wheelLayoutReady = false
-    private var scrollAbove = false, scrollBelow = false
-    private struct HorizontalArea { let bounds: CGRect; let left, right: Bool }
-    private var horizontalScrollAreas: [HorizontalArea] = []
-
-    func scrollsInside(_ web: WKWebView, at windowPoint: CGPoint, dx: CGFloat, dy: CGFloat) -> Bool {
-      guard canvasWheelEnabled, wheelLayoutReady else { return true }
-      if abs(dx) <= abs(dy) { return dy < 0 ? scrollBelow : scrollAbove }
-      let local = web.convert(windowPoint, from: nil)
-      let y = web.isFlipped ? local.y - web.bounds.minY : web.bounds.maxY - local.y
-      let css = CGPoint(x: (local.x - web.bounds.minX) / web.pageZoom, y: y / web.pageZoom)
-      return horizontalScrollAreas.contains { $0.bounds.contains(css) && (dx < 0 ? $0.right : $0.left) }
+    var wheelBounds = CanvasWebWheelBounds()
+    var wheelLayoutReady: Bool { wheelBounds.ready }
+    func scrollsInside(_ web: WKWebView, at point: CGPoint, dx: CGFloat, dy: CGFloat) -> Bool {
+      wheelBounds.scrollsInside(web, at: point, dx: dx, dy: dy)
     }
     var canvasWheelEnabled = false
     var onInteraction: ((Bool) -> Void)?
@@ -685,17 +772,8 @@ struct AnswerReader: NSViewRepresentable {
         return
       }
       if message.name == "atlasPan", message.body as? String == "reader-scroll" { onReaderScroll?(); return }
-      if message.name == "atlasPan", let layout = message.body as? [String: Any],
-         let above = layout["above"] as? Bool, let below = layout["below"] as? Bool,
-         let rows = layout["horizontal"] as? [[Double]] {
-        scrollAbove = above
-        scrollBelow = below
-        horizontalScrollAreas = rows.compactMap { row in
-          guard row.count == 6, row.allSatisfy(\.isFinite) else { return nil }
-          return HorizontalArea(bounds: CGRect(x: row[0], y: row[1], width: row[2], height: row[3]),
-                                left: row[4] != 0, right: row[5] != 0)
-        }
-        wheelLayoutReady = true
+      if message.name == "atlasPan", canvasWheelEnabled {
+        wheelBounds.update(message.body)
         return
       }
       if message.name == "atlasHeight",let height=message.body as? Double,height.isFinite,height>=0 {
@@ -716,12 +794,26 @@ struct AnswerReader: NSViewRepresentable {
     var collecting = false
     var renderedCollecting: Bool?
     var streaming = false
+    weak var stream: CurrentValueSubject<String, Never>?
+    var streamObservation: AnyCancellable?
+
+    func observe(_ next: CurrentValueSubject<String, Never>?, in web: WKWebView) {
+      guard stream !== next else { return }
+      stream = next
+      streamObservation = next?.sink { [weak self, weak web] value in
+        guard let self, let web else { return }
+        self.latest = value
+        self.display(in: web)
+      }
+    }
     var latest = ""
     var rendered: String?
     var renderedNatural: Bool?
     var renderedStreaming: Bool?
     var ready = false
     var rendering = false
+    var supportsAppend = false
+    var mermaidAttempted = false
 
     func display(in view: WKWebView) {
       let natural = naturalCanvasHeight
@@ -731,14 +823,28 @@ struct AnswerReader: NSViewRepresentable {
       guard ready, !rendering, rendered != latest || renderedNatural != natural || renderedWheelMode != wheelMode || renderedStreaming != live || renderedCollecting != picking else { return }
       let value = latest
       rendering = true
+      let expectedNavigation = navigation
+      if !mermaidAttempted, AnswerMarkdown.hasMermaid(value) {
+        mermaidAttempted = true
+        view.evaluateJavaScript(AnswerMarkdown.mermaidScript, in: nil, in: .defaultClient) { [weak self, weak view] _ in
+          guard let self, let view, self.ready, self.navigation === expectedNavigation else { return }
+          self.rendering = false
+          self.display(in: view)
+        }
+        return
+      }
       var args: [String: Any] = ["value": value, "streaming": live, "natural": natural, "picking": picking, "wheelMode": wheelMode,
         "place": NSNull()]
       if rendered == nil, let place, let data = try? JSONEncoder().encode(place) {
         args["place"] = try? JSONSerialization.jsonObject(with: data)
       }
-      let expectedNavigation = navigation
+      var script = "window.renderAnswer(value, streaming, natural, picking, place, wheelMode)"
+      if live, supportsAppend, let rendered, value.utf8.count > rendered.utf8.count, value.utf8.starts(with: rendered.utf8) {
+        args["value"] = String(decoding: value.utf8.dropFirst(rendered.utf8.count), as: UTF8.self)
+        script = "window.appendAnswer(value, streaming, natural, picking, place, wheelMode)"
+      }
       view.callAsyncJavaScript(
-        "window.renderAnswer(value, streaming, natural, picking, place, wheelMode)", arguments: args, in: nil, in: .defaultClient
+        script, arguments: args, in: nil, in: .defaultClient
       ) { [weak self, weak view] result in
         guard let self, let view, self.ready, self.navigation === expectedNavigation else { return }
         self.rendering = false
@@ -747,8 +853,9 @@ struct AnswerReader: NSViewRepresentable {
         self.renderedWheelMode = wheelMode
         self.renderedStreaming = live
         switch result {
-        case .success: self.rendered = value
+        case .success: self.supportsAppend = true; self.rendered = value
         case .failure:
+          self.supportsAppend = false
           // Keep a readable, inert answer if the isolated script fails.
           view.callAsyncJavaScript(
             "document.getElementById('answer').textContent=value", arguments: ["value": value],
@@ -773,7 +880,8 @@ struct AnswerReader: NSViewRepresentable {
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
       ready = false
-      wheelLayoutReady = false
+      mermaidAttempted = false
+      wheelBounds = CanvasWebWheelBounds()
       rendering = false
       rendered = nil
       navigation = webView.loadHTMLString(AnswerMarkdown.document, baseURL: nil)
@@ -812,6 +920,8 @@ struct AnswerReader: NSViewRepresentable {
         source: AnswerMarkdown.install,
         injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
     let view = context.environment.canvasReaderFactory.web(config)
+    context.environment.canvasTextCoordinates?.register(view, at: reading?.placementID)
+    view.clipsToBounds = true
     view.setAccessibilityIdentifier("canvas.reader.web")
     context.environment.canvasTextCoordinates?.installPinch(on: view)
     view.navigationDelegate = context.coordinator
@@ -826,15 +936,20 @@ struct AnswerReader: NSViewRepresentable {
     context.coordinator.onSelectText = onSelectText
     context.coordinator.naturalCanvasHeight = naturalCanvasHeight
     context.coordinator.onReaderScroll = onReaderScroll
+    if context.coordinator.canvasWheelEnabled && !canvasWheelEnabled {
+      context.coordinator.wheelBounds = CanvasWebWheelBounds()
+    }
     context.coordinator.canvasWheelEnabled = canvasWheelEnabled
     context.coordinator.measured=measured
     context.coordinator.selectedSource=selectedSource
     context.coordinator.streaming = streaming
-    context.coordinator.latest = text
+    context.coordinator.latest = stream?.value ?? text
+    context.coordinator.observe(stream, in: view)
     context.coordinator.display(in: view)
   }
   static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
     coordinator.flush()
+    coordinator.streamObservation = nil
     coordinator.reading = nil
     NotificationCenter.default.removeObserver(coordinator)
     coordinator.navigation = nil
@@ -849,6 +964,7 @@ struct AnswerReader: NSViewRepresentable {
       controller.removeScriptMessageHandler(forName: name, contentWorld: .defaultClient)
     }
     view.navigationDelegate = nil
+    view.stopLoading()
   }
 
 }
