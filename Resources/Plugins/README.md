@@ -1,6 +1,9 @@
 # Living Atlas 扩展与插件开发指南
 
-Living Atlas 提供两种零侵入扩展方式：**标准 MCP Server（`atlas mcp`）** 与 **本地命令插件（`~/.living-atlas/plugins/`）**。
+Living Atlas 提供三种零侵入扩展方式：
+1. **标准 MCP Server（`atlas mcp`）** — 供外部 Coding Agent / IDE 直连画板；
+2. **本地命令插件（`~/.living-atlas/plugins/`）** — 自动出现在 `⌘K` 命令面板；
+3. **交互式画板插件（Widget Plugin v1 / `atlas-widget-v1`）** — 在画板卡片上以「高清静态预览图 + 点击懒加载 WKWebView 交互舞台」运行任意本地 Web 微应用，并支持双向文件回写与自动刷新画板缩略图。
 
 ---
 
@@ -25,29 +28,143 @@ Living Atlas 提供两种零侵入扩展方式：**标准 MCP Server（`atlas mc
 
 ---
 
-## 2. 本地命令插件（自动出现在 `⌘K` 命令面板）
+## 2. 本地插件目录与 Manifest v2
 
-在 `~/.living-atlas/plugins/<你的插件目录>/` 下放入 `manifest.json` 和可执行脚本（Python / Shell / Node / 编译二进制均可）：
+所有本地插件统一放在 `~/.living-atlas/plugins/<plugin-id>/`（**支持符号链接**，开发期可直接 `ln -s /path/to/your-plugin ~/.living-atlas/plugins/<plugin-id>`）。
+
+每个插件根目录包含一份 `manifest.json`（向后兼容旧版纯命令插件，支持仅命令、仅交互 Widget、或两者兼具）：
 
 ```json
 {
-  "id": "my-custom-tool",
-  "name": "我的自定义画板插件",
+  "schemaVersion": 2,
+  "id": "my-interactive-widget",
+  "name": "我的交互插件",
+  "version": "1.0.0",
   "description": "一句话说明插件用途",
+  "icon": "gamecontroller",
   "command": "run.py",
   "args": [],
-  "icon": "puzzlepiece.extension",
   "keywords": "custom 插件",
-  "timeoutSeconds": 15
+  "timeoutSeconds": 15,
+  "widget": {
+    "entry": "web/index.html",
+    "actionLabel": "试玩 / 编辑",
+    "devUrl": "http://127.0.0.1:8130",
+    "allowFileBridge": true,
+    "defaultWidth": 1040,
+    "defaultHeight": 720,
+    "inline": {
+      "supported": true,
+      "actionLabel": "直接试玩",
+      "minWidth": 360,
+      "minHeight": 220
+    }
+  }
 }
 ```
 
-### 运行时自动注入的环境变量
+- **安全边界**：`command` 与 `widget.entry` 解析后必须严格位于该插件解析后的根目录之内；`devUrl` 仅允许 `http://127.0.0.1` 或 `http://localhost`。
+- 可在 **设置 → 外部 Agent 与 CLI** 一键安装官方零依赖示例命令插件与示例交互插件（`sample-grid-widget`）。
+
+---
+
+## 3. 交互式画板插件（`atlas-widget-v1`）
+
+### 3.1 在画板卡片中声明
+
+任何普通卡片正文（或通过 `atlas board create / sync` 从 Markdown 导入）只需包含一张可选的静态预览图 + 一个 ```` ```atlas-widget ```` 键值块：
+
+````markdown
+![首关悬崖预览](assets/room_02_cliff.png)
+
+```atlas-widget
+plugin: example-level-editor
+action: 试跳这个房间
+file: /Users/you/project/level.scene.json
+room: room_02_cliff
+mode: play
+```
+````
+
+- 画布平时**仅渲染静态预览图 + 底部暖纸插件动作条**（零常驻 WebView 内存占用，PDF / PNG / HTML / Markdown 导出天然无损，原始代码块自动隐藏）；
+- 同事未安装该插件时，自动优雅降级为静态预览图 + 只读提示；
+- 保留键：`plugin`、`action`、`title`、`file`、`dev_url`；其余任意键值（如 `room`、`mode`）自动收入 `params` 透传给插件。
+
+### 3.2 内置沙箱托管 `atlas-plugin://<plugin-id>/`
+
+Living Atlas 通过自定义 `WKURLSchemeHandler` 直接托管插件目录内的静态文件（无需手动启动 `http.server`）：
+- 严格校验相对路径防穿越，返回 `Cache-Control: no-store`（修改代码后点「重新加载」立即可见）；
+- 完整返回标准 MIME Type：`.html`、`.js`/`.mjs`（`application/javascript; charset=utf-8`，原生支持 ES Modules）、`.css`、`.json`、`.png`/`.jpg`/`.webp`/`.svg`、`.woff2`/`.ttf`、`.wasm`、`.mp3`/`.wav`/`.ogg`；
+- 如插件配置了 `devUrl`，舞台顶栏支持一键切换到本地开发端口热重载。
+
+### 3.3 双向协议（`atlas-widget-v1`）
+
+Living Atlas 在文档启动前（`atDocumentStart`）自动注入 `window.LivingAtlasWidget`：
+
+- `window.LivingAtlasWidget.send(payload)`：插件向 Host 发消息；
+- `window.LivingAtlasWidget.onMessage(fn)`：注册回调（Host 派发消息时也会同步触发 `window.postMessage(payload, '*')`，双通道兼容）。
+
+#### 1) 握手与初始化（防竞态）
+插件初始化完成后主动发送 `ready`：
+```js
+window.LivingAtlasWidget.send({ protocol: 'atlas-widget-v1', type: 'ready' });
+```
+Host 收到后立即回发 `init`：
+```json
+{
+  "protocol": "atlas-widget-v1",
+  "type": "init",
+  "pluginId": "example-level-editor",
+  "cardId": "...",
+  "presentation": "sheet",
+  "params": { "room": "room_02_cliff", "mode": "play" },
+  "file": { "path": "/abs/path/to/file.json", "content": "<原文件 UTF-8 字符串>" },
+  "theme": "light",
+  "hostTheme": {
+    "appearance": "light",
+    "canvasBg": "#F7F3E8",
+    "surfaceBg": "#FAF6ED",
+    "ink": "#252C31",
+    "accent": "#2A4C5D",
+    "brass": "#B5966A",
+    "fontFamily": "..."
+  },
+  "marks": [{ "id": "...", "kind": "risk", "text": "跳跃距离偏极限", "resolved": false }]
+}
+```
+
+#### 2) 保存回写、多卡缩略图同步、消除批注与跨卡高亮
+插件保存时发送 `save`：
+```js
+window.LivingAtlasWidget.send({
+  protocol: 'atlas-widget-v1',
+  type: 'save',
+  content: JSON.stringify(project, null, 2), // 字符串或 JSON 对象；仅在 allowFileBridge=true 且卡片绑定 file 时原子回写
+  thumbnailDataUrl: 'data:image/png;base64,...', // 可选：自动更新当前卡片静态预览图
+  thumbnailsByKey: { room_01_mouth: 'data:image/png;base64,...', world: 'data:image/png;base64,...' }, // 可选（兼容别名 thumbnailsByRoom）：单事务批量刷新绑定同一 file 的多张卡片缩略图
+  params: { room: 'room_02_cliff', mode: 'edit' } // 可选：无损更新卡片 atlas-widget 块参数
+});
+```
+Host 落盘并刷新画布后回发 `{ protocol: 'atlas-widget-v1', type: 'saved', ok: true }`。
+
+- **消除画板批注红点**：`window.LivingAtlasWidget.send({ protocol: 'atlas-widget-v1', type: 'resolveMark', markId, resolution: '已加宽平台' })` → Host 同步标记解决并回发 `{ type: 'markResolved', markId, ok: true }`。
+- **跨卡脉冲高亮**：`window.LivingAtlasWidget.send({ protocol: 'atlas-widget-v1', type: 'focusTarget', match: { room: 'room_02_cliff' } })`（兼容别名 `{ type: 'roomChanged', room: 'room_02_cliff' }`）。
+- **CLI / MCP 现场呼起**：`atlas widget open --card <id-or-room-or-title> [--mode play|edit]`（MCP 工具：`open_widget`），可直接平滑定位到对应卡片并打开交互舞台。
+
+#### 3) 轻提示
+```js
+window.LivingAtlasWidget.send({ protocol: 'atlas-widget-v1', type: 'notify', message: '关卡校验通过' });
+```
+
+---
+
+## 4. 本地命令插件环境变量（`⌘K`）
+
+命令插件执行时，Living Atlas 自动注入：
 - `LIVING_ATLAS_WORKSPACE_ID`：当前图谱 ID
 - `LIVING_ATLAS_WORKSPACE_DIR`：当前图谱本地路径
 - `LIVING_ATLAS_CANVAS_ID`：当前画板 ID
 - `LIVING_ATLAS_SELECTED_CARDS`：当前选中卡片 ID（逗号分隔）
 - `LIVING_ATLAS_ATLAS_CLI`：可直接调用的 `atlas` CLI 路径
 
-### 返回结果
-插件向 `stdout` 输出 `{"message": "提示文案"}`（或普通文本），Living Atlas 会在画布底部以轻提示展示结果；插件脚本可直接调用 `$LIVING_ATLAS_ATLAS_CLI` 对画板执行读写、排版、快照与导出。
+向 `stdout` 输出 `{"message": "提示文案"}`（或普通文本）即可在画布底部展示轻提示。

@@ -3,24 +3,40 @@ import AtlasCore
 import QuartzCore
 import SwiftUI
 
-/// Flatten each group separately so a moving camera can composite the papers without
-/// mounting or laying them out again. Editing always uses the live card hierarchy.
+/// Flatten each group into native-Retina GPU tiles so a moving camera can composite
+/// dense boards smoothly without ever downsampling text below screen sharpness.
+/// Editing and close-up zoom (>105%) always use the crisp live card hierarchy.
 @MainActor @Observable final class BoardNavigationTiles {
   struct Tile: Identifiable {
     let id: String
+    let groupID: String
     let frame: CGRect
     let image: CGImage
+    let scale: CGFloat
     let compactAtDistance: Bool
   }
 
+  /// Max logical chunk size per GPU tile (2048pt * 2x Retina = 4096px, well within Metal limits).
+  static let maxChunkWorldSize: CGFloat = 2048
+  /// Generous pixel budget (~96M px ≈ 384MB VRAM) so large 100+ card Retina boards stay razor-sharp.
+  static let maxTotalPixels: CGFloat = 96_000_000
+
   private(set) var tiles: [Tile] = []
+  private(set) var rasterScale: CGFloat = 2
   private var groupBounds: [String: CGRect] = [:]
   private var preparedGroups = Set<String>()
   private var generation = UUID()
-  var isComplete: Bool { !tiles.isEmpty && tiles.count == groupBounds.count }
+  var isComplete: Bool { !tiles.isEmpty && preparedGroups.count == groupBounds.count }
+
+  private var displayScale: CGFloat {
+    max(2, NSScreen.main?.backingScaleFactor ?? 2)
+  }
 
   func covers(_ pose: MapCamera, viewport: CGSize) -> Bool {
     guard !tiles.isEmpty else { return false }
+    // Sharpness gate: NEVER display cached tiles if magnifying them would drop below native Retina clarity.
+    let requiredScale = pose.zoom * displayScale
+    guard rasterScale >= requiredScale * 0.94 else { return false }
     let world = CGRect(x: -pose.x / pose.zoom, y: -pose.y / pose.zoom,
       width: viewport.width / pose.zoom, height: viewport.height / pose.zoom)
     if !isComplete && groupBounds.contains(where: { !preparedGroups.contains($0.key) && $0.value.intersects(world) }) { return false }
@@ -47,45 +63,90 @@ import SwiftUI
       entry.board?.parent.map { owners[$0] == entry.regionID } ?? true
     }) else { return }
     let bounds = groups.map { $0.frame.insetBy(dx: -8, dy: -8) }
-    let area = bounds.reduce(0) { $0 + $1.width * $1.height }
-    let scale = min(1.25, sqrt(12_000_000 / max(1, area)))
-    guard scale >= 0.55,
-          bounds.allSatisfy({ max($0.width, $0.height) * scale <= 8192 }),
-          Set(byGroup.keys).isSubset(of: groups.map(\.id)),
+    guard Set(byGroup.keys).isSubset(of: groups.map(\.id)),
           groups.allSatisfy({ group in
             (byGroup[group.id] ?? []).allSatisfy { frames[$0.id].map(group.frame.contains) ?? false }
           }),
           bounds.indices.allSatisfy({ i in !bounds[..<i].contains { $0.intersects(bounds[i]) } }) else { return }
 
+    // Always bake at full native Retina scale (2.0x) instead of blurring dense boards.
+    let scale = displayScale
+    rasterScale = scale
+
     let topology = BoardSnapshotRenderer.Topology(map: map, groups: groups)
     groupBounds = Dictionary(uniqueKeysWithValues: zip(groups.map(\.id), bounds))
-    // Prepare the user's reading position before distant groups. A partial cache
-    // can serve a gesture as soon as every group in its viewport is ready.
+
+    // Prepare the user's reading position before distant groups.
     let order = groups.indices.sorted { a, b in
       let left = bounds[a], right = bounds[b]
       if left.intersects(viewport) != right.intersects(viewport) { return left.intersects(viewport) }
       return hypot(left.midX - viewport.midX, left.midY - viewport.midY) < hypot(right.midX - viewport.midX, right.midY - viewport.midY)
     }
+
+    var usedPixels: CGFloat = 0
     for index in order {
       let group = groups[index], world = bounds[index]
+      let groupPixels = world.width * world.height * scale * scale
+      if usedPixels > 0 && usedPixels + groupPixels > Self.maxTotalPixels {
+        // Respect memory ceiling by stopping at distant offscreen groups rather than lowering resolution.
+        break
+      }
       guard !Task.isCancelled, version == generation else { return }
       let entries = byGroup[group.id] ?? []
       let media = await BoardSnapshotRenderer.artwork(store, entries: entries, cards: cards, images: images)
-      // Layout and rasterization use the main actor. Let an ongoing gesture finish
-      // before preparing the next group, even if its media arrived mid-gesture.
       while flight.moving && !Task.isCancelled && version == generation {
         try? await Task.sleep(for: .milliseconds(100))
       }
       guard !Task.isCancelled, version == generation else { return }
-      let view = BoardSnapshotRenderer.layer(topology: topology, entries: entries, groups: [group],
-        cards: cards, media: media, frames: frames, world: world, expandRegions: false, navigationLanes: lanes)
-      let renderer = ImageRenderer(content: view)
-      renderer.scale = scale
-      guard let image = renderer.cgImage else { return }
-      tiles.append(Tile(id: group.id, frame: world, image: image, compactAtDistance: !lanes.contains(group.id)))
+
+      let chunks = Self.chunkRects(for: world, maxChunk: Self.maxChunkWorldSize)
+      var renderedChunks: [Tile] = []
+      renderedChunks.reserveCapacity(chunks.count)
+      for (chunkIndex, chunk) in chunks.enumerated() {
+        guard !Task.isCancelled, version == generation else { return }
+        let view = BoardSnapshotRenderer.layer(topology: topology, entries: entries, groups: [group],
+          cards: cards, media: media, frames: frames, world: chunk, expandRegions: false, navigationLanes: lanes)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = scale
+        guard let image = renderer.cgImage else { return }
+        renderedChunks.append(Tile(
+          id: chunks.count == 1 ? group.id : "\(group.id)#\(chunkIndex)",
+          groupID: group.id,
+          frame: chunk,
+          image: image,
+          scale: scale,
+          compactAtDistance: !lanes.contains(group.id)
+        ))
+        if chunks.count > 1 { await Task.yield() }
+      }
+      tiles.append(contentsOf: renderedChunks)
       preparedGroups.insert(group.id)
+      usedPixels += groupPixels
       await Task.yield()
     }
+  }
+
+  /// Split oversized groups into GPU-friendly Retina chunks so we never exceed texture limits
+  /// and never have to downsample text clarity.
+  static func chunkRects(for world: CGRect, maxChunk: CGFloat) -> [CGRect] {
+    guard world.width > maxChunk || world.height > maxChunk else { return [world] }
+    let cols = max(1, Int(ceil(world.width / maxChunk)))
+    let rows = max(1, Int(ceil(world.height / maxChunk)))
+    let cw = world.width / CGFloat(cols)
+    let ch = world.height / CGFloat(rows)
+    var rects: [CGRect] = []
+    rects.reserveCapacity(cols * rows)
+    for row in 0..<rows {
+      for col in 0..<cols {
+        rects.append(CGRect(
+          x: world.minX + CGFloat(col) * cw,
+          y: world.minY + CGFloat(row) * ch,
+          width: cw,
+          height: ch
+        ))
+      }
+    }
+    return rects
   }
 }
 
@@ -127,7 +188,7 @@ struct CanvasNavigationGround: View {
 }
 
 /// The backing images stay installed while the editable scene is visible. During
-/// navigation only one Core Animation transform changes, including on Retina.
+/// navigation only one Core Animation transform changes, at native Retina crispness.
 private struct BoardTilePlane: NSViewRepresentable {
   let tiles: [BoardNavigationTiles.Tile]
   let pose: MapCamera?
@@ -163,6 +224,10 @@ private struct BoardTilePlane: NSViewRepresentable {
           let plate = CALayer()
           plate.frame = tile.frame
           plate.contents = tile.image
+          plate.contentsScale = tile.scale
+          plate.minificationFilter = .trilinear
+          plate.magnificationFilter = .linear
+          plate.allowsEdgeAntialiasing = true
           world.addSublayer(plate)
           plates[tile.id] = plate
         }

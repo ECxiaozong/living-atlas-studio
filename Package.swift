@@ -14,7 +14,7 @@ let package = Package(
     .systemLibrary(name: "CAtlasArchive"),
     .target(name: "AtlasIPC", exclude: ["Localizations/schema.sql", "Localizations/ChineseSearch"],
       resources: [.process("Localizations")]),
-    .executableTarget(name: "AtlasCLI", dependencies: ["AtlasIPC"]),
+    .executableTarget(name: "AtlasCLI", dependencies: ["AtlasIPC", "AtlasCore"]),
     .target(
       name: "AtlasCore",
       dependencies: ["AtlasIPC", "CAtlasArchive", .product(name: "GRDB", package: "GRDB.swift")],

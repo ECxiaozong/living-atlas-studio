@@ -62,7 +62,7 @@ enum MCPServer {
   }
 
   private static func callTool(id: Any, name: String, arguments: [String: Any], paths: AgentPaths) -> Data {
-    let workspace = arguments["workspace"] as? String
+    let workspace = arguments[name == "open_widget" ? "workspace_id" : "workspace"] as? String
     let requestID = (arguments["request_id"] as? String) ?? UUID().uuidString
     var ipcMethod: String
     var ipcParams = [String: AgentValue]()
@@ -113,11 +113,30 @@ enum MCPServer {
       if let k = str("key") { ipcParams["key"] = .string(k) }
       if let x = num("x") { ipcParams["x"] = .number(x) }
       if let y = num("y") { ipcParams["y"] = .number(y) }
+    case "open_widget":
+      ipcMethod = AgentWidgetOpen.method
+      guard let card = str("card"),
+        ["mode", "canvas_id", "workspace_id"].allSatisfy({ arguments[$0] == nil || str($0) != nil }) else {
+        return encodeError(id: id, code: -32602, message: AgentFault.invalid.message)
+      }
+      ipcParams["card"] = .string(card)
+      if let mode = str("mode") { ipcParams["mode"] = .string(mode) }
+      if let canvas = str("canvas_id") { ipcParams["canvas"] = .string(canvas) }
+      guard (try? AgentWidgetOpen(params: ipcParams)) != nil else {
+        return encodeError(id: id, code: -32602, message: AgentFault.invalid.message)
+      }
     case "snapshot_canvas":
-      ipcMethod = "canvas.snapshot"
+      ipcMethod = AgentCanvasSnapshot.method
       if let cid = str("canvas_id") { ipcParams["canvas"] = .string(cid) }
       if let out = str("output") { ipcParams["output"] = .string(URL(fileURLWithPath: out).standardizedFileURL.path) }
       if let w = num("width") { ipcParams["width"] = .number(w) }
+      for key in ["region", "card"] where arguments[key] != nil {
+        guard let query = str(key) else { return encodeError(id: id, code: -32602, message: AgentFault.invalid.message) }
+        ipcParams[key] = .string(query)
+      }
+      guard (try? AgentCanvasSnapshot(params: ipcParams)) != nil else {
+        return encodeError(id: id, code: -32602, message: AgentFault.invalid.message)
+      }
     case "export_board":
       ipcMethod = "board.export"
       if let cid = str("canvas_id") { ipcParams["canvas"] = .string(cid) }
@@ -240,12 +259,24 @@ enum MCPServer {
       ], required: ["board_id", "key", "x", "y"]),
     ],
     [
+      "name": "open_widget",
+      "description": BoardCLIHelp.openWidget,
+      "inputSchema": schema(properties: [
+        "card": ["type": "string"],
+        "mode": ["type": "string", "enum": ["play", "edit"]],
+        "workspace_id": ["type": "string"],
+        "canvas_id": ["type": "string"],
+      ], required: ["card"]),
+    ],
+    [
       "name": "snapshot_canvas",
-      "description": "Render an offscreen PNG snapshot of the board for visual self-inspection.",
+      "description": BoardCLIHelp.snapshot,
       "inputSchema": schema(properties: [
         "canvas_id": ["type": "string"],
         "output": ["type": "string"],
         "width": ["type": "integer"],
+        "region": ["type": "string"],
+        "card": ["type": "string"],
       ], required: ["output"]),
     ],
     [

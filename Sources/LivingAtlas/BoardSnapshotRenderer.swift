@@ -7,24 +7,61 @@ import UniformTypeIdentifiers
 
 /// Full-detail world coordinates, independent of the active camera, viewport and selection.
 @MainActor enum BoardSnapshotRenderer {
-  static func render(_ store: AtlasStore, width: Int) async throws -> (Data, Int, Int, Int) {
+  static func render(_ store: AtlasStore, width: Int, target: AgentCanvasSnapshot.Target? = nil) async throws -> (Data, Int, Int, Int) {
     let (map, groups, cards) = try store.boardSnapshotScene()
     let sketches = (try? store.canvasSketches()) ?? []
-    let frames = Dictionary(uniqueKeysWithValues: map.entries.map { ($0.id, CanvasFootprint.displayed($0)) })
-    let extent = (groups.map(\.frame) + Array(frames.values) + sketches.map(\.bounds)).reduce(CGRect.null) { $0.union($1) }
-    let world = extent.isNull ? CGRect(x: 0, y: 0, width: 960, height: 600) : extent.insetBy(dx: -36, dy: -36)
+    let frames = Dictionary(uniqueKeysWithValues: map.entries.map { entry in
+      (entry.id, snapshotFrame(entry, card: cards[entry.target]))
+    })
+    let world: CGRect
+    if let target {
+      world = try target.bounds(entries: map.entries, regions: groups, cards: cards, frames: frames)
+    } else {
+      let extent = (groups.map(\.frame) + Array(frames.values) + sketches.map(\.bounds)).reduce(CGRect.null) { $0.union($1) }
+      world = extent.isNull ? CGRect(x: 0, y: 0, width: 960, height: 600) : extent.insetBy(dx: -36, dy: -36)
+    }
     let scale = CGFloat(width) / world.width
     let pixels = ceil(world.height * scale)
     guard pixels.isFinite, pixels > 0, pixels <= 16384, pixels * CGFloat(width) <= 40_000_000 else { throw AgentFault.invalid }
-    let ink = await artwork(store, entries: map.entries, cards: cards)
-    let view = layer(topology: Topology(map: map, groups: groups), entries: map.entries, groups: groups, cards: cards, media: ink,
-      frames: frames, world: world, sketches: sketches)
+    let visibleEntries = map.entries.filter { frames[$0.id]?.intersects(world) == true }
+    let visibleGroups = groups.filter { $0.frame.intersects(world) }
+    let visibleSketches = sketches.filter { $0.bounds.intersects(world) }
+    let ink = await artwork(store, entries: visibleEntries, cards: cards)
+    let view = layer(topology: Topology(map: map, groups: groups), entries: visibleEntries, groups: visibleGroups,
+      cards: cards, media: ink, frames: frames, world: world, sketches: visibleSketches)
     let output = ZStack(alignment: .topLeading) {
       CanvasWorldGround(projection: .init(origin: CGPoint(x: -world.minX * scale, y: -world.minY * scale), zoom: scale), prominent: false)
       view.scaleEffect(scale, anchor: .topLeading)
     }.frame(width: CGFloat(width), height: pixels, alignment: .topLeading).clipped()
     let data = try png(output, scale: 1)
-    return (data, Int(pixels), groups.count, map.entries.count)
+    return (data, Int(pixels), visibleGroups.count, visibleEntries.count)
+  }
+
+  private static func snapshotFrame(_ entry: MapEntry, card: BoardCard?) -> CGRect {
+    var frame = CanvasFootprint.displayed(entry)
+    guard let meta = entry.board, meta.role == .table, let card else { return frame }
+    let table = BoardTable(BoardWidgetDescriptor.extract(from: card.body).displayMarkdown)
+    let rows = table.heights(at: frame.width).reduce(0, +)
+    let stamps: CGFloat
+    if meta.tags.count > 2 {
+      let font = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+      var used: CGFloat = 0
+      var lines: CGFloat = 1
+      for tag in meta.tags {
+        let width = (tag.displayName as NSString).size(withAttributes: [.font: font]).width + 16
+        if used > 0, used + width > frame.width - 24 {
+          lines += 1
+          used = 0
+        }
+        used += width
+      }
+      stamps = lines * 24
+    } else {
+      stamps = 0
+    }
+    let thumbnail: CGFloat = meta.imageAsset == nil ? 0 : 112
+    frame.size.height = max(frame.height, rows + BoardTable.chromeHeight + stamps + thumbnail)
+    return frame
   }
 
   static func png(_ view: some View, scale: CGFloat) throws -> Data {
@@ -69,7 +106,7 @@ import UniformTypeIdentifiers
       if let hash = entry.board?.imageAsset {
         media[entry.id] = await images.image(hash: hash, store: store)
       } else if entry.board?.role == .diagram, let card = cards[entry.target] {
-        media[entry.id] = await BoardDiagramRenderer.shared.image(for: card.body)
+        media[entry.id] = await BoardDiagramRenderer.shared.image(for: BoardWidgetDescriptor.extract(from: card.body).displayMarkdown)
       }
     }
     return media
@@ -136,6 +173,7 @@ import UniformTypeIdentifiers
             path.move(to: start)
             path.addCurve(to: end, control1: CGPoint(x: middle, y: start.y), control2: CGPoint(x: middle, y: end.y))
           }
+          guard path.boundingRect.insetBy(dx: -8, dy: -8).intersects(world) else { continue }
           let ink = style?.ink.color ?? AtlasPalette.umber.opacity(0.55)
           context.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: style?.dashed == true ? [6, 4] : []))
           if let style, style.direction != .none {
@@ -155,13 +193,14 @@ import UniformTypeIdentifiers
           if let meta = entry.board, let card = cards[entry.target] {
             BoardPaperCard(card: card, meta: meta, mineral: style(entry.regionID),
               level: BoardPaperLevel(meta: meta, hasChildren: topology.parents.contains(entry.id)), lifted: false, selected: false,
-              image: meta.imageAsset == nil ? nil : media[entry.id], diagram: meta.role == .diagram ? media[entry.id] : nil,
+              image: meta.imageAsset == nil ? nil : media[entry.id],
+              diagram: meta.role == .diagram && meta.imageAsset == nil ? media[entry.id] : nil,
               outlineAction: nil, openSource: nil, foldedCount: 0, toggleFold: nil)
           } else {
             let text = cards[entry.target]
             VStack(alignment: .leading) {
               Text(text?.title ?? AtlasL10n.Canvas.材料).font(.headline)
-              Text(text?.body ?? "").font(.body)
+              Text(BoardWidgetDescriptor.extract(from: text?.body ?? "").displayMarkdown).font(.body)
             }.padding().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
               .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8)).clipped()
           }

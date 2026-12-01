@@ -23,7 +23,8 @@ extension MapOverview {
         run: { chooseMaterial() }
       ),
     ]
-    for plugin in LocalPluginRegistry.discover() {
+    let disabled = LocalPluginRegistry.disabledIDs(in: s.defaults)
+    for plugin in LocalPluginRegistry.discoverCommands() where !disabled.contains(plugin.id) {
       items.append(.init(
         id: "plugin." + plugin.id,
         group: .command,
@@ -33,6 +34,10 @@ extension MapOverview {
         shortcut: nil,
         keywords: plugin.keywords,
         run: {
+          guard LocalPluginRegistry.isEnabled(plugin.id, defaults: s.defaults) else {
+            s.openSettings(.plugins)
+            return
+          }
           let cliPath = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/atlas").path
           let ctx = LocalPluginContext(
             workspaceID: store.workspaceID,
@@ -227,6 +232,9 @@ extension MapOverview {
           canvasSearch.wrappedValue = true
         })
         .onAppear { paletteItems = commandPaletteItems() }
+        .onReceive(NotificationCenter.default.publisher(for: .atlasLocalPluginsChanged)) { _ in
+          paletteItems = commandPaletteItems()
+        }
         .onDisappear { paletteItems = [] }
         .padding(.top, 64)
         .transition(AtlasMotion.surfaceTransition(reduceMotion, offsetY: -6))
@@ -347,12 +355,8 @@ extension MapOverview {
           return true
         }
         if presentationMode.wrappedValue {
-          if sketchTool == .laser {
-            sketchTool = .select
-            sketchController.stopLaser()
-            return true
-          }
-          togglePresentation(); return true
+          escapePresentation()
+          return true
         }
         if sketchTool != .select || sketchBarOpen {
           sketchTool = .select

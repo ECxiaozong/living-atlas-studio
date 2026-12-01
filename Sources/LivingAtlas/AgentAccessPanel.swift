@@ -16,7 +16,6 @@ struct AgentAccessPanel: View {
   @ViewState private var message = ""
   @ViewState private var cliInstalled = false
   @ViewState private var skillInstalled = false
-  @ViewState private var pluginCount = 0
   @ViewState private var installationMessage = ""
   private let installation = AgentInstallation()
   var body: some View {
@@ -146,7 +145,7 @@ struct AgentAccessPanel: View {
         Text(installationMessage).font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
       }
     }
-    AtlasSectionCard(title: AtlasL10n.Plugins.title) {
+    AtlasSectionCard {
       installationRow(AtlasL10n.Plugins.mcpTitle, icon: "network",
         status: AtlasL10n.Plugins.mcpSubtitle,
         button: AtlasL10n.Plugins.copyMCP) {
@@ -165,26 +164,6 @@ struct AgentAccessPanel: View {
           NSPasteboard.general.setString(json, forType: .string)
           installationMessage = AtlasL10n.Plugins.copiedMCP
         }
-      PaperRule()
-      HStack(spacing: 9) {
-        Image(systemName: "puzzlepiece.extension").foregroundStyle(AtlasPalette.gold).frame(width: 17)
-        VStack(alignment: .leading, spacing: 3) {
-          Text(AtlasL10n.Plugins.localTitle).font(AtlasTypeface.reading.font(15).weight(.medium))
-          Text(AtlasL10n.Plugins.discovered(pluginCount)).font(.system(size: 12)).foregroundStyle(AtlasPalette.umber)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        Spacer(minLength: 4)
-        Button(AtlasL10n.Plugins.openFolder) {
-          let dir = LocalPluginRegistry.defaultDirectory
-          try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-          NSWorkspace.shared.open(dir)
-        }.buttonStyle(PaperButton(compact: true)).fixedSize()
-        Button(AtlasL10n.Plugins.installSample) {
-          install(AtlasL10n.Plugins.installedSample) {
-            _ = try LocalPluginRegistry.installSamplePlugin()
-          }
-        }.buttonStyle(PaperButton(compact: true)).fixedSize()
-      }
     }
   }
 
@@ -206,7 +185,6 @@ struct AgentAccessPanel: View {
     cliInstalled = installation.hasCLI
     skillInstalled = installation.hasSkill
     codexSkillInstalled = installation.hasCodexSkill
-    pluginCount = LocalPluginRegistry.discover().count
   }
 
   private func install(_ success: String, using operation: () throws -> Void) {

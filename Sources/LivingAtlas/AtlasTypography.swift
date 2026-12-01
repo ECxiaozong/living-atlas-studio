@@ -24,6 +24,12 @@ enum AtlasTypeface: String, CaseIterable {
   static let readingStyleKey = "appearance.readingFontStyle"
   static let wenkaiFamilyName = "LXGW WenKai Lite"
 
+  static func readingCSSStack(customFont: String?) -> String {
+    let system = "-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif"
+    let family = customFont ?? (readingStyle == .wenkai ? wenkaiFamilyName : nil)
+    return family.map { "'\($0)', " + system } ?? system
+  }
+
   static var readingStyle: AtlasReadingFontStyle {
     get {
       guard let raw = UserDefaults.standard.string(forKey: readingStyleKey),

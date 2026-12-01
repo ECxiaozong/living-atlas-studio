@@ -56,10 +56,11 @@ open "/Applications/Living Atlas.app"
 | 场景 | Living Atlas 能做什么 |
 | :--- | :--- |
 | **非线性研究与追问** | 从文档或回答里的任意一句话就地分出多条追问，每张子卡保留来源与历史版本，回答生成中即可选句分叉 |
-| **Markdown 设计画板** | 把长设计稿展开为带分组、图片、表格与 Mermaid 流程图的无限空间画板，支持按改动预览增量同步 |
+| **Markdown 设计画板** | 把长设计稿展开为带分组、图片、自适应表格与 Mermaid 流程图的无限空间画板，支持一键切换状态标签与增量同步 |
+| **通用交互插件卡片** | 在「设置 → 插件」管理本地交互插件（`atlas-widget-v1`），支持画板原位轻量试玩、投屏模式交互、文件读写与坐标批注闭环 |
 | **「噗噗」统一侧栏** | 不再区分“问答 / 改画板”，同一对话流内无缝问答、离线执行原生导出/定位工具、并生成可勾选且支持 `⌘Z` 撤销的改板方案 |
-| **多格式无损分享** | 一键导出 Markdown 文档（含图片目录、Mermaid、表格与评审状态）、单文件离线交互 HTML 网页、分组高清图集 PNG 或多页 PDF 画册 |
-| **本地优先 & Agent 友好** | 单文件夹 SQLite 图谱，自带 `atlas` CLI 与 `atlas mcp` stdio 服务，支持外部 Coding Agent 直接建板、审板与迭代 |
+| **多格式无损分享** | 一键导出 Markdown 文档（含图片目录、Mermaid、表格、评审状态与手绘文字标注）、单文件离线交互 HTML 网页、分组高清图集 PNG 或多页 PDF 画册 |
+| **本地优先 & Agent 友好** | 单文件夹 SQLite 图谱，自带 `atlas` CLI 与 `atlas mcp` stdio 服务，支持局部高清截图、插件协议自检与外部 Agent 协作 |
 
 ---
 
@@ -144,7 +145,7 @@ open "/Applications/Living Atlas.app"
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/v0.26.1/sketch.jpg" alt="手绘工具条与激光笔标注" />
-      <br/><strong>对齐连线、手绘草图与激光笔</strong><br/><sub>框选对齐分布、`⌘V` 粘贴图文网址，以及 `P` 画笔、`R/O/A/T` 图形标注与 `L` 临时激光笔。</sub>
+      <br/><strong>对齐连线、手绘草图与激光笔</strong><br/><sub>框选对齐分布、`⌘V` 粘贴图文网址，以及 Excalidraw 风格单键切换（`P/X/7` 画笔、`K/L` 激光笔、`R/O/A/T/E` 图形与橡皮擦）。</sub>
     </td>
   </tr>
 </table>

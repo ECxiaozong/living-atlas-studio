@@ -1,5 +1,5 @@
+import AtlasCore
 import AtlasIPC
-import CryptoKit
 import Darwin
 import Foundation
 
@@ -12,25 +12,6 @@ func readInput(_ path: String) throws -> Data {
     guard result.count <= 1_048_576 else { throw AgentFault.invalid }
   }
   return result
-}
-
-// Preflight bytes with the caller's file permissions. Only the path and its digest
-// cross the small socket frame. The host verifies the same bytes before importing.
-func imageFiles(_ markdown: String, input: String) -> [String: AgentValue] {
-  let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
-  let base = input == "-" ? cwd : URL(fileURLWithPath: input, relativeTo: cwd).deletingLastPathComponent()
-  var files: [String: AgentValue] = [:]
-  for ref in BoardMarkdownMedia.references(in: markdown) {
-    guard !ref.contains("://"), !ref.hasPrefix("//") else { continue }
-    let url = URL(fileURLWithPath: ref.removingPercentEncoding ?? ref, relativeTo: base).standardizedFileURL
-    guard BoardMarkdownMedia.extensions.contains(url.pathExtension.lowercased()),
-      let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-      info.isRegularFile == true, let size = info.fileSize, size <= 100_000_000,
-      let bytes = try? Data(contentsOf: url, options: .mappedIfSafe) else { continue }
-    let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-    files[ref] = .object(["path": .string(url.path), "sha256": .string(hash)])
-  }
-  return files
 }
 
 do {
@@ -46,7 +27,7 @@ do {
     let info: [String: [String]] = [
       "commands": [
         "mcp", "workspace list", "canvas list", "canvas create", "read", "search", "content create", "proposal submit", "batch diff",
-        "batch apply", "batch rollback", "board layout", "board move", "board export", "canvas snapshot", "board list", "board submit", "board create", "board sync", "board marks", "board mark-resolve",
+        "batch apply", "batch rollback", "board layout", "board move", "board export", "canvas snapshot", "board list", "board submit", "board create", "board sync", "board marks", "board mark-resolve", "widget open", "widget spec", "widget doctor",
       ],
       "options": [
         "--workspace ID", "--request-id ID", "--id ID", "--version ID", "--query WORDS",
@@ -62,10 +43,13 @@ do {
         "board layout --board BOARD_ID [--mode auto|all]",
         "board move --board BOARD_ID --key REGION_KEY_OR_ID --x X --y Y",
         "board export [--canvas ID] --format atlas|pdf|html|markdown --output PATH",
-        "canvas snapshot [--canvas ID] --output FILE.png [--width PX]",
+        "canvas snapshot [--canvas ID] --output FILE.png [--region QUERY | --card QUERY] [--width PX]",
         "board marks [--canvas ID] [--board BOARD_ID] [--unresolved] [--kind question|risk|todo|approved] [--offset N] [--limit N]",
         "board mark-resolve --id MARK_ID --resolution TEXT",
         "batch diff|apply|rollback --id BATCH_ID",
+        "widget open --card QUERY [--mode play|edit] [--workspace ID] [--canvas ID]",
+        "widget spec",
+        "widget doctor --plugin ID [--plugins-dir PATH]",
       ],
       "examples": [
         "atlas board create --title '海图计划' --markdown plan.md --apply --focus",
@@ -86,7 +70,7 @@ do {
     let command = args.dropLast().joined(separator: " ")
     let details = ["board list": [BoardCLIHelp.warnings], "board sync": [BoardCLIHelp.layout, BoardCLIHelp.warnings],
       "board layout": [BoardCLIHelp.layout, BoardCLIHelp.warnings], "board move": [BoardCLIHelp.move, BoardCLIHelp.warnings],
-      "canvas snapshot": [BoardCLIHelp.snapshot]]
+      "canvas snapshot": [BoardCLIHelp.snapshot], "widget open": [BoardCLIHelp.openWidget]]
     var response = info
     if args.count > 1 {
       response = ["usage": (info["board_usage"] ?? []).filter { $0.hasPrefix(command) }, "notes": details[command] ?? []]
@@ -106,7 +90,7 @@ do {
     )
   }
   var method = args.removeFirst()
-  if ["workspace", "canvas", "content", "proposal", "batch", "board"].contains(method) {
+  if ["workspace", "canvas", "content", "proposal", "batch", "board", "widget"].contains(method) {
     guard !args.isEmpty else { throw AgentFault.invalid }
     method += "." + args.removeFirst()
   }
@@ -115,6 +99,29 @@ do {
     "rollback": "batch.rollback",
   ]
   method = aliases[method] ?? method
+  if method == "widget.spec" || method == "widget.doctor" {
+    if method == "widget.spec" {
+      guard args.isEmpty else { throw AgentFault.invalid }
+      FileHandle.standardOutput.write(try WidgetProtocolSpec.json() + Data("\n".utf8))
+      exit(0)
+    }
+    var options: [String: String] = [:]
+    while !args.isEmpty {
+      let flag = args.removeFirst()
+      guard ["--plugin", "--plugins-dir"].contains(flag), options[flag] == nil,
+        let value = args.first, !value.isEmpty, !value.hasPrefix("--") else { throw AgentFault.invalid }
+      options[flag] = args.removeFirst()
+    }
+    guard let pluginID = options["--plugin"] else { throw AgentFault.invalid }
+    let directory = options["--plugins-dir"].map {
+      URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true)
+    } ?? LocalPluginRegistry.defaultDirectory
+    let report = WidgetPluginDoctor.inspect(pluginID: pluginID, in: directory)
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+    FileHandle.standardOutput.write(try encoder.encode(report) + Data("\n".utf8))
+    exit(report.ok ? 0 : 2)
+  }
   var workspace: String?
   var id = UUID().uuidString
   var params: [String: AgentValue] = [:]
@@ -132,13 +139,16 @@ do {
     guard !args.isEmpty else { throw AgentFault.invalid }
     let value = args.removeFirst()
     switch flag {
+    case "--card" where [AgentWidgetOpen.method, AgentCanvasSnapshot.method].contains(method),
+         "--region" where method == AgentCanvasSnapshot.method:
+      params[String(flag.dropFirst(2))] = .string(value)
     case "--workspace": workspace = value
     case "--request-id": id = value
     case "--markdown" where boardWrite:
       guard params["structure"] == nil, params["markdown"] == nil,
         let markdown = try String(data: readInput(value), encoding: .utf8) else { throw AgentFault.invalid }
       params["markdown"] = .string(markdown)
-      let files = imageFiles(markdown, input: value)
+      let files = BoardMarkdownMedia.localImageFiles(in: markdown, input: value)
       if !files.isEmpty { params["images"] = .object(files) }
     case "--json" where boardWrite:
       guard params["structure"] == nil, params["markdown"] == nil else { throw AgentFault.invalid }
@@ -161,6 +171,8 @@ do {
     default: throw AgentFault.invalid
     }
   }
+  if method == AgentWidgetOpen.method { _ = try AgentWidgetOpen(params: params) }
+  if method == AgentCanvasSnapshot.method { _ = try AgentCanvasSnapshot(params: params) }
   let paths =
     ProcessInfo.processInfo.environment["LIVING_ATLAS_IPC_DIR"].map {
       AgentPaths(directory: URL(fileURLWithPath: $0))

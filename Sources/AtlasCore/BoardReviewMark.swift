@@ -23,10 +23,11 @@ public struct BoardReviewMark: Codable, Equatable, Identifiable, Sendable {
   public var resolved: Bool
   public let createdAt: String
   public var resolvedAt: String?
+  public var anchor: [String: String]? = nil
 
   enum CodingKeys: String, CodingKey {
     case id, targetID = "target_id", targetTitle = "target_title", regionTitle = "region_title"
-    case kind, note, resolution, resolved, createdAt = "created_at", resolvedAt = "resolved_at"
+    case kind, note, resolution, resolved, anchor, createdAt = "created_at", resolvedAt = "resolved_at"
   }
 
   static let prefix = "view.board.review."
@@ -48,6 +49,29 @@ extension AtlasStore {
     try database.read { db in
       try Self.boardReviewMarks(db).filter { try Self.boardReviewTarget(db, $0.targetID)?.canvasID == viewID }
     }
+  }
+
+  public func boardWidgetReviewMarks(entry: MapEntry) throws -> [BoardReviewMark] {
+    try canvasDatabase.read { try Self.boardWidgetReviewMarks($0, entry: entry) }
+  }
+
+  public func resolveBoardWidgetReviewMark(entry: MapEntry, id: String, resolution: String?) throws {
+    try canvasDatabase.write { db in
+      guard let mark = try Self.boardWidgetReviewMarks(db, entry: entry).first(where: { $0.id == id }) else {
+        throw AtlasStoreError.invalid(CoreL10n.Errors.疑问对应的卡片或分组已移除)
+      }
+      let text = resolution?.trimmingCharacters(in: .whitespacesAndNewlines)
+      _ = try Self.resolveReviewMark(db, mark, resolution: text?.isEmpty == false ? text : nil)
+    }
+  }
+
+  private static func boardWidgetReviewMarks(_ db: Database, entry: MapEntry) throws -> [BoardReviewMark] {
+    let placement = try placementState(db, entry.id)
+    guard placement["content_id"] as? String == entry.target else {
+      throw AtlasStoreError.invalid(CoreL10n.Boards.widgetUnavailable)
+    }
+    let region = placement["parent_region_id"] as? String
+    return try boardReviewMarks(db).filter { $0.targetID == entry.id || $0.targetID == region }
   }
 
   static func boardReviewMarks(_ db: Database) throws -> [BoardReviewMark] {
@@ -102,17 +126,30 @@ extension AtlasStore {
   }
 
   @discardableResult public func addBoardReviewMark(targetID: String, kind: BoardReviewMark.Kind = .question,
-                                                   note: String) throws -> BoardReviewMark {
+                                                   note: String, anchor: [String: String]? = nil) throws -> BoardReviewMark {
+    try canvasDatabase.write { try Self.addBoardReviewMark($0, targetID: targetID, kind: kind, note: note, anchor: anchor) }
+  }
+
+  public func addBoardWidgetReviewMark(entry: MapEntry, matching descriptor: BoardWidgetDescriptor,
+                                       kind: BoardReviewMark.Kind, note: String, anchor: [String: String]) throws -> BoardReviewMark {
     try canvasDatabase.write { db in
-      guard let target = try Self.boardReviewTarget(db, targetID) else {
-        throw AtlasStoreError.invalid(CoreL10n.Errors.疑问对应的卡片或分组已移除)
+      guard try Self.boardWidgetDescriptor(db, entry: entry)?.hasSameBinding(as: descriptor) == true else {
+        throw AtlasStoreError.invalid(CoreL10n.Boards.widgetUnavailable)
       }
-      let mark = BoardReviewMark(id: writingID(), targetID: target.id, targetTitle: target.title,
-        regionTitle: target.regionTitle, kind: kind, note: try Self.reviewText(note), resolution: nil,
-        resolved: false, createdAt: Self.reviewStamp(), resolvedAt: nil)
-      try Self.writeReviewMark(db, before: nil, after: mark, title: CoreL10n.Status.记疑问)
-      return mark
+      return try Self.addBoardReviewMark(db, targetID: entry.id, kind: kind, note: note, anchor: anchor)
     }
+  }
+
+  private static func addBoardReviewMark(_ db: Database, targetID: String, kind: BoardReviewMark.Kind,
+                                        note: String, anchor: [String: String]?) throws -> BoardReviewMark {
+    guard let target = try boardReviewTarget(db, targetID) else {
+      throw AtlasStoreError.invalid(CoreL10n.Errors.疑问对应的卡片或分组已移除)
+    }
+    let mark = BoardReviewMark(id: writingID(), targetID: target.id, targetTitle: target.title,
+      regionTitle: target.regionTitle, kind: kind, note: try reviewText(note), resolution: nil,
+      resolved: false, createdAt: reviewStamp(), resolvedAt: nil, anchor: anchor)
+    try writeReviewMark(db, before: nil, after: mark, title: CoreL10n.Status.记疑问)
+    return mark
   }
 
   @discardableResult public func editBoardReviewMark(_ mark: BoardReviewMark,

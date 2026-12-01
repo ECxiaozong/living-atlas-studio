@@ -112,31 +112,72 @@ struct BoardPaperCard: View {
   let openSource: (() -> Void)?
   let foldedCount: Int
   let toggleFold: (() -> Void)?
+  var widgetPlugin: LocalPlugin? = nil
+  var manageDisabledWidget: (() -> Void)? = nil
+  var openWidget: ((BoardWidgetDescriptor, LocalPlugin) -> Void)? = nil
+  var playWidget: ((BoardWidgetDescriptor, LocalPlugin) -> Void)? = nil
+  var changeStatus: ((BoardTag, BoardTag?) -> Void)? = nil
   @AppStorage(AtlasTypeface.readingStyleKey) private var readingFontStyleRaw = AtlasReadingFontStyle.wenkai.rawValue
 
   private var readingFontStyle: AtlasReadingFontStyle {
     AtlasReadingFontStyle(rawValue: readingFontStyleRaw) ?? .wenkai
   }
-  private var readingText: BoardReadingText { BoardReadingText(title: card.title, body: card.body) }
+  private var widget: (descriptor: BoardWidgetDescriptor?, displayMarkdown: String) { BoardWidgetDescriptor.extract(from: card.body) }
+  private var displayMarkdown: String { widget.displayMarkdown }
+  private var readingText: BoardReadingText { BoardReadingText(title: card.title, body: displayMarkdown) }
   private var inlineTags: [BoardTag] { meta.tags.count <= 2 ? meta.tags : [] }
-  private var narrative: Bool { BoardNode.isNarrative(anchor: meta.anchor, body: card.body, role: meta.role) }
+  private var narrative: Bool { BoardNode.isNarrative(anchor: meta.anchor, body: displayMarkdown, role: meta.role) }
   @ViewBuilder private var additionalTags: some View {
     if meta.tags.count > 2 {
       AtlasFlowLayout {
-        ForEach(meta.tags, id: \.name) { BoardStamp(name: $0.displayName, ink: $0.stampInk) }
+        ForEach(meta.tags, id: \.name) { stamp($0) }
       }
     }
   }
+  @ViewBuilder private func stamp(_ tag: BoardTag) -> some View {
+    let badge = BoardStamp(name: tag.displayName, ink: tag.stampInk)
+    if tag.isStatus, let changeStatus {
+      Menu {
+        ForEach(BoardTag.statuses, id: \.name) { option in
+          Button { changeStatus(tag, option) } label: {
+            if option.name == tag.name { Label(option.displayName, systemImage: "checkmark") }
+            else { Text(option.displayName) }
+          }
+        }
+        Divider()
+        Button(AtlasL10n.Board.removeStatusTag) { changeStatus(tag, nil) }
+      } label: { badge }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help(AtlasL10n.Board.changeStatusTag)
+        .accessibilityIdentifier("board.status." + tag.name)
+    } else {
+      badge
+    }
+  }
+
   private var titleInk: Color { level.titleInk(for: mineral) }
   private var ink: Color { mineral.stroke }
+  @ViewBuilder private var material: some View {
+    switch meta.presentation {
+    case .compactNode: outline
+    case .stickyNote:
+      if let url = meta.bookmarkURL { bookmark(url) } else { note }
+    case .imageCard: illustration
+    case .standard: figure
+    }
+  }
+
   var body: some View {
-    Group {
-      switch meta.presentation {
-      case .compactNode: outline
-      case .stickyNote:
-        if let url = meta.bookmarkURL { bookmark(url) } else { note }
-      case .imageCard: illustration
-      case .standard: figure
+    VStack(spacing: 0) {
+      material.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
+      if widget.descriptor != nil, meta.presentation != .imageCard, let image {
+        Image(nsImage: image).resizable().scaledToFit()
+          .frame(maxWidth: .infinity).frame(height: 104)
+          .padding(.horizontal, 10).padding(.bottom, 8)
+          .accessibilityLabel(AtlasL10n.Plugins.widgetThumbnail)
+      }
+      if let descriptor = widget.descriptor, let openWidget {
+        widgetBar(descriptor, open: openWidget)
       }
     }
     .foregroundStyle(titleInk)
@@ -149,6 +190,55 @@ struct BoardPaperCard: View {
     .contentShape(Rectangle())
     .accessibilityElement(children: .contain)
     .accessibilityLabel(card.title)
+  }
+
+  private func widgetBar(_ descriptor: BoardWidgetDescriptor, open: @escaping (BoardWidgetDescriptor, LocalPlugin) -> Void) -> some View {
+    Group {
+      if let manageDisabledWidget {
+        Button(action: manageDisabledWidget) {
+          HStack(spacing: 4) {
+            Label(AtlasL10n.Plugins.disabled, systemImage: "pause.circle")
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
+              .accessibilityHidden(true)
+          }.frame(minHeight: 29).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).foregroundStyle(AtlasPalette.umber)
+        .help(AtlasL10n.Plugins.manage)
+        .accessibilityHint(AtlasL10n.Plugins.manage)
+      } else if let widgetPlugin {
+        if let playWidget, let inline = widgetPlugin.widget?.inline, inline.supported {
+          HStack(spacing: 6) {
+            Button { playWidget(descriptor, widgetPlugin) } label: {
+              Label(inline.actionLabel ?? AtlasL10n.Plugins.widgetPlay, systemImage: "play.fill")
+            }
+            .buttonStyle(PaperButton(primary: true, compact: true))
+            Button(descriptor.action ?? widgetPlugin.widget?.actionLabel ?? AtlasL10n.Plugins.widgetEdit) {
+              open(descriptor, widgetPlugin)
+            }
+            .buttonStyle(PaperButton(compact: true))
+            Spacer(minLength: 0)
+          }
+          .padding(.vertical, 4)
+        } else {
+          Button { open(descriptor, widgetPlugin) } label: {
+            Label(descriptor.action ?? widgetPlugin.widget?.actionLabel ?? AtlasL10n.Plugins.widgetOpen,
+              systemImage: widgetPlugin.icon)
+              .frame(maxWidth: .infinity, minHeight: 29, alignment: .leading).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain).foregroundStyle(AtlasPalette.blueInk)
+          .help(widgetPlugin.name)
+        }
+      } else {
+        Label(AtlasL10n.Plugins.widgetMissing(descriptor.pluginID), systemImage: "puzzlepiece.extension")
+          .frame(maxWidth: .infinity, minHeight: 29, alignment: .leading)
+          .foregroundStyle(AtlasPalette.umber)
+      }
+    }
+    .font(.system(size: 11, weight: .medium))
+    .lineLimit(1).padding(.horizontal, 10)
+    .background(AtlasPalette.paper)
+    .overlay(alignment: .top) { Rectangle().fill(AtlasPalette.gold.opacity(0.36)).frame(height: 1) }
   }
 
   private func bookmark(_ url: URL) -> some View {
@@ -166,15 +256,19 @@ struct BoardPaperCard: View {
           boldColor: titleInk
         ).lineLimit(2)
       }
-      if !card.body.isEmpty {
+      if !displayMarkdown.isEmpty {
         BoardInlineText(
-          markdown: card.body,
+          markdown: displayMarkdown,
           size: 12.5,
           tone: .body,
           baseColor: AtlasPalette.umber,
           boldColor: AtlasPalette.ink
         ).lineSpacing(2).lineLimit(2)
       }
+      if !inlineTags.isEmpty {
+        HStack(spacing: 4) { ForEach(inlineTags, id: \.name) { stamp($0) } }
+      }
+      additionalTags
       Link(url.absoluteString, destination: url).font(.caption).lineLimit(1).truncationMode(.middle)
     }.padding(13)
   }
@@ -199,7 +293,7 @@ struct BoardPaperCard: View {
             .fixedSize(horizontal: false, vertical: true)
           Spacer(minLength: 0)
           ForEach(inlineTags, id: \.name) { tag in
-            BoardStamp(name: tag.displayName, ink: tag.stampInk)
+            stamp(tag)
               .background(level == .root ? AtlasPalette.paper.opacity(0.75) : .clear, in: RoundedRectangle(cornerRadius: 4))
           }
           if let toggleFold, foldedCount > 0 {
@@ -257,7 +351,7 @@ struct BoardPaperCard: View {
             boldColor: titleInk
           ).fixedSize(horizontal: false, vertical: true)
           Spacer()
-          ForEach(inlineTags, id: \.name) { BoardStamp(name: $0.displayName, ink: $0.stampInk) }
+          ForEach(inlineTags, id: \.name) { stamp($0) }
         }
         additionalTags
         if !text.summary.isEmpty {
@@ -268,7 +362,7 @@ struct BoardPaperCard: View {
             baseColor: AtlasPalette.umber,
             boldColor: AtlasPalette.ink
           ).fixedSize(horizontal: false, vertical: true).lineSpacing(2.5)
-        } else if card.body.isEmpty {
+        } else if displayMarkdown.isEmpty {
           if let outlineAction {
             Button(AtlasL10n.Board.写便签, action: outlineAction).buttonStyle(AtlasChipButtonStyle())
           }
@@ -286,9 +380,9 @@ struct BoardPaperCard: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .padding(5)
       HStack(spacing: 5) {
-        if !card.body.isEmpty {
+        if !displayMarkdown.isEmpty {
           BoardInlineText(
-            markdown: card.body,
+            markdown: displayMarkdown,
             size: 12,
             tone: .body,
             baseColor: AtlasPalette.umber,
@@ -296,7 +390,7 @@ struct BoardPaperCard: View {
           ).lineLimit(1)
         }
         Spacer(minLength: 0)
-        ForEach(inlineTags, id: \.name) { BoardStamp(name: $0.displayName, ink: $0.stampInk) }
+        ForEach(inlineTags, id: \.name) { stamp($0) }
         if card.ocr != nil { Image(systemName: "text.viewfinder").accessibilityLabel(AtlasL10n.Board.识别文字) }
       }.font(.system(size: 11)).foregroundStyle(AtlasPalette.umber).padding(.horizontal, 8)
         .frame(height: 22)
@@ -316,16 +410,16 @@ struct BoardPaperCard: View {
           boldColor: titleInk
         ).lineLimit(1)
         Spacer()
-        ForEach(inlineTags, id: \.name) { BoardStamp(name: $0.displayName, ink: $0.stampInk) }
+        ForEach(inlineTags, id: \.name) { stamp($0) }
       }
       additionalTags
       PaperRule()
       if meta.role == .table {
-        BoardTablePreview(markdown: card.body).equatable()
+        BoardTablePreview(markdown: displayMarkdown).equatable()
       } else if let diagram {
         Image(nsImage: diagram).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
-        Text(card.body).font(.system(size: 11, design: .monospaced)).lineLimit(8)
+        Text(displayMarkdown).font(.system(size: 11, design: .monospaced)).lineLimit(8)
       }
     }.padding(12)
   }
@@ -339,26 +433,41 @@ private struct BoardTablePreview: View, Equatable {
     GeometryReader { geometry in
       let heights = table.heights(at: geometry.size.width + 24)
       let columns = table.columns
-      let width = geometry.size.width / CGFloat(columns)
+      let widths = table.columnWidths(for: geometry.size.width)
       let cells = VStack(alignment: .leading, spacing: 0) {
         ForEach(Array(table.rows.enumerated()), id: \.offset) { index, row in
-          HStack(spacing: 0) {
+          HStack(alignment: .top, spacing: 0) {
             ForEach(0..<columns, id: \.self) { col in
-              BoardInlineText(
-                markdown: col < row.count ? row[col] : "",
-                size: 12,
-                weight: index == 0 ? .semibold : .regular,
-                tone: index == 0 ? .tableHeader : .tableCell,
-                baseColor: index == 0 ? AtlasPalette.ink : AtlasPalette.umber,
-                boldColor: AtlasPalette.ink
-              )
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 6)
-                .frame(width: width, height: heights[index], alignment: .leading)
+              let raw = col < row.count ? row[col] : ""
+              let colWidth = col < widths.count ? widths[col] : geometry.size.width / CGFloat(columns)
+              Group {
+                if index > 0, let pill = BoardTag.statusPill(forCell: raw) {
+                  BoardStamp(name: pill.displayName, ink: pill.stampInk)
+                } else {
+                  BoardInlineText(
+                    markdown: raw,
+                    size: 12,
+                    weight: index == 0 ? .semibold : (col == 0 ? .medium : .regular),
+                    tone: index == 0 ? .tableHeader : .tableCell,
+                    baseColor: index == 0 || col == 0 ? AtlasPalette.ink : AtlasPalette.umber,
+                    boldColor: AtlasPalette.ink
+                  )
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineSpacing(2)
+                }
+              }
+                .padding(.horizontal, 8)
+                .padding(.vertical, index == 0 ? 6 : 7)
+                .frame(width: colWidth, height: heights[index], alignment: index == 0 ? .leading : .topLeading)
+                .overlay(alignment: .trailing) {
+                  if col + 1 < columns {
+                    Rectangle().fill(AtlasPalette.line.opacity(0.24)).frame(width: 0.75)
+                  }
+                }
             }
           }
           .background(index == 0 ? AtlasPalette.paperHeader :
-            (index.isMultiple(of: 2) ? AtlasPalette.paperInset.opacity(0.5) : .clear))
+            (index.isMultiple(of: 2) ? AtlasPalette.paperInset.opacity(0.45) : .clear))
           .overlay(alignment: .bottom) { Divider() }
         }
       }
@@ -397,6 +506,7 @@ struct BoardCardDetail: View {
   }
 
   var body: some View {
+    let displayMarkdown = BoardWidgetDescriptor.extract(from: card.body).displayMarkdown
     VStack(alignment: .leading, spacing: 14) {
       AtlasSheetHeader(title: editing ? AtlasL10n.Board.编辑画板条目 : card.title, icon: kind.2) {
         AtlasStamp(title: kind.0, ink: kind.1)
@@ -440,13 +550,13 @@ struct BoardCardDetail: View {
       } else {
         framedImage
         if entry.board?.presentation == .imageCard {
-          if !card.body.isEmpty {
-            BoardInlineText(markdown: card.body, size: 14, baseColor: AtlasPalette.ink, boldColor: AtlasPalette.ink)
+          if !displayMarkdown.isEmpty {
+            BoardInlineText(markdown: displayMarkdown, size: 14, baseColor: AtlasPalette.ink, boldColor: AtlasPalette.ink)
               .lineSpacing(3)
               .textSelection(.enabled)
           }
         } else {
-          AnswerReader(text: card.body).frame(minHeight: 230)
+          AnswerReader(text: displayMarkdown).frame(minHeight: 230)
         }
         if !tags.isEmpty {
           AtlasFlowLayout {
@@ -512,8 +622,8 @@ struct BoardCardDetail: View {
           let chosen = tags.contains { $0.name == tag.name }
           AtlasPillOption(title: tag.displayName, ink: tag.stampInk, selected: chosen) {
             if chosen { tags.removeAll { $0.name == tag.name } }
-            else { tags.append(tag) }
-          }.disabled(!chosen && tags.count >= 12)
+            else { tags = BoardTag.applying(tag, to: tags) }
+          }.disabled(!chosen && !tag.isLifecycleStatus && tags.count >= 12)
         }
       }
       HStack(spacing: 8) {

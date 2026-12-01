@@ -166,7 +166,12 @@ final class MapSurface: NSView {
     }
   }
   private func routeCanvasShortcut(_ event: NSEvent) -> Bool {
-    guard participatesInCanvasCommands, CanvasHistoryRoute.canvas(in: window) === self else { return false }
+    guard participatesInCanvasCommands else { return false }
+    if PluginWidgetFocusableWebView.hasFocus(in: window) {
+      let modifiers = event.modifierFlags.intersection([.command, .shift, .control, .option])
+      return isPresenting && modifiers.isEmpty && [53, 123, 124].contains(event.keyCode) && meetingShortcut?(event) == true
+    }
+    guard CanvasHistoryRoute.canvas(in: window) === self else { return false }
     if meetingShortcut?(event) == true { return true }
     let key = event.charactersIgnoringModifiers?.lowercased()
     let modifiers = event.modifierFlags.intersection([.command, .shift, .control, .option])
@@ -244,6 +249,7 @@ final class MapSurface: NSView {
       if self.space { return nil }
       let p = self.convert(window.mouseLocationOutsideOfEventStream, from: nil)
       guard self.visibleRect.contains(p), !self.isHiddenOrHasHiddenAncestor,
+            !PluginWidgetFocusableWebView.hasFocus(in: window),
             NSEvent.pressedMouseButtons == 0,
             event.modifierFlags.intersection([.command,.option,.control]).isEmpty,
             (window.firstResponder as? NSTextView)?.isEditable != true,

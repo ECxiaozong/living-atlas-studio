@@ -253,6 +253,11 @@ public struct BoardImportedDocument {
 
 public struct BoardImage: Sendable {
   public static let extensions = BoardMarkdownMedia.extensions
+  // ImageIO identifies these formats from their bytes, including when the OS MIME registry is unavailable.
+  private static let nativeMIMETypes = [
+    UTType.png.identifier: "image/png", UTType.jpeg.identifier: "image/jpeg",
+    UTType.gif.identifier: "image/gif", UTType.webP.identifier: "image/webp"
+  ]
   public let bytes: Data
   public let mime: String
   public let aspect: Double
@@ -267,15 +272,18 @@ public struct BoardImage: Sendable {
       return .init(bytes: clean, mime: "image/svg+xml", aspect: image.size.width / image.size.height)
     }
     guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-      let type = CGImageSourceGetType(source), let ut = UTType(type as String),
-      let mime = ut.preferredMIMEType,
+      let type = CGImageSourceGetType(source),
       let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
       let width = props[kCGImagePropertyPixelWidth] as? Double, let height = props[kCGImagePropertyPixelHeight] as? Double,
       width > 0, height > 0, width * height <= 100_000_000
     else { throw AtlasStoreError.invalid(CoreL10n.Errors.无法读取这张图片) }
     let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
     let aspect = (5...8).contains(orientation) ? height / width : width / height
-    if ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(mime) {
+    if let mime = nativeMIMETypes[type as String] {
+      return .init(bytes: data, mime: mime, aspect: aspect)
+    }
+    guard let ut = UTType(type as String) else { throw AtlasStoreError.invalid(CoreL10n.Errors.无法读取这张图片) }
+    if let mime = ut.preferredMIMEType, nativeMIMETypes.values.contains(mime) {
       return .init(bytes: data, mime: mime, aspect: aspect)
     }
     guard ut.conforms(to: .heic) || ut.conforms(to: .heif) || ut.conforms(to: .tiff),

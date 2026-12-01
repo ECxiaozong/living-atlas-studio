@@ -8,8 +8,14 @@
 <key>CFBundleExecutable</key><string>LivingAtlas</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>LivingAtlas</string>
-<key>CFBundleShortVersionString</key><string>0.26.2</string>
-<key>CFBundleVersion</key><string>262</string>
+<key>CFBundleShortVersionString</key><string>0.26.3</string>
+<key>CFBundleVersion</key><string>263</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSAppTransportSecurity</key><dict>
+  <key>NSExceptionDomains</key><dict>
+    <key>localhost</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+    <key>127.0.0.1</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+  </dict>
+</dict>
 </dict></plist>

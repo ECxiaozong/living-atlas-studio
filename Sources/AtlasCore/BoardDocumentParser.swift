@@ -112,6 +112,18 @@ public enum BoardDocumentParser {
             if next.hasPrefix(marker) && next.allSatisfy({ $0 == marker.first }) { break }
           }
           let root = ensureModule(at: start)
+          if match.2 == "atlas-widget" {
+            let block = lines[start...i].joined(separator: "\n")
+            if BoardWidgetDescriptor.extract(from: block).displayMarkdown.isEmpty {
+              let lastLine = (0..<start).reversed().first { !lines[$0].trimmingCharacters(in: .whitespaces).isEmpty }
+              let image = nodes.indices.last.flatMap { index in
+                nodes[index].role == .image && nodes[index].anchor.line == lastLine ? index : nil
+              }
+              let owner = image ?? current ?? root
+              nodes[owner].body += (nodes[owner].body.isEmpty ? "" : "\n\n") + block
+              continue
+            }
+          }
           let diagram = match.2.lowercased() == "mermaid"
           let comment = lines[(start + 1)..<max(start + 1, i)].first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })?
             .firstMatch(of: #/^\s*%%\s*title:\s*(\S.*?)\s*$/#).map { String($0.1) }
@@ -229,8 +241,12 @@ public enum BoardDocumentParser {
 // source title and sync identity intact while sharing a readable split with layout.
 public struct BoardReadingText {
   public let title, summary: String
+  let hasWidget: Bool
 
   public init(title: String, body: String) {
+    let widget = BoardWidgetDescriptor.extract(from: body)
+    let body = widget.displayMarkdown
+    hasWidget = widget.descriptor != nil
     guard body == title else {
       self.title = title
       summary = body

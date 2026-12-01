@@ -3,11 +3,12 @@ import AtlasCore
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-  case models, agent, backup, general
+  case models, plugins, agent, backup, general
   var id: Self { self }
   var title: String {
     switch self {
     case .models: AtlasL10n.Center.models
+    case .plugins: AtlasL10n.Center.plugins
     case .agent: AtlasL10n.Center.agent
     case .backup: AtlasL10n.Center.backup
     case .general: AtlasL10n.Center.general
@@ -16,6 +17,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
   var icon: String {
     switch self {
     case .models: "sparkles"
+    case .plugins: "puzzlepiece.extension"
     case .agent: "terminal"
     case .backup: "externaldrive"
     case .general: "keyboard"
@@ -73,6 +75,7 @@ struct SettingsCenterView: View {
           VStack(alignment: .leading, spacing: 16) {
             switch session.settingsSection {
             case .models: ModelSettings()
+            case .plugins: PluginManagerPanel(defaults: session.defaults)
             case .agent: AgentAccessPanel(store: session.store, service: session.agentAccess)
             case .backup: backup
             case .general: general
@@ -127,6 +130,16 @@ struct SettingsCenterView: View {
       shortcut(AtlasL10n.Center.search, AtlasL10n.Center.shortcutK)
       shortcut(AtlasL10n.Center.assistant, AtlasL10n.Center.shortcutL)
       shortcut(AtlasL10n.Center.present, AtlasL10n.Center.shortcutP)
+    }
+    AtlasSectionCard(title: AtlasL10n.Craft.sketchToggle) {
+      shortcut(AtlasL10n.Craft.sketchPen, "P / X / 7")
+      shortcut(AtlasL10n.Craft.sketchLaser, "K / L")
+      shortcut(AtlasL10n.Craft.sketchRect, "R / 2")
+      shortcut(AtlasL10n.Craft.sketchEllipse, "O / 4")
+      shortcut(AtlasL10n.Craft.sketchArrow, "A / 5")
+      shortcut(AtlasL10n.Craft.sketchText, "T / 8")
+      shortcut(AtlasL10n.Craft.sketchEraser, "E / 0")
+      shortcut(AtlasL10n.Craft.sketchSelect, "V / 1 / Esc")
     }
     AtlasSectionCard(title: AtlasL10n.Center.preferences) {
       HStack(alignment: .center, spacing: 12) {

@@ -118,3 +118,56 @@ public struct AgentCredential: Codable, Sendable {
     self.token = token
   }
 }
+
+public struct AgentWidgetOpen: Sendable {
+  public enum Mode: String, Sendable { case play, edit }
+  public static let method = "widget.open"
+  public let card: String
+  public let mode: Mode?
+  public let canvas: String?
+
+  public init(params: [String: AgentValue]) throws {
+    guard Set(params.keys).isSubset(of: ["card", "mode", "canvas"]),
+      let card = params["card"]?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !card.isEmpty,
+      params["canvas"] == nil || params["canvas"]?.text?.isEmpty == false else { throw AgentFault.invalid }
+    let mode = params["mode"]?.text.flatMap(Mode.init(rawValue:))
+    guard params["mode"] == nil || mode != nil else { throw AgentFault.invalid }
+    self.card = card
+    self.mode = mode
+    self.canvas = params["canvas"]?.text
+  }
+}
+
+public struct AgentCanvasSnapshot: Sendable {
+  public static let method = "canvas.snapshot"
+
+  public enum Target: Equatable, Sendable {
+    case region(String)
+    case card(String)
+  }
+
+  public let output: String
+  public let width: Int
+  public let target: Target?
+
+  public init(params: [String: AgentValue]) throws {
+    guard Set(params.keys).isSubset(of: ["canvas", "output", "width", "region", "card"]),
+      params["canvas"] == nil || params["canvas"]?.text != nil,
+      let output = params["output"]?.text, output.hasPrefix("/"), !output.utf8.contains(0),
+      URL(fileURLWithPath: output).pathExtension.lowercased() == "png",
+      params["region"] == nil || params["card"] == nil else { throw AgentFault.invalid }
+
+    func query(_ key: String) throws -> String? {
+      guard let value = params[key] else { return nil }
+      guard let text = value.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+        !text.isEmpty else { throw AgentFault.invalid }
+      return text
+    }
+    let target = try query("region").map(Target.region) ?? query("card").map(Target.card)
+    let width = params["width"] == nil ? (target == nil ? 3200 : 1600) : params["width"]?.integer ?? 0
+    guard (64...8192).contains(width) else { throw AgentFault.invalid }
+    self.output = output
+    self.width = width
+    self.target = target
+  }
+}

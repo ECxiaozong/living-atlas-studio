@@ -11,8 +11,87 @@ public struct BoardMarkdownSpecResult: Equatable, Sendable {
   public let exportedAssets: [String]
 }
 
+public struct BoardSketchAnnotation: Equatable, Sendable {
+  public let id: String
+  public let text: String
+  public let ink: String
+  public let x: Double
+  public let y: Double
+  public let width: Double
+  public let height: Double
+  public let targetCardID: String?
+  public let targetCardTitle: String?
+  public let regionTitle: String?
+  public let relation: String
+}
+
 public enum BoardMarkdownSpecExporter {
   public static let ungroupedID = "share.ungrouped"
+
+  /// Collects freehand canvas text annotations (`T` tool) and maps each one to the card/region
+  /// it overlaps or sits closest to, so external Agents can read casual meeting stickers without screenshots.
+  public static func sketchAnnotations(
+    sketches: [CanvasSketchElement],
+    entries: [MapEntry],
+    regions: [CanvasRegion],
+    cards: [String: BoardCard]
+  ) -> [BoardSketchAnnotation] {
+    let regionTitleByID = Dictionary(uniqueKeysWithValues: regions.map { ($0.id, $0.title) })
+    let textSketches = sketches.filter { sketch in
+      sketch.kind == .text && !(sketch.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }.sorted { ($0.bounds.minY, $0.bounds.minX, $0.id) < ($1.bounds.minY, $1.bounds.minX, $1.id) }
+
+    return textSketches.map { sketch in
+      let label = sketch.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      let box = sketch.bounds
+      let center = CGPoint(x: box.midX, y: box.midY)
+
+      var bestCard: MapEntry?
+      var overlapping = false
+      var bestDistance = CGFloat.greatestFiniteMagnitude
+      for entry in entries {
+        let frame = CanvasFootprint.displayed(entry)
+        if frame.intersects(box) {
+          let dist = hypot(frame.midX - center.x, frame.midY - center.y)
+          if !overlapping || dist < bestDistance {
+            overlapping = true
+            bestDistance = dist
+            bestCard = entry
+          }
+        } else if !overlapping {
+          let clampedX = min(max(center.x, frame.minX), frame.maxX)
+          let clampedY = min(max(center.y, frame.minY), frame.maxY)
+          let dist = hypot(clampedX - center.x, clampedY - center.y)
+          if dist < bestDistance {
+            bestDistance = dist
+            bestCard = entry
+          }
+        }
+      }
+      if !overlapping && bestDistance > 480 { bestCard = nil }
+
+      let cardTitle: String? = bestCard.map { entry in
+        let raw = cards[entry.target]?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return raw.isEmpty ? CoreL10n.Titles.未命名内容 : raw
+      }
+      let regionTitle: String? = bestCard?.regionID.flatMap { regionTitleByID[$0] }
+        ?? regions.first { $0.frame.intersects(box) }?.title
+
+      return BoardSketchAnnotation(
+        id: sketch.id,
+        text: label,
+        ink: sketch.ink.rawValue,
+        x: Double(box.minX.rounded()),
+        y: Double(box.minY.rounded()),
+        width: Double(box.width.rounded()),
+        height: Double(box.height.rounded()),
+        targetCardID: bestCard?.id,
+        targetCardTitle: cardTitle,
+        regionTitle: regionTitle,
+        relation: overlapping ? "overlap" : (bestCard != nil ? "nearby" : "free")
+      )
+    }
+  }
 
   public static func render(
     store: AtlasStore,
@@ -298,6 +377,31 @@ public enum BoardMarkdownSpecExporter {
           .joined(separator: " · ")
         let arrow = edge.relationKind?.directed == false ? "↔" : "→"
         lines.append("- **\(fromTitle)** \(arrow) **\(toTitle)**\(detail.isEmpty ? "" : "（\(detail)）")")
+      }
+      lines.append("")
+    }
+
+    let sketchNotes = Self.sketchAnnotations(
+      sketches: (try? store.canvasSketches()) ?? [],
+      entries: includedEntries,
+      regions: orderedRegions,
+      cards: cards
+    )
+    if !sketchNotes.isEmpty {
+      lines.append("## 画板手绘文字标注（Sketches）")
+      lines.append("")
+      for note in sketchNotes {
+        let loc: String
+        if let cardTitle = note.targetCardTitle {
+          let whereText = note.relation == "overlap" ? "叠放在卡片" : "紧邻卡片"
+          let groupSuffix = note.regionTitle.map { "（分组：\($0)）" } ?? ""
+          loc = "\(whereText) **《\(cardTitle)》**\(groupSuffix)"
+        } else if let regionTitle = note.regionTitle {
+          loc = "位于分组 **\(regionTitle)** 内"
+        } else {
+          loc = "位于画板自由区域"
+        }
+        lines.append("- **「\(note.text)」** — \(loc)（坐标 `x=\(Int(note.x)), y=\(Int(note.y))`）")
       }
       lines.append("")
     }

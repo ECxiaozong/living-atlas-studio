@@ -16,6 +16,14 @@ struct AppChangelogEntry: Identifiable, Equatable {
 enum ReleaseNotesCatalog {
   static let entries: [AppChangelogEntry] = [
     AppChangelogEntry(
+      version: "0.26.3", date: "2026-12-01", headline: AtlasL10n.Changelog.v0263Headline,
+      highlights: [
+        AtlasL10n.Changelog.v0263Plugins, AtlasL10n.Changelog.v0263Sketch,
+        AtlasL10n.Changelog.v0263Navigation, AtlasL10n.Changelog.v0263Widget,
+        AtlasL10n.Changelog.v0263Snapshot, AtlasL10n.Changelog.v0263Status,
+      ]
+    ),
+    AppChangelogEntry(
       version: "0.26.2", date: "2026-12-01", headline: AtlasL10n.Changelog.v0262Headline,
       highlights: [
         AtlasL10n.Changelog.v0262Sidebar,

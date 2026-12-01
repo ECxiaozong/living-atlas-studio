@@ -244,7 +244,7 @@ extension MapOverview {
     }
     guard modifiers.isEmpty else { return false }
     if presentationMode.wrappedValue {
-      if key == "l", !event.isARepeat {
+      if (key == "k" || key == "l"), !event.isARepeat {
         sketchTool = (sketchTool == .laser) ? .select : .laser
         sketchBarOpen = sketchTool == .laser
         if sketchTool != .laser { sketchController.stopLaser() }
@@ -254,12 +254,8 @@ extension MapOverview {
       case 123: if !event.isARepeat { stepPresentation(-1) }; return true
       case 124: if !event.isARepeat { stepPresentation(1) }; return true
       case 53:
-        if sketchTool == .laser {
-          sketchTool = .select
-          sketchController.stopLaser()
-          return true
-        }
-        togglePresentation(); return true
+        if !event.isARepeat { escapePresentation() }
+        return true
       default: break
       }
     }
@@ -271,14 +267,16 @@ extension MapOverview {
         return true
       }
       switch event.isARepeat ? nil : key {
-      case "t" where event.window?.firstResponder === coordinates.surface: activateSketchTool(.text); return true
-      case "p": activateSketchTool(.pen); return true
-      case "r": activateSketchTool(.rectangle); return true
-      case "o": activateSketchTool(.ellipse); return true
-      case "a": activateSketchTool(.arrow); return true
-      case "e": activateSketchTool(.eraser); return true
-      case "l": activateSketchTool(.laser); return true
-      case "v":
+      case "t" where event.window?.firstResponder === coordinates.surface,
+           "8" where event.window?.firstResponder === coordinates.surface:
+        activateSketchTool(.text); return true
+      case "p", "x", "7": activateSketchTool(.pen); return true
+      case "r", "2": activateSketchTool(.rectangle); return true
+      case "o", "4": activateSketchTool(.ellipse); return true
+      case "a", "5": activateSketchTool(.arrow); return true
+      case "e", "0": activateSketchTool(.eraser); return true
+      case "k", "l": activateSketchTool(.laser); return true
+      case "v", "1":
         if sketchTool != .select || sketchBarOpen {
           sketchTool = .select
           sketchController.cancelActive()
@@ -331,7 +329,7 @@ extension MapOverview {
         wholeLibrary: s.canvasViews.count > 1 ? $wholeLibraryReview : nil,
         active: reviewedMark, height: max(110, min(430, pane.height - 174)),
         choose: locateReviewMark, step: stepReview, copy: copyMeetingMinutes,
-        export: exportMeetingMinutes, close: closeMeetingReview)
+        export: exportMeetingMinutes, close: closeMeetingReview, widgetLocation: widgetReviewAction)
         .padding(.top, 12).padding(.trailing, 12).padding(.bottom, 52)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .zIndex(16)
@@ -460,7 +458,8 @@ extension MapOverview {
           else { changeReviewMode(.list) }
         }
       }, ask: askReviewMark, close: closeReviewBubble, error: reviewMessage,
-      cancelInput: { if presentationMode.wrappedValue { togglePresentation() } else { closeReviewBubble() } })
+      cancelInput: { if presentationMode.wrappedValue { escapePresentation() } else { closeReviewBubble() } },
+      widgetLocation: widgetReviewAction)
       .id(reviewEditorID)
   }
 
@@ -532,6 +531,41 @@ extension MapOverview {
     } else {
       locateReviewMark(offset > 0 ? marks[0] : marks[marks.count - 1])
     }
+  }
+
+  private func widgetReviewAction(_ mark: BoardReviewMark) -> (() -> Void)? {
+    guard let anchor = mark.anchor, !anchor.isEmpty else { return nil }
+    let targetCanvas: String
+    let entry: MapEntry
+    let descriptor: BoardWidgetDescriptor
+    let cardTitle: String
+    if let local = entries.first(where: { $0.id == mark.targetID }),
+      let content = boardCards[local.target], let widget = BoardWidgetDescriptor.extract(from: content.body).descriptor {
+      targetCanvas = store.canvasID
+      entry = local
+      descriptor = widget
+      cardTitle = content.title
+    } else {
+      guard let target = try? store.boardReviewTarget(mark.targetID), !target.isRegion, target.canvasID != store.canvasID,
+        let widget = try? store.canvas(target.canvasID).boardWidgets().first(where: { $0.entry.id == mark.targetID }) else { return nil }
+      targetCanvas = target.canvasID
+      entry = widget.entry
+      descriptor = widget.descriptor
+      cardTitle = widget.title
+    }
+    guard let plugin = widgetPlugins[descriptor.pluginID], !disabledPluginIDs.contains(plugin.id) else { return nil }
+    return {
+      if targetCanvas != store.canvasID {
+        s.perform { try s.switchCanvas(targetCanvas, jump: .widgetMark(mark)) }
+      } else {
+        focusAndOpenWidget(.init(entry: entry, title: cardTitle, descriptor: descriptor,
+          plugin: plugin, initialFocusTarget: anchor))
+      }
+    }
+  }
+
+  func locateWidgetReviewMark(_ mark: BoardReviewMark) {
+    widgetReviewAction(mark)?()
   }
 
   func locateReviewMark(_ mark: BoardReviewMark) {
@@ -664,6 +698,20 @@ extension MapOverview {
     return stops[min(presentation?.index ?? 0, stops.count - 1)]
   }
 
+  func escapePresentation() {
+    if sketchTool == .laser {
+      sketchTool = .select
+      sketchController.stopLaser()
+      if inlineWidgetCard == nil { return }
+    }
+    if inlineWidgetCard != nil {
+      inlineWidgetCard = nil
+      focusLayout()
+    } else {
+      togglePresentation()
+    }
+  }
+
   func togglePresentation() {
     if presentationMode.wrappedValue {
       withAnimation(AtlasMotion.surface(reduceMotion)) { presentationMode.wrappedValue = false }
@@ -685,6 +733,7 @@ extension MapOverview {
 
   func restorePresentation() {
     guard let saved = presentation else { return }
+    inlineWidgetCard = nil
     interruptCameraGlide(save: false)
     presentation = nil
     closeMeetingReview()
@@ -704,6 +753,7 @@ extension MapOverview {
     guard var state = presentation else { return }
     let next = state.index + offset
     guard presentationStops.indices.contains(next) else { return }
+    inlineWidgetCard = nil
     closeReviewBubble()
     state.index = next
     presentation = state

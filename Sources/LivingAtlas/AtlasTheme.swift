@@ -50,6 +50,18 @@ struct AtlasTheme {
   }
   func fontName(_ face: AtlasTypeface) -> String? { fonts[face == .code ? "code" : "reading"] }
 
+  var widgetTheme: [String: String] {
+    [
+      "appearance": "light",
+      "canvasBg": colors[.inset] ?? "#F7F3E8",
+      "surfaceBg": colors[.paper] ?? "#FAF6ED",
+      "ink": colors[.ink] ?? "#252C31",
+      "accent": colors[.accent] ?? "#2A4C5D",
+      "brass": "#B5966A",
+      "fontFamily": AtlasTypeface.readingCSSStack(customFont: fontName(.reading))
+    ]
+  }
+
   var css: String {
     var values = Role.allCases.compactMap { role in colors[role].map { "--atlas-\(role.rawValue):\($0)" } }
     for name in ["reading", "code"] {

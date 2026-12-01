@@ -9,7 +9,7 @@ struct AppUpdateNoticeTests {
   private let pendingVersion = "updater.pendingInstalledVersion"
   private let pendingNotes = "updater.pendingInstalledNotes"
   private let dismissedNotice = "updater.dismissedNoticeVersion"
-  private let currentVersion = "0.26.2"
+  private let currentVersion = "0.26.3"
 
   @Test func freshInstallRecordsVersionWithoutShowingNotice() throws {
     let suite = UUID().uuidString
@@ -48,7 +48,7 @@ struct AppUpdateNoticeTests {
     defer { session.invalidateAndCancel() }
     let client = AppUpdateClient(manifestURL: URL(string: "https://updates.invalid/manifest.json")!,
       fallbackGitHubAPIURL: nil, session: session)
-    let previous = AppUpdateController(defaults: defaults, client: client, currentVersion: "0.26.1",
+    let previous = AppUpdateController(defaults: defaults, client: client, currentVersion: "0.26.2",
       cacheRoot: directory.appendingPathComponent("cache"))
     previous.evaluatePostUpdateNoticeIfNeeded(respectingTestEnvironment: false)
 
@@ -100,7 +100,7 @@ struct AppUpdateNoticeTests {
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    defaults.set("0.26.1", forKey: lastLaunched)
+    defaults.set("0.26.2", forKey: lastLaunched)
     let updater = AppUpdateController(defaults: defaults, currentVersion: currentVersion)
 
     updater.evaluatePostUpdateNoticeIfNeeded(respectingTestEnvironment: false)
@@ -109,7 +109,7 @@ struct AppUpdateNoticeTests {
     #expect(notice.version == currentVersion)
     #expect(!notice.automatic)
     #expect(notice.notes == ReleaseNotesCatalog.formattedNotes(for: currentVersion))
-    #expect(notice.notes.contains(AtlasL10n.Changelog.v0262LocalExport))
+    #expect(notice.notes.contains(AtlasL10n.Changelog.v0263Snapshot))
     #expect(defaults.string(forKey: lastLaunched) == currentVersion)
   }
 
@@ -118,14 +118,14 @@ struct AppUpdateNoticeTests {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     defaults.set(false, forKey: "updater.autoCheck")
-    defaults.set("0.26.1", forKey: lastLaunched)
+    defaults.set("0.26.2", forKey: lastLaunched)
     defaults.set(currentVersion, forKey: pendingVersion)
     defaults.set(" \n", forKey: pendingNotes)
     let updater = AppUpdateController(defaults: defaults, currentVersion: currentVersion)
 
     updater.startAutomaticChecksIfNeeded()
     #expect(updater.recentUpdateNotice == nil)
-    #expect(defaults.string(forKey: lastLaunched) == "0.26.1")
+    #expect(defaults.string(forKey: lastLaunched) == "0.26.2")
     #expect(defaults.string(forKey: pendingVersion) == currentVersion)
     updater.evaluatePostUpdateNoticeIfNeeded(respectingTestEnvironment: false)
     #expect(updater.recentUpdateNotice == InstalledUpdateNotice(
@@ -133,11 +133,11 @@ struct AppUpdateNoticeTests {
   }
 
   @Test func catalogHasCurrentAndRecentReleasesInOrder() {
-    #expect(ReleaseNotesCatalog.entries.map(\.version) == ["0.26.2", "0.26.1", "0.26.0"])
-    #expect(ReleaseNotesCatalog.entries.map(\.date) == ["2026-12-01", "2026-12-01", "2026-11-30"])
-    #expect(ReleaseNotesCatalog.entries.map { $0.highlights.count } == [4, 2, 2])
-    #expect(ReleaseNotesCatalog.entry(for: "v0.26.2") == ReleaseNotesCatalog.entries.first)
-    #expect(ReleaseNotesCatalog.entry(for: "0.26.3") == nil)
+    #expect(ReleaseNotesCatalog.entries.map(\.version) == ["0.26.3", "0.26.2", "0.26.1", "0.26.0"])
+    #expect(ReleaseNotesCatalog.entries.map(\.date) == ["2026-12-01", "2026-12-01", "2026-12-01", "2026-11-30"])
+    #expect(ReleaseNotesCatalog.entries.map { $0.highlights.count } == [6, 4, 2, 2])
+    #expect(ReleaseNotesCatalog.entry(for: "v0.26.3") == ReleaseNotesCatalog.entries.first)
+    #expect(ReleaseNotesCatalog.entry(for: "0.26.4") == nil)
   }
 
   private func makeArchive(in directory: URL) throws -> Data {

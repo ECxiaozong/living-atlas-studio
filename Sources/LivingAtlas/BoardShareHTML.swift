@@ -130,37 +130,38 @@ extension BoardShareExporter {
   }
 
   private func material(_ entry: MapEntry, card: BoardCard) async throws -> String {
+    let markdown = BoardWidgetDescriptor.extract(from: card.body).displayMarkdown
     if entry.board?.imageAsset != nil {
-      let caption = card.body.isEmpty ? "" : "<p class=\"caption\">\(BoardInlineMarkdown.html(card.body))</p>"
+      let caption = markdown.isEmpty ? "" : "<p class=\"caption\">\(BoardInlineMarkdown.html(markdown))</p>"
       return try imageTag(store.readBoardImage(placement: entry.id), alt: card.title) + caption
     }
-    if entry.board?.role == .diagram, let svg = await BoardDiagramRenderer.shared.svg(for: card.body) {
+    if entry.board?.role == .diagram, let svg = await BoardDiagramRenderer.shared.svg(for: markdown) {
       return "<img class=\"diagram\" alt=\"\(escape(card.title))\" src=\"data:image/svg+xml;base64,\(svg.base64EncodedString())\">"
     }
     if entry.board?.role == .table {
-      return "<div class=\"table-wrap\"><table>" + BoardTable(card.body).rows.enumerated().map { i, row in
+      return "<div class=\"table-wrap\"><table>" + BoardTable(markdown).rows.enumerated().map { i, row in
         let tag = i == 0 ? "th" : "td"
         return "<tr>" + row.map { "<\(tag)>\(BoardInlineMarkdown.html($0))</\(tag)>" }.joined() + "</tr>"
       }.joined() + "</table></div>"
     }
-    let matches = card.body.matches(of: BoardMarkdownMedia.image)
+    let matches = markdown.matches(of: BoardMarkdownMedia.image)
     if !matches.isEmpty,
       let source = try? store.boardSource(id: entry.board?.documentID ?? entry.target, version: entry.board?.versionID) {
-      var html = "", start = card.body.startIndex
+      var html = "", start = markdown.startIndex
       for match in matches {
-        html += BoardInlineMarkdown.html(String(card.body[start..<match.range.lowerBound]))
+        html += BoardInlineMarkdown.html(String(markdown[start..<match.range.lowerBound]))
         if let ref = match.2 ?? match.3, let hash = source.images[String(ref)] {
           html += try imageTag(store.readBoardImage(hash: hash, documentVersion: source.version), alt: String(match.1))
         } else { html += escape(String(match.0)) }
         start = match.range.upperBound
       }
-      return "<p>" + html + BoardInlineMarkdown.html(String(card.body[start...])) + "</p>"
+      return "<p>" + html + BoardInlineMarkdown.html(String(markdown[start...])) + "</p>"
     }
     if let url = entry.board?.bookmarkURL {
-      let body = card.body.isEmpty ? "" : "<p>" + BoardInlineMarkdown.html(card.body) + "</p>"
+      let body = markdown.isEmpty ? "" : "<p>" + BoardInlineMarkdown.html(markdown) + "</p>"
       return body + "<a class=\"bookmark-url\" href=\"\(escape(url.absoluteString))\" target=\"_blank\" rel=\"noopener noreferrer\">\(escape(url.absoluteString))</a>"
     }
-    let reading = BoardReadingText(title: card.title, body: card.body)
+    let reading = BoardReadingText(title: card.title, body: markdown)
     return reading.summary.isEmpty ? "" : "<p>" + BoardInlineMarkdown.html(reading.summary) + "</p>"
   }
 

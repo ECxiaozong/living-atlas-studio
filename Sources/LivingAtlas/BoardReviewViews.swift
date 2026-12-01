@@ -168,6 +168,7 @@ struct ReviewBubble: View {
   let close: () -> Void
   let error: String?
   let cancelInput: () -> Void
+  let widgetLocation: (BoardReviewMark) -> (() -> Void)?
 
   @ViewState private var kind = BoardReviewMark.Kind.question
 
@@ -175,11 +176,11 @@ struct ReviewBubble: View {
        save: @escaping (BoardReviewMark.Kind, String) -> Void, resolve: @escaping (BoardReviewMark, String?) -> Void,
        reopen: @escaping (BoardReviewMark) -> Void, remove: @escaping (BoardReviewMark) -> Void,
        ask: @escaping (BoardReviewMark) -> Void, close: @escaping () -> Void, error: String?,
-       cancelInput: @escaping () -> Void) {
+       cancelInput: @escaping () -> Void, widgetLocation: @escaping (BoardReviewMark) -> (() -> Void)? = { _ in nil }) {
     self.title = title; self.marks = marks; self.mode = mode; self.selected = selected; self.change = change
     self.save = save; self.resolve = resolve; self.reopen = reopen; self.remove = remove; self.ask = ask
-    self.close = close; self.error = error; self.cancelInput = cancelInput
-    if case .edit(let mark) = mode { _kind = State(initialValue: mark.kind) }
+    self.close = close; self.error = error; self.cancelInput = cancelInput; self.widgetLocation = widgetLocation
+    if case .edit(let mark) = mode { _kind = ViewState(initialValue: mark.kind) }
   }
 
   private var editingNote: Bool {
@@ -269,6 +270,7 @@ struct ReviewBubble: View {
         Text(AtlasL10n.Review.结论("\(resolution)")).font(AtlasTypeface.reading.font(12)).foregroundStyle(AtlasPalette.umber)
           .fixedSize(horizontal: false, vertical: true)
       }
+      if let locate = widgetLocation(mark) { ReviewWidgetLocationButton(mark: mark, locate: locate) }
       HStack(spacing: 6) {
         if mark.resolved {
           Button(AtlasL10n.Review.重新打开) { reopen(mark) }.buttonStyle(AtlasChipButtonStyle())
@@ -294,6 +296,19 @@ private struct ReviewStatus: View {
   }
 }
 
+private struct ReviewWidgetLocationButton: View {
+  let mark: BoardReviewMark
+  let locate: () -> Void
+
+  var body: some View {
+    Button(action: locate) {
+      Label(AtlasL10n.Review.locateWidgetPosition, systemImage: "scope")
+    }
+    .buttonStyle(AtlasChipButtonStyle())
+    .accessibilityIdentifier("board.review.widget." + mark.id)
+  }
+}
+
 struct MeetingReviewPanel: View {
   let marks: [BoardReviewMark]
   let count: Int
@@ -304,6 +319,7 @@ struct MeetingReviewPanel: View {
   let choose: (BoardReviewMark) -> Void
   let step: (Int) -> Void
   let copy, export, close: () -> Void
+  var widgetLocation: (BoardReviewMark) -> (() -> Void)? = { _ in nil }
   @ViewState private var listHeight: CGFloat = 0
 
   var body: some View {
@@ -341,8 +357,10 @@ struct MeetingReviewPanel: View {
           ScrollView {
             VStack(spacing: 4) {
               ForEach(marks) { mark in
-                Button { choose(mark) } label: { row(mark) }
-                  .buttonStyle(.plain).id(mark.id)
+                VStack(alignment: .leading, spacing: 4) {
+                  Button { choose(mark) } label: { row(mark) }.buttonStyle(.plain)
+                  if let locate = widgetLocation(mark) { ReviewWidgetLocationButton(mark: mark, locate: locate) }
+                }.id(mark.id)
               }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }

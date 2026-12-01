@@ -61,15 +61,35 @@ After every applied sync, inspect `result.regions` and `result.layout_warnings`.
 
 1. Use `atlas board sync --board ID --markdown plan.md --relayout auto --apply` for revisions. Auto packs groups in heading order around manually positioned groups and snaps any escaped unpinned child cards back into their parent lanes. Use `--relayout keep` to preserve positions where space allows. Use `--relayout all` when asked to reset the arrangement, reflow all cards inside modules, and clear group pins.
 2. On warnings (including `out_of_bounds_cards`), run `atlas board layout --board ID --mode auto` (or `--mode all` for a full reset) and check the returned warnings again. Use `atlas board list --id ID` to inspect the current geometry later. If fixed groups conflict or impose a gap or inversion, identify their keys. Use `atlas board move --board ID --key KEY --x X --y Y` for an agreed position. A move pins the group and translates its cards together. Layout and move return a rollback batch ID when they change the board.
-3. Before handoff, use `atlas canvas snapshot --canvas CANVAS_ID --output board.png --width 3200` to inspect the rendered board. Omitting `--canvas` selects the active canvas. Report any remaining conflicts with the snapshot.
+3. Before handoff, inspect an exported PNG. Omit `--canvas` to use the active canvas. Use one of `--region` or `--card` for a local snapshot at 1600 px wide by default. A full board defaults to 3200 px. Set `WORKSPACE` to the authorized workspace directory and pass an output path inside it.
+
+   ```bash
+   atlas canvas snapshot --canvas CANVAS_ID --output "$WORKSPACE/board.png"
+   atlas canvas snapshot --region '潮池能力' --output "$WORKSPACE/region.png"
+   atlas canvas snapshot --card room_02 --output "$WORKSPACE/card.png"
+   ```
+
+   Region queries match ID, then exact or partial title. Card queries match placement ID, then an exact Widget `room` or `key`, then exact or partial title. Prefer IDs when titles repeat. Report any remaining layout conflicts with the snapshot.
+
+## Work with interactive cards
+
+1. Run `atlas widget spec` for the authoritative JSON contract and examples for the `atlas-widget-v1` WebKit bridge. Run `atlas widget doctor --plugin PLUGIN_ID` to inspect the installed manifest, entry, asset references and inline configuration. Use `--plugins-dir PATH` for a separate registry. Both commands work offline with the app closed. Read the doctor's `checks` and fix failures before opening the widget.
+2. Add an `atlas-widget` fenced block to the card's Markdown. Set `plugin` to the installed ID and use one `key: value` field per line. Extra fields such as `room`, `key` and `mode` become string params. For a manifest that enables `allowFileBridge`, `file` can bind a local file, with relative paths based on the workspace.
+3. Use `atlas widget open --card QUERY [--mode play|edit] [--workspace ID] [--canvas ID]` to open the enabled widget on a card. Query by card ID, `room`, `key` or title. Set `widget.inline.supported` in the manifest to offer play in place on the card, including during presentation. Set optional `minWidth` and `minHeight` to positive dimensions.
+
+Register `window.LivingAtlasWidget.onMessage` before sending `ready` through `window.LivingAtlasWidget.send`. Set `protocol: "atlas-widget-v1"` on every message. Read `init` for `presentation`, `theme`, `hostTheme`, `params`, optional `file` and `marks`. Marks can carry a plugin-defined `anchor`. Handle a host `focusTarget` after `init` by navigating to its `match`.
+
+- Send `save` with optional file `content`, `params`, `thumbnailDataUrl`, `thumbnailsByKey` or `thumbnailsByRoom`. Check `saved.ok` before reporting success. Keyed thumbnails update cards bound to the same file.
+- Send `createMark` with `kind`, `text` and an `anchor` such as `{ "room": "room_02", "x": 120, "y": 64 }`. The host returns `markCreated` with the persisted mark on success and normalizes numeric anchor values to strings. Send `resolveMark` with `markId` and optional `resolution`, then check `markResolved.ok`.
+- Send `focusTarget` with matching card params or `roomChanged` with a room ID to highlight a linked card on the board. Use `notify` for a short stage message.
 
 ## Share a board
 
-Run `atlas board export --canvas CANVAS_ID --format atlas --output FOLDER` for a 2× PNG album. Choose `pdf` for the same pages in a review booklet, `html` for a searchable offline board, or `markdown` (with `.md` extension) for a lossless LLM/coding-agent engineering spec (YAML frontmatter, explicit `[砍项]` anti-scope guard, raw Mermaid code blocks, Markdown tables, relative `_assets/` images, review pins, and cross-card edges). Supply a new output path, including the matching extension for PDF, HTML, or Markdown. Omitting `--canvas` exports the active board. Read the returned path and counts.
+Run `atlas board export --canvas CANVAS_ID --format atlas --output FOLDER` for a 2× PNG album. Choose `pdf` for the same pages in a review booklet, `html` for a searchable offline board, or `markdown` (with `.md` extension) for a lossless LLM/coding-agent engineering spec (YAML frontmatter, explicit `[砍项]` anti-scope guard, raw Mermaid code blocks, Markdown tables, relative `_assets/` images, review pins, and cross-card edges). Supply a new output path inside the authorized workspace directory, including the matching extension for PDF, HTML, or Markdown. Omitting `--canvas` exports the active board. Read the returned path and counts.
 
 ## Review a meeting
 
-Run `atlas board marks --board BOARD_ID --unresolved` and follow `next_offset` when present. Use the target title, excerpt and note to discuss each issue. Sync the revised plan after the user agrees. Only resolve a specific mark when the user has agreed its issue is addressed.
+Run `atlas board marks --board BOARD_ID --unresolved` and follow `next_offset` when present. The response also includes `sketch_annotations` for freehand canvas text stickers (`T` tool) mapped to their overlapping or nearest card and coordinates (also emitted under `## 画板手绘文字标注（Sketches）` in `atlas board export --format markdown`). Use the target title, excerpt and note to discuss each issue. Sync the revised plan after the user agrees. Only resolve a specific mark when the user has agreed its issue is addressed.
 
 ```bash
 atlas board mark-resolve --id MARK_ID --resolution '首回合先展示潮汐预报，再开放航向选择。'

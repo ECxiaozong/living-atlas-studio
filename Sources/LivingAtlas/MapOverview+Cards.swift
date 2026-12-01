@@ -1248,24 +1248,158 @@ extension MapOverview {
 
   // MARK: - Board cards
 
-  func boardFace(_ e: MapEntry, meta: BoardPlacement, content: BoardCard) -> some View {
+  func refreshWidgetPlugins() {
+    widgetPlugins = Dictionary(LocalPluginRegistry.discoverWidgets().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    disabledPluginIDs = LocalPluginRegistry.disabledIDs(in: s.defaults)
+    if let id = activeWidgetCard?.plugin.id, disabledPluginIDs.contains(id) || widgetPlugins[id] == nil {
+      activeWidgetCard = nil
+    }
+    if let id = inlineWidgetCard?.plugin.id, disabledPluginIDs.contains(id) || widgetPlugins[id]?.widget?.inline?.supported != true {
+      inlineWidgetCard = nil
+    }
+  }
+
+  func openRequestedWidget(_ id: String, mode: String?) {
+    refreshWidgetPlugins()
+    guard let target = try? store.boardWidgets().first(where: { $0.entry.id == id }) else {
+      s.error = AtlasL10n.Canvas.这张画布卡片已移除
+      return
+    }
+    let pluginID = target.descriptor.pluginID
+    guard let plugin = widgetPlugins[pluginID] else {
+      s.error = AtlasL10n.Plugins.widgetMissing(pluginID)
+      return
+    }
+    guard !disabledPluginIDs.contains(pluginID) else {
+      s.error = AtlasL10n.Plugins.disabled
+      return
+    }
+    s.area = .overview
+    locateDirectoryDestination(.entry(id))
+    showWidget(.init(entry: target.entry, title: target.title, descriptor: target.descriptor, plugin: plugin, modeOverride: mode))
+  }
+
+  func focusAndOpenWidget(_ card: PluginWidgetCard) {
+    guard LocalPluginRegistry.isEnabled(card.plugin.id, defaults: s.defaults) else {
+      refreshWidgetPlugins()
+      return
+    }
+    closeMeetingReview()
+    locateDirectoryDestination(.entry(card.id))
+    if card.plugin.widget?.inline?.supported == true {
+      activeWidgetCard = nil
+      clearHover()
+      inlineWidgetCard = card
+    } else {
+      showWidget(card)
+    }
+  }
+
+  func presentedWidget(for entry: MapEntry) -> PluginWidgetCard? {
+    guard presentationMode.wrappedValue, let content = boardCards[entry.target],
+      let descriptor = BoardWidgetDescriptor.extract(from: content.body).descriptor,
+      let plugin = widgetPlugins[descriptor.pluginID], !disabledPluginIDs.contains(plugin.id),
+      plugin.widget?.inline?.supported == true else { return nil }
+    return .init(entry: entry, title: content.title, descriptor: descriptor, plugin: plugin)
+  }
+
+  private func showWidget(_ card: PluginWidgetCard) {
+    inlineWidgetCard = nil
+    clearHover()
+    activeWidgetCard = card
+  }
+
+  func highlightWidget(_ id: String) {
+    if gestureCamera.usingBoardTiles { settleGestureCamera() }
+    widgetHighlightTask?.cancel()
+    highlightedWidgetCardID = id
+    widgetHighlightTask = Task { @MainActor in
+      try? await Task.sleep(for: .seconds(2))
+      guard !Task.isCancelled else { return }
+      highlightedWidgetCardID = nil
+    }
+  }
+
+  func inlineWidget(_ card: PluginWidgetCard, entry: MapEntry) -> some View {
+    let rect = frame(entry)
+    let paper = size(entry)
+    let offset = previewOffset(entry)
+    return VStack(alignment: .leading, spacing: 0) {
+      PluginWidgetInlineView(card: card, store: store, focusTarget: highlightWidget, expand: {
+        var expanded = card
+        expanded.modeOverride = "edit"
+        showWidget(expanded)
+      }, close: {
+        inlineWidgetCard = nil
+        focusLayout()
+      })
+      Text(card.descriptor.title ?? card.title)
+        .font(AtlasTypeface.reading.font(12, weight: .semibold))
+        .foregroundStyle(AtlasPalette.ink)
+        .lineLimit(1)
+        .padding(.horizontal, 9).frame(height: 22)
+    }
+    .id(card.launchID)
+    .frame(width: paper.width, height: paper.height)
+    .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8))
+    .atlasPaperShadow(lifted: true)
+    .scaleEffect(camera.zoom, anchor: .topLeading)
+    .frame(width: rect.width, height: rect.height, alignment: .topLeading)
+    .overlay { if highlightedWidgetCardID == entry.id { PluginWidgetFocusHalo() } }
+    .offset(x: rect.minX + offset.width, y: rect.minY + offset.height)
+  }
+
+  func boardFace(_ e: MapEntry, meta: BoardPlacement, content: BoardCard, interactive: Bool = true) -> some View {
     let style = mineral(for: e.regionID)
     let level = BoardPaperLevel(meta: meta, hasChildren: boardParents.contains(e.id))
     let active = selection.contains(e.id)
     let open = { boardDetail = .init(entry: e, editing: meta.presentation == .stickyNote) }
     let toggle = threads.hasChildren(e.id) ? { toggleBranchFold(e) } : nil
     let source = meta.anchor == nil ? nil : { openBoardSource(e) }
+    let widget = BoardWidgetDescriptor.extract(from: content.body)
+    let plugin = widget.descriptor.flatMap { widgetPlugins[$0.pluginID] }
+    let disabled = plugin.map { disabledPluginIDs.contains($0.id) } ?? false
+    let launch = { (descriptor: BoardWidgetDescriptor, plugin: LocalPlugin, inline: Bool) in
+      guard LocalPluginRegistry.isEnabled(plugin.id, defaults: s.defaults) else {
+        refreshWidgetPlugins()
+        s.openSettings(.plugins)
+        return
+      }
+      guard let current = LocalPluginRegistry.widget(id: plugin.id) else { refreshWidgetPlugins(); return }
+      let card = PluginWidgetCard(entry: e, title: content.title, descriptor: descriptor, plugin: current)
+      if inline {
+        interruptCameraGlide()
+        settleGestureCamera()
+        guard camera.zoom >= 0.45, activeWidgetCard == nil,
+          current.widget?.inline?.supported == true else { return }
+        clearHover()
+        inlineWidgetCard = card
+      } else {
+        showWidget(card)
+      }
+    }
     let card = { (image: NSImage?, diagram: NSImage?) in
       BoardPaperCard(card: content, meta: meta, mineral: style, level: level, lifted: hoveredEntry == e.id,
         selected: active, image: image, diagram: diagram,
         outlineAction: open, openSource: source,
         foldedCount: foldedThreads.contains(e.id) ? threads.descendants(of: [e.id]).count : 0,
-        toggleFold: toggle)
+        toggleFold: toggle, widgetPlugin: plugin,
+        manageDisabledWidget: disabled ? { s.openSettings(.plugins) } : nil,
+        openWidget: { launch($0, $1, false) },
+        playWidget: interactive && camera.zoom >= 0.45 ? { launch($0, $1, true) } : nil,
+        changeStatus: interactive ? { current, replacement in
+          update {
+            if try store.replaceBoardStatusTag(for: e, named: current.name, with: replacement) {
+              showUndoNotice(AtlasL10n.Board.statusTagChanged)
+            }
+          }
+        } : nil)
     }
     return Group {
-      if meta.role == .diagram { BoardDiagramCard(markdown: content.body) { card(nil, $0) } }
-      else if let hash = meta.imageAsset {
+      if let hash = meta.imageAsset {
         BoardImageCard(hash: hash, store: store, cache: boardImages) { card($0, nil) }
+      } else if meta.role == .diagram {
+        BoardDiagramCard(markdown: widget.displayMarkdown) { card(nil, $0) }
       } else { card(nil, nil) }
     }
   }
@@ -1278,6 +1412,7 @@ extension MapOverview {
     .gesture(titleDrag(e))
     .onHover { trackHover(e.id, inside: $0) }
     .atlasArrivalHalo(active: arrivalPulseID == e.id, cornerRadius: 7)
+    .overlay { if highlightedWidgetCardID == e.id { PluginWidgetFocusHalo() } }
     .overlay(alignment: .bottomTrailing) {
       if active && meta.presentation != .compactNode { boardResize(e) }
     }

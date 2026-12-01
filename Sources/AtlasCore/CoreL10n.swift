@@ -68,7 +68,44 @@ public enum CoreL10n {
     static let priority = tr("tag.priority")
   }
 
+  public enum Plugins {
+    public static let sampleWidgetName = tr("boards.sampleWidgetName")
+    public static let sampleWidgetDescription = tr("plugins.sampleWidgetDescription")
+    public static let sampleCommandName = tr("plugins.sampleCommandName")
+    public static let sampleCommandDescription = tr("plugins.sampleCommandDescription")
+    static func summaryResult(_ boards: String, _ regions: String, _ cards: String) -> String { tr("plugins.summaryResult", boards, regions, cards) }
+    static let summaryUnavailable = tr("plugins.summaryUnavailable")
+    static let invalidPlugin = tr("plugins.invalidPlugin")
+    static let overlappingFolders = tr("plugins.overlappingFolders")
+    static let installationChanged = tr("plugins.installationChanged")
+    static let timedOut = tr("plugins.timedOut")
+    static let completed = tr("plugins.completed")
+    static let doctorInvalidID = tr("plugins.doctorInvalidID")
+    static func doctorDirectoryMissing(_ path: String) -> String { tr("plugins.doctorDirectoryMissing", path) }
+    static let doctorManifest = tr("plugins.doctorManifest")
+    static func doctorManifestID(_ actual: String, _ expected: String) -> String { tr("plugins.doctorManifestID", actual, expected) }
+    static let doctorName = tr("plugins.doctorName")
+    static let doctorCapability = tr("plugins.doctorCapability")
+    static func doctorLocalFile(_ path: String) -> String { tr("plugins.doctorLocalFile", path) }
+    static let doctorAssets = tr("plugins.doctorAssets")
+    static func doctorLoopback(_ url: String) -> String { tr("plugins.doctorLoopback", url) }
+    static func doctorInlineSize(_ size: String) -> String { tr("plugins.doctorInlineSize", size) }
+    static func runFailed(_ code: Int) -> String { tr("plugins.runFailed", code) }
+  }
+
   enum Boards {
+    static let widgetUnavailable = tr("boards.widgetUnavailable")
+    static let widgetCardNotFound = tr("boards.widgetCardNotFound")
+    static func widgetNotInstalled(_ id: String) -> String { tr("boards.widgetNotInstalled", id) }
+    static func widgetDisabled(_ id: String) -> String { tr("boards.widgetDisabled", id) }
+    static let widgetParamsTooLarge = tr("boards.widgetParamsTooLarge")
+    static let widgetSave = tr("boards.widgetSave")
+    static let sampleWidgetCell = tr("boards.sampleWidgetCell")
+    static let sampleWidgetAction = tr("boards.sampleWidgetAction")
+    static func outputOutsideWorkspace(_ path: String) -> String { tr("boards.outputOutsideWorkspace", path) }
+    static func snapshotRegionNotFound(_ query: String) -> String { tr("boards.snapshotRegionNotFound", query) }
+    static func snapshotCardNotFound(_ query: String) -> String { tr("boards.snapshotCardNotFound", query) }
+    static let editStatus = tr("boards.editStatus")
     static let snapshotFailed = tr("boards.snapshotFailed")
     static let pinConflict = tr("boards.pinConflict")
     static func comparison(_ name: String) -> String { tr("boards.comparison", name) }
@@ -79,7 +116,15 @@ public enum CoreL10n {
     static let keep = tr("boards.keep")
   }
 
-  private static let catalog = LocalizationCatalog(bundle: .module)
+  private static let catalog: LocalizationCatalog = {
+    if let binary = Bundle.main.executableURL?.resolvingSymlinksInPath(),
+      binary.deletingLastPathComponent().lastPathComponent == "Helpers",
+      let bundle = Bundle(url: binary.deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Resources/LivingAtlasMac_AtlasCore.bundle")) {
+      return LocalizationCatalog(bundle: bundle)
+    }
+    return LocalizationCatalog(bundle: .module)
+  }()
 
   private static func tr(_ key: String, _ args: CVarArg...) -> String {
     catalog.text(key, arguments: args)

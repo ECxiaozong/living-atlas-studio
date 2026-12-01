@@ -7,6 +7,12 @@ import AtlasIPC
 @testable import LivingAtlas
 
 @MainActor struct SettingsCenterTests {
+  @Test func pluginsSectionIsBetweenModelsAndAgent() {
+    #expect(SettingsSection.allCases == [.models, .plugins, .agent, .backup, .general])
+    #expect(SettingsSection.plugins.title == "插件")
+    #expect(SettingsSection.plugins.icon == "puzzlepiece.extension")
+  }
+
   @Test func sectionsFillWindowAndAdvancedPermissionsScrollToEnd() async throws {
     let id = UUID().uuidString
     let root = URL(fileURLWithPath: "/private/tmp/atlas-" + id.prefix(6))
@@ -66,7 +72,8 @@ import AtlasIPC
         window.sendEvent(event)
       }
     }
-    let names = ["01-设置中心-模型与ChatGPT登录", "02-设置中心-外部Agent与CLI", "03-设置中心-图谱与备份", "04-设置中心-通用与操控"]
+    let names = ["01-设置中心-模型与ChatGPT登录", "02-设置中心-插件", "03-设置中心-外部Agent与CLI",
+      "04-设置中心-图谱与备份", "05-设置中心-通用与操控"]
     for (section, name) in zip(SettingsSection.allCases, names) {
       session.openSettings(section)
       try await layout()

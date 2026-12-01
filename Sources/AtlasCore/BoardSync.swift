@@ -398,7 +398,8 @@ extension AtlasStore {
     func size(_ node: BoardNode) -> CGSize {
       guard let a = aspect(node) else { return node.preferredSize }
       let width = min(320, max(140, a * 192))
-      return CGSize(width: width, height: width / a + 32)
+      let footer: CGFloat = BoardWidgetDescriptor.extract(from: node.body).descriptor == nil ? 0 : 30
+      return CGSize(width: width, height: width / a + 32 + footer)
     }
     let obstacles = entries.map { CanvasFootprint.reserved($0) } + Array(regions.values)
     let newRegions = additions.filter { modules[$0.key].map(newRoots.contains) == true }
@@ -657,7 +658,7 @@ extension AtlasStore {
 
   static func boardContentEdit(_ db: Database, id: String, title: String, body: String, ocr: String? = nil,
                                source: BoardSource? = nil, anchor: BoardAnchor? = nil, imageAsset: String? = nil,
-                               actor: String = "user") throws -> RegionEdit {
+                               actor: String = "user", preserveOrigins: Bool = false) throws -> RegionEdit {
     let next = writingID(), stamp = writingDate()
     let previous = try String.fetchOne(db, sql: "SELECT current_version_id FROM content_node WHERE id=?", arguments: [id])
     let plain = body + (ocr.flatMap { $0.isEmpty ? nil : Self.storedOCRSeparator + $0 } ?? "")
@@ -665,7 +666,7 @@ extension AtlasStore {
       INSERT INTO content_version(id,node_id,ordinal,body_markdown,plain_text,body_sha256,origin_kind,actor_kind,created_at,supersedes_version_id)
       VALUES (?,?,1+coalesce((SELECT max(ordinal) FROM content_version WHERE node_id=?),0),?,?,?,?,?,?,?)
       """, arguments: [next,id,id,body,plain,atlasHash(Data(body.utf8)),source == nil ? (actor == "ai" ? "ai" : "user") : "import", actor,stamp,previous])
-    if actor == "ai", source == nil, let previous {
+    if (actor == "ai" || preserveOrigins), source == nil, let previous {
       try db.execute(sql: """
         INSERT INTO node_origin(content_version_id,reference_id,origin_role)
         SELECT ?,reference_id,origin_role FROM node_origin WHERE content_version_id=?

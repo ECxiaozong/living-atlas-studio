@@ -31,17 +31,19 @@ public final class AtlasAgentService: @unchecked Sendable {
   let worker = DispatchQueue(label: "LivingAtlas.AgentCommands", qos: .userInitiated)
   private let paths: AgentPaths
   private let preferences: UserDefaults
+  let pluginDirectory: URL
   private let preference = "atlas.agent.currentGrant.v1"
   private var server: AgentSocketServer?
   private var current: DeviceGrant?
   private var store: AtlasStore?
   var grantID: String? { current?.generation }
   var pages: [String: AgentPage] = [:]
-  public typealias Snapshot = @MainActor (AtlasStore, Int) async throws -> (Data, Int, Int, Int)
+  public typealias Snapshot = @MainActor (AtlasStore, Int, AgentCanvasSnapshot.Target?) async throws -> (Data, Int, Int, Int)
   public typealias BoardExport = @MainActor (AtlasStore, String, URL) async throws -> Int
   private let export: BoardExport?
   private let snapshot: Snapshot?
-  public init(paths: AgentPaths? = nil, preferences: UserDefaults = .standard, snapshot: Snapshot? = nil, export: BoardExport? = nil) {
+  public init(paths: AgentPaths? = nil, preferences: UserDefaults = .standard, snapshot: Snapshot? = nil,
+              export: BoardExport? = nil, pluginDirectory: URL = LocalPluginRegistry.defaultDirectory) {
     self.export = export
     self.snapshot = snapshot
     self.paths =
@@ -49,9 +51,11 @@ public final class AtlasAgentService: @unchecked Sendable {
         AgentPaths(directory: URL(fileURLWithPath: $0))
       } ?? AgentPaths()
     self.preferences = preferences
+    self.pluginDirectory = pluginDirectory
   }
   private let enabledKey = "atlas.agent.enabled.v20"
   public var enabled: Bool { preferences.object(forKey: enabledKey) as? Bool ?? true }
+  func widgetIsEnabled(_ id: String) -> Bool { LocalPluginRegistry.isEnabled(id, defaults: preferences) }
   private func overrideKey(_ atlas: AtlasStore) -> String {
     let path = atlas.directory.standardizedFileURL.path
     return "atlas.agent.override." + atlas.workspaceID + "." + atlasHash(Data(path.utf8))
@@ -110,7 +114,7 @@ public final class AtlasAgentService: @unchecked Sendable {
     let listener = AgentSocketServer(paths: paths) { [weak self] req in
       guard let self else { return AgentReply(req.requestID, error: .absent) }
       if req.method == "board.export" { return self.exportReply(req) }
-      if req.method == "canvas.snapshot" { return self.snapshotReply(req) }
+      if req.method == AgentCanvasSnapshot.method { return self.snapshotReply(req) }
       return self.worker.sync { self.handle(req) }
     }
     try listener.start()
@@ -184,7 +188,7 @@ public final class AtlasAgentService: @unchecked Sendable {
         let path = req.params["output"]?.text, path.hasPrefix("/"), !path.utf8.contains(0)
       else { throw AgentFault.invalid }
       let canvas = try readableCanvas(req)
-      let destination = URL(fileURLWithPath: path)
+      let destination = try AgentWorkspaceAuthorization.outputURL(path, in: canvas.directory)
       let ext = destination.pathExtension.lowercased()
       if format == "markdown" {
         guard ext == "md" || ext == "markdown" else { throw AgentFault.invalid }
@@ -205,6 +209,8 @@ public final class AtlasAgentService: @unchecked Sendable {
         let finalAssets = destination.deletingLastPathComponent().appendingPathComponent(relAssets)
         try worker.sync {
           _ = try authorized(req)
+          _ = try AgentWorkspaceAuthorization.outputURL(destination.path, in: canvas.directory)
+          _ = try AgentWorkspaceAuthorization.outputURL(finalAssets.path, in: canvas.directory)
           if fs.fileExists(atPath: destination.path) { try fs.removeItem(at: destination) }
           try fs.moveItem(at: stagedFile, to: destination)
           if fs.fileExists(atPath: stagedAssets.path) {
@@ -245,6 +251,7 @@ public final class AtlasAgentService: @unchecked Sendable {
       let count = try result.get()
       try worker.sync {
         _ = try authorized(req)
+        _ = try AgentWorkspaceAuthorization.outputURL(destination.path, in: canvas.directory)
         try fs.moveItem(at: staged, to: destination)
       }
       return AgentReply(req.requestID, result: .object(["path": .string(path), "format": .string(format),
@@ -256,26 +263,24 @@ public final class AtlasAgentService: @unchecked Sendable {
   // workspace switches, and verify the capability again before releasing pixels.
   private func snapshotReply(_ req: AgentRequest) -> AgentReply {
     do {
-      guard let snapshot, Set(req.params.keys).isSubset(of: ["canvas", "output", "width"]),
-        let output = req.params["output"]?.text, output.hasPrefix("/"),
-        !output.utf8.contains(0), URL(fileURLWithPath: output).pathExtension.lowercased() == "png",
-        req.params["canvas"] == nil || req.params["canvas"]?.text != nil else { throw AgentFault.invalid }
-      let width = req.params["width"] == nil ? 3200 : req.params["width"]?.integer ?? 0
-      guard (64...8192).contains(width) else { throw AgentFault.invalid }
+      let request = try AgentCanvasSnapshot(params: req.params)
+      guard let snapshot else { throw AgentFault.invalid }
       let canvas = try readableCanvas(req)
+      let destination = try AgentWorkspaceAuthorization.outputURL(request.output, in: canvas.directory)
       let ready = DispatchSemaphore(value: 0)
       var rendered: Result<(Data, Int, Int, Int), Error>?
       Task { @MainActor in
         defer { ready.signal() }
-        do { rendered = .success(try await snapshot(canvas, width)) } catch { rendered = .failure(error) }
+        do { rendered = .success(try await snapshot(canvas, request.width, request.target)) } catch { rendered = .failure(error) }
       }
       guard ready.wait(timeout: .now() + 85) == .success, let rendered else { throw AgentFault.invalid }
       let (png, height, regions, cards) = try rendered.get()
       try worker.sync {
         _ = try authorized(req)
-        try png.write(to: URL(fileURLWithPath: output), options: .atomic)
+        _ = try AgentWorkspaceAuthorization.outputURL(destination.path, in: canvas.directory)
+        try png.write(to: destination, options: .atomic)
       }
-      return AgentReply(req.requestID, result: .object(["path": .string(output), "width": .number(Double(width)),
+      return AgentReply(req.requestID, result: .object(["path": .string(request.output), "width": .number(Double(request.width)),
         "height": .number(Double(height)), "canvas_id": .string(canvas.canvasID),
         "region_count": .number(Double(regions)), "card_count": .number(Double(cards))]))
     } catch { return AgentReply(req.requestID, error: error as? AgentFault ?? AgentFault("SNAPSHOT_FAILED", CoreL10n.Boards.snapshotFailed)) }

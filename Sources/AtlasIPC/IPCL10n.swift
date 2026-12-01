@@ -18,6 +18,7 @@ enum IPCL10n {
   static let layoutHelp = tr("cli.layoutHelp")
   static let moveHelp = tr("cli.moveHelp")
   static let snapshotHelp = tr("cli.snapshotHelp")
+  static let openWidgetHelp = tr("cli.openWidgetHelp")
   static let warningHelp = tr("cli.warningHelp")
   static let denied = tr("ipc.denied")
   static let invalidRequest = tr("ipc.invalidRequest")
@@ -39,5 +40,6 @@ public enum BoardCLIHelp {
   public static let layout = IPCL10n.layoutHelp
   public static let move = IPCL10n.moveHelp
   public static let snapshot = IPCL10n.snapshotHelp
+  public static let openWidget = IPCL10n.openWidgetHelp
   public static let warnings = IPCL10n.warningHelp
 }

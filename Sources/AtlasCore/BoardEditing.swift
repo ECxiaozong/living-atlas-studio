@@ -133,6 +133,108 @@ extension AtlasStore {
     }
   }
 
+  @discardableResult
+  public func replaceBoardStatusTag(for entry: MapEntry, named name: String, with replacement: BoardTag?) throws -> Bool {
+    try canvasDatabase.write { db in
+      let placement = try Self.placementState(db, entry.id)
+      guard placement["content_id"] as? String == entry.target,
+        let raw = placement["reader_state_json"] as? String,
+        let card = try Self.boardCards(db, target: entry.target)[entry.target] else {
+        throw AtlasStoreError.invalid(CoreL10n.Errors.条目已移除)
+      }
+      let meta = try JSONDecoder().decode(BoardPlacement.self, from: Data(raw.utf8))
+      guard let tag = meta.tags.first(where: { $0.name == name }), tag.isStatus else { return false }
+      let nextTag = replacement.flatMap { proposed in BoardTag.statuses.first { $0.name == proposed.name } }
+      guard replacement == nil || nextTag != nil else { return false }
+      if nextTag?.name == name { return false }
+      let tags = meta.tags.compactMap { tag -> BoardTag? in
+        if tag.name == name { return nextTag }
+        if let nextTag {
+          if tag.name == nextTag.name { return nil }
+          if nextTag.isLifecycleStatus && tag.isLifecycleStatus { return nil }
+        }
+        return tag
+      }
+      let (edits, grew) = try Self.boardCardEdits(db, entry: entry, title: card.title, body: card.body, tags: tags)
+      try saveRegionBatch(db, edits, title: CoreL10n.Boards.editStatus) {
+        try Self.canvasNudge(db, cards: grew ? [entry.id] : [])
+      }
+      return true
+    }
+  }
+
+  public func boardWidgetDescriptor(entry: MapEntry) throws -> BoardWidgetDescriptor? {
+    try canvasDatabase.read { try Self.boardWidgetDescriptor($0, entry: entry) }
+  }
+
+  static func boardWidgetDescriptor(_ db: Database, entry: MapEntry) throws -> BoardWidgetDescriptor? {
+    let placement = try placementState(db, entry.id)
+    guard placement["content_id"] as? String == entry.target,
+      let card = try boardCards(db, target: entry.target)[entry.target] else { return nil }
+    return BoardWidgetDescriptor.extract(from: card.body).descriptor
+  }
+
+  public func updateBoardWidgetResult(entry: MapEntry, thumbnailData: Data?, updatedParams: [String: String]?) throws {
+    try updateBoardWidgetResult(entry: entry, thumbnailData: thumbnailData, updatedParams: updatedParams, matching: nil)
+  }
+
+  public func updateBoardWidgetResult(entry: MapEntry, thumbnailData: Data?, updatedParams: [String: String]?,
+                                      matching expected: BoardWidgetDescriptor?) throws {
+    try updateBoardWidgetResults([(entry, thumbnailData, updatedParams, expected)])
+  }
+
+  public func updateBoardWidgetResults(_ results: [(entry: MapEntry, thumbnailData: Data?,
+                                                    updatedParams: [String: String]?, matching: BoardWidgetDescriptor?)]) throws {
+    let prepared = try results.compactMap { result -> (MapEntry, BoardImage?, StagedAsset?, [String: String]?, BoardWidgetDescriptor?)? in
+      guard result.thumbnailData != nil || result.updatedParams?.isEmpty == false else { return nil }
+      let image = try result.thumbnailData.map { try BoardImage.decode($0) }
+      let asset = try image.map { try stageAsset($0.bytes, mime: $0.mime) }
+      return (result.entry, image, asset, result.updatedParams, result.matching)
+    }
+    guard !prepared.isEmpty else { return }
+    try canvasDatabase.write { db in
+      var edits: [RegionEdit] = []
+      var resized = Set<String>()
+      var versioned = Set<String>()
+      for (entry, image, asset, updatedParams, expected) in prepared {
+        let placement = try Self.placementState(db, entry.id)
+        guard placement["content_id"] as? String == entry.target,
+          let raw = placement["reader_state_json"] as? String,
+          var meta = try? JSONDecoder().decode(BoardPlacement.self, from: Data(raw.utf8)),
+          let card = try Self.boardCards(db, target: entry.target)[entry.target],
+          let descriptor = BoardWidgetDescriptor.extract(from: card.body).descriptor,
+          expected.map({ descriptor == $0 }) ?? true else {
+          throw AtlasStoreError.invalid(CoreL10n.Boards.widgetUnavailable)
+        }
+        let body = updatedParams.map { BoardWidgetDescriptor.updating(markdown: card.body, params: $0) } ?? card.body
+        guard body.utf8.count <= 1_048_576 else { throw AtlasStoreError.invalid(CoreL10n.Boards.widgetParamsTooLarge) }
+        let previous = meta.imageAsset
+        if let asset, let image {
+          try asset.register(db)
+          meta.imageAsset = asset.hash
+          meta.aspect = image.aspect
+        }
+        guard body != card.body || meta.imageAsset != previous else { continue }
+        meta.pinnedByUser = true
+        meta.layoutPinOnly = nil
+        var fields: Fields = ["reader_state_json": try Self.mergedBoardState(raw, meta)]
+        if previous == nil, meta.imageAsset != nil, meta.presentation != .imageCard, let height = placement["height"] as? Double {
+          fields["height"] = height + 112
+          resized.insert(entry.id)
+        }
+        if versioned.insert(entry.target).inserted {
+          edits.append(try Self.boardContentEdit(db, id: entry.target, title: card.title, body: body,
+            ocr: meta.imageAsset == previous ? card.ocr : nil, imageAsset: meta.imageAsset, preserveOrigins: true))
+        }
+        edits.append(try .patch(db, .placement, entry.id, fields))
+      }
+      guard !edits.isEmpty else { return }
+      try saveRegionBatch(db, edits, title: CoreL10n.Boards.widgetSave) {
+        try Self.canvasNudge(db, cards: resized)
+      }
+    }
+  }
+
   static func boardCardEdits(_ db: Database, entry: MapEntry, title: String, body: String,
                              tags: [BoardTag]?, actor: String = "user") throws -> ([RegionEdit], Bool) {
     let name = title.trimmingCharacters(in: .whitespacesAndNewlines)

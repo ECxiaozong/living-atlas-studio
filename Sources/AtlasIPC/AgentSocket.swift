@@ -259,7 +259,7 @@ public enum AgentClient {
     }
     guard SocketIO.sameUser(fd) else { throw AgentFault.denied }
     let credentials = try paths.readCredential()
-    if method == "canvas.snapshot" || method == "board.export" {
+    if method == AgentCanvasSnapshot.method || method == "board.export" {
       var timeout = timeval(tv_sec: method == "board.export" ? 300 : 90, tv_usec: 0)
       setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout)))
     }

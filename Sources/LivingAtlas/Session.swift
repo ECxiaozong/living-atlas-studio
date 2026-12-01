@@ -189,7 +189,7 @@ final class Session: ObservableObject {
   @Published var store: AtlasStore?
   @Published var canvasViews = [AtlasCanvasView]()
   @Published var canvasEditor: CanvasEditorRequest?
-  enum CanvasJump { case entry(String), region(String), board(String), mark(BoardReviewMark) }
+  enum CanvasJump { case entry(String), region(String), board(String), mark(BoardReviewMark), widgetMark(BoardReviewMark), widget(String, String?) }
   var canvasJump: (id: String, target: CanvasJump)?
 
   func switchCanvas(_ id: String, jump: CanvasJump? = nil) throws {

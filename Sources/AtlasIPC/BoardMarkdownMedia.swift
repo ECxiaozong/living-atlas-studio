@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public enum BoardMarkdownMedia {
@@ -21,5 +22,24 @@ public enum BoardMarkdownMedia {
       }
     }
     return refs
+  }
+
+  // Preflight bytes with the caller's file permissions. Only the path and its digest
+  // cross the small socket frame. The host verifies the same bytes before importing.
+  public static func localImageFiles(in markdown: String, input: String) -> [String: AgentValue] {
+    let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+    let base = input == "-" ? cwd : URL(fileURLWithPath: input, relativeTo: cwd).deletingLastPathComponent()
+    var files: [String: AgentValue] = [:]
+    for ref in references(in: markdown) {
+      guard !ref.contains("://"), !ref.hasPrefix("//") else { continue }
+      let url = URL(fileURLWithPath: ref.removingPercentEncoding ?? ref, relativeTo: base).standardizedFileURL
+      guard extensions.contains(url.pathExtension.lowercased()),
+        let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+        info.isRegularFile == true, let size = info.fileSize, size <= 100_000_000,
+        let bytes = try? Data(contentsOf: url, options: .mappedIfSafe) else { continue }
+      let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+      files[ref] = .object(["path": .string(url.path), "sha256": .string(hash)])
+    }
+    return files
   }
 }

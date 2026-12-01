@@ -4,6 +4,7 @@ import GRDB
 
 extension Notification.Name {
   public static let atlasAgentCommitted = Notification.Name("LivingAtlas.agentCommitted")
+  public static let atlasWidgetOpenRequested = Notification.Name("LivingAtlas.widgetOpenRequested")
 }
 extension AtlasStore {
   public struct AgentObjectOption: Identifiable, Sendable {
@@ -36,6 +37,7 @@ extension AtlasAgentService {
       "board.sync": ["board", "relayout", "markdown", "structure", "images", "apply", "focus"],
       "board.marks": ["board", "unresolved", "kind", "offset", "limit", "canvas"],
       "board.mark-resolve": ["id", "resolution"],
+      AgentWidgetOpen.method: ["card", "mode", "canvas"],
       "board.submit": ["source", "version", "board", "structure"],
       "batch.diff": ["id", "offset", "limit"],
       "batch.apply": ["id"], "batch.rollback": ["id"],
@@ -106,6 +108,9 @@ extension AtlasAgentService {
     if ["board.create", "board.sync"].contains(req.method) { return try writeBoard(req, store, grant) }
     if req.method == "board.marks" || req.method == "board.mark-resolve" {
       return try reviewCommand(req, store, grant)
+    }
+    if req.method == AgentWidgetOpen.method {
+      return try openWidget(AgentWidgetOpen(params: params), store: store, grant: grant)
     }
     if let id, ["batch.diff", "batch.rollback"].contains(req.method),
        let batch = try store.canvasDatabase.read({ try DirectAgentBatch.load($0, id: id) }) {
@@ -646,7 +651,32 @@ extension AtlasAgentService {
         guard size < 900_000 else { break }
         results.append(row)
       }
+      let sketchEntries: [AgentValue] = (try? {
+        let (map, regions, cards) = try store.boardSnapshotScene(fullText: false)
+        let annotations = BoardMarkdownSpecExporter.sketchAnnotations(
+          sketches: (try? store.canvasSketches()) ?? [],
+          entries: map.entries,
+          regions: regions,
+          cards: cards
+        )
+        return annotations.map { note in
+          AgentValue.object([
+            "id": .string(note.id),
+            "text": .string(note.text),
+            "ink": .string(note.ink),
+            "x": .number(note.x),
+            "y": .number(note.y),
+            "width": .number(note.width),
+            "height": .number(note.height),
+            "target_card_id": note.targetCardID.map(AgentValue.string) ?? .null,
+            "target_card_title": note.targetCardTitle.map(AgentValue.string) ?? .null,
+            "region_title": note.regionTitle.map(AgentValue.string) ?? .null,
+            "relation": .string(note.relation),
+          ])
+        }
+      }()) ?? []
       return .object(["marks": .list(results), "total": .number(Double(marks.count)),
+        "sketch_annotations": .list(sketchEntries),
         "next_offset": offset + results.count < marks.count ? .number(Double(offset + results.count)) : .null])
     }
   }
@@ -671,6 +701,32 @@ extension AtlasAgentService {
         r in objects.contains(r["topic_id"] as String) ? r["id"] as String : nil
       })
     return (objects, placements, regions)
+  }
+
+  private func openWidget(_ request: AgentWidgetOpen, store: AtlasStore, grant: AtlasAgentGrant) throws -> AgentValue {
+    let canvasID = request.canvas ?? store.canvasID
+    guard try store.canvasViews().contains(where: { $0.id == canvasID }) else { throw AgentFault.invalid }
+    let canvas = store.canvas(canvasID)
+    let card = try canvas.canvasDatabase.read { db in
+      let scope = try allowedScope(store: canvas, db: db, grant: grant)
+      let visible = try AtlasStore.boardWidgets(db).filter { scope.placements.contains($0.entry.id) }
+      return BoardWidgetPlacement.matching(request.card, in: visible)
+    }
+    guard let card else { throw AgentFault("WIDGET_CARD_NOT_FOUND", CoreL10n.Boards.widgetCardNotFound) }
+    let plugin = card.descriptor.pluginID
+    guard LocalPluginRegistry.widget(id: plugin, in: pluginDirectory) != nil else {
+      throw AgentFault("WIDGET_NOT_INSTALLED", CoreL10n.Boards.widgetNotInstalled(plugin))
+    }
+    guard widgetIsEnabled(plugin) else {
+      throw AgentFault("WIDGET_DISABLED", CoreL10n.Boards.widgetDisabled(plugin))
+    }
+    let mode = request.mode?.rawValue
+    DispatchQueue.main.async {
+      NotificationCenter.default.post(name: .atlasWidgetOpenRequested, object: canvas,
+        userInfo: ["card": card.entry.id, "mode": mode as Any])
+    }
+    return .object(["card_id": .string(card.entry.id), "canvas_id": .string(canvasID),
+      "plugin_id": .string(plugin), "mode": mode.map(AgentValue.string) ?? .null])
   }
 
   private func mutate(
@@ -737,5 +793,58 @@ private struct DirectAgentBatch: Codable {
   static func load(_ db: Database, id: String) throws -> Self? {
     let json = try String.fetchOne(db, sql: "SELECT value_json FROM workspace_settings WHERE key=?", arguments: ["agent.undo." + id])
     return try json.map { try JSONDecoder().decode(Self.self, from: Data($0.utf8)) }
+  }
+}
+
+enum AgentWorkspaceAuthorization {
+  static func outputURL(_ path: String, in workspace: URL) throws -> URL {
+    let root = workspace.resolvingSymlinksInPath().standardizedFileURL
+    let output = URL(fileURLWithPath: path).standardizedFileURL
+    let fs = FileManager.default
+
+    // Resolve existing ancestors even when the output file has yet to be created.
+    var ancestor = output
+    var suffix: [String] = []
+    while !fs.fileExists(atPath: ancestor.path) && ancestor.path != "/" {
+      guard (try? fs.destinationOfSymbolicLink(atPath: ancestor.path)) == nil else {
+        throw AgentFault("OUTPUT_PATH_OUTSIDE_WORKSPACE", CoreL10n.Boards.outputOutsideWorkspace(workspace.path))
+      }
+      suffix.append(ancestor.lastPathComponent)
+      ancestor.deleteLastPathComponent()
+    }
+    let resolved = suffix.reversed().reduce(ancestor.resolvingSymlinksInPath().standardizedFileURL) {
+      $0.appendingPathComponent($1)
+    }
+    guard resolved.path.hasPrefix(root.path + "/") else {
+      throw AgentFault("OUTPUT_PATH_OUTSIDE_WORKSPACE", CoreL10n.Boards.outputOutsideWorkspace(workspace.path))
+    }
+    return output
+  }
+}
+
+public extension AgentCanvasSnapshot.Target {
+  func bounds(entries: [MapEntry], regions: [CanvasRegion], cards: [String: BoardCard],
+              frames: [String: CGRect]) throws -> CGRect {
+    switch self {
+    case .region(let query):
+      let region = regions.first { $0.id == query }
+        ?? regions.first { $0.title == query }
+        ?? regions.first { $0.title.localizedCaseInsensitiveContains(query) }
+      guard let region else { throw AgentFault("SNAPSHOT_REGION_NOT_FOUND", CoreL10n.Boards.snapshotRegionNotFound(query)) }
+      return region.frame.insetBy(dx: -28, dy: -28)
+    case .card(let query):
+      let entry = entries.first { $0.id == query }
+        ?? entries.first { entry in
+          guard let card = cards[entry.target], entry.board != nil,
+            let widget = BoardWidgetDescriptor.extract(from: card.body).descriptor else { return false }
+          return widget.params["room"] == query || widget.params["key"] == query
+        }
+        ?? entries.first { cards[$0.target]?.title == query }
+        ?? entries.first { cards[$0.target]?.title.localizedCaseInsensitiveContains(query) == true }
+      guard let entry, let frame = frames[entry.id] else {
+        throw AgentFault("SNAPSHOT_CARD_NOT_FOUND", CoreL10n.Boards.snapshotCardNotFound(query))
+      }
+      return frame.insetBy(dx: -24, dy: -24)
+    }
   }
 }

@@ -295,7 +295,7 @@ import WebKit
     #expect(copiedText.contains("## 已砍项（请勿实现）") && copiedText.contains("```mermaid"))
 
     // CLI export --format markdown works cleanly via AgentService
-    let cliSpec = f.root.appendingPathComponent("cli-spec.md")
+    let cliSpec = store.directory.appendingPathComponent("cli-spec.md")
     let cliReply = try f.call(["board","export","--format","markdown","--output",cliSpec.path])
     #expect(cliReply.fields?["format"] == .string("markdown"))
     #expect(cliReply.fields?["cut_count"]?.integer == 1)

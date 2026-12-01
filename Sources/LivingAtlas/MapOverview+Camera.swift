@@ -106,6 +106,7 @@ extension MapOverview {
   }
 
   private func presentGestureCamera(_ next: MapCamera) {
+    if next.zoom < 0.45, inlineWidgetCard != nil { inlineWidgetCard = nil }
     // Floating drafts and inspectors have their own screen-space placement rules.
     guard !entries.isEmpty || !regions.isEmpty, question == nil, inspected == nil, marquee == nil,
       canvasDiffPreview == nil,
@@ -116,7 +117,8 @@ extension MapOverview {
       camera = next
       return
     }
-    if navigationTiles.covers(next, viewport: canvasSize), selection.isEmpty, selectedRegions.isEmpty,
+    if inlineWidgetCard == nil, highlightedWidgetCardID == nil,
+       navigationTiles.covers(next, viewport: canvasSize), selection.isEmpty, selectedRegions.isEmpty,
        sketches.isEmpty, reviewByTarget.isEmpty, boardReview == nil, foldedThreads.isEmpty,
        focusedScope == nil, editingRegion == nil, boardRevealOrder.isEmpty, !sketchBarOpen,
        !presentationMode.wrappedValue, !camera.overview || camera.readingPlace == nil {
@@ -198,6 +200,7 @@ extension MapOverview {
         next.x = pose.x
         next.y = pose.y
         next.zoom = pose.zoom
+        if target.zoom < 0.45, pose.zoom < 0.45 { inlineWidgetCard = nil }
         gestureCamera.target = next
         if let arrival, progress >= 0.82, !pulsed {
           pulsed = true
@@ -367,7 +370,7 @@ extension MapOverview {
   }
 
   func overviewCards(_ candidates: [MapEntry]) -> some View {
-    ForEach(candidates) { entry in
+    ForEach(candidates.filter { $0.id != inlineWidgetCard?.id }) { entry in
       let rect = overviewRect(entry)
       let width = rect.width, height = rect.height
       Button {
@@ -377,7 +380,7 @@ extension MapOverview {
       } label: {
         if entry.regionID.map(laneRegions.contains) == true, let meta = entry.board, let card = boardCards[entry.target] {
           let paper = CanvasFootprint.reserved(entry)
-          boardFace(entry, meta: meta, content: card)
+          boardFace(entry, meta: meta, content: card, interactive: false)
             .frame(width: paper.width, height: paper.height)
             .scaleEffect(camera.zoom, anchor: .topLeading)
             .frame(width: width, height: height, alignment: .topLeading)
@@ -403,6 +406,18 @@ extension MapOverview {
       .onHover { trackHover(entry.id, inside: $0) }
       .accessibilityLabel(AtlasL10n.Canvas.locateCard(title(entry)))
       .opacity(boardRevealOrder[entry.id] != nil ? 0 : threadOpacity(entry.id))
+      .overlay { if highlightedWidgetCardID == entry.id { PluginWidgetFocusHalo() } }
+      .overlay(alignment: .bottomTrailing) {
+        if width >= 46, height >= 26, let card = presentedWidget(for: entry) {
+          let label = card.plugin.widget?.inline?.actionLabel ?? AtlasL10n.Plugins.widgetPlay
+          Button { focusAndOpenWidget(card) } label: {
+            Image(systemName: "play.fill").font(.system(size: 10, weight: .semibold))
+              .frame(width: 22, height: 20)
+          }
+          .buttonStyle(AtlasChipButtonStyle(emphasized: true))
+          .accessibilityLabel(label).help(label)
+        }
+      }
       .position(x: rect.minX + width / 2, y: rect.minY + height / 2)
     }
   }

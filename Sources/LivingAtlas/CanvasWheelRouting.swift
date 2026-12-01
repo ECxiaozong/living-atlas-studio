@@ -72,6 +72,7 @@ import WebKit
     var nativeScroll = false
     while let view = ancestor {
       if view is CanvasPageSurface.Surface || view is MapSurface { return false }
+      if view is PluginWidgetFocusableWebView { return true }
       if let web = view as? WKWebView, let reader = web.navigationDelegate as? CanvasWebScroller {
         return reader.wheelBounds.scrollsInside(web, at: windowPoint, dx: dx, dy: dy)
       }

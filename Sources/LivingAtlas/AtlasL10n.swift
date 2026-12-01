@@ -124,6 +124,13 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0263Headline = tr("changelog.0.26.3.headline")
+    static let v0263Plugins = tr("changelog.0.26.3.plugins")
+    static let v0263Sketch = tr("changelog.0.26.3.sketch")
+    static let v0263Navigation = tr("changelog.0.26.3.navigation")
+    static let v0263Widget = tr("changelog.0.26.3.widget")
+    static let v0263Snapshot = tr("changelog.0.26.3.snapshot")
+    static let v0263Status = tr("changelog.0.26.3.status")
     static let v0262Headline = tr("changelog.0.26.2.headline")
     static let v0262Sidebar = tr("changelog.0.26.2.sidebar")
     static let v0262LocalExport = tr("changelog.0.26.2.localExport")
@@ -137,17 +144,77 @@ enum AtlasL10n {
     static let v0260Integrations = tr("changelog.0.26.0.integrations")
   }
   enum Plugins {
-    static let title = tr("plugins.title")
     static let mcpTitle = tr("plugins.mcpTitle")
     static let mcpSubtitle = tr("plugins.mcpSubtitle")
     static let copyMCP = tr("plugins.copyMCP")
     static let copiedMCP = tr("plugins.copiedMCP")
-    static let localTitle = tr("plugins.localTitle")
     static let openFolder = tr("plugins.openFolder")
-    static let installSample = tr("plugins.installSample")
-    static let installedSample = tr("plugins.installedSample")
-    static func discovered(_ a: Int) -> String { tr("plugins.discovered", a) }
+    static let discovery = tr("plugins.discovery")
+    static let updating = tr("plugins.updating")
+    static let allTypes = tr("plugins.allTypes")
+    static let widgetType = tr("plugins.widgetType")
+    static let commandType = tr("plugins.commandType")
+    static let combinedType = tr("plugins.combinedType")
+    static let search = tr("plugins.search")
+    static let emptyTitle = tr("plugins.emptyTitle")
+    static let emptyHint = tr("plugins.emptyHint")
+    static let browseExamples = tr("plugins.browseExamples")
+    static let noMatches = tr("plugins.noMatches")
+    static let clearFilters = tr("plugins.clearFilters")
+    static let installFolder = tr("plugins.installFolder")
+    static let copyInstall = tr("plugins.copyInstall")
+    static let linkFolder = tr("plugins.linkFolder")
+    static let refresh = tr("plugins.refresh")
+    static let developmentLink = tr("plugins.developmentLink")
+    static let filePermission = tr("plugins.filePermission")
+    static let developmentPort = tr("plugins.developmentPort")
+    static let paletteCommand = tr("plugins.paletteCommand")
+    static let enable = tr("plugins.enable")
+    static let copyCardCode = tr("plugins.copyCardCode")
+    static let revealInFinder = tr("plugins.revealInFinder")
+    static let removeLink = tr("plugins.removeLink")
+    static let uninstall = tr("plugins.uninstall")
+    static let uninstallMessage = tr("plugins.uninstallMessage")
+    static let installed = tr("plugins.installed")
+    static let sampleAuthor = tr("plugins.sampleAuthor")
+    static let developTitle = tr("plugins.developTitle")
+    static let developHint = tr("plugins.developHint")
+    static let copyManifest = tr("plugins.copyManifest")
+    static let manifestExampleName = tr("plugins.manifestExampleName")
+    static let copied = tr("plugins.copied")
+    static let installFailed = tr("plugins.installFailed")
+    static let uninstallFailed = tr("plugins.uninstallFailed")
+    static let removeLinkFailed = tr("plugins.removeLinkFailed")
+    static let openFolderFailed = tr("plugins.openFolderFailed")
+    static let locationOccupied = tr("plugins.locationOccupied")
+    static let disabled = tr("plugins.disabled")
+    static let manage = tr("plugins.manage")
+    static func installedCount(_ count: Int) -> String { tr("plugins.installedCount", count) }
+    static func enableNamed(_ name: String) -> String { tr("plugins.enableNamed", name) }
+    static func installNamed(_ name: String) -> String { tr("plugins.installNamed", name) }
+    static func uninstallTitle(_ name: String) -> String { tr("plugins.uninstallTitle", name) }
     static func commandPrefix(_ a: String) -> String { tr("plugins.commandPrefix", a) }
+    static let widgetOpen = tr("plugins.widgetOpen")
+    static let widgetPlay = tr("plugins.widgetPlay")
+    static let widgetEdit = tr("plugins.widgetEdit")
+    static let widgetExpand = tr("plugins.widgetExpand")
+    static let widgetClose = tr("plugins.widgetClose")
+    static let widgetMarkCreated = tr("plugins.widgetMarkCreated")
+    static let widgetMarkCreateFailed = tr("plugins.widgetMarkCreateFailed")
+    static let widgetMarkResolved = tr("plugins.widgetMarkResolved")
+    static let widgetMarkResolveFailed = tr("plugins.widgetMarkResolveFailed")
+    static func widgetMissing(_ id: String) -> String { tr("plugins.widgetMissing", id) }
+    static let widgetThumbnail = tr("plugins.widgetThumbnail")
+    static let widgetDevelopment = tr("plugins.widgetDevelopment")
+    static let widgetLocal = tr("plugins.widgetLocal")
+    static let widgetSwitchLocal = tr("plugins.widgetSwitchLocal")
+    static let widgetSwitchDevelopment = tr("plugins.widgetSwitchDevelopment")
+    static let widgetReload = tr("plugins.widgetReload")
+    static let widgetLoadFailed = tr("plugins.widgetLoadFailed")
+    static let widgetReadFailed = tr("plugins.widgetReadFailed")
+    static let widgetSaveFailed = tr("plugins.widgetSaveFailed")
+    static let widgetSaved = tr("plugins.widgetSaved")
+    static let widgetThumbnailSaved = tr("plugins.widgetThumbnailSaved")
   }
   enum Center {
     static let recoverySettings = tr("center.recoverySettings")
@@ -156,6 +223,7 @@ enum AtlasL10n {
     static let title = tr("center.title")
     static let linkedSkill = tr("center.linkedSkill")
     static let models = tr("center.models")
+    static let plugins = tr("center.plugins")
     static let agent = tr("center.agent")
     static let backup = tr("center.backup")
     static let general = tr("center.general")
@@ -880,6 +948,9 @@ enum AtlasL10n {
   }
 
   enum Board {
+    static let removeStatusTag = tr("board.removeStatusTag")
+    static let changeStatusTag = tr("board.changeStatusTag")
+    static let statusTagChanged = tr("board.statusTagChanged")
     static let 无法打开图片识别进程 = tr("board.无法打开图片识别进程")
     static let 无法读取图片以识别文字 = tr("board.无法读取图片以识别文字")
     static let 无法识别这张图片的文字 = tr("board.无法识别这张图片的文字")
@@ -952,6 +1023,7 @@ enum AtlasL10n {
   }
 
   enum Review {
+    static let locateWidgetPosition = tr("review.locateWidgetPosition")
     static let 待处理 = tr("review.待处理")
     static let 全部 = tr("review.全部")
     static let 已解决 = tr("review.已解决")

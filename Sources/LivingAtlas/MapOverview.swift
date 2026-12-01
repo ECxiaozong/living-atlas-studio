@@ -79,6 +79,12 @@ struct MapOverview: View {
   @ViewState var boardError: String?
   @ViewState var reviewedProposalID: String?
   @ViewState var boardDetail: BoardDetailRequest?
+  @ViewState var activeWidgetCard: PluginWidgetCard?
+  @ViewState var inlineWidgetCard: PluginWidgetCard?
+  @ViewState var highlightedWidgetCardID: String?
+  @ViewState var widgetHighlightTask: Task<Void, Never>?
+  @ViewState var widgetPlugins: [String: LocalPlugin] = [:]
+  @ViewState var disabledPluginIDs: Set<String> = []
   @ViewState var boardOptions: BoardReviewChoices?
   @ViewState var boardSourceID: String?
   @ViewState var boardTargetID: String?
@@ -267,12 +273,21 @@ struct MapOverview: View {
       })
       boardProposals = try store.pendingBoardProposals()
       boardCards = snapshot.entries.contains { $0.board != nil } ? try store.boardCards() : [:]
+      if let inline = inlineWidgetCard {
+        let descriptor = boardCards[inline.entry.target].flatMap { BoardWidgetDescriptor.extract(from: $0.body).descriptor }
+        if !snapshot.entries.contains(where: { $0.id == inline.id }) ||
+          descriptor?.hasSameBinding(as: inline.descriptor) != true {
+          inlineWidgetCard = nil
+        }
+      }
       sketches = (try? store.canvasSketches()) ?? []
       if let id = sketchController.selection.id, !sketches.contains(where: { $0.id == id }) { sketchController.cancelActive() }
       compactTableHeights = Dictionary(uniqueKeysWithValues: snapshot.entries.compactMap { entry in
         guard entry.board?.role == .table, entry.board?.pinnedByUser == false,
           entry.readingHeight == BoardNode.Role.table.size.height, let card = boardCards[entry.target] else { return nil }
-        return (entry.id, min(BoardNode.Role.table.size.height, BoardTable(card.body).height))
+        let widget = BoardWidgetDescriptor.extract(from: card.body)
+        guard widget.descriptor == nil else { return nil }
+        return (entry.id, min(BoardNode.Role.table.size.height, BoardTable(widget.displayMarkdown).height))
       })
       naturalAnswers = Set(snapshot.entries.lazy.filter { $0.kind == "turn" && $0.readingHeight == nil }.map(\.id))
       if let shown = inspected { inspected = snapshot.edges.first { $0.id == shown.id } }
@@ -448,6 +463,15 @@ struct MapOverview: View {
           semanticWatermarks(nearby).frame(width: paneSize.width, height: paneSize.height, alignment: .topLeading),
           blend: .watermark)
       }
+      if let card = inlineWidgetCard, let entry = entries.first(where: { $0.id == card.id }),
+        showsEntrance(entry.id), regionTree.collapsedOwner(of: entry.regionID) == nil,
+        focusedScope?.contains(entry.id) != false {
+        CanvasCameraLayer(flight: gestureCamera, base: camera, content:
+          inlineWidget(card, entry: entry)
+            .frame(width: paneSize.width, height: paneSize.height, alignment: .topLeading),
+          keepsReaderInput: true)
+          .zIndex(3.5)
+      }
       if !sketches.isEmpty {
         CanvasCameraLayer(flight: gestureCamera, base: camera, content:
           CanvasSketchStaticLayer(
@@ -614,7 +638,7 @@ struct MapOverview: View {
 
         }
       }
-      ForEach(onScreen) { e in
+      ForEach(onScreen.filter { $0.id != inlineWidgetCard?.id }) { e in
         if let page = e.page {
           pagePaper(e, page, live: mounted.contains(e.id))
             .opacity(threadOpacity(e.id)).saturation(threadOpacity(e.id) < 1 ? 0.25 : 1)
@@ -810,6 +834,7 @@ struct MapOverview: View {
 
   private var mapSceneState: some View {
     mapViewport.onAppear {
+      refreshWidgetPlugins()
       s.perform {
         foldedThreads = Set(try store.readViewState([String].self, key: "map.folded-follow-ups") ?? [])
         try reloadReviewMarks()
@@ -844,6 +869,8 @@ struct MapOverview: View {
           case .region(let id): locateDirectoryDestination(.region(id))
           case .board(let id): fitDesignBoard(id)
           case .mark(let mark): meetingReview = true; locateReviewMark(mark)
+          case .widgetMark(let mark): locateWidgetReviewMark(mark)
+          case .widget(let id, let mode): openRequestedWidget(id, mode: mode)
           }
         }
       }
@@ -866,6 +893,16 @@ struct MapOverview: View {
           BoardImageCard(hash: hash, store: store, cache: boardImages, content: detail)
         } else { detail(nil) }
       }
+    }
+    .sheet(item: $activeWidgetCard, onDismiss: { focusLayout() }) { card in
+      PluginWidgetStageSheet(card: card, store: store, focusTarget: highlightWidget)
+        .id(card.modeOverride)
+    }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+      refreshWidgetPlugins()
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .atlasLocalPluginsChanged)) { _ in
+      refreshWidgetPlugins()
     }
     .dropDestination(for: URL.self) { urls, point in
       guard !urls.isEmpty, urls.allSatisfy(CanvasPasteboard.droppedURL) else { return false }
@@ -899,6 +936,7 @@ struct MapOverview: View {
       if shown {
         update()
       } else {
+        inlineWidgetCard = nil
         flushQuestion()
         interruptCameraGlide(save: false)
         settleGestureCamera()
@@ -979,13 +1017,37 @@ struct MapOverview: View {
       }
     }
     .onChange(of: wholeLibraryReview) { _, _ in s.perform { try reloadReviewMarks() } }
+    .onChange(of: camera.zoom) { _, zoom in
+      if zoom < 0.45 { inlineWidgetCard = nil }
+    }
+    .onChange(of: activeWidgetCard?.id) { _, id in
+      if id != nil { inlineWidgetCard = nil }
+    }
     .onChange(of: presentationMode.wrappedValue) { _, showing in
       if !showing { restorePresentation() }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .atlasWidgetOpenRequested)) { note in
+      guard s.store === store, let canvas = note.object as? AtlasStore, store.sharesWorkspace(with: canvas),
+        let id = note.userInfo?["card"] as? String else { return }
+      let mode = note.userInfo?["mode"] as? String
+      inlineWidgetCard = nil
+      presentationMode.wrappedValue = false
+      restorePresentation()
+      coordinates.surface?.window?.makeKeyAndOrderFront(nil)
+      NSApp.activate()
+      if canvas.canvasID == store.canvasID {
+        openRequestedWidget(id, mode: mode)
+      } else {
+        s.perform { try s.switchCanvas(canvas.canvasID, jump: .widget(id, mode)) }
+      }
     }
     .onReceive(NotificationCenter.default.publisher(for: .atlasLifecycleChanged)) { note in
       if note.object as? AtlasStore === store { update { try reloadReviewMarks() } }
     }
     .onDisappear {
+      inlineWidgetCard = nil
+      widgetHighlightTask?.cancel()
+      highlightedWidgetCardID = nil
       boardWorking?.cancel()
       flushQuestion()
       interruptCameraGlide(save: false)

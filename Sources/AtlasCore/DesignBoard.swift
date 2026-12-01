@@ -31,11 +31,58 @@ public struct BoardTag: Codable, Equatable, Hashable, Sendable {
     }
   }
 
+  public static let statuses = [
+    Self("待定", .ochre), Self("已定稿", .sage), Self("风险", .terracotta),
+    Self("核心", .slate), Self("砍项", .plum),
+  ]
+  public var isStatus: Bool { Self.statuses.contains { $0.name == name } || Self.lifecycleGroup.contains(name) }
+
+  /// Mutually exclusive decision-lifecycle tags (a card can only hold one at a time).
+  public static let lifecycleGroup: Set<String> = ["待定", "未定稿", "待确认", "已定稿", "已确认", "砍项"]
+  public var isLifecycleStatus: Bool { Self.lifecycleGroup.contains(name) }
+
+  /// Applies a tag while keeping lifecycle statuses mutually exclusive (`待定` ↔ `已定稿` ↔ `砍项`)
+  /// and letting additive tags (`核心`, `风险`, etc.) coexist.
+  public static func applying(_ tag: BoardTag, to existing: [BoardTag]) -> [BoardTag] {
+    if tag.isLifecycleStatus {
+      var inserted = false
+      var next: [BoardTag] = []
+      for item in existing {
+        if item.name == tag.name || item.isLifecycleStatus {
+          if !inserted { next.append(tag); inserted = true }
+        } else {
+          next.append(item)
+        }
+      }
+      if !inserted { next.append(tag) }
+      return next
+    }
+    if existing.contains(where: { $0.name == tag.name }) { return existing }
+    return existing + [tag]
+  }
+
+  /// Parses a standalone table cell like `[已定稿]` or `待定` into a semantic status pill tag.
+  public static func statusPill(forCell raw: String) -> BoardTag? {
+    var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if text.hasPrefix("[") && text.hasSuffix("]") && text.count >= 2 {
+      text = String(text.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+    } else if text.hasPrefix("【") && text.hasSuffix("】") && text.count >= 2 {
+      text = String(text.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+    }
+    switch text {
+    case "已定稿": return Self("已定稿", .sage)
+    case "已确认": return Self("已确认", .sage)
+    case "待定", "未定稿", "待确认": return Self(text, .ochre)
+    case "风险": return Self("风险", .terracotta)
+    case "核心", "P0": return Self(text, .slate)
+    case "砍项", "已砍项": return Self(text, .plum)
+    default: return nil
+    }
+  }
+
   public static let presets = [
-    Self("核心机制", .slate), Self("P0", .terracotta), Self("待定", .ochre),
-    Self("已定稿", .sage), Self("风险", .terracotta),
-    Self("核心", .slate),
-    Self("砍项", .terracotta),
+    Self("核心机制", .slate), Self("P0", .terracotta),
+  ] + statuses + [
     Self("去重", .terracotta),
     Self("边界", .terracotta),
     Self("知识锁", .plum),
@@ -149,7 +196,7 @@ extension BoardReadingText {
     let bodyHeight = textHeight(plainSummary, font: font, width: width - 36)
     let tagHeight: CGFloat = stackedTags ? ceil(CGFloat(tags.count) / 3) * 20 : 0
     let height = 28 + titleHeight + bodyHeight * 1.24 + tagHeight
-    return CGSize(width: width, height: max(note ? 96 : (short ? 58 : 68), ceil(height)))
+    return CGSize(width: width, height: max(note ? 96 : (short ? 58 : 68), ceil(height)) + (hasWidget ? 30 : 0))
   }
 }
 
@@ -188,7 +235,9 @@ public struct BoardNode: Codable, Equatable, Sendable {
     }
   }
 
-  public var isNarrative: Bool { Self.isNarrative(anchor: anchor, body: body, role: role) }
+  public var isNarrative: Bool {
+    Self.isNarrative(anchor: anchor, body: BoardWidgetDescriptor.extract(from: body).displayMarkdown, role: role)
+  }
   public static func isNarrative(anchor: BoardAnchor?, body: String, role: Role?) -> Bool {
     (role == .module || role == .outline) && !body.isEmpty && anchor?.quote.hasPrefix("#") == true
   }
@@ -311,14 +360,55 @@ public struct BoardTable: Sendable {
 
   public var columns: Int { max(1, rows.map(\.count).max() ?? 1) }
   public var width: CGFloat { max(460, CGFloat(columns) * 118 + 24) }
+
+  /// Distributes table width proportionally by visual column text density so short ID/status columns
+  /// stay compact on one line while long description columns gain breathing room.
+  public func columnWidths(for contentWidth: CGFloat) -> [CGFloat] {
+    let count = columns
+    guard count > 1 else { return [max(1, contentWidth)] }
+    let total = max(CGFloat(count) * 44, contentWidth)
+    var rawWeights = Array(repeating: CGFloat(4), count: count)
+    for (rowIdx, row) in rows.enumerated() {
+      for col in 0..<min(count, row.count) {
+        let len = Self.visualLength(row[col])
+        let weighted = rowIdx == 0 ? max(len * 1.05, 4) : len
+        if weighted > rawWeights[col] { rawWeights[col] = weighted }
+      }
+    }
+    let softened: [CGFloat] = rawWeights.map { CGFloat(pow(Double(min(max($0, 4), 72)), 0.72)) }
+    let minCol = min(max(68, total * 0.085), total / CGFloat(count))
+    let sum = max(1, softened.reduce(0, +))
+    var widths = softened.map { max(minCol, total * ($0 / sum)) }
+    let allocated = widths.reduce(0, +)
+    if allocated > 0 && abs(allocated - total) > 0.5 {
+      let scale = total / allocated
+      widths = widths.map { $0 * scale }
+    }
+    return widths
+  }
+
+  private static func visualLength(_ cell: String) -> CGFloat {
+    let cleaned = cell
+      .replacingOccurrences(of: "**", with: "")
+      .replacingOccurrences(of: "`", with: "")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    var length: CGFloat = 0
+    for scalar in cleaned.unicodeScalars {
+      length += scalar.isASCII ? 0.55 : 1.0
+    }
+    return length
+  }
+
   public func heights(at width: CGFloat) -> [CGFloat] {
-    let space = max(1, (width - 24) / CGFloat(columns) - 14)
+    let colWidths = columnWidths(for: max(1, width - 24))
     return rows.enumerated().map { index, row in
       let font = NSFont.systemFont(ofSize: 12, weight: index == 0 ? .semibold : .regular)
-      return row.reduce(Self.rowHeight) { height, cell in
+      return row.enumerated().reduce(Self.rowHeight) { height, pair in
+        let (col, cell) = pair
+        let space = max(24, (col < colWidths.count ? colWidths[col] : 100) - 16)
         let box = (cell as NSString).boundingRect(with: CGSize(width: space, height: .greatestFiniteMagnitude),
           options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
-        return max(height, ceil(box.height) + 8)
+        return max(height, ceil(box.height) + (index == 0 ? 12 : 14))
       }
     }
   }
