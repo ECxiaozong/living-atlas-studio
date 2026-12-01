@@ -6,7 +6,9 @@ struct PlanError: LocalizedError {
   let message: String
   let code: String?
   let status: Int?
-  init(_ message: String, code: String? = nil, status: Int? = nil) {
+  let rejectsTools: Bool
+  init(_ message: String, code: String? = nil, status: Int? = nil, rejectsTools: Bool = false) {
+    self.rejectsTools = rejectsTools
     self.status = status
     self.message = message
     self.code = code
@@ -312,7 +314,10 @@ public actor SubscriptionService {
     }
     let fields = (status.map { ["HTTP \($0)"] } ?? []) + safe
     return PlanError(
-      message + (fields.isEmpty ? "" : "（" + fields.joined(separator: " · ") + "）"), code: code, status: status)
+      message + (fields.isEmpty ? "" : "（" + fields.joined(separator: " · ") + "）"), code: code, status: status,
+      rejectsTools: code == "subscription_sharing_unsupported_capability" ||
+        (["unsupported_parameter", "unsupported_value", "unknown_parameter"].contains(code ?? "") &&
+          ["tools", "tool_choice", "include"].contains(param ?? "")))
   }
 
   enum StreamEvent: Equatable {
@@ -349,7 +354,7 @@ public actor SubscriptionService {
     try await send(body: prepared.body, profile: profile, onText: onText)
   }
 
-  func send(body: Data, profile: ProviderProfile, onUsage: (RunUsage) throws -> Void = { _ in }, onText: (String) async throws -> Void)
+  func send(body: Data, profile: ProviderProfile, agent: PupuStream? = nil, onUsage: (RunUsage) throws -> Void = { _ in }, onText: (String) async throws -> Void)
     async throws
   {
     guard let account = profile.subscriptionAccount, profile.endpoint == Self.responses
@@ -359,14 +364,14 @@ public actor SubscriptionService {
     let (bytes, response) = try await session.bytes(for: request)
     defer { bytes.task.cancel() }
     try await withTaskCancellationHandler {
-      try await Self.consume(bytes, response: response, onUsage: onUsage, onText: onText)
+      try await Self.consume(bytes, response: response, agent: agent, onUsage: onUsage, onText: onText)
     } onCancel: {
       bytes.task.cancel()
     }
   }
 
   static func consume(
-    _ bytes: URLSession.AsyncBytes, response: URLResponse, onUsage: (RunUsage) throws -> Void,
+    _ bytes: URLSession.AsyncBytes, response: URLResponse, agent: PupuStream? = nil, onUsage: (RunUsage) throws -> Void,
     onText: (String) async throws -> Void
   ) async throws {
     guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
@@ -389,10 +394,11 @@ public actor SubscriptionService {
         if !value.isEmpty { received = true; try await onText(value) }
       case .complete:
         if let event = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let response = event["response"] as? [String: Any], let usage = response["usage"] as? [String: Any] {
-          try onUsage(RunUsage(responses: usage))
+           let response = event["response"] as? [String: Any] {
+          try agent?.completedResponse(response)
+          if let usage = response["usage"] as? [String: Any] { try onUsage(RunUsage(responses: usage)) }
         }
-        guard received else { throw ServiceError.emptyAnswer }
+        guard received || agent?.hasCalls == true else { throw ServiceError.emptyAnswer }
         return
       }
     }

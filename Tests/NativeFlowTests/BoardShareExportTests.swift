@@ -369,4 +369,43 @@ import WebKit
     #expect(cg.alphaInfo == .none || cg.alphaInfo == .noneSkipLast || cg.alphaInfo == .noneSkipFirst)
     print("v25-B1 snapshot 1600w opaque 8-bit PNG size=\(pngData.count / 1024)KB bpc=\(cg.bitsPerComponent) bpp=\(cg.bitsPerPixel)")
   }
+
+  @Test func allFormatsExportsCleanFolderAndFinderCompatibleZipArchive() async throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    let store = try seed(f, dense: false)
+    let exporter = try BoardShareExporter(store)
+    let all = Set(exporter.plan.sections.map(\.id))
+
+    // 1. Export as a single folder containing all 4 formats
+    let folder = f.root.appendingPathComponent("全部格式交付", isDirectory: true)
+    try await exporter.allFormats(to: folder, selected: all, asZip: false)
+    let fm = FileManager.default
+    #expect(fm.fileExists(atPath: folder.appendingPathComponent("Markdown/Markdown.md").path))
+    #expect(fm.fileExists(atPath: folder.appendingPathComponent("全部格式交付.html").path))
+    #expect(fm.fileExists(atPath: folder.appendingPathComponent("全部格式交付.pdf").path))
+    let pngs = try fm.contentsOfDirectory(atPath: folder.appendingPathComponent("PNG图集").path)
+      .filter { $0.hasSuffix(".png") }
+    #expect(!pngs.isEmpty)
+
+    // 2. Export as a ZIP archive and verify clean extraction with all 4 formats intact
+    let zipURL = f.root.appendingPathComponent("全部格式打包.zip")
+    try await exporter.allFormats(to: zipURL, selected: all, asZip: true)
+    #expect(fm.fileExists(atPath: zipURL.path))
+    let extracted = f.root.appendingPathComponent("unzipped", isDirectory: true)
+    try fm.createDirectory(at: extracted, withIntermediateDirectories: true)
+    let unzip = Process()
+    unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+    unzip.arguments = ["-x", "-k", zipURL.path, extracted.path]
+    try unzip.run()
+    unzip.waitUntilExit()
+    #expect(unzip.terminationStatus == 0)
+    let inner = extracted.appendingPathComponent("全部格式打包", isDirectory: true)
+    #expect(fm.fileExists(atPath: inner.appendingPathComponent("Markdown/Markdown.md").path))
+    #expect(fm.fileExists(atPath: inner.appendingPathComponent("全部格式打包.html").path))
+    #expect(fm.fileExists(atPath: inner.appendingPathComponent("全部格式打包.pdf").path))
+    let zippedPNGs = try fm.contentsOfDirectory(atPath: inner.appendingPathComponent("PNG图集").path)
+      .filter { $0.hasSuffix(".png") }
+    #expect(zippedPNGs.count == pngs.count)
+  }
 }

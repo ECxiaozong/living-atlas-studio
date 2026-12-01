@@ -185,6 +185,8 @@ struct BoardSharePlan {
     case "pdf": try await exporter.pdf(to: file, selected: all)
     case "html": try await exporter.html(to: file, selected: all); return 1
     case "markdown": _ = try exporter.markdown(to: file, selected: all); return 1
+    case "all": try await exporter.allFormats(to: file, selected: all, asZip: false); return 4
+    case "all-zip": try await exporter.allFormats(to: file, selected: all, asZip: true); return 4
     default: throw AtlasStoreError.invalid(AtlasL10n.Share.failed)
     }
     return exporter.plan.pages(all).count
@@ -372,6 +374,51 @@ struct BoardSharePlan {
   @discardableResult
   func markdownPackage(to folder: URL, selected: Set<String>) throws -> BoardMarkdownSpecResult {
     try BoardMarkdownSpecExporter.exportPackage(store: store, to: folder, selectedRegionIDs: selected)
+  }
+
+  /// Export every board format (Markdown + assets, interactive HTML, PNG album, and PDF booklet)
+  /// into a single clean directory or a Finder-compatible UTF-8 `.zip` archive.
+  func allFormats(to destination: URL, selected: Set<String>, asZip: Bool) async throws {
+    let fs = FileManager.default
+    let parent = destination.deletingLastPathComponent()
+    try fs.createDirectory(at: parent, withIntermediateDirectories: true)
+    let staging = parent.appendingPathComponent(".atlas-all-" + UUID().uuidString, isDirectory: true)
+    try fs.createDirectory(at: staging, withIntermediateDirectories: false)
+    defer { try? fs.removeItem(at: staging) }
+
+    let baseName = BoardSharePlan.filename(
+      asZip ? destination.deletingPathExtension().lastPathComponent : destination.lastPathComponent
+    )
+    let packageRoot = staging.appendingPathComponent(baseName, isDirectory: true)
+    try fs.createDirectory(at: packageRoot, withIntermediateDirectories: true)
+
+    try Task.checkCancellation()
+    _ = try markdownPackage(to: packageRoot.appendingPathComponent("Markdown", isDirectory: true), selected: selected)
+    try Task.checkCancellation()
+    try await html(to: packageRoot.appendingPathComponent(baseName + ".html"), selected: selected)
+    try Task.checkCancellation()
+    try await album(to: packageRoot.appendingPathComponent("PNG图集", isDirectory: true), selected: selected)
+    try Task.checkCancellation()
+    try await pdf(to: packageRoot.appendingPathComponent(baseName + ".pdf"), selected: selected)
+
+    if asZip {
+      let stagedZip = staging.appendingPathComponent(baseName + ".zip")
+      try await Task.detached(priority: .userInitiated) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", packageRoot.path, stagedZip.path]
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+          throw AtlasStoreError.invalid("ZIP archive creation failed (\(process.terminationStatus))")
+        }
+      }.value
+      if fs.fileExists(atPath: destination.path) { try fs.removeItem(at: destination) }
+      try fs.moveItem(at: stagedZip, to: destination)
+    } else {
+      if fs.fileExists(atPath: destination.path) { try fs.removeItem(at: destination) }
+      try fs.moveItem(at: packageRoot, to: destination)
+    }
   }
 
   @discardableResult

@@ -925,7 +925,6 @@ struct AnswerReader: NSViewRepresentable {
     context.environment.canvasTextCoordinates?.register(view, at: reading?.placementID)
     view.clipsToBounds = true
     view.setAccessibilityIdentifier("canvas.reader.web")
-    context.environment.canvasTextCoordinates?.installPinch(on: view)
     view.navigationDelegate = context.coordinator
     view.setValue(false, forKey: "drawsBackground")
     context.coordinator.wrapCodeBlocks = wrapCodeBlocks

@@ -132,23 +132,44 @@ public struct ProviderProfile: Codable, Equatable, Sendable {
     try await stream(frozenBody: frozenBody, key: key, cliInput: cliInput, onUsage: onUsage, onFinish: onFinish, onText: onText)
   }
 
-  private func send(body: Data, key: String?, cliInput: CodexCLI.Input? = nil, onUsage: (RunUsage) throws -> Void = { _ in }, onFinish: (String) throws -> Void = { _ in }, onText: (String) async throws -> Void) async throws {
+  func send(body: Data, key: String?, agent: PupuStream? = nil, configuration: URLSessionConfiguration = .ephemeral, cliInput: CodexCLI.Input? = nil, onUsage: (RunUsage) throws -> Void = { _ in }, onFinish: (String) throws -> Void = { _ in }, onText: (String) async throws -> Void) async throws {
     if isCodexCLI {
       try await CodexCLI.stream(body: body, model: model, input: cliInput, onUsage: onUsage, onFinish: onFinish, onText: onText)
       return
     }
     if subscriptionAccount != nil {
-      try await SubscriptionService.shared.send(body: body, profile: self, onUsage: onUsage, onText: onText)
+      try await SubscriptionService.shared.send(body: body, profile: self, agent: agent, onUsage: onUsage, onText: onText)
       try onFinish("stop")
       return
     }
     let session = URLSession(
-      configuration: .ephemeral, delegate: DirectRequest(), delegateQueue: nil)
+      configuration: configuration, delegate: DirectRequest(), delegateQueue: nil)
     defer { session.invalidateAndCancel() }
     let request = urlRequest(body: body, bearer: key)
     let (bytes, response) = try await session.bytes(for: request)
+    defer { bytes.task.cancel() }
+    try await withTaskCancellationHandler {
+      try await consumeChat(bytes, response: response, agent: agent, onUsage: onUsage, onFinish: onFinish, onText: onText)
+    } onCancel: {
+      bytes.task.cancel()
+    }
+  }
+
+  private func consumeChat(_ bytes: URLSession.AsyncBytes, response: URLResponse, agent: PupuStream?,
+                           onUsage: (RunUsage) throws -> Void, onFinish: (String) throws -> Void,
+                           onText: (String) async throws -> Void) async throws {
     guard let http = response as? HTTPURLResponse else { throw ServiceError.protocolError }
-    guard (200..<300).contains(http.statusCode) else { throw ServiceError.http(http.statusCode) }
+    guard (200..<300).contains(http.statusCode) else {
+      if agent != nil, [400, 422, 501].contains(http.statusCode) {
+        var detail = Data()
+        for try await byte in bytes { detail.append(byte); if detail.count >= 8192 { break } }
+        let reason = String(decoding: detail, as: UTF8.self).lowercased()
+        if reason.isEmpty || PupuCompatibility.mentionsTools(reason) || http.statusCode == 501 {
+          throw PupuCompatibility.unsupported
+        }
+      }
+      throw ServiceError.http(http.statusCode)
+    }
     var received = false
     var endReason: String?
     for try await line in bytes.lines {
@@ -156,8 +177,8 @@ public struct ProviderProfile: Codable, Equatable, Sendable {
       guard line.hasPrefix("data:") else { continue }
       let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
       if payload == "[DONE]" {
-        if let endReason, endReason != "stop" { throw ServiceError.truncated }
-        guard received else { throw ServiceError.emptyAnswer }
+        if let endReason, endReason != "stop" && !(endReason == "tool_calls" && agent?.hasCalls == true) { throw ServiceError.truncated }
+        guard received || agent?.hasCalls == true else { throw ServiceError.emptyAnswer }
         return
       }
       guard let object = try JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any]
@@ -169,12 +190,17 @@ public struct ProviderProfile: Codable, Equatable, Sendable {
         case "insufficient_balance", "insufficient_quota": throw ServiceError.streamQuota
         case "invalid_api_key", "authentication_error": throw ServiceError.streamAuth
         case "rate_limit_exceeded", "rate_limit_error": throw ServiceError.streamRateLimit
-        default: throw ServiceError.streamError
+        default:
+          if agent != nil, PupuCompatibility.mentionsTools(error["param"] as? String ?? error["message"] as? String ?? "") {
+            throw PupuCompatibility.unsupported
+          }
+          throw ServiceError.streamError
         }
       }
       guard let choices = object["choices"] as? [[String: Any]] else { throw ServiceError.protocolError }
       if let usage = object["usage"] as? [String: Any] { try onUsage(RunUsage(chat: usage)) }
       if let item = choices.first {
+        if let delta = item["delta"] as? [String: Any] { try agent?.chatDelta(delta) }
         if let value = (item["delta"] as? [String: Any])?["content"] as? String, !value.isEmpty {
           received = true
           try await onText(value)
@@ -182,7 +208,7 @@ public struct ProviderProfile: Codable, Equatable, Sendable {
         if let reason = item["finish_reason"] as? String { endReason = reason; try onFinish(reason) }
       }
     }
-    if received && endReason == "stop" { return }
+    if received && endReason == "stop" || agent?.hasCalls == true && endReason == "tool_calls" { return }
     throw ServiceError.interrupted
   }
 }

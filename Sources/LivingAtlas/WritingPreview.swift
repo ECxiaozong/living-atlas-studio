@@ -341,7 +341,6 @@ struct WritingPreview: NSViewRepresentable {
     let web = context.environment.canvasReaderFactory.web(config)
     context.environment.canvasTextCoordinates?.register(web, at: placementID)
     web.clipsToBounds = true
-    context.environment.canvasTextCoordinates?.installPinch(on: web)
     web.navigationDelegate = context.coordinator
     web.setValue(false, forKey: "drawsBackground")
     return web

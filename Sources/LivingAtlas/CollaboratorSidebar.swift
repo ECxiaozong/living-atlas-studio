@@ -130,6 +130,14 @@ private struct CollaboratorSidebar: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
               VStack(alignment: .leading, spacing: 10) {
+                if !message.steps.isEmpty {
+                  PupuToolSteps(steps: message.steps, running: thread.running && message.id == messages.last?.id) { canvas, id in
+                    session.perform {
+                      if let canvas, canvas != store.canvasID { try session.switchCanvas(canvas, jump: .entry(id)) }
+                      else { session.area = .overview; session.assistantDestination = id }
+                    }
+                  }
+                }
                 if !message.text.isEmpty {
                   AssistantReply(message: message, streaming: thread.running && message.id == messages.last?.id,
                     locate: { id in session.area = .overview; session.assistantDestination = id },
@@ -139,6 +147,9 @@ private struct CollaboratorSidebar: View {
                     TaskCompanion(pose: message.preparing ? .working : .calm, size: 22).accessibilityHidden(true)
                     Text(L.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(AtlasPalette.blueInk)
                   }
+                }
+                if let percent = message.cachePercent {
+                  Text(L.cacheHit(percent)).font(.caption2).foregroundStyle(AtlasPalette.umber)
                 }
                 if message.localExport { PupuExportCard(session: session, store: store) }
                 if let format = message.shareFormat { PupuShareCard(session: session, format: format) }
@@ -162,7 +173,7 @@ private struct CollaboratorSidebar: View {
               }
             }
           }
-          if thread.running && messages.last?.text.isEmpty == true && messages.last?.preparing == false {
+          if thread.running && messages.last?.text.isEmpty == true && messages.last?.preparing == false && messages.last?.steps.isEmpty == true {
             Label(L.thinking, systemImage: "ellipsis.bubble").font(.callout).foregroundStyle(AtlasPalette.umber)
           }
           if !thread.error.isEmpty {
@@ -172,6 +183,7 @@ private struct CollaboratorSidebar: View {
         Color.clear.frame(height: 1).id("bottom")
       }
       .onChange(of: messages.last?.id) { proxy.scrollTo("bottom", anchor: .bottom) }
+      .onChange(of: messages.last?.steps.count) { proxy.scrollTo("bottom", anchor: .bottom) }
       .onChange(of: messages.last?.text) { proxy.scrollTo("bottom", anchor: .bottom) }
       .onChange(of: thread.preview != nil) { proxy.scrollTo("bottom", anchor: .bottom) }
     }
@@ -303,5 +315,52 @@ private struct SidebarResizeHandle: NSViewRepresentable {
       resized?(min(480, max(310, initial.width + initial.x - event.locationInWindow.x)))
     }
     override func mouseUp(with event: NSEvent) { initial = nil }
+  }
+}
+
+private struct PupuToolSteps: View {
+  typealias L = AtlasL10n.Collaborator
+  let steps: [PupuStep]
+  let running: Bool
+  let locate: (String?, String) -> Void
+  @ViewState private var expanded = false
+
+  private func title(_ step: PupuStep) -> String {
+    if let count = step.annotations { return L.annotations(count.marks, count.stickers) }
+    return switch step.name {
+    case "read_cards": L.readCards
+    case "search_workspace": L.searchMaterials
+    case "list_marks_and_sketches": L.readMarks
+    case "list_canvases": L.listBoards
+    case "read_canvas_outline": L.readOutline
+    case "propose_board_edits": L.previewEdits
+    default: L.toolFailed
+    }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      Button { expanded.toggle() } label: {
+        HStack(spacing: 5) {
+          Image(systemName: expanded ? "chevron.down" : "chevron.right")
+          if running, let last = steps.last, !last.complete {
+            Text([title(last), last.cards.values.sorted().first ?? last.query].compactMap { $0 }.joined(separator: " · "))
+          } else { Text(L.toolSteps(steps.count)) }
+        }.lineLimit(1)
+      }.buttonStyle(.plain)
+      if expanded {
+        ForEach(steps) { step in
+          VStack(alignment: .leading, spacing: 3) {
+            Label([title(step), step.query].compactMap { $0 }.joined(separator: " · "),
+              systemImage: step.failed ? "exclamationmark.circle" : step.complete ? "checkmark" : "ellipsis")
+            ForEach(step.cards.keys.sorted(), id: \.self) { id in
+              Button(step.cards[id] ?? id) { locate(step.canvasID, id) }.buttonStyle(.link)
+            }
+          }
+        }
+      }
+    }.font(.caption).foregroundStyle(AtlasPalette.umber)
+      .padding(.horizontal, 8).padding(.vertical, 5)
+      .background(AtlasPalette.paperHeader.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
   }
 }

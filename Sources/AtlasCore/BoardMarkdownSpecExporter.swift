@@ -11,7 +11,7 @@ public struct BoardMarkdownSpecResult: Equatable, Sendable {
   public let exportedAssets: [String]
 }
 
-public struct BoardSketchAnnotation: Equatable, Sendable {
+public struct BoardSketchAnnotation: Encodable, Equatable, Sendable {
   public let id: String
   public let text: String
   public let ink: String

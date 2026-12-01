@@ -162,15 +162,12 @@ final class Session: ObservableObject {
     assistantShown.toggle()
   }
 
-  func streamAssistant(question: String, materials: [ProviderMaterial], editing: Bool,
-                       in board: AtlasStore, receive: (String) async throws -> Void) async throws {
+  func assistantProvider(in board: AtlasStore) throws -> (ProviderProfile, String?) {
     guard let profile, store === board else { throw AtlasStoreError.invalid(AtlasL10n.Navigation.请先设置模型) }
     guard try board.readViewState(Bool.self, key: "restore.needs-model-confirmation") != true else {
       throw AtlasStoreError.invalid(AtlasL10n.Navigation.请先确认恢复后的图谱使用哪个模型)
     }
-    let packet = try profile.prepare(question: question, materials: materials, maxOutputTokens: 4096,
-                                     task: editing ? .structured : .followup)
-    try await profile.stream(prepared: packet, key: credential(profile), onText: receive)
+    return try (profile, credential(profile))
   }
 
   @Published var showNewAtlas = false
@@ -186,7 +183,13 @@ final class Session: ObservableObject {
   var assistantVisibleRuns: [String: String] = [:]
   var assistantNote: (id: String?, version: String?) = (nil, nil)
   @Published var area: Area = .graph { didSet { persistDesktop() } }
-  @Published var store: AtlasStore?
+  @Published var store: AtlasStore? {
+    didSet {
+      guard let oldValue, oldValue.canvasID != store?.canvasID || !oldValue.sharesWorkspace(with: store) else { return }
+      let key = ConversationKey(directory: oldValue.directory, workspace: oldValue.workspaceID, canvas: oldValue.canvasID)
+      conversations[key]?.reset()
+    }
+  }
   @Published var canvasViews = [AtlasCanvasView]()
   @Published var canvasEditor: CanvasEditorRequest?
   enum CanvasJump { case entry(String), region(String), board(String), mark(BoardReviewMark), widgetMark(BoardReviewMark), widget(String, String?) }
@@ -198,6 +201,7 @@ final class Session: ObservableObject {
     try current.activateCanvas(id)
     canvasViews = try current.canvasViews()
     canvasJump = jump.map { (id, $0) }
+    if id != current.canvasID { assistantVisibleRuns = [:] }
     assistantSelectedEntrances = []
     assistantGroup = nil
     assistantUnpinned = false

@@ -32,21 +32,6 @@ struct CanvasPageSurface: NSViewRepresentable {
     var regionChanged: ((CGRect) -> Void)?
     var panCanvas: ((CGFloat, CGFloat) -> Void)?
     var magnifyCanvas: ((CGFloat, CGPoint) -> Void)?
-    var gestures: Any?
-    override func viewDidMoveToWindow() {
-      super.viewDidMoveToWindow()
-      if let gestures { NSEvent.removeMonitor(gestures); self.gestures = nil }
-      guard window != nil else { return }
-      // PDFKit's private scroll view receives these events before PDFView does.
-      gestures = NSEvent.addLocalMonitorForEvents(matching: .magnify) { [weak self] event in
-        guard let self, let window = self.window, event.window === window,
-          let root = window.contentView,
-          let hit = root.hitTest(root.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow),
-          hit === self || hit.isDescendant(of: self) else { return event }
-        self.magnify(with: event)
-        return nil
-      }
-    }
     var start: CGPoint?
     var regionMark: PDFAnnotation?
     var shownRegion: CGRect?
@@ -56,7 +41,6 @@ struct CanvasPageSurface: NSViewRepresentable {
     var observer: NSObjectProtocol?
     deinit {
       if let observer { NotificationCenter.default.removeObserver(observer) }
-      if let gestures { NSEvent.removeMonitor(gestures) }
     }
     override func layout() {
       super.layout()

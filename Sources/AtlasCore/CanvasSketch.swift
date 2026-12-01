@@ -527,21 +527,24 @@ public enum CanvasSketchGeometry {
 
 extension AtlasStore {
   public static let sketchesSettingsKey = "canvas.sketches.v1"
+  private static var scopedSketchesKey: String { "canvas." + CanvasScope.id + ".sketches.v1" }
 
   public func canvasSketches() throws -> [CanvasSketchElement] {
-    try canvasDatabase.read { db in
-      guard let raw = try String.fetchOne(
-        db,
-        sql: "SELECT value_json FROM workspace_settings WHERE key=?",
-        arguments: [Self.sketchesSettingsKey]
-      ) else { return [] }
-      return (try? JSONDecoder().decode([CanvasSketchElement].self, from: Data(raw.utf8))) ?? []
-    }
+    try canvasDatabase.read(Self.canvasSketches)
+  }
+
+  // Older projects displayed one shared sketch layer on every tab. Keep those
+  // drawings visible until the user edits that tab, then copy on write.
+  static func canvasSketches(_ db: Database) throws -> [CanvasSketchElement] {
+    guard let raw = try String.fetchOne(db, sql: """
+      SELECT value_json FROM workspace_settings WHERE key IN (?,?) ORDER BY key=? DESC LIMIT 1
+      """, arguments: [scopedSketchesKey, sketchesSettingsKey, scopedSketchesKey]) else { return [] }
+    return try JSONDecoder().decode([CanvasSketchElement].self, from: Data(raw.utf8))
   }
 
   public func saveCanvasSketches(_ sketches: [CanvasSketchElement], title: String) throws {
     try canvasDatabase.write { db in
-      let edits = try BoardSpatialLayout.setting(db, key: Self.sketchesSettingsKey, value: writingJSON(sketches))
+      let edits = try BoardSpatialLayout.setting(db, key: Self.scopedSketchesKey, value: writingJSON(sketches))
       try saveRegionBatch(db, edits, title: title)
     }
   }
@@ -549,14 +552,9 @@ extension AtlasStore {
   public func appendCanvasSketch(_ element: CanvasSketchElement) throws {
     guard element.isValid else { return }
     try canvasDatabase.write { db in
-      var current: [CanvasSketchElement] = []
-      if let raw = try String.fetchOne(db, sql: "SELECT value_json FROM workspace_settings WHERE key=?", arguments: [Self.sketchesSettingsKey]),
-        let decoded = try? JSONDecoder().decode([CanvasSketchElement].self, from: Data(raw.utf8))
-      {
-        current = decoded
-      }
+      var current = try Self.canvasSketches(db)
       current.append(element)
-      let edits = try BoardSpatialLayout.setting(db, key: Self.sketchesSettingsKey, value: writingJSON(current))
+      let edits = try BoardSpatialLayout.setting(db, key: Self.scopedSketchesKey, value: writingJSON(current))
       try saveRegionBatch(db, edits, title: CoreL10n.Craft.sketch)
     }
   }
@@ -566,13 +564,11 @@ extension AtlasStore {
   public func replaceCanvasSketch(_ original: CanvasSketchElement, with replacement: CanvasSketchElement) throws {
     guard original.id == replacement.id, replacement.isValid, original != replacement else { return }
     try canvasDatabase.write { db in
-      guard let raw = try String.fetchOne(db, sql: "SELECT value_json FROM workspace_settings WHERE key=?",
-                                          arguments: [Self.sketchesSettingsKey]) else { return }
-      var elements = try JSONDecoder().decode([CanvasSketchElement].self, from: Data(raw.utf8))
+      var elements = try Self.canvasSketches(db)
       guard let index = elements.firstIndex(of: original) else { return }
       elements[index] = replacement
       elements[index].revision = original.revision + 1
-      let edits = try BoardSpatialLayout.setting(db, key: Self.sketchesSettingsKey, value: writingJSON(elements))
+      let edits = try BoardSpatialLayout.setting(db, key: Self.scopedSketchesKey, value: writingJSON(elements))
       try saveRegionBatch(db, edits, title: CoreL10n.Craft.sketch)
     }
   }
@@ -585,13 +581,11 @@ extension AtlasStore {
   @discardableResult
   public func removeCanvasSketches(ids: Set<String>) throws -> Bool {
     try canvasDatabase.write { db in
-      guard let raw = try String.fetchOne(db, sql: "SELECT value_json FROM workspace_settings WHERE key=?", arguments: [Self.sketchesSettingsKey]),
-        var current = try? JSONDecoder().decode([CanvasSketchElement].self, from: Data(raw.utf8))
-      else { return false }
+      var current = try Self.canvasSketches(db)
       let before = current.count
       current.removeAll { ids.contains($0.id) }
       guard current.count != before else { return false }
-      let edits = try BoardSpatialLayout.setting(db, key: Self.sketchesSettingsKey, value: writingJSON(current))
+      let edits = try BoardSpatialLayout.setting(db, key: Self.scopedSketchesKey, value: writingJSON(current))
       try saveRegionBatch(db, edits, title: CoreL10n.Craft.eraseSketch)
       return true
     }
@@ -599,11 +593,8 @@ extension AtlasStore {
 
   public func clearCanvasSketches() throws {
     try canvasDatabase.write { db in
-      guard let raw = try String.fetchOne(db, sql: "SELECT value_json FROM workspace_settings WHERE key=?", arguments: [Self.sketchesSettingsKey]),
-        let current = try? JSONDecoder().decode([CanvasSketchElement].self, from: Data(raw.utf8)),
-        !current.isEmpty
-      else { return }
-      let edits = try BoardSpatialLayout.setting(db, key: Self.sketchesSettingsKey, value: writingJSON([CanvasSketchElement]()))
+      guard try !Self.canvasSketches(db).isEmpty else { return }
+      let edits = try BoardSpatialLayout.setting(db, key: Self.scopedSketchesKey, value: writingJSON([CanvasSketchElement]()))
       try saveRegionBatch(db, edits, title: CoreL10n.Craft.clearSketch)
     }
   }

@@ -12,6 +12,7 @@ struct BoardShareSheet: View {
   @Environment(\.dismiss) private var dismiss
   @ViewState private var exporter: BoardShareExporter?
   @ViewState private var mode = Mode.album
+  @ViewState private var packageAsZip = false
   @ViewState private var selected = Set<String>()
   @ViewState private var status = ""
   @ViewState private var busy = false
@@ -19,7 +20,7 @@ struct BoardShareSheet: View {
   @ViewState private var failed = false
 
   private enum Mode: String, CaseIterable {
-    case album, pdf, html, single, markdown
+    case album, pdf, html, single, markdown, all
     static let visual: [Mode] = [.album, .pdf, .html, .single]
     var label: (String, String, String) {
       switch self {
@@ -28,6 +29,7 @@ struct BoardShareSheet: View {
       case .html: (AtlasL10n.Share.html, AtlasL10n.Share.htmlDetail, "safari")
       case .single: (AtlasL10n.Share.single, AtlasL10n.Share.singleDetail, "viewfinder")
       case .markdown: (AtlasL10n.Share.markdown, AtlasL10n.Share.markdownDetail, "doc.text")
+      case .all: (AtlasL10n.Share.all, AtlasL10n.Share.allDetail, "shippingbox")
       }
     }
   }
@@ -42,6 +44,10 @@ struct BoardShareSheet: View {
     case .markdown:
       let chosen = exporter.plan.sections.filter { selected.contains($0.id) }
       return AtlasL10n.Share.markdownPreview(chosen.count, chosen.reduce(0) { $0 + $1.count })
+    case .all:
+      let chosen = exporter.plan.sections.filter { selected.contains($0.id) }
+      let base = AtlasL10n.Share.allPreview(chosen.count, chosen.reduce(0) { $0 + $1.count })
+      return packageAsZip ? base + " " + AtlasL10n.Share.allZipPreview : base
     }
   }
 
@@ -58,14 +64,40 @@ struct BoardShareSheet: View {
       PaperRule()
       VStack(alignment: .leading, spacing: 8) {
         Text(AtlasL10n.Share.documents).font(.headline)
-        LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 9) {
+        LazyVGrid(columns: [.init(.flexible()), .init(.flexible()), .init(.flexible())], spacing: 9) {
           modeButton(.markdown, badge: AtlasL10n.Share.markdownBadge)
           modeButton(.html, badge: nil)
+          modeButton(.all, badge: nil)
         }
         Text(AtlasL10n.Share.albums).font(.headline).padding(.top, 3)
         LazyVGrid(columns: [.init(.flexible()), .init(.flexible()), .init(.flexible())], spacing: 9) {
           ForEach([Mode.album, .pdf, .single], id: \.self) { option in modeButton(option, badge: nil) }
         }
+      }
+      if mode == .all {
+        Button {
+          packageAsZip.toggle()
+          status = ""; exportedURL = nil
+        } label: {
+          HStack(spacing: 8) {
+            Image(systemName: packageAsZip ? "checkmark.square.fill" : "square")
+              .font(.system(size: 14))
+              .foregroundStyle(packageAsZip ? AtlasPalette.blueInk : AtlasPalette.umber.opacity(0.75))
+            Text(AtlasL10n.Share.packageAsZip)
+              .font(.system(size: 12.5, weight: .medium))
+              .foregroundStyle(AtlasPalette.ink)
+            Text(AtlasL10n.Share.packageAsZipHint)
+              .font(.caption)
+              .foregroundStyle(AtlasPalette.umber)
+            Spacer()
+          }
+          .padding(.horizontal, 11).padding(.vertical, 8)
+          .background(packageAsZip ? AtlasPalette.blueInk.opacity(0.08) : AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8))
+          .overlay {
+            RoundedRectangle(cornerRadius: 8)
+              .strokeBorder(packageAsZip ? AtlasPalette.blueInk.opacity(0.45) : AtlasPalette.line.opacity(0.65), lineWidth: 1)
+          }
+        }.buttonStyle(.plain)
       }
       if let exporter, mode != .single {
         HStack {
@@ -129,7 +161,12 @@ struct BoardShareSheet: View {
           .buttonStyle(PaperButton(compact: true))
           .disabled(exporter == nil || (selected.isEmpty && exporter?.plan.sections.isEmpty == false))
         }
-        Button(mode == .single ? AtlasL10n.Share.copy : mode == .markdown ? AtlasL10n.Share.exportMarkdown : AtlasL10n.Share.export) {
+        Button(
+          mode == .single ? AtlasL10n.Share.copy
+            : mode == .markdown ? AtlasL10n.Share.exportMarkdown
+            : mode == .all ? (packageAsZip ? AtlasL10n.Share.exportAllZip : AtlasL10n.Share.exportAll)
+            : AtlasL10n.Share.export
+        ) {
           if mode == .single, let exporter {
             run(copiedMessage: AtlasL10n.Share.copied) { try await exporter.copy(selected: selectedRegions, viewport: viewport, zoom: zoom) }
           } else { save() }
@@ -234,6 +271,21 @@ struct BoardShareSheet: View {
       guard panel.runModal() == .OK, let rawURL = panel.url else { return }
       let folder = rawURL.pathExtension.lowercased() == "md" ? rawURL.deletingPathExtension() : rawURL
       run(url: folder) { _ = try exporter.markdownPackage(to: folder, selected: selected) }
+    } else if mode == .all {
+      let panel = NSSavePanel()
+      panel.canCreateDirectories = true
+      if packageAsZip {
+        panel.allowedContentTypes = [.zip]
+        panel.nameFieldStringValue = name + ".zip"
+      } else {
+        panel.nameFieldStringValue = name
+      }
+      guard panel.runModal() == .OK, let rawURL = panel.url else { return }
+      let target: URL = packageAsZip
+        ? (rawURL.pathExtension.lowercased() == "zip" ? rawURL : rawURL.appendingPathExtension("zip"))
+        : (rawURL.pathExtension.lowercased() == "zip" ? rawURL.deletingPathExtension() : rawURL)
+      let zipFlag = packageAsZip
+      run(url: target) { try await exporter.allFormats(to: target, selected: selected, asZip: zipFlag) }
     } else {
       let panel = NSSavePanel()
       let type: UTType = mode == .pdf ? .pdf : mode == .html ? .html : .png
@@ -246,7 +298,7 @@ struct BoardShareSheet: View {
         case .pdf: try await exporter.pdf(to: url, selected: selected)
         case .html: try await exporter.html(to: url, selected: selected)
         case .single: try await exporter.single(selected: selectedRegions, viewport: viewport, zoom: zoom).write(to: url, options: .atomic)
-        case .album, .markdown: break
+        case .album, .markdown, .all: break
         }
       }
     }

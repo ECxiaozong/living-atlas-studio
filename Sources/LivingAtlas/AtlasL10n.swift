@@ -64,16 +64,24 @@ enum AtlasL10n {
     static let html = tr("share.html")
     static let single = tr("share.single")
     static let markdown = tr("share.markdown")
+    static let all = tr("share.all")
     static let albumDetail = tr("share.albumDetail")
     static let pdfDetail = tr("share.pdfDetail")
     static let htmlDetail = tr("share.htmlDetail")
     static let singleDetail = tr("share.singleDetail")
     static let markdownDetail = tr("share.markdownDetail")
+    static let allDetail = tr("share.allDetail")
     static let markdownBadge = tr("share.markdownBadge")
     static let export = tr("share.export")
     static let copy = tr("share.copy")
     static let copyMarkdown = tr("share.copyMarkdown")
     static let exportMarkdown = tr("share.exportMarkdown")
+    static let exportAll = tr("share.exportAll")
+    static let exportAllZip = tr("share.exportAllZip")
+    static let packageAsZip = tr("share.packageAsZip")
+    static let packageAsZipHint = tr("share.packageAsZipHint")
+    static func allPreview(_ a: Int, _ b: Int) -> String { tr("share.allPreview", a, b) }
+    static let allZipPreview = tr("share.allZipPreview")
     static let save = tr("share.save")
     static let copied = tr("share.copied")
     static let copiedMarkdown = tr("share.copiedMarkdown")
@@ -124,6 +132,10 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0265Headline = tr("changelog.0.26.5.headline")
+    static let v0265Pupu = tr("changelog.0.26.5.pupu")
+    static let v0265Trackpad = tr("changelog.0.26.5.trackpad")
+    static let v0265ExportAll = tr("changelog.0.26.5.exportAll")
     static let v0264Headline = tr("changelog.0.26.4.headline")
     static let v0264MarksCrash = tr("changelog.0.26.4.marksCrash")
     static let v0263Headline = tr("changelog.0.26.3.headline")
@@ -285,6 +297,16 @@ enum AtlasL10n {
   }
 
   enum Collaborator {
+    static func annotations(_ marks: Int, _ stickers: Int) -> String { tr("collaborator.annotations", marks, stickers) }
+    static func cacheHit(_ value: Int) -> String { tr("collaborator.cacheHit", value) }
+    static func toolSteps(_ value: Int) -> String { tr("collaborator.toolSteps", value) }
+    static let readCards = tr("collaborator.readCards")
+    static let searchMaterials = tr("collaborator.searchMaterials")
+    static let readMarks = tr("collaborator.readMarks")
+    static let listBoards = tr("collaborator.listBoards")
+    static let readOutline = tr("collaborator.readOutline")
+    static let previewEdits = tr("collaborator.previewEdits")
+    static let toolFailed = tr("collaborator.toolFailed")
     static let exportExample = tr("collaborator.exportExample")
     static let riskExample = tr("collaborator.riskExample")
     static let wholeBoard = tr("collaborator.wholeBoard")

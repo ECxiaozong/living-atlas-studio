@@ -26,30 +26,41 @@ import WebKit
   private var monitor: Any?
   private var canvasGesture = false
 
-  func attach(_ surface: MapSurface) {
+  typealias Monitor = (NSEvent.EventTypeMask, @escaping (NSEvent) -> NSEvent?) -> Any?
+
+  func attach(_ surface: MapSurface, observe: Monitor = NSEvent.addLocalMonitorForEvents(matching:handler:)) {
     detach()
-    monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .otherMouseDown, .otherMouseDragged,
+    monitor = observe([.magnify, .scrollWheel, .otherMouseDown, .otherMouseDragged,
       .otherMouseUp, .leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self, weak surface] event in
-      guard let self, let surface, surface.participatesInCanvasCommands, let window = surface.window,
-        event.window === window, window.isKeyWindow, window.attachedSheet == nil,
-        !surface.isHiddenOrHasHiddenAncestor else { return event }
-      let inside = surface.visibleRect.contains(surface.convert(event.locationInWindow, from: nil))
-      if event.type != .scrollWheel {
-        return surface.routeGrab(event, inside: inside) ? nil : event
-      }
-      guard inside else { self.canvasGesture = false; return event }
-      surface.observeWheel?(event)
-      let route = self.routesToCanvas(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
-        flags: event.modifierFlags, phase: event.phase, momentum: event.momentumPhase) {
-          guard let root = window.contentView else { return false }
-          let point = root.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-          return Self.readerCanScroll(hit: root.hitTest(point), windowPoint: event.locationInWindow,
-            dx: event.scrollingDeltaX, dy: event.scrollingDeltaY)
-        }
-      guard route else { return event }
-      surface.scrollWheel(with: event)
-      return nil
+      guard let self, let surface else { return event }
+      return self.consume(event, on: surface) ? nil : event
     }
+  }
+
+  func consume(_ event: NSEvent, on surface: MapSurface) -> Bool {
+    guard surface.participatesInCanvasCommands, !surface.canvasOverlayOpen, let window = surface.window,
+      event.window === window, window.isKeyWindow, window.attachedSheet == nil,
+      !surface.isHiddenOrHasHiddenAncestor else { canvasGesture = false; return false }
+    let inside = surface.bounds.intersection(surface.visibleRect).contains(surface.convert(event.locationInWindow, from: nil))
+    guard event.type == .scrollWheel || event.type == .magnify else {
+      return surface.routeGrab(event, inside: inside)
+    }
+    guard inside else { canvasGesture = false; return false }
+    surface.interruptFlight?()
+    if event.type == .magnify {
+      surface.magnify(with: event)
+      return true
+    }
+    surface.observeWheel?(event)
+    let route = routesToCanvas(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+      flags: event.modifierFlags, phase: event.phase, momentum: event.momentumPhase) {
+        guard let root = window.contentView else { return false }
+        let point = root.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        return Self.readerCanScroll(hit: root.hitTest(point), windowPoint: event.locationInWindow,
+          dx: event.scrollingDeltaX, dy: event.scrollingDeltaY)
+      }
+    if route { surface.scrollWheel(with: event) }
+    return route
   }
 
   func routesToCanvas(dx: CGFloat, dy: CGFloat, flags: NSEvent.ModifierFlags, phase: NSEvent.Phase,
@@ -76,6 +87,8 @@ import WebKit
       if let web = view as? WKWebView, let reader = web.navigationDelegate as? CanvasWebScroller {
         return reader.wheelBounds.scrollsInside(web, at: windowPoint, dx: dx, dy: dy)
       }
+      // A static WebKit diagram can have private scrollers even though it is a board card.
+      if view is WKWebView { return false }
       if let scroll = view as? NSScrollView { nativeScroll = nativeScroll || canScroll(scroll, dx: dx, dy: dy) }
       if let pdf = view as? PDFView, let scroll = pdf.documentView?.enclosingScrollView {
         return canScroll(scroll, dx: dx, dy: dy)

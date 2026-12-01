@@ -51,6 +51,7 @@ public enum CoreL10n {
   }
 
   enum Collaborator {
+    static let toolLimit = tr("collaborator.toolLimit")
     static let invalid = tr("collaborator.invalid")
     static let stale = tr("collaborator.stale")
     static let batch = tr("collaborator.batch")

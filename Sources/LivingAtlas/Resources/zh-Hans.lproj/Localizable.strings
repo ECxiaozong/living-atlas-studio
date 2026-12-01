@@ -1,3 +1,7 @@
+"changelog.0.26.5.headline" = "噗噗真 Agent 与高命中缓存、触控板悬停缩放与全格式打包导出";
+"changelog.0.26.5.pupu" = "噗噗升级为按需查数真 Agent：采用冻结骨架目录 + 增量追加前缀显著提升提示词缓存命中率，支持按需读长卡全文、跨画板搜索与查看批注和红字贴纸，并在侧栏展示可折叠查阅步骤与缓存命中率。";
+"changelog.0.26.5.trackpad" = "修复鼠标指针悬停在卡片、长表格或分组上时，触控板双指捏合缩放与双指平移无响应的问题。";
+"changelog.0.26.5.exportAll" = "分享与导出画板新增「全部格式」打包选项，可一次导出 Markdown、HTML、PNG 图集与 PDF 画册，并支持勾选直接生成 ZIP 压缩包。";
 "changelog.0.26.4.headline" = "修复外部 CLI 读取画板批注与文字贴纸时的闪退";
 "changelog.0.26.4.marksCrash" = "修复外部 Agent 调用 atlas board marks 读取手绘文字标注时触发数据库重入导致的闪退，并按画板授权范围过滤贴纸。";
 "changelog.0.26.3.headline" = "插件坐标批注、局部高清截图与卡片状态标签";
@@ -1601,6 +1605,14 @@
 "share.reveal" = "在访达中显示";
 "share.selectedCount" = "已选 %ld / %ld 个";
 "share.exported" = "已导出：%@";
+"share.all" = "全部格式打包";
+"share.allDetail" = "Markdown + HTML + PNG + PDF";
+"share.exportAll" = "导出全部格式…";
+"share.exportAllZip" = "导出 ZIP 压缩包…";
+"share.packageAsZip" = "打包为 ZIP 压缩包";
+"share.packageAsZipHint" = "不勾选则导出为单个整洁文件夹";
+"share.allPreview" = "%ld 个分组、%ld 张卡片将一次性导出 Markdown、网页、PNG 图集与 PDF。";
+"share.allZipPreview" = "同时将所有导出文件压缩为单个 .zip 文件，方便直接发送归档。";
 "collaborator.exportExample" = "把画板导出为 Markdown";
 "collaborator.riskExample" = "给当前分组补充一条风险便签";
 "collaborator.wholeBoard" = "整张画板";
@@ -1620,3 +1632,13 @@
 "board.changeStatusTag" = "更改状态标签";
 "board.statusTagChanged" = "已更新标签";
 "review.locateWidgetPosition" = "定位到插件位置";
+"collaborator.cacheHit" = "缓存命中 %ld%%";
+"collaborator.toolSteps" = "查阅记录 · %ld 步";
+"collaborator.readCards" = "翻看卡片";
+"collaborator.searchMaterials" = "检索资料";
+"collaborator.readMarks" = "查看批注与贴纸";
+"collaborator.listBoards" = "查看画板";
+"collaborator.readOutline" = "查看画板目录";
+"collaborator.previewEdits" = "准备修改提案";
+"collaborator.toolFailed" = "未能完成查阅";
+"collaborator.annotations" = "%ld 条批注 · %ld 条贴纸";

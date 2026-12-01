@@ -34,8 +34,10 @@ public struct OrganizationObject: Identifiable, Codable, Equatable, Sendable {
   /// Slots start at pdfPageIndex, or at page zero for a whole document. A nil slot has no extractable text.
   public internal(set) var pdfTextByFilePage: [String?]?
   public var mayRewrite: Bool {
-    kind == "content"
-      && ["interpretation", "summary", "note", "idea", "concept", "case"].contains(nodeKind ?? "")
+    Self.mayRewrite(kind: kind, nodeKind: nodeKind)
+  }
+  static func mayRewrite(kind: String, nodeKind: String?) -> Bool {
+    kind == "content" && ["interpretation", "summary", "note", "idea", "concept", "case"].contains(nodeKind ?? "")
   }
 }
 public struct OrganizationRegion: Identifiable, Codable, Equatable, Sendable {
@@ -110,7 +112,7 @@ func orgStamp() -> String {
 let organizationTag = "图谱整理 · "
 extension AtlasStore {
   // Both the range picker and the frozen scope must resolve the same entrance-specific version.
-  private static let organizationSources = """
+  static let organizationSources = """
       FROM placement p
       LEFT JOIN content_node n ON n.id=p.content_id AND n.deleted_at IS NULL LEFT JOIN content_version v ON v.id=n.current_version_id
       LEFT JOIN document d ON d.id=p.document_id AND d.deleted_at IS NULL

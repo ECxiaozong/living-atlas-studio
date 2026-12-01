@@ -29,6 +29,31 @@ import SwiftUI
     var localExport = false
     var shareFormat: String?
     var preparing = false
+    var steps = [PupuStep]()
+    var usage = [RunUsage]()
+    @MainActor mutating func receive(_ event: PupuEvent) {
+      switch event {
+      case .text(let output):
+        let parsed = BoardConversation.response(output, streaming: true)
+        text = parsed.text
+        preparing = parsed.json != nil
+      case .step(let step):
+        if let i = steps.firstIndex(where: { $0.id == step.id }) { steps[i] = step }
+        else { steps.append(step) }
+        preparing = false
+      case .usage(let sample): usage.append(sample)
+      case .checkpoint: break
+      }
+    }
+    var cachePercent: Int? {
+      let reported = usage.compactMap { sample -> (Int, Int)? in
+        guard let input = sample.input, input > 0, let cached = sample.cachedInput else { return nil }
+        return (input, min(input, max(0, cached)))
+      }
+      let input = reported.reduce(0.0) { $0 + Double($1.0) }
+      let cached = reported.reduce(0.0) { $0 + Double($1.1) }
+      return cached > 0 ? Int((100 * cached / input).rounded()) : nil
+    }
   }
   struct Preview {
     let context: CollaboratorContext
@@ -44,16 +69,14 @@ import SwiftUI
   private var generation = UUID()
   private var job: Task<Void, Never>?
 
-  static let editInstruction = """
-    默认用清晰自然的中文 Markdown 回答。用户要求修改、新增、补充、标注、评审或整理画板内容时，先简短说明方案，再在回复末尾用独立的 ```atlas-edits 代码块输出 {"operations":[...]}。每项 op 为 update、child、sibling、note、question。
-    target 是上下文中 inScope 为 true 的卡片 id，或选中的分组 id；整张画板可使用分组 id 或不指定 target 新增。
-    update 仅对 editable 卡片，可选 title、body、tags。child 和 sibling 需要 title，可提供 body。
-    note 需要 body。question 只提供 target 与 body。tags 是 [{"name":"风险","color":"terracotta"}]，
-    color 可为 terracotta/sage/ochre/slate/plum。不要提供坐标、删除或执行命令。
-    """
+  private var transcript = PupuConversation()
 
   func stop() {
     generation = UUID()
+    if running, let last = messages.last {
+      if !last.text.isEmpty { transcript.appendReply(last.text) }
+      messages[messages.count - 1].preparing = false
+    }
     job?.cancel()
     job = nil
     running = false
@@ -61,6 +84,7 @@ import SwiftUI
 
   func reset() {
     stop()
+    transcript = PupuConversation()
     messages = []; draft = ""; preview = nil; error = ""
   }
 
@@ -89,42 +113,46 @@ import SwiftUI
             messages.append(.init(user: false, text: AtlasL10n.Collaborator.notLocated))
           }
         }
+        if let reply = messages.last {
+          transcript.appendLocal(question: question, answer: reply.text.isEmpty ? AtlasL10n.Collaborator.openedExport : reply.text)
+        }
         return
       }
-      guard session.profile != nil else { error = AtlasL10n.Navigation.请先设置模型; return }
-      let context = try session.currentCollaboratorContext(store)
-      let json = try JSONEncoder().encode(context)
-      var materials: [ProviderMaterial] = messages.filter { !$0.text.isEmpty }.map {
-        $0.user ? .previousQuestion($0.text) : .history($0.text)
-      }
-      materials.append(.quotation(String(decoding: json, as: UTF8.self)))
+      let (profile, key) = try session.assistantProvider(in: store)
+      let useSelection = !session.assistantUnpinned && session.area == .overview
+      let selected = useSelection ? session.assistantSelectedEntrances : []
+      let group = useSelection && selected.isEmpty ? session.assistantGroup : nil
+      let runs = session.assistantVisibleRuns
       messages.append(.init(user: true, text: question))
-      let selected = Set(context.selected)
-      messages.append(.init(user: false, text: "",
-                            sources: context.cards.filter { selected.contains($0.id) }.map(Source.init)))
+      messages.append(.init(user: false, text: ""))
       let index = messages.count - 1
       draft = ""; error = ""; running = true; preview = nil
       let token = UUID(); generation = token
       job = Task {
         defer { if generation == token { running = false; job = nil } }
         do {
-          var output = ""
-          try await session.streamAssistant(question: Self.editInstruction + "\n" + question, materials: materials, editing: false, in: store) { delta in
-            try Task.checkCancellation()
-            guard generation == token else { throw CancellationError() }
-            guard output.utf8.count + delta.utf8.count <= 256_000 else { throw AtlasStoreError.invalid(AtlasL10n.Navigation.范围解析结果过长) }
-            output += delta
-            let parsed = Self.response(output, streaming: true)
-            messages[index].text = parsed.text
-            messages[index].preparing = parsed.json != nil
+          let snapshot = try await Self.capture(store, selected: selected, group: group, runs: runs)
+          try Task.checkCancellation()
+          guard generation == token else { return }
+          let context = snapshot.context
+          messages[index].sources = context.cards.filter { selected.contains($0.id) }.map(Source.init)
+          let tools = PupuTools(snapshot: snapshot)
+          let result = try await transcript.run(question: question, tools: tools,
+            profile: profile, key: key) { [self] event in
+              try Task.checkCancellation()
+              guard generation == token else { throw CancellationError() }
+              if case .checkpoint(let checkpoint) = event { transcript = checkpoint }
+              else { messages[index].receive(event) }
           }
           guard token == generation else { return }
+          let output = result.answer
+          transcript = result.conversation
           let parsed = Self.response(output, streaming: false)
           messages[index].text = parsed.text
           messages[index].preparing = false
-          if let json = parsed.json {
-            let edits = try CollaboratorEdit.preview(json, in: context)
-            let proposal = Preview(context: context, edits: edits, selected: Set(edits.indices))
+          let review = try parsed.json.map(tools.preview) ?? result.proposal
+          if let edits = review?.edits, let scope = review?.scope {
+            let proposal = Preview(context: scope, edits: edits, selected: Set(edits.indices))
             messages[index].proposal = proposal; preview = proposal
             if messages[index].text.isEmpty { messages[index].text = AtlasL10n.Collaborator.proposalSummary }
           }
@@ -132,9 +160,14 @@ import SwiftUI
             !selected.contains($0.id) && (output.contains($0.id) || (!$0.title.isEmpty && output.contains("《" + $0.title + "》")))
           }
           messages[index].sources += mentioned.map(Source.init)
-        } catch { if token == generation { self.error = error.localizedDescription } }
+        } catch { if token == generation { messages[index].preparing = false; self.error = error.localizedDescription } }
       }
     } catch { self.error = error.localizedDescription }
+  }
+
+  private nonisolated static func capture(_ store: AtlasStore, selected: Set<String>, group: String?,
+                                          runs: [String: String]) async throws -> PupuSnapshot {
+    try store.pupuSnapshot(selected: selected, group: group, displayedRuns: runs)
   }
 
   static func response(_ output: String, streaming: Bool) -> (text: String, json: String?) {

@@ -734,3 +734,4 @@
 "boards.snapshotRegionNotFound" = "当前画板找不到分组「%@」。";
 "boards.snapshotCardNotFound" = "当前画板找不到卡片「%@」。";
 "boards.editStatus" = "更改状态标签";
+"collaborator.toolLimit" = "已达到本轮查阅次数，请缩小问题范围后继续。";

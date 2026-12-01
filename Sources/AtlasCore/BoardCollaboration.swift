@@ -5,8 +5,11 @@ import GRDB
 /// can only refer to this canvas and to a writable member of the captured selection.
 public struct CollaboratorContext: Encodable, Sendable {
   public struct Card: Encodable, Sendable {
-    public let id, title, body, version: String
-    public let group, parent, quote: String?
+    public let id, title: String
+    public internal(set) var body: String
+    public let version: String
+    public let group, parent: String?
+    public internal(set) var quote: String?
     public let tags: [BoardTag]
     public let editable, supportsTags, inScope: Bool
     let layoutRevision: Int
@@ -16,7 +19,7 @@ public struct CollaboratorContext: Encodable, Sendable {
   public let group: String?
   public let groups: [String: String]
   let groupRevisions: [String: Int]
-  public let cards: [Card]
+  public internal(set) var cards: [Card]
 }
 
 public struct CollaboratorEdit: Codable, Sendable {
@@ -77,54 +80,74 @@ extension AtlasStore {
   public func collaboratorContext(cards selected: Set<String>, group: String?,
                                   displayedRuns: [String: String] = [:]) throws -> CollaboratorContext {
     try canvasDatabase.read { db in
-      let regions = try Self.organizationRegions(db)
-      let entries = try Self.mapEntries(db)
-      guard selected.isSubset(of: Set(entries.map(\.id))), group == nil || regions.contains(where: { $0.id == group })
-      else { throw AtlasStoreError.invalid(CoreL10n.Collaborator.stale) }
-      let whole = selected.isEmpty && group == nil
-      var parentByID = Dictionary(uniqueKeysWithValues: entries.compactMap { entry in entry.board?.parent.map { (entry.id, $0) } })
-      if !selected.isEmpty, entries.contains(where: { $0.kind == "turn" || $0.board == nil }) {
-        let map = try Self.assembleMap(db, entries: entries)
-        let defaults = Dictionary(entries.map { ($0.target, $0) }, uniquingKeysWith: { first, _ in first })
-        for edge in map.edges where edge.history {
-          if let (parent, child) = edge.entrances(defaults: defaults) { parentByID[child.id] = parent.id }
-        }
-      }
-      let parents = Set(selected.compactMap { parentByID[$0] })
-      let relevant = entries.filter { entry in
-        whole || selected.contains(entry.id) || (group != nil && entry.regionID == group) ||
-          parents.contains(entry.id) || parentByID[entry.id].map(selected.contains) == true
-      }
-      let cards = try relevant.compactMap { entry -> CollaboratorContext.Card? in
-        guard let item = try organizationObject(db, entry.id, displayedRunID: displayedRuns[entry.id]) else { return nil }
-        let meta = entry.board
-        let full = selected.contains(entry.id)
-        let body = try (full && item.kind == "content" ? String.fetchOne(db, sql: "SELECT body_markdown FROM content_version WHERE id=?", arguments: [item.version]) : nil) ?? item.body
-        let publishedNote = try item.mayRewrite && !item.version.isEmpty &&
-          (Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM draft WHERE content_id=?)", arguments: [entry.target]) == false)
-        var quote = meta?.anchor?.quote
-        if full && quote == nil {
-          let quotes = try String.fetchAll(db, sql: """
-            SELECT s.quote_snapshot FROM reference_snapshot s JOIN (
-              SELECT reference_id FROM inquiry_reference WHERE turn_id=? UNION
-              SELECT reference_id FROM node_origin WHERE content_version_id=?
-            ) src ON src.reference_id=s.id WHERE length(s.quote_snapshot)>0 ORDER BY s.id
-            """, arguments: [entry.target, item.version])
-          if !quotes.isEmpty { quote = quotes.joined(separator: "\n\n") }
-        }
-        return .init(id: entry.id, title: item.title, body: full ? body : String(body.prefix(360)),
-          version: item.version, group: entry.regionID, parent: parentByID[entry.id], quote: quote,
-          tags: meta?.tags ?? [], editable: meta != nil || publishedNote, supportsTags: meta != nil, inScope: whole || full || (group != nil && group == entry.regionID),
-          layoutRevision: item.layoutRevision)
-      }
-      let visibleRegions = regions.filter { region in
-        whole || region.id == group || cards.contains { $0.group == region.id }
-      }
-      return try .init(workspace: workspaceID, canvas: canvasID,
-        title: String.fetchOne(db, sql: "SELECT title FROM canvas_view WHERE id=?", arguments: [canvasID]) ?? "",
-        selected: selected.sorted(), group: group, groups: Dictionary(uniqueKeysWithValues: visibleRegions.map { ($0.id, $0.title) }),
-        groupRevisions: Dictionary(uniqueKeysWithValues: visibleRegions.map { ($0.id, $0.revision) }), cards: cards)
+      try collaboratorContext(db, entries: Self.mapEntries(db), selected: selected, group: group,
+                              displayedRuns: displayedRuns)
     }
+  }
+
+  static func collaboratorParents(_ db: Database, entries: [MapEntry], history: Bool) throws -> [String: String] {
+    var parentByID = Dictionary(uniqueKeysWithValues: entries.compactMap { entry in entry.board?.parent.map { (entry.id, $0) } })
+    if history, entries.contains(where: { $0.kind == "turn" || $0.board == nil }) {
+      let map = try Self.assembleMap(db, entries: entries)
+      let defaults = Dictionary(entries.map { ($0.target, $0) }, uniquingKeysWith: { first, _ in first })
+      for edge in map.edges where edge.history {
+        if let (parent, child) = edge.entrances(defaults: defaults) { parentByID[child.id] = parent.id }
+      }
+    }
+    return parentByID
+  }
+
+  func collaboratorContext(_ db: Database, entries: [MapEntry], selected: Set<String>, group: String?,
+                           displayedRuns: [String: String]) throws -> CollaboratorContext {
+    let regions = try Self.organizationRegions(db)
+    guard selected.isSubset(of: Set(entries.map(\.id))), group == nil || regions.contains(where: { $0.id == group })
+    else { throw AtlasStoreError.invalid(CoreL10n.Collaborator.stale) }
+    let whole = selected.isEmpty && group == nil
+    let parentByID = try Self.collaboratorParents(db, entries: entries, history: !selected.isEmpty)
+    let parents = Set(selected.compactMap { parentByID[$0] })
+    let relevant = entries.filter { entry in
+      whole || selected.contains(entry.id) || (group != nil && entry.regionID == group) ||
+        parents.contains(entry.id) || parentByID[entry.id].map(selected.contains) == true
+    }
+    let cards = try relevant.compactMap { entry -> CollaboratorContext.Card? in
+      try Task.checkCancellation()
+      guard let item = try organizationObject(db, entry.id, displayedRunID: displayedRuns[entry.id]) else { return nil }
+      let meta = entry.board
+      let full = selected.contains(entry.id)
+      let body: String
+      if full {
+        let sql = item.kind == "document" ? "SELECT markdown_text FROM document_version WHERE id=?" :
+          "SELECT body_markdown FROM content_version WHERE id=?"
+        body = try String.fetchOne(db, sql: sql, arguments: [item.version]) ?? item.body
+      } else { body = item.body }
+      let publishedNote = try item.mayRewrite && !item.version.isEmpty &&
+        (Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM draft WHERE content_id=?)", arguments: [entry.target]) == false)
+      var quote = meta?.anchor?.quote
+      if full && quote == nil {
+        quote = try Self.collaboratorQuote(db, target: entry.target, version: item.version)
+      }
+      return .init(id: entry.id, title: item.title, body: full ? body : String(body.prefix(360)),
+        version: item.version, group: entry.regionID, parent: parentByID[entry.id], quote: quote,
+        tags: meta?.tags ?? [], editable: meta != nil || publishedNote, supportsTags: meta != nil, inScope: whole || selected.contains(entry.id) || (group != nil && group == entry.regionID),
+        layoutRevision: item.layoutRevision)
+    }
+    let visibleRegions = regions.filter { region in
+      whole || region.id == group || cards.contains { $0.group == region.id }
+    }
+    return try .init(workspace: workspaceID, canvas: canvasID,
+      title: String.fetchOne(db, sql: "SELECT title FROM canvas_view WHERE id=?", arguments: [canvasID]) ?? "",
+      selected: selected.sorted(), group: group, groups: Dictionary(uniqueKeysWithValues: visibleRegions.map { ($0.id, $0.title) }),
+      groupRevisions: Dictionary(uniqueKeysWithValues: visibleRegions.map { ($0.id, $0.revision) }), cards: cards)
+  }
+
+  static func collaboratorQuote(_ db: Database, target: String, version: String) throws -> String? {
+    let quotes = try String.fetchAll(db, sql: """
+      SELECT s.quote_snapshot FROM reference_snapshot s JOIN (
+        SELECT reference_id FROM inquiry_reference WHERE turn_id=? UNION
+        SELECT reference_id FROM node_origin WHERE content_version_id=?
+      ) src ON src.reference_id=s.id WHERE length(s.quote_snapshot)>0 ORDER BY s.id
+      """, arguments: [target, version])
+    return quotes.isEmpty ? nil : quotes.joined(separator: "\n\n")
   }
 
   /// Apply in order inside one SQLite transaction. Later insertions see the real

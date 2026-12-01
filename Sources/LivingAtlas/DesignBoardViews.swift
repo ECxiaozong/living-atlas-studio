@@ -434,7 +434,7 @@ private struct BoardTablePreview: View, Equatable {
       let heights = table.heights(at: geometry.size.width + 24)
       let columns = table.columns
       let widths = table.columnWidths(for: geometry.size.width)
-      let cells = VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 0) {
         ForEach(Array(table.rows.enumerated()), id: \.offset) { index, row in
           HStack(alignment: .top, spacing: 0) {
             ForEach(0..<columns, id: \.self) { col in
@@ -471,9 +471,7 @@ private struct BoardTablePreview: View, Equatable {
           .overlay(alignment: .bottom) { Divider() }
         }
       }
-      if heights.reduce(0, +) > geometry.size.height {
-        ScrollView(.vertical) { cells }
-      } else { cells }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }.clipShape(RoundedRectangle(cornerRadius: 4))
   }
 }

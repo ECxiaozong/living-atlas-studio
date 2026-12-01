@@ -259,6 +259,7 @@ extension MapOverview {
       v.replayHover = trackHover
       #endif
       v.participatesInCanvasCommands = isVisible
+      v.canvasOverlayOpen = s.commandPalette
       v.settleCamera = {
         interruptCameraGlide()
         settleGestureCamera()

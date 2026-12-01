@@ -130,6 +130,7 @@ final class MapSurface: NSView {
   override var acceptsFirstResponder: Bool { true }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   var participatesInCanvasCommands = true
+  var canvasOverlayOpen = false
   var copyObjects: (() -> Void)?
   var duplicateObjects: (() -> Bool)?
   var pasteObjects: (() -> Void)?
@@ -151,13 +152,9 @@ final class MapSurface: NSView {
     guard window != nil else { return }
     // AppKit dispatches menu equivalents before keyDown. The titled paper can leave
     // focus on PDFKit, WebKit or a hosting view after the drag commits.
-    windowInput = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel, .magnify]) { [weak self] event in
+    windowInput = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
       guard let self, self.participatesInCanvasCommands, let window = self.window, window.isKeyWindow,
         event.window == nil || event.window === window else { return event }
-      if event.type == .scrollWheel || event.type == .magnify {
-        if self.visibleRect.contains(self.convert(event.locationInWindow, from: nil)) { self.interruptFlight?() }
-        return event
-      }
       if event.type != .keyDown {
         self.settleCamera?()
         return event
@@ -400,7 +397,7 @@ extension EnvironmentValues {
   }
 }
 
-@MainActor final class MapCoordinates: NSObject, NSGestureRecognizerDelegate {
+@MainActor final class MapCoordinates: NSObject {
   weak var surface: MapSurface?
   private let placements = NSMapTable<NSView, NSString>.weakToStrongObjects()
 
@@ -417,27 +414,6 @@ extension EnvironmentValues {
     return nil
   }
 
-  func installPinch(on reader: NSView) {
-    let pinch = NSMagnificationGestureRecognizer(target: self, action: #selector(scaleFromText(_:)))
-    pinch.delegate = self
-    pinch.delaysMagnificationEvents = true
-    reader.addGestureRecognizer(pinch)
-  }
-
-  func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
-    guard let window = surface?.window, gestureRecognizer.view?.window === window,
-      window.attachedSheet == nil else { return false }
-    return (window.firstResponder as? NSTextInputClient)?.hasMarkedText() != true
-  }
-
-  @objc private func scaleFromText(_ pinch: NSMagnificationGestureRecognizer) {
-    guard let surface, let window = surface.window, pinch.view?.window === window,
-      pinch.state == .began || pinch.state == .changed || pinch.state == .ended else { return }
-    let delta = pinch.magnification
-    pinch.magnification = 0
-    guard delta.isFinite, delta != 0, delta > -1 else { return }
-    surface.magnify?(1 + delta, pinch.location(in: surface))
-  }
   func point(fromScreen point: CGPoint) -> CGPoint? {
     guard let surface, let window = surface.window else { return nil }
     return surface.convert(window.convertPoint(fromScreen: point), from: nil)
