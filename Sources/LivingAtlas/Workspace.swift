@@ -98,7 +98,7 @@ struct Workspace: View {
               .allowsHitTesting(s.area == .overview)
               .accessibilityHidden(s.area != .overview)
             if s.area == .history {
-              history
+              history(store).id(store.workspaceID)
             } else if s.area != .overview && s.area != .workbench {
               VStack(spacing: 0) {
                 Group {
@@ -166,6 +166,7 @@ struct Workspace: View {
     .onChange(of: s.store?.workspaceID) { _, _ in canvasOrganization = false; s.commandPalette = false; canvasPresentation = false; sourceSelection = nil; requestedCanvasRun = nil; pendingRelationVisit = nil; requestedRelationVisit = nil }
     .onChange(of: s.store.map { $0.workspaceID + "." + $0.canvasID }) { _, _ in
       boardSpotlightOpen = false
+      s.boardReviewHubOpen = false
       canvasPresentation = false
       s.boardTourActive = false
     }
@@ -522,71 +523,75 @@ struct Workspace: View {
     .buttonStyle(.plain)
   }
 
-  private var history: some View {
+  private func history(_ store: AtlasStore) -> some View {
     VStack(alignment: .leading, spacing: 16) {
       HStack(spacing: 10) {
         AtlasCompassEmblem(size: 36, icon: "clock")
-        VStack(alignment: .leading, spacing: 2) {
-          Text(AtlasL10n.Navigation.记录).font(AtlasTypeface.reading.font(22).weight(.medium))
-          if !s.runs.isEmpty {
-            Text(AtlasL10n.Navigation.共条生成记录("\(s.runs.count)")).font(.caption).foregroundStyle(AtlasPalette.umber)
-          }
-        }
+        Text(AtlasL10n.Navigation.记录).font(AtlasTypeface.reading.font(22).weight(.medium))
+          .foregroundStyle(AtlasPalette.ink)
       }
       PaperRule()
-      if s.runs.isEmpty {
-        VStack(spacing: 12) {
-          Text(AtlasL10n.Navigation.暂无生成记录)
-            .font(AtlasTypeface.reading.font(16))
-            .foregroundStyle(AtlasPalette.ink)
-          Button(AtlasL10n.Navigation.提问) { runOnCanvas(.ask) }
-          .buttonStyle(PaperButton(primary: true, compact: true))
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else {
-        ScrollView {
-          VStack(alignment: .leading, spacing: 8) {
-            ForEach(taskRows) { row in
-              Button {
-                locateTask(row.run)
-              } label: {
-                HStack(alignment: .center, spacing: 10) {
-                  Circle()
-                    .fill(
-                      row.run.status == .failed ? AtlasPalette.terracotta
-                        : (row.run.status.isActive ? AtlasPalette.gold : AtlasPalette.blueInk.opacity(0.75))
-                    )
-                    .frame(width: 6.5, height: 6.5)
-                  Text(row.run.question)
-                    .font(AtlasTypeface.reading.font(14.5))
-                    .foregroundStyle(AtlasPalette.ink)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                  Text(row.detail)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(AtlasPalette.umber)
-                    .fixedSize()
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
-                .background(AtlasPalette.paperInset.opacity(0.50), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay {
-                  RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(AtlasPalette.line.opacity(0.35), lineWidth: 0.7)
-                }
-                .contentShape(Rectangle())
-              }
-              .buttonStyle(.plain)
-              .accessibilityLabel(row.run.question + " · " + row.detail)
-              .contextMenu {
-                Button(AtlasL10n.Navigation.在图谱中定位) { locateTask(row.run) }
-                Button(AtlasL10n.Navigation.专注阅读) { s.openQuestion(row.run) }
-              }
-            }
+      ScrollView {
+        VStack(alignment: .leading, spacing: 16) {
+          BoardRevisionHistory(store: store) { card in
+            s.perform { try s.switchCanvas(card.canvasID, jump: .entry(card.id)) }
           }
+          PaperRule()
+          generationHistory
         }
       }
     }.padding(24).paperSheet(cornerRadius: 14, elevated: true).padding(30)
+  }
+
+  private var generationHistory: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if s.runs.isEmpty {
+        Text(AtlasL10n.Navigation.暂无生成记录)
+          .font(.callout).foregroundStyle(AtlasPalette.umber)
+        Button(AtlasL10n.Navigation.提问) { runOnCanvas(.ask) }
+          .buttonStyle(PaperButton(primary: true, compact: true))
+      } else {
+        Text(AtlasL10n.Navigation.共条生成记录("\(s.runs.count)"))
+          .font(AtlasTypeface.reading.font(16).weight(.medium)).foregroundStyle(AtlasPalette.ink)
+        ForEach(taskRows) { row in
+          Button {
+            locateTask(row.run)
+          } label: {
+            HStack(alignment: .center, spacing: 10) {
+              Circle()
+                .fill(
+                  row.run.status == .failed ? AtlasPalette.terracotta
+                    : (row.run.status.isActive ? AtlasPalette.gold : AtlasPalette.blueInk.opacity(0.75))
+                )
+                .frame(width: 6.5, height: 6.5)
+              Text(row.run.question)
+                .font(AtlasTypeface.reading.font(14.5))
+                .foregroundStyle(AtlasPalette.ink)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+              Text(row.detail)
+                .font(.system(size: 11.5))
+                .foregroundStyle(AtlasPalette.umber)
+                .fixedSize()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(AtlasPalette.paperInset.opacity(0.50), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay {
+              RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(AtlasPalette.line.opacity(0.35), lineWidth: 0.7)
+            }
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(row.run.question + " · " + row.detail)
+          .contextMenu {
+            Button(AtlasL10n.Navigation.在图谱中定位) { locateTask(row.run) }
+            Button(AtlasL10n.Navigation.专注阅读) { s.openQuestion(row.run) }
+          }
+        }
+      }
+    }
   }
 
   private func worktable(_ store: AtlasStore) -> some View {

@@ -9,7 +9,7 @@ struct AppUpdateNoticeTests {
   private let pendingVersion = "updater.pendingInstalledVersion"
   private let pendingNotes = "updater.pendingInstalledNotes"
   private let dismissedNotice = "updater.dismissedNoticeVersion"
-  private let currentVersion = "0.27.0"
+  private let currentVersion = "0.28.0"
 
   @Test func freshInstallRecordsVersionWithoutShowingNotice() throws {
     let suite = UUID().uuidString
@@ -109,7 +109,7 @@ struct AppUpdateNoticeTests {
     #expect(notice.version == currentVersion)
     #expect(!notice.automatic)
     #expect(notice.notes == ReleaseNotesCatalog.formattedNotes(for: currentVersion))
-    #expect(notice.notes.contains(AtlasL10n.Changelog.v0270DarkTheme))
+    #expect(notice.notes.contains(AtlasL10n.Changelog.v0280ReviewHub))
     #expect(defaults.string(forKey: lastLaunched) == currentVersion)
   }
 
@@ -133,11 +133,11 @@ struct AppUpdateNoticeTests {
   }
 
   @Test func catalogHasCurrentAndRecentReleasesInOrder() {
-    #expect(ReleaseNotesCatalog.entries.map(\.version) == ["0.27.0", "0.26.6", "0.26.5", "0.26.4", "0.26.3", "0.26.2", "0.26.1", "0.26.0"])
-    #expect(ReleaseNotesCatalog.entries.map(\.date) == ["2026-12-02", "2026-12-02", "2026-12-02", "2026-12-01", "2026-12-01", "2026-12-01", "2026-12-01", "2026-11-30"])
-    #expect(ReleaseNotesCatalog.entries.map { $0.highlights.count } == [6, 3, 3, 1, 6, 4, 2, 2])
-    #expect(ReleaseNotesCatalog.entry(for: "v0.27.0") == ReleaseNotesCatalog.entries.first)
-    #expect(ReleaseNotesCatalog.entry(for: "0.27.1") == nil)
+    #expect(ReleaseNotesCatalog.entries.map(\.version) == ["0.28.0", "0.27.0", "0.26.6", "0.26.5", "0.26.4", "0.26.3", "0.26.2", "0.26.1", "0.26.0"])
+    #expect(ReleaseNotesCatalog.entries.map(\.date) == ["2026-12-02", "2026-12-02", "2026-12-02", "2026-12-02", "2026-12-01", "2026-12-01", "2026-12-01", "2026-12-01", "2026-11-30"])
+    #expect(ReleaseNotesCatalog.entries.map { $0.highlights.count } == [3, 6, 3, 3, 1, 6, 4, 2, 2])
+    #expect(ReleaseNotesCatalog.entry(for: "v0.28.0") == ReleaseNotesCatalog.entries.first)
+    #expect(ReleaseNotesCatalog.entry(for: "0.28.1") == nil)
   }
 
   private func makeArchive(in directory: URL) throws -> Data {

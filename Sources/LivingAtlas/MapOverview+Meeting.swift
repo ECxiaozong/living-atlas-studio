@@ -376,6 +376,7 @@ extension MapOverview {
   // MARK: - Review marks
 
   func reloadReviewMarks() throws {
+    invalidateReviewHub()
     let marks = try store.boardReviewMarks(viewID: store.canvasID)
     if wholeLibraryReview { libraryMarks = try store.boardReviewMarks().filter { try store.boardReviewTarget($0.targetID) != nil } }
     guard marks != reviewMarks else { return }

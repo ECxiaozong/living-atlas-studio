@@ -11,7 +11,7 @@ public struct BoardMarkdownSpecResult: Equatable, Sendable {
   public let exportedAssets: [String]
 }
 
-public struct BoardSketchAnnotation: Encodable, Equatable, Sendable {
+public struct BoardSketchAnnotation: Codable, Equatable, Identifiable, Sendable {
   public let id: String
   public let text: String
   public let ink: String
@@ -21,6 +21,7 @@ public struct BoardSketchAnnotation: Encodable, Equatable, Sendable {
   public let height: Double
   public let targetCardID: String?
   public let targetCardTitle: String?
+  public let regionID: String?
   public let regionTitle: String?
   public let relation: String
 }
@@ -34,9 +35,10 @@ public enum BoardMarkdownSpecExporter {
     sketches: [CanvasSketchElement],
     entries: [MapEntry],
     regions: [CanvasRegion],
-    cards: [String: BoardCard]
+    cards: [String: BoardCard],
+    preciseCoordinates: Bool = false
   ) -> [BoardSketchAnnotation] {
-    let regionTitleByID = Dictionary(uniqueKeysWithValues: regions.map { ($0.id, $0.title) })
+    let regionsByID = Dictionary(uniqueKeysWithValues: regions.map { ($0.id, $0) })
     let textSketches = sketches.filter { sketch in
       sketch.kind == .text && !(sketch.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
     }.sorted { ($0.bounds.minY, $0.bounds.minX, $0.id) < ($1.bounds.minY, $1.bounds.minX, $1.id) }
@@ -74,20 +76,21 @@ public enum BoardMarkdownSpecExporter {
         let raw = cards[entry.target]?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return raw.isEmpty ? CoreL10n.Titles.未命名内容 : raw
       }
-      let regionTitle: String? = bestCard?.regionID.flatMap { regionTitleByID[$0] }
-        ?? regions.first { $0.frame.intersects(box) }?.title
+      let region = bestCard?.regionID.flatMap { regionsByID[$0] }
+        ?? regions.first { $0.frame.intersects(box) }
 
       return BoardSketchAnnotation(
         id: sketch.id,
         text: label,
         ink: sketch.ink.rawValue,
-        x: Double(box.minX.rounded()),
-        y: Double(box.minY.rounded()),
-        width: Double(box.width.rounded()),
-        height: Double(box.height.rounded()),
+        x: Double(preciseCoordinates ? box.minX : box.minX.rounded()),
+        y: Double(preciseCoordinates ? box.minY : box.minY.rounded()),
+        width: Double(preciseCoordinates ? box.width : box.width.rounded()),
+        height: Double(preciseCoordinates ? box.height : box.height.rounded()),
         targetCardID: bestCard?.id,
         targetCardTitle: cardTitle,
-        regionTitle: regionTitle,
+        regionID: region?.id,
+        regionTitle: region?.title,
         relation: overlapping ? "overlap" : (bestCard != nil ? "nearby" : "free")
       )
     }

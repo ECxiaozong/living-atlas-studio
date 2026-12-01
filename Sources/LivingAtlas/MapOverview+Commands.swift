@@ -23,6 +23,10 @@ extension MapOverview {
         run: { chooseMaterial() }
       ),
     ]
+    items += CanvasCommandPalette.boardTemplateItems(open: s.openBoardTemplatePicker) { template in
+      s.perform { try createTemplateBoard(template, title: template.title, inCurrent: false) }
+    }
+    items.append(CanvasCommandPalette.reviewHubItem(open: s.openBoardReviewHub))
     if canStartBoardTour {
       items += CanvasCommandPalette.boardTourItems(
         isActive: boardTour != nil, toggle: toggleBoardTour, byRegion: { startBoardTour(byRegion: true) })
@@ -233,7 +237,7 @@ extension MapOverview {
     return canvases + marks + stickers + directory + items
   }
 
-  private func jumpToSketch(_ bounds: CGRect) {
+  func jumpToSketch(_ bounds: CGRect) {
     returnFromSearch()
     if sourceReturn != nil { returnFromSource() }
     guard let target = framedCamera(bounds, inset: 48, maxZoom: 1.15) else { return }
@@ -353,11 +357,16 @@ extension MapOverview {
       }
       v.replayLayout = { redo in
         withAnimation(AtlasMotion.layout(reduceMotion)) {
-          update {
-            if try store.replayMapEdit(redo: redo) {
-              foldedThreads = Set(try store.readViewState([String].self, key: "map.folded-follow-ups") ?? [])
-              try reloadReviewMarks()
+          s.perform {
+            guard try store.replayMapEdit(redo: redo) else { return }
+            s.canvasViews = try store.canvasViews()
+            if !s.canvasViews.contains(where: { $0.id == store.canvasID }) {
+              try s.switchCanvas(store.activeCanvasID())
+              return
             }
+            foldedThreads = Set(try store.readViewState([String].self, key: "map.folded-follow-ups") ?? [])
+            try reloadReviewMarks()
+            update()
           }
         }
       }
@@ -382,6 +391,7 @@ extension MapOverview {
           withAnimation(AtlasMotion.surface(reduceMotion)) { s.commandPalette = false }
           return true
         }
+        if s.boardReviewHubOpen { closeReviewHub(); return true }
         if presentationMode.wrappedValue {
           escapePresentation()
           return true
@@ -504,6 +514,8 @@ extension MapOverview {
           Text(AtlasL10n.Canvas.也可以拖入文件)
             .font(.system(size: 12.5))
             .foregroundStyle(AtlasPalette.umber)
+          Button(AtlasL10n.BoardTemplates.start, action: s.openBoardTemplatePicker)
+            .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 0))
         }
       }
       ZStack(alignment: .topLeading) {

@@ -63,6 +63,10 @@ public struct AgentPaths: Sendable {
 
 enum SocketIO {
   static let maximum = 1_048_576
+  static func responseLimit(for method: String?) -> Int {
+    // A board report is a single snapshot and can include every review and overlap.
+    method == "board.doctor" ? 32 * maximum : maximum
+  }
   static func make() throws -> Int32 {
     let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else { throw AgentFault.absent }
@@ -126,16 +130,16 @@ enum SocketIO {
       }
     }
   }
-  static func frame(_ data: Data) throws -> Data {
-    guard !data.isEmpty, data.count <= maximum else {
+  static func frame(_ data: Data, limit: Int = maximum) throws -> Data {
+    guard !data.isEmpty, data.count <= limit else {
       throw AgentFault("FRAME_SIZE", IPCL10n.frameSize)
     }
     var n = UInt32(data.count).bigEndian
     return withUnsafeBytes(of: &n) { Data($0) } + data
   }
-  static func next(_ fd: Int32) throws -> Data {
+  static func next(_ fd: Int32, limit: Int = maximum) throws -> Data {
     let size = try read(fd, count: 4).reduce(0) { ($0 << 8) | Int($1) }
-    guard size > 0, size <= maximum else { throw AgentFault("FRAME_SIZE", IPCL10n.frameSize) }
+    guard size > 0, size <= limit else { throw AgentFault("FRAME_SIZE", IPCL10n.frameSize) }
     return try read(fd, count: size)
   }
 }
@@ -215,19 +219,16 @@ public final class AgentSocketServer: @unchecked Sendable {
         do {
           while true {
             let data = try SocketIO.next(c)
-            let reply: AgentReply
-            if let request = try? JSONDecoder().decode(AgentRequest.self, from: data) {
-              reply = handler(request)
-            } else {
-              reply = AgentReply(nil, error: .invalid)
-            }
+            let request = try? JSONDecoder().decode(AgentRequest.self, from: data)
+            let reply = request.map(handler) ?? AgentReply(nil, error: .invalid)
+            let limit = SocketIO.responseLimit(for: request?.method)
             let encoded = try JSONEncoder().encode(reply)
             let dataToSend =
-              encoded.count <= SocketIO.maximum
+              encoded.count <= limit
               ? encoded
               : try JSONEncoder().encode(
                 AgentReply(reply.requestID, error: AgentFault("PAGE_TOO_LARGE", IPCL10n.pageSize)))
-            try SocketIO.write(c, data: SocketIO.frame(dataToSend))
+            try SocketIO.write(c, data: SocketIO.frame(dataToSend, limit: limit))
           }
         } catch {}
       }
@@ -267,7 +268,7 @@ public enum AgentClient {
       method: method, workspace: workspace ?? credentials.workspace, params: params,
       capability: credentials.token, requestID: id)
     try SocketIO.write(fd, data: SocketIO.frame(JSONEncoder().encode(req)))
-    let reply = try JSONDecoder().decode(AgentReply.self, from: SocketIO.next(fd))
+    let reply = try JSONDecoder().decode(AgentReply.self, from: SocketIO.next(fd, limit: SocketIO.responseLimit(for: method)))
     guard reply.protocolVersion == 1, reply.requestID == id else {
       throw AgentFault("PROTOCOL_UNSUPPORTED", IPCL10n.protocolMismatch)
     }

@@ -16,6 +16,8 @@ public struct BoardTag: Codable, Equatable, Hashable, Sendable {
     switch name {
     case "核心机制": CoreL10n.Titles.coreMechanic
     case "待定": CoreL10n.Titles.pending
+    case "未定稿": CoreL10n.ActionBrief.draftTag
+    case "待确认": CoreL10n.Status.待确认
     case "已定稿": CoreL10n.Titles.approved
     case "风险": CoreL10n.Titles.risk
     case "核心": CoreL10n.Tag.core
@@ -67,6 +69,13 @@ public struct BoardTag: Codable, Equatable, Hashable, Sendable {
     tags.reduce([]) { applying($1, to: $0) }
   }
 
+  private static let englishStatuses = [
+    CoreL10n.Titles.pendingName(language: "en").lowercased(): "待定",
+    CoreL10n.Titles.approvedName(language: "en").lowercased(): "已定稿",
+    CoreL10n.Titles.riskName(language: "en").lowercased(): "风险",
+    CoreL10n.Tag.cutName(language: "en").lowercased(): "砍项",
+  ]
+
   /// Parses a standalone table cell like `[已定稿]` or `待定` into a semantic status pill tag.
   public static func statusPill(forCell raw: String) -> BoardTag? {
     var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -75,13 +84,14 @@ public struct BoardTag: Codable, Equatable, Hashable, Sendable {
     } else if text.hasPrefix("【") && text.hasSuffix("】") && text.count >= 2 {
       text = String(text.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
     }
-    switch text {
+    let name = englishStatuses[text.lowercased()] ?? text
+    switch name {
     case "已定稿": return Self("已定稿", .sage)
     case "已确认": return Self("已确认", .sage)
-    case "待定", "未定稿", "待确认": return Self(text, .ochre)
+    case "待定", "未定稿", "待确认": return Self(name, .ochre)
     case "风险": return Self("风险", .terracotta)
-    case "核心", "P0": return Self(text, .slate)
-    case "砍项", "已砍项": return Self(text, .plum)
+    case "核心", "P0": return Self(name, .slate)
+    case "砍项", "已砍项": return Self(name, .plum)
     default: return nil
     }
   }

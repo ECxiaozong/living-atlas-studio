@@ -135,6 +135,32 @@ extension AtlasStore {
 
   @discardableResult
   public func replaceBoardStatusTag(for entry: MapEntry, named name: String, with replacement: BoardTag?) throws -> Bool {
+    try editBoardStatusTags(for: entry) { tags in
+      guard tags.contains(where: { $0.name == name && $0.isStatus }) else { return tags }
+      let nextTag = replacement.flatMap { proposed in BoardTag.statuses.first { $0.name == proposed.name } }
+      guard replacement == nil || nextTag != nil, nextTag?.name != name else { return tags }
+      return tags.compactMap { tag -> BoardTag? in
+        if tag.name == name { return nextTag }
+        if let nextTag {
+          if tag.name == nextTag.name { return nil }
+          if nextTag.isLifecycleStatus && tag.isLifecycleStatus { return nil }
+        }
+        return tag
+      }
+    }
+  }
+
+  @discardableResult
+  public func finalizeBoardCard(_ entry: MapEntry) throws -> Bool {
+    try editBoardStatusTags(for: entry) { tags in
+      let names = Set(tags.map(\.name))
+      guard BoardTag.finalizedStatuses.isDisjoint(with: names),
+        names.contains("风险") || !BoardTag.pendingStatuses.isDisjoint(with: names) else { return tags }
+      return BoardTag.applying(.init("已定稿", .sage), to: tags)
+    }
+  }
+
+  private func editBoardStatusTags(for entry: MapEntry, change: ([BoardTag]) -> [BoardTag]) throws -> Bool {
     try canvasDatabase.write { db in
       let placement = try Self.placementState(db, entry.id)
       guard placement["content_id"] as? String == entry.target,
@@ -143,18 +169,8 @@ extension AtlasStore {
         throw AtlasStoreError.invalid(CoreL10n.Errors.条目已移除)
       }
       let meta = try JSONDecoder().decode(BoardPlacement.self, from: Data(raw.utf8))
-      guard let tag = meta.tags.first(where: { $0.name == name }), tag.isStatus else { return false }
-      let nextTag = replacement.flatMap { proposed in BoardTag.statuses.first { $0.name == proposed.name } }
-      guard replacement == nil || nextTag != nil else { return false }
-      if nextTag?.name == name { return false }
-      let tags = meta.tags.compactMap { tag -> BoardTag? in
-        if tag.name == name { return nextTag }
-        if let nextTag {
-          if tag.name == nextTag.name { return nil }
-          if nextTag.isLifecycleStatus && tag.isLifecycleStatus { return nil }
-        }
-        return tag
-      }
+      let tags = change(meta.tags)
+      guard tags != meta.tags else { return false }
       let (edits, grew) = try Self.boardCardEdits(db, entry: entry, title: card.title, body: card.body, tags: tags)
       try saveRegionBatch(db, edits, title: CoreL10n.Boards.editStatus) {
         try Self.canvasNudge(db, cards: grew ? [entry.id] : [])

@@ -32,7 +32,10 @@ extension AtlasAgentService {
       "proposal.submit": ["title", "placements", "regions", "edits"],
       "canvas.list": [], "canvas.create": ["title", "focus"],
       "board.list": ["id"],
-      "board.create": ["title", "markdown", "structure", "images", "apply", "focus", "canvas", "new-canvas", "into-current"],
+      "board.templates": [],
+      "board.diff": ["batch", "since", "board"],
+      "board.doctor": ["board"],
+      "board.create": ["title", "template", "markdown", "structure", "images", "apply", "focus", "canvas", "new-canvas", "into-current"],
       "board.layout": ["board", "mode"], "board.move": ["board", "key", "x", "y"],
       "board.delete-region": ["board", "key", "canvas", "force"],
       "board.sync": ["board", "prune-protected", "relayout", "markdown", "structure", "images", "apply", "focus"],
@@ -45,6 +48,7 @@ extension AtlasAgentService {
     ]
     guard let fields = supported[req.method] else { throw AgentFault("UNKNOWN_COMMAND", CoreL10n.Errors.此命令未开放) }
     guard Set(params.keys).isSubset(of: fields) else { throw AgentFault.invalid }
+    if req.method == "board.templates" { return BoardTemplateCatalog.listing }
     if req.method == "workspace.list" {
       let title = try store.canvasDatabase.read { db in
         try String.fetchOne(
@@ -84,6 +88,20 @@ extension AtlasAgentService {
       }
     }
     if ["read", "search"].contains(req.method) { return try page(req, store, grant) }
+    if req.method == "board.diff" {
+      return try boardRevision(req, store, grant)
+    }
+    if req.method == "board.doctor" {
+      guard grant.objects == nil else { throw AgentFault.denied }
+      let board = params["board"]?.text
+      guard params["board"] == nil || board?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+      else { throw AgentFault.invalid }
+      do {
+        return try .encoded(BoardDoctor.inspect(store, boardID: board, pluginsDirectory: pluginDirectory))
+      } catch AtlasStoreError.invalid(let message) {
+        throw AgentFault("BOARD_NOT_FOUND", message)
+      }
+    }
     if req.method == "board.list" {
       return try store.canvasDatabase.read { db in
         let scope = try allowedScope(store: store, db: db, grant: grant)
@@ -431,6 +449,7 @@ extension AtlasAgentService {
     let mode = try layoutMode(req.params["relayout"])
     let prune = try boolean("prune-protected", in: req)
     let creating = req.method == "board.create"
+    if creating { try BoardTemplateCatalog.validateInput(req.params) }
     let requestedBoard = req.params["board"]?.text
     guard creating || requestedBoard?.isEmpty == false else { throw AgentFault.invalid }
     let requestedTitle = req.params["title"]?.text?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -462,7 +481,11 @@ extension AtlasAgentService {
         throw AgentFault("VERSION_CONFLICT", CoreL10n.Errors.画板名称已改变)
       }
       let images = try store.stageBoardImages(req.params)
-      let input = try AgentBoardMaterial(params: req.params, title: title, moduleLevel: usesModuleHeadings ? 1 : 2, images: images.mapValues(\.hash))
+      var material = req.params
+      if let id = req.params["template"]?.text {
+        material["markdown"] = .string(try BoardTemplateCatalog.require(id: id).markdown())
+      }
+      let input = try AgentBoardMaterial(params: material, title: title, moduleLevel: usesModuleHeadings ? 1 : 2, images: images.mapValues(\.hash))
       let board = existing?.id ?? writingID()
       let active = try AtlasStore.activeCanvasID(db)
       let intoCurrent = try boolean("into-current", in: req), separate = try boolean("new-canvas", in: req)
@@ -547,6 +570,24 @@ extension AtlasAgentService {
       "removed": .number(Double(changes.filter { $0.kind == .removed }.count)),
       "protected": .number(Double(plan.changes.filter(\.protected).count)),
     ])
+  }
+
+  private func boardRevision(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant) throws -> AgentValue {
+    // Historical reports can contain removed cards and former relation endpoints.
+    guard grant.history, grant.objects == nil else { throw AgentFault.denied }
+    let batch = req.params["batch"]?.text, since = req.params["since"]?.text, board = req.params["board"]?.text
+    guard req.params.values.allSatisfy({ $0.text?.isEmpty == false }),
+      (batch != nil) != (since != nil), board == nil || since != nil else { throw AgentFault.invalid }
+    guard let checkpoint = batch ?? since else { throw AgentFault.invalid }
+    do {
+      let diff = try store.database.read { db in
+        let canvas = try since != nil && board == nil ? AtlasStore.activeCanvasID(db) : nil
+        return try AtlasStore.revisionDiff(db, batchID: checkpoint, range: since != nil, canvasID: canvas, boardID: board)
+      }
+      return try .encoded(diff)
+    } catch let error as AtlasStoreError {
+      throw AgentFault("DIFF_UNAVAILABLE", error.localizedDescription)
+    }
   }
 
   private func directBatch(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant,

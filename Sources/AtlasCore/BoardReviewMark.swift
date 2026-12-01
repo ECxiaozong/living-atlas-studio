@@ -24,10 +24,13 @@ public struct BoardReviewMark: Codable, Equatable, Identifiable, Sendable {
   public let createdAt: String
   public var resolvedAt: String?
   public var anchor: [String: String]? = nil
+  var canvasID: String? = nil
+  var boardID: String? = nil
 
   enum CodingKeys: String, CodingKey {
     case id, targetID = "target_id", targetTitle = "target_title", regionTitle = "region_title"
     case kind, note, resolution, resolved, anchor, createdAt = "created_at", resolvedAt = "resolved_at"
+    case canvasID = "canvas_id", boardID = "board_id"
   }
 
   static let prefix = "view.board.review."
@@ -151,7 +154,8 @@ extension AtlasStore {
     }
     let mark = BoardReviewMark(id: writingID(), targetID: target.id, targetTitle: target.title,
       regionTitle: target.regionTitle, kind: kind, note: try reviewText(note), resolution: nil,
-      resolved: false, createdAt: reviewStamp(), resolvedAt: nil, anchor: anchor)
+      resolved: false, createdAt: reviewStamp(), resolvedAt: nil, anchor: anchor,
+      canvasID: target.canvasID, boardID: target.boardID)
     try writeReviewMark(db, before: nil, after: mark, title: CoreL10n.Status.记疑问)
     return mark
   }

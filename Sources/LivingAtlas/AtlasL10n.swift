@@ -1,7 +1,55 @@
+import AtlasCore
 import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+
+  enum ReviewHub {
+    static func open(language: String? = nil) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("reviewHub.open")
+    }
+    static let title = tr("reviewHub.title")
+    static let decisions = tr("reviewHub.decisions")
+    static let reviews = tr("reviewHub.reviews")
+    static let health = tr("reviewHub.health")
+    static let finalized = tr("reviewHub.finalized")
+    static let pending = tr("reviewHub.pending")
+    static let risk = tr("reviewHub.risk")
+    static let cut = tr("reviewHub.cut")
+    static let finalize = tr("reviewHub.finalize")
+    static let resolve = tr("reviewHub.resolve")
+    static let loading = tr("reviewHub.loading")
+    static let loadFailed = tr("reviewHub.loadFailed")
+    static let noDecisions = tr("reviewHub.noDecisions")
+    static let noReviews = tr("reviewHub.noReviews")
+    static let healthy = tr("reviewHub.healthy")
+    static let orphanedMark = tr("reviewHub.orphanedMark")
+
+    static func finding(_ kind: BoardHealthFinding.Kind) -> String {
+      switch kind {
+      case .overlappingCards: tr("reviewHub.overlappingCards")
+      case .emptyRegion: tr("reviewHub.emptyRegion")
+      case .ungroupedStickyNote: tr("reviewHub.ungroupedStickyNote")
+      case .ungroupedCard: tr("reviewHub.ungroupedCard")
+      case .missingWidgetPlugin: tr("reviewHub.missingWidgetPlugin")
+      case .missingWidgetFile: tr("reviewHub.missingWidgetFile")
+      case .orphanedMark: orphanedMark
+      }
+    }
+  }
+
+  enum BoardTemplates {
+    static func newBoard(language: String? = nil) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("boardTemplates.newBoard")
+    }
+    static let start = tr("boardTemplates.start")
+    static let gallery = tr("boardTemplates.gallery")
+    static func regionCount(_ count: Int) -> String { tr("boardTemplates.regionCount", count) }
+    static let create = tr("boardTemplates.create")
+    static let fill = tr("boardTemplates.fill")
+  }
   enum Tour {
     static let start = tr("tour.start")
     static let byRegion = tr("tour.byRegion")
@@ -94,6 +142,36 @@ enum AtlasL10n {
     static let laserCommand = tr("craft.laserCommand")
   }
 
+  enum RevisionDiff {
+    static let history = tr("revisionDiff.history")
+    static let noHistory = tr("revisionDiff.noHistory")
+    static let noChanges = tr("revisionDiff.noChanges")
+    static let untitledChange = tr("revisionDiff.untitledChange")
+    static let rolledBack = tr("revisionDiff.rolledBack")
+    static let loadFailed = tr("revisionDiff.loadFailed")
+    static let loading = tr("revisionDiff.loading")
+    static let moreHistory = tr("revisionDiff.moreHistory")
+    static let regions = tr("revisionDiff.regions")
+    static let cards = tr("revisionDiff.cards")
+    static let edges = tr("revisionDiff.edges")
+    static func added(_ a: Int) -> String { tr("revisionDiff.added", a) }
+    static func modified(_ a: Int) -> String { tr("revisionDiff.modified", a) }
+    static func removed(_ a: Int) -> String { tr("revisionDiff.removed", a) }
+    static let locate = tr("revisionDiff.locate")
+    static func compare(_ a: String, _ b: String) -> String { tr("revisionDiff.compare", a, b) }
+    static let noTags = tr("revisionDiff.noTags")
+    static func movement(_ a: String, _ b: String) -> String { tr("revisionDiff.movement", a, b) }
+    static let regrouped = tr("revisionDiff.regrouped")
+    static func lines(_ a: Int, _ b: Int) -> String { tr("revisionDiff.lines", a, b) }
+    static func moreLines(_ a: Int) -> String { tr("revisionDiff.moreLines", a) }
+    static func addedLine(_ a: Int, _ b: String) -> String { tr("revisionDiff.addedLine", a, b) }
+    static func removedLine(_ a: Int, _ b: String) -> String { tr("revisionDiff.removedLine", a, b) }
+    static func addedItem(_ a: String) -> String { tr("revisionDiff.addedItem", a) }
+    static func removedItem(_ a: String) -> String { tr("revisionDiff.removedItem", a) }
+    static func edge(_ a: String, _ b: String) -> String { tr("revisionDiff.edge", a, b) }
+    static func linked(_ a: String, _ b: String) -> String { tr("revisionDiff.linked", a, b) }
+  }
+
   enum Share {
     static let documents = tr("share.documents")
     static let albums = tr("share.albums")
@@ -184,6 +262,10 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0280Headline = tr("changelog.0.28.0.headline")
+    static let v0280ReviewHub = tr("changelog.0.28.0.reviewHub")
+    static let v0280Templates = tr("changelog.0.28.0.templates")
+    static let v0280Diff = tr("changelog.0.28.0.diff")
     static let v0270Headline = tr("changelog.0.27.0.headline")
     static let v0270DarkTheme = tr("changelog.0.27.0.darkTheme")
     static let v0270SpotlightTour = tr("changelog.0.27.0.spotlightTour")

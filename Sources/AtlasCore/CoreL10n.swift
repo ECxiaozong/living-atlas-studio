@@ -2,6 +2,60 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  public enum BoardTemplates {
+    static func missing(_ ids: String) -> String { tr("boardTemplates.missing", ids) }
+    static func unknown(_ id: String, _ ids: String) -> String { tr("boardTemplates.unknown", id, ids) }
+    static let conflict = tr("boardTemplates.conflict")
+    static func missingInput(_ ids: String) -> String { tr("boardTemplates.missingInput", ids) }
+    public static let listHelp = tr("boardTemplates.listHelp")
+    public static let createHelp = tr("boardTemplates.createHelp")
+
+    static func title(_ kind: BoardTemplateCatalog.Kind, language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return switch kind {
+      case .systemDesign: tr("boardTemplates.systemDesign.title")
+      case .productSpec: tr("boardTemplates.productSpec.title")
+      case .meetingReview: tr("boardTemplates.meetingReview.title")
+      case .researchSynthesis: tr("boardTemplates.researchSynthesis.title")
+      case .creativePrototype: tr("boardTemplates.creativePrototype.title")
+      }
+    }
+
+    static func summary(_ kind: BoardTemplateCatalog.Kind, language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return switch kind {
+      case .systemDesign: tr("boardTemplates.systemDesign.summary")
+      case .productSpec: tr("boardTemplates.productSpec.summary")
+      case .meetingReview: tr("boardTemplates.meetingReview.summary")
+      case .researchSynthesis: tr("boardTemplates.researchSynthesis.summary")
+      case .creativePrototype: tr("boardTemplates.creativePrototype.summary")
+      }
+    }
+
+    static func markdown(_ kind: BoardTemplateCatalog.Kind, language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return switch kind {
+      case .systemDesign: tr("boardTemplates.systemDesign.markdown")
+      case .productSpec: tr("boardTemplates.productSpec.markdown")
+      case .meetingReview: tr("boardTemplates.meetingReview.markdown")
+      case .researchSynthesis: tr("boardTemplates.researchSynthesis.markdown")
+      case .creativePrototype: tr("boardTemplates.creativePrototype.markdown")
+      }
+    }
+  }
+
+  public enum RevisionDiff {
+    static let batchUnavailable = tr("revisionDiff.batchUnavailable")
+    static let boardUnavailable = tr("revisionDiff.boardUnavailable")
+    static let untitledCard = tr("revisionDiff.untitledCard")
+    public static let help = tr("revisionDiff.help")
+  }
+
+  public enum BoardDoctor {
+    static let boardUnavailable = tr("boardDoctor.boardUnavailable")
+    public static let help = tr("boardDoctor.help")
+  }
+
   public enum ActionBrief {
     public static let title = tr("actionBrief.title")
     static let decisions = tr("actionBrief.decisions")
@@ -68,7 +122,11 @@ public enum CoreL10n {
 
   enum Tag {
     static let core = tr("tag.core")
-    static let cut = tr("tag.cut")
+    static let cut = cutName()
+    static func cutName(language: String? = nil) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("tag.cut")
+    }
     static let dedup = tr("tag.dedup")
     static let boundary = tr("tag.boundary")
     static let knowledge = tr("tag.knowledge")
@@ -607,9 +665,21 @@ public enum CoreL10n {
 
   enum Titles {
     static let coreMechanic = tr("titles.tag.coreMechanic")
-    static let pending = tr("titles.tag.pending")
-    static let approved = tr("titles.tag.approved")
-    static let risk = tr("titles.tag.risk")
+    static let pending = pendingName()
+    static func pendingName(language: String? = nil) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("titles.tag.pending")
+    }
+    static let approved = approvedName()
+    static func approvedName(language: String? = nil) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("titles.tag.approved")
+    }
+    static let risk = riskName()
+    static func riskName(language: String? = nil) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("titles.tag.risk")
+    }
 
     static let 未命名分组 = tr("titles.未命名分组")
     static func 新建分组(_ value1: String) -> String { tr("titles.新建分组", value1) }

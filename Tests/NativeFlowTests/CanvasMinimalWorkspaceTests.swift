@@ -1,10 +1,10 @@
 import AppKit
-import AtlasCore
 import PDFKit
 import ScreenCaptureKit
 import SwiftUI
 import Testing
 
+@testable import AtlasCore
 @testable import LivingAtlas
 
 @MainActor @Suite(.serialized) struct CanvasMinimalWorkspaceTests {
@@ -196,7 +196,7 @@ import Testing
       try key(window, "g", code: 5, modifiers: .command)
       try await settle(window)
       let created = try #require(try store.canvasRegions().first { $0.id != oldGroup })
-      #expect(created.title == "新分组")
+      #expect(created.title == AtlasL10n.Groups.新分组)
       #expect(try store.atlasMap().entries.filter { $0.regionID == created.id }.map(\.id).sorted() == [first.id, second.id].sorted())
       #expect(window.attachedSheet == nil)
       let editor = try await textEditor(in: window, placeholder: AtlasL10n.Groups.分组名称)
@@ -255,7 +255,7 @@ import Testing
       try await capture(window, "05-拖线之后")
       let edge = try #require(try store.atlasMap().edges.first { $0.from == first.target && $0.to == second.target },
         "拖线结束后没有关系。\(session.error)")
-      #expect(edge.label == "相关")
+      #expect(edge.label == CoreL10n.Relations.相关)
       #expect(window.attachedSheet == nil)
       let middle = (firstRect.maxX + secondRect.minX) / 2
       try pointer(window, in: surface, from: CGPoint(x: middle, y: firstRect.midY - 1))

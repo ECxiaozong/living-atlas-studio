@@ -28,6 +28,7 @@ struct BoardAgentBatch: Codable {
     guard status == "applied" else {
       throw AgentFault("approval_required", CoreL10n.Errors.请先在LivingAtlas中应用画板提案)
     }
+    let previousCanvas = try AtlasStore.activeCanvasID(db)
     let undo = try Self.reverseOperations(db, id: id)
     var focus: String?
     if let destination, destination.action != .use,
@@ -51,7 +52,8 @@ struct BoardAgentBatch: Codable {
         try db.execute(sql: "UPDATE canvas_view SET title=?,state_revision=state_revision+1 WHERE id=?", arguments: [previousTitle, view.id])
       }
     }
-    return reply(id, undo: undo, focus: focus)
+    let activeCanvas = try AtlasStore.activeCanvasID(db)
+    return reply(id, undo: undo, focus: focus ?? (activeCanvas != previousCanvas ? activeCanvas : nil))
   }
 
   static func reverseOperations(_ db: Database, id: String) throws -> String {

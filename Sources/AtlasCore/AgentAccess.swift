@@ -289,6 +289,9 @@ public final class AtlasAgentService: @unchecked Sendable {
   private func handle(_ req: AgentRequest) -> AgentReply {
     do {
       let (store, current) = try authorized(req)
+      if ["board.diff", "board.doctor"].contains(req.method) {
+        return AgentReply(req.requestID, result: try dispatch(req, store: store, grant: current.permissions))
+      }
       return AgentReply(
         req.requestID, result: try dispatch(req, store: store.canvas(try store.activeCanvasID()), grant: current.permissions))
     } catch let error as AgentFault { return AgentReply(req.requestID, error: error) } catch {

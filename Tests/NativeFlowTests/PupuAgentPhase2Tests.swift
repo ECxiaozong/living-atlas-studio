@@ -75,7 +75,7 @@ import Testing
     let extracted = try #require(middle.pages)
     try #require(extracted.count == 2)
     for (index, part) in extracted.enumerated() {
-      #expect(part.hasPrefix("[第 \(index + 2) 页]\n") && part.contains("Page \(index + 2) line 0"))
+      #expect(part.hasPrefix(CoreL10n.Collaborator.pageMarker(index + 2) + "\n") && part.contains("Page \(index + 2) line 0"))
     }
     #expect(try read(tools, pdf.id).next_page == 6)
     #expect(try read(tools, pdf.id, ["start_page": 6]).next_page == nil)
@@ -109,7 +109,7 @@ import Testing
     repeat {
       let passage = try read(tools, pdf.id, ["start_page": 1, "offset": offset])
       let part = try #require(passage.pages?.first)
-      let marker = "[第 1 页]\n"
+      let marker = CoreL10n.Collaborator.pageMarker(1) + "\n"
       #expect(part.hasPrefix(marker))
       result += part.dropFirst(marker.count)
       guard let more = passage.next_offset else {

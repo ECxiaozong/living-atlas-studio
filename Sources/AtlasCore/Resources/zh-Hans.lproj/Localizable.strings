@@ -777,3 +777,33 @@
 "actionBrief.openReviews" = "未解决的评审批注";
 "actionBrief.stickers" = "手绘贴纸";
 "actionBrief.draftTag" = "未定稿";
+
+"revisionDiff.batchUnavailable" = "找不到已应用或已回滚的变更记录。";
+"revisionDiff.boardUnavailable" = "找不到这块画板。";
+"revisionDiff.untitledCard" = "未命名卡片";
+"revisionDiff.help" = "查看单次变更，或对比某次变更之后的画板净变化。省略 --board 时使用当前打开的画板。需要整个图谱的历史读取权限。";
+
+/* Board templates */
+"boardTemplates.missing" = "请填写模板 ID。可用模板：%@";
+"boardTemplates.unknown" = "找不到模板「%@」。可用模板：%@";
+"boardTemplates.conflict" = "模板、Markdown 和 JSON 只能选一种。";
+"boardTemplates.missingInput" = "请提供模板 ID、Markdown 或 JSON。可用模板：%@";
+"boardTemplates.listHelp" = "列出内置画板模板及其 ID、简介和大区数。";
+"boardTemplates.createHelp" = "用内置模板或结构化 Markdown 创建画板。使用 list_board_templates 查看模板 ID。";
+"boardTemplates.systemDesign.title" = "系统架构与技术评审";
+"boardTemplates.systemDesign.summary" = "梳理组件职责、接口承诺和上线风险。";
+"boardTemplates.systemDesign.markdown" = "# 目标边界 <!-- atlas:key=goals -->\n- 设计目标：写下要解决的问题、衡量指标和当前基线。 <!-- atlas:key=success -->\n- 范围边界：明确本次变更影响哪些系统和使用场景。 <!-- atlas:key=scope -->\n# 模块与职责 <!-- atlas:key=modules -->\n- 职责划分：为每个模块记录输入、输出和维护角色。 <!-- atlas:key=ownership -->\n- 依赖关系：标明共享依赖与故障隔离方式。 <!-- atlas:key=dependencies -->\n# 数据流与接口表 <!-- atlas:key=interfaces -->\n**接口约定** <!-- atlas:key=contracts -->\n| 环节 | 数据约定 | 失败处理 |\n| --- | --- | --- |\n| 请求 | 补充字段、版本与鉴权方式 | 返回可识别的错误 |\n| 持久化 | 标明数据归属与一致性要求 | 记录写入失败及恢复步骤 |\n# [风险][待定] 风险与待定事项 <!-- atlas:key=review -->\n- [风险] 上线风险：记录触发条件、影响范围和回退步骤。 <!-- atlas:key=release-risk -->\n- [待定] 待验证假设：补充验证负责人和评审日期。 <!-- atlas:key=assumptions -->";
+"boardTemplates.productSpec.title" = "产品需求与里程碑";
+"boardTemplates.productSpec.summary" = "从用户问题推导首版范围和交付计划。";
+"boardTemplates.productSpec.markdown" = "# 背景与用户 <!-- atlas:key=context -->\n- 用户场景：说明谁遇到问题、在什么时候遇到。 <!-- atlas:key=audience -->\n- 现有做法：记下用户目前如何完成任务以及最费力的环节。 <!-- atlas:key=baseline -->\n# 核心功能范围 <!-- atlas:key=features -->\n- 首版范围：列出完成主任务所需的功能及验收条件。 <!-- atlas:key=minimum -->\n- 成功指标：定义可观察的结果和采集方式。 <!-- atlas:key=metrics -->\n# 关键流程与边界 <!-- atlas:key=flows -->\n**流程核对表** <!-- atlas:key=flow-matrix -->\n| 场景 | 用户操作 | 预期结果 |\n| --- | --- | --- |\n| 主流程 | 写下从开始到完成的关键步骤 | 补充完成信号 |\n| 例外 | 列出常见失败与中断场景 | 补充恢复方式 |\n# 里程碑与砍项清单 <!-- atlas:key=milestones -->\n- [待定] 交付节点：填写交付物、负责人和验收日期。 <!-- atlas:key=delivery -->\n- [砍项] 延后事项：记录移出本轮的功能与重新评估条件。 <!-- atlas:key=deferred -->";
+"boardTemplates.meetingReview.title" = "评审会议与拍板清单";
+"boardTemplates.meetingReview.summary" = "保留拍板依据，跟进阻塞与行动项。";
+"boardTemplates.meetingReview.markdown" = "# 议题背景 <!-- atlas:key=context -->\n- 评审目标：写下本次需要决定的事项和相关材料。 <!-- atlas:key=agenda -->\n- 评审范围：列出参与角色与决策所受的约束。 <!-- atlas:key=participants -->\n# [已定稿] 已拍板结论 <!-- atlas:key=decisions -->\n- [已定稿] 决策记录：拍板后补充结论、理由和适用范围。 <!-- atlas:key=decision -->\n# [风险] 风险与阻塞 <!-- atlas:key=blockers -->\n- [风险] 阻塞事项：记录影响、解除条件和负责人。 <!-- atlas:key=blocker -->\n# [待定] 待定行动项 <!-- atlas:key=actions -->\n- [待定] 下次确认：补充需要回答的问题和跟进时间。 <!-- atlas:key=follow-up -->\n**行动项跟踪** <!-- atlas:key=action-table -->\n| 行动 | 负责人 | 完成条件 | 状态 |\n| --- | --- | --- | --- |\n| 补齐评审材料 | 待分配 | 明确结论所需的证据 | [待定] |";
+"boardTemplates.researchSynthesis.title" = "资料调研与方案对比";
+"boardTemplates.researchSynthesis.summary" = "用同一套权重比较候选方案，保留依据与验证计划。";
+"boardTemplates.researchSynthesis.markdown" = "# 研究问题 <!-- atlas:key=questions -->\n- 待回答的问题：说明决策目标和证据范围。 <!-- atlas:key=question -->\n- 资料来源：记录出处、发布日期和适用条件。 <!-- atlas:key=sources -->\n# 方案对比加权表 <!-- atlas:key=alternatives -->\n各项按 1–5 分评估。把每项得分乘以对应权重并求和，再除以 100。\n**候选方案评分** <!-- atlas:key=option-matrix -->\n| 评价维度 | 权重 | 方案 A | 方案 B | 评分依据 |\n| --- | ---: | ---: | ---: | --- |\n| 需求契合 | 40 | — | — | 能否覆盖关键场景 |\n| 实施可行性 | 35 | — | — | 工期、资源和依赖 |\n| 长期成本 | 25 | — | — | 维护、迁移和退出成本 |\n# 核心洞察 <!-- atlas:key=insights -->\n- 证据摘要：记录改变判断的发现及其出处。 <!-- atlas:key=finding -->\n- [风险] 证据缺口：标出依赖推测的评分。 <!-- atlas:key=evidence-gap -->\n# 下一步验证 <!-- atlas:key=validation -->\n- [待定] 验证计划：选出一个会左右决策的假设，定义验证方式和通过条件。 <!-- atlas:key=experiment -->";
+"boardTemplates.creativePrototype.title" = "创意原型与体验循环";
+"boardTemplates.creativePrototype.summary" = "拆解一次完整体验，定义可试玩的原型。";
+"boardTemplates.creativePrototype.markdown" = "# 核心体验目标 <!-- atlas:key=goals -->\n- 体验目标：描述参与者应该感受到什么，以及如何观察。 <!-- atlas:key=feel -->\n- 原型范围：列出验证核心体验所需的最小素材与交互。 <!-- atlas:key=prototype-scope -->\n# 机制与规则表 <!-- atlas:key=mechanics -->\n**体验循环** <!-- atlas:key=loop -->\n| 环节 | 参与者动作 | 系统反馈 | 结束条件 |\n| --- | --- | --- | --- |\n| 开始 | 观察当前情况并选择 | 提示可采取的行动 | 提交选择 |\n| 反馈 | 查看选择带来的结果 | 展示状态变化 | 进入下一轮或结束 |\n# 场景结构 <!-- atlas:key=scenes -->\n- 起始场景：说明参与者看到的信息与起步条件。 <!-- atlas:key=opening -->\n- 变化场景：补充一种例外情况及其反馈。 <!-- atlas:key=variation -->\n# 验收清单 <!-- atlas:key=acceptance -->\n- [待定] 试玩任务：写下要完成的动作和可观察的通过条件。 <!-- atlas:key=playtest -->\n- [风险] 体验断点：标记容易误解或中断循环的环节。 <!-- atlas:key=friction -->";
+"boardDoctor.boardUnavailable" = "找不到此画板";
+"boardDoctor.help" = "以 JSON 查看卡片状态、未解决批注和结构告警。省略画板 ID 时检查当前画板。需要整个图谱的读取权限。";

@@ -414,6 +414,11 @@ extension AtlasStore {
     let entries = try Self.mapEntries(db)
     let map = try Self.assembleMap(db, entries: entries)
     let groups = try Self.canvasRegions(db, viewID: CanvasScope.id)
+    let cards = try Self.boardSnapshotCards(db, entries: entries, fullText: fullText)
+    return (map, groups, cards)
+  }
+
+  static func boardSnapshotCards(_ db: Database, entries: [MapEntry], fullText: Bool) throws -> [String: BoardCard] {
     var cards = try Self.boardCards(db)
     if entries.contains(where: { $0.board == nil }) {
       let rows = try Row.fetchAll(db, sql: """
@@ -432,6 +437,6 @@ extension AtlasStore {
         cards[row["target"]] = .init(title: row["title"], body: row["body"], ocr: nil)
       }
     }
-    return (map, groups, cards)
+    return cards
   }
 }

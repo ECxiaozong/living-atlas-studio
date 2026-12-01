@@ -2,6 +2,26 @@ import AtlasCore
 import Foundation
 
 extension CanvasCommandPalette {
+  static func reviewHubItem(language: String? = nil, open: @escaping () -> Void) -> Item {
+    .init(id: "cmd.board-review-hub", group: .command, title: AtlasL10n.ReviewHub.open(language: language),
+      subtitle: nil, icon: "tray", shortcut: BoardReviewHub.shortcutLabel,
+      keywords: ["zh-Hans", "en"].map { AtlasL10n.ReviewHub.open(language: $0) }.joined(separator: " "), run: open)
+  }
+
+  static func boardTemplateItems(language: String? = nil, open: @escaping () -> Void,
+                                 create: @escaping (BoardTemplateCatalog.Template) -> Void) -> [Item] {
+    let command = Item(id: "cmd.board-templates", group: .command,
+      title: AtlasL10n.BoardTemplates.newBoard(language: language), subtitle: nil, icon: "square.grid.2x2", shortcut: "⌥⌘N",
+      keywords: ["zh-Hans", "en"].map { AtlasL10n.BoardTemplates.newBoard(language: $0) }.joined(separator: " "),
+      run: open)
+    return [command] + BoardTemplateCatalog.templates.map { template in
+      .init(id: "template." + template.id, group: .command, title: template.title(language: language),
+        subtitle: template.summary(language: language), icon: template.icon, shortcut: nil,
+        keywords: [template.id, template.title(language: "zh-Hans"), template.title(language: "en")].joined(separator: " "),
+        searchOnly: true, run: { create(template) })
+    }
+  }
+
   static func boardTourItems(isActive: Bool, toggle: @escaping () -> Void, byRegion: @escaping () -> Void) -> [Item] {
     [
       .init(id: "cmd.tour.toggle", group: .command, title: isActive ? AtlasL10n.Tour.exit : AtlasL10n.Tour.start,

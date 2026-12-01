@@ -59,6 +59,7 @@ struct MapOverview: View {
   @ViewState var searchVisit: SearchVisit?
   @ViewState var map: AtlasMap?
   @ViewState var reviewMarks: [BoardReviewMark] = []
+  @ViewState var reviewHubRevision = UUID()
   @ViewState var reviewByTarget: [String: [BoardReviewMark]] = [:]
   @ViewState var reviewTarget: String?
   @ViewState var reviewMode: ReviewBubble.Mode = .list
@@ -362,6 +363,7 @@ struct MapOverview: View {
       selectedRegions = selectedRegions.filter { id in
         regionTree.regions[id].map { !regionTree.hides($0) } ?? false
       }
+      invalidateReviewHub()
     }
   }
 
@@ -900,19 +902,11 @@ struct MapOverview: View {
       locateRelationEntrance()
       consumeAssistantDestination()
       consumeBoardAssistantRequest()
-      if let jump = s.canvasJump, jump.id == store.canvasID {
-        s.canvasJump = nil
-        DispatchQueue.main.async {
-          switch jump.target {
-          case .entry(let id): locateDirectoryDestination(.entry(id))
-          case .region(let id): locateDirectoryDestination(.region(id))
-          case .board(let id): fitDesignBoard(id)
-          case .mark(let mark): meetingReview = true; locateReviewMark(mark)
-          case .widgetMark(let mark): locateWidgetReviewMark(mark)
-          case .widget(let id, let mode): openRequestedWidget(id, mode: mode)
-          }
-        }
-      }
+      consumeCanvasJump()
+    }
+    .sheet(isPresented: $s.boardTemplatePicker, onDismiss: focusLayout) {
+      BoardTemplatePickerSheet(canFillCurrent: entries.isEmpty && regions.isEmpty, availableHeight: canvasSize.height,
+        create: createTemplateBoard)
     }
     .sheet(isPresented: $s.shareBoard) {
       BoardShareSheet(store: store, selectedRegions: selectedRegions, initialFormat: s.shareFormat,
@@ -939,9 +933,11 @@ struct MapOverview: View {
     }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
       refreshWidgetPlugins()
+      invalidateReviewHub()
     }
     .onReceive(NotificationCenter.default.publisher(for: .atlasLocalPluginsChanged)) { _ in
       refreshWidgetPlugins()
+      invalidateReviewHub()
     }
     .dropDestination(for: URL.self) { urls, point in
       guard !urls.isEmpty, urls.allSatisfy(CanvasPasteboard.droppedURL) else { return false }
@@ -975,7 +971,9 @@ struct MapOverview: View {
       if shown {
         update()
         consumeWorkbenchHighlight()
+        consumeCanvasJump()
       } else {
+        s.boardReviewHubOpen = false
         inlineWidgetCard = nil
         flushQuestion()
         interruptCameraGlide(save: false)
@@ -1032,6 +1030,7 @@ struct MapOverview: View {
         if writings[id]?.displayTitle != item.displayTitle { snapshotID = UUID() }
         writings[id] = item
         refreshCompactHeights(for: id)
+        invalidateReviewHub()
       }
     }
     .onReceive(NotificationCenter.default.publisher(for: .atlasAgentCommitted)) { note in
@@ -1153,6 +1152,7 @@ struct MapOverview: View {
           onAsk: { searchAction = .ask($0) }, allowsRelationQuestion: true, initialQuery: fullSearchSeed
         ).environmentObject(s)
       }
+      .overlay(alignment: .trailing) { reviewHubOverlay }
       .overlay(alignment: .top) { paletteOverlay }
 
       .sheet(item: $quickReader, onDismiss: finishReader) { target in

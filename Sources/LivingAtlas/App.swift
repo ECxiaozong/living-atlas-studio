@@ -67,6 +67,8 @@ struct LivingAtlasApp: App {
       CommandGroup(replacing: .help) { Button(AtlasL10n.Navigation.画布操作帮助) { session.canvasHelp = true } }
       CommandMenu(AtlasL10n.Navigation.画布) {
         DuplicateCanvasButton().disabled(session.store == nil || session.area != .overview)
+        Button(AtlasL10n.BoardTemplates.newBoard()) { session.openBoardTemplatePicker() }
+          .keyboardShortcut("n", modifiers: [.command, .option]).disabled(session.store == nil)
         Button(AtlasL10n.Share.menu) { session.openBoardShare() }
           .keyboardShortcut("e", modifiers: [.shift, .command]).disabled(session.store == nil)
         Button(session.assistantShown ? AtlasL10n.Collaborator.close : AtlasL10n.Collaborator.open) { session.toggleAssistant() }
@@ -79,6 +81,9 @@ struct LivingAtlasApp: App {
           .keyboardShortcut("l", modifiers: [.command, .option])
         Button(AtlasL10n.Navigation.搜索或执行命令) { session.openCanvasPalette() }
           .disabled(session.store == nil).keyboardShortcut("k", modifiers: .command)
+        Button(AtlasL10n.ReviewHub.open()) { session.openBoardReviewHub() }
+          .disabled(session.store == nil)
+          .keyboardShortcut(BoardReviewHub.shortcutKey, modifiers: BoardReviewHub.shortcutModifiers)
         Button(session.boardTourActive ? AtlasL10n.Tour.exit : AtlasL10n.Tour.start) { session.boardTourRequest = UUID() }
           .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(session.store == nil || session.area != .overview)
         Button(session.assistantPresentation ? AtlasL10n.Review.退出投屏 : AtlasL10n.Review.投屏演示) {

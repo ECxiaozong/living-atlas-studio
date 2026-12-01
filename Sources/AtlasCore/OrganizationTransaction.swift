@@ -4,9 +4,13 @@ import GRDB
 public struct OrganizationConflict: Codable, Identifiable, Sendable {
   public let id, reason: String
 }
+func organizationOperationID(_ plan: String, _ edit: OrganizationEdit, _ part: String) -> String {
+  chatID(["organization", plan, edit.id, part])
+}
+
 extension AtlasStore {
   private func key(_ plan: String, _ edit: OrganizationEdit, _ part: String) -> String {
-    chatID(["organization", plan, edit.id, part])
+    organizationOperationID(plan, edit, part)
   }
 
   // Older applied batches still contain the reviewed entrance IDs, even after undo or removal.

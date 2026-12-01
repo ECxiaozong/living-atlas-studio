@@ -545,7 +545,7 @@ extension AtlasStore {
   private static func changeMap(_ db: Database, changes: [EntryChange], title: String, id: String = UUID().uuidString) throws {
     guard !changes.isEmpty else { return }
     var history = try MapHistory.read(db)
-    let timestamp = Date.now.ISO8601Format()
+    let timestamp = writingDate()
     let scope = try encoded(changes.map(\.id))
     let entries = Dictionary(uniqueKeysWithValues: try mapEntries(db).map { ($0.id, $0) })
     let revisions = try changes.reduce(into: [String: Int]()) { values, c in

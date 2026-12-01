@@ -256,6 +256,46 @@ extension AtlasStore {
     }
   }
 
+  public struct TemplateBoard: Sendable {
+    public let boardID, canvasID, batchID: String
+  }
+
+  public func createBoard(from template: BoardTemplateCatalog.Template, title rawTitle: String,
+                          inCurrentCanvas: Bool, language: String? = nil) throws -> TemplateBoard {
+    let title = try Self.canvasTitle(rawTitle)
+    let markdown = template.markdown(language: language)
+    let input = BoardSource(id: "", version: "", title: title, body: markdown, images: [:])
+    let structure = try BoardDocumentParser.parse(input)
+    let board = writingID(), batch = writingID()
+    let target = inCurrentCanvas ? canvasID : writingID()
+    return try canvasDatabase.write { db in
+      let canvasEdit: RegionEdit
+      if inCurrentCanvas {
+        guard let view = try Self.canvasViews(db).first(where: { $0.id == target }),
+          view.cardCount == 0, view.regionCount == 0 else {
+          throw AtlasStoreError.invalid(CoreL10n.Errors.当前画板已改变)
+        }
+        canvasEdit = try .patch(db, .canvas_view, target, ["title": title])
+      } else {
+        canvasEdit = .init(.canvas_view, target, nil, ["id": target, "title": title])
+      }
+      let titleEdits = try BoardSpatialLayout.setting(db, key: "board.title." + board, value: try writingJSON(title))
+
+      return try CanvasScope.$id.withValue(target) {
+        let source = try Self.createAgentBoardSource(markdown, title: title, db: db, actor: "user")
+        let destination = BoardDestination(id: target, title: title, action: .use)
+        let plan = try destination.plan {
+          try Self.planBoard(db, source: source, boardID: board, syncing: false, structure: structure,
+            id: batch, preservesManualLayout: true, relayout: .auto)
+        }
+        try BoardAgentBatch(board: board, source: source.id, destination: destination, originObjects: []).save(db, id: batch)
+        _ = try applyBoardInsideTransaction(db, plan, selected: Set(plan.changes.map(\.id)),
+          at: BoardSpatialLayout.origin, leadingEdits: [canvasEdit] + titleEdits)
+        return .init(boardID: board, canvasID: target, batchID: batch)
+      }
+    }
+  }
+
   static func planBoard(_ db: Database, source: BoardSource, boardID: String, syncing: Bool,
                         structure: BoardStructure, id: String, preservesManualLayout: Bool = false,
                         replacesRelations: Bool = false, relayout: BoardRelayout? = nil, pruneProtected: Bool = false) throws -> BoardSyncPlan {
@@ -370,7 +410,7 @@ extension AtlasStore {
 
   func applyBoardInsideTransaction(_ db: Database, _ plan: BoardSyncPlan, selected: Set<String>, at origin: CGPoint,
                                    imageSizes: [String: Double] = [:], accepting proposalID: String? = nil,
-                                   actor: String = "user") throws -> String? {
+                                   actor: String = "user", leadingEdits: [RegionEdit] = []) throws -> String? {
     let source = plan.source
     let fresh = try Self.planBoard(db, source: source, boardID: plan.boardID, syncing: plan.synchronizing,
                                    structure: plan.structure, id: plan.id, preservesManualLayout: plan.preservesManualLayout,
@@ -641,7 +681,7 @@ extension AtlasStore {
         journal.append(.init(.workspace_settings, key, pending, nil))
       }
     }
-    let edits = regionEdits + journal
+    let edits = leadingEdits + regionEdits + journal
     let title = plan.synchronizing ? CoreL10n.Status.更新设计画板 : CoreL10n.Status.展开设计画板
     if let mode = plan.relayout {
       let keys = plan.structure.nodes.filter { $0.role == .module }.sorted { ($0.anchor.line, $0.key) < ($1.anchor.line, $1.key) }.map(\.key)

@@ -1,3 +1,4 @@
+import AtlasCore
 import AtlasIPC
 import Foundation
 
@@ -90,13 +91,44 @@ enum MCPServer {
     case "list_boards":
       ipcMethod = "board.list"
       if let bid = str("board_id") { ipcParams["id"] = .string(bid) }
+    case "diagnose_board_health":
+      guard Set(arguments.keys).isSubset(of: ["board_id", "workspace"]),
+        arguments.values.allSatisfy({ ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false })
+      else { return encodeError(id: id, code: -32602, message: AgentFault.invalid.message) }
+      ipcMethod = "board.doctor"
+      if let board = str("board_id") { ipcParams["board"] = .string(board) }
+    case "list_board_templates":
+      guard arguments.isEmpty else {
+        return encodeError(id: id, code: -32602, message: AgentFault.invalid.message)
+      }
+      ipcMethod = "board.templates"
+    case "diff_board_changes":
+      ipcMethod = "board.diff"
+      let keys = ["batch_id": "batch", "since_batch_id": "since", "board_id": "board"]
+      guard Set(arguments.keys).isSubset(of: Set(keys.keys).union(["workspace"])),
+        arguments.values.allSatisfy({ ($0 as? String)?.isEmpty == false }),
+        (str("batch_id") != nil) != (str("since_batch_id") != nil),
+        str("board_id") == nil || str("since_batch_id") != nil else {
+        return encodeError(id: id, code: -32602, message: AgentFault.invalid.message)
+      }
+      for (argument, parameter) in keys {
+        if let value = str(argument) { ipcParams[parameter] = .string(value) }
+      }
     case "create_board":
       ipcMethod = "board.create"
+      let strings = ["workspace", "request_id", "title", "markdown", "canvas_id"]
+      let flags = ["new_canvas", "into_current", "apply", "focus"]
+      guard Set(arguments.keys).isSubset(of: Set(strings + flags + ["template"])),
+        strings.allSatisfy({ arguments[$0] == nil || str($0) != nil }),
+        flags.allSatisfy({ arguments[$0] == nil || flag($0) != nil }) else {
+        return encodeError(id: id, code: -32602, message: AgentFault.invalid.message)
+      }
       if let t = str("title") { ipcParams["title"] = .string(t) }
       if let md = str("markdown") { ipcParams["markdown"] = .string(md) }
+      if arguments["template"] != nil { ipcParams["template"] = str("template").map(AgentValue.string) ?? .null }
       if let cid = str("canvas_id") { ipcParams["canvas"] = .string(cid) }
-      if let nc = flag("new_canvas") { ipcParams["new_canvas"] = .bool(nc) }
-      if let ic = flag("into_current") { ipcParams["into_current"] = .bool(ic) }
+      if let nc = flag("new_canvas") { ipcParams["new-canvas"] = .bool(nc) }
+      if let ic = flag("into_current") { ipcParams["into-current"] = .bool(ic) }
       ipcParams["apply"] = .bool(flag("apply") ?? true)
       if let f = flag("focus") { ipcParams["focus"] = .bool(f) }
     case "sync_board":
@@ -175,7 +207,9 @@ enum MCPServer {
     }
 
     do {
-      let reply = try AgentClient.request(method: ipcMethod, workspace: workspace, params: ipcParams, id: requestID, paths: paths)
+      if ipcMethod == "board.create" { try BoardTemplateCatalog.validateInput(ipcParams) }
+      let reply = ipcMethod == "board.templates" ? AgentReply(requestID, result: BoardTemplateCatalog.listing)
+        : try AgentClient.request(method: ipcMethod, workspace: workspace, params: ipcParams, id: requestID, paths: paths)
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
       let text = String(decoding: try encoder.encode(reply), as: UTF8.self)
@@ -236,17 +270,49 @@ enum MCPServer {
       "inputSchema": schema(properties: ["board_id": ["type": "string"]]),
     ],
     [
+      "name": "diagnose_board_health",
+      "description": CoreL10n.BoardDoctor.help,
+      "annotations": ["readOnlyHint": true],
+      "inputSchema": schema(properties: [
+        "board_id": ["type": "string", "minLength": 1],
+        "workspace": ["type": "string", "minLength": 1],
+      ]),
+    ],
+    [
+      "name": "diff_board_changes",
+      "description": CoreL10n.RevisionDiff.help,
+      "annotations": ["readOnlyHint": true],
+      "inputSchema": schema(properties: [
+        "batch_id": ["type": "string", "minLength": 1],
+        "since_batch_id": ["type": "string", "minLength": 1],
+        "board_id": ["type": "string", "minLength": 1],
+        "workspace": ["type": "string", "minLength": 1],
+      ]).merging(["oneOf": [
+        ["required": ["batch_id"], "not": ["anyOf": [["required": ["since_batch_id"]], ["required": ["board_id"]]]]],
+        ["required": ["since_batch_id"], "not": ["required": ["batch_id"]]],
+      ]]) { _, mode in mode },
+    ],
+    [
+      "name": "list_board_templates",
+      "description": CoreL10n.BoardTemplates.listHelp,
+      "annotations": ["readOnlyHint": true],
+      "inputSchema": schema(properties: [:]),
+    ],
+    [
       "name": "create_board",
-      "description": "Create a structured visual board from Markdown (# modules, ## branches, - [tags] cards, Mermaid blocks, Markdown tables, local images).",
+      "description": CoreL10n.BoardTemplates.createHelp,
       "inputSchema": schema(properties: [
         "title": ["type": "string"],
         "markdown": ["type": "string"],
+        "template": ["type": "string", "enum": BoardTemplateCatalog.templates.map(\.id)],
         "canvas_id": ["type": "string"],
         "new_canvas": ["type": "boolean"],
         "into_current": ["type": "boolean"],
         "apply": ["type": "boolean"],
         "focus": ["type": "boolean"],
-      ], required: ["title", "markdown"]),
+      ], required: ["title"]).merging(["oneOf": [
+        ["required": ["markdown"]], ["required": ["template"]],
+      ]]) { _, mode in mode },
     ],
     [
       "name": "sync_board",

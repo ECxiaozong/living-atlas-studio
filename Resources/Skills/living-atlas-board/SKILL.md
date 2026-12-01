@@ -11,6 +11,8 @@ Run `atlas workspace list`, `atlas canvas list` and `atlas board list` to identi
 
 ## Build or revise a board
 
+Run `atlas board templates` to list the built-in templates and their IDs. Create a board with `atlas board create --title TITLE --template ID --apply --focus`. Choose one input per create: `--template`, `--markdown`, or `--json`. In MCP, call `list_board_templates` then pass `title` and `template` to `create_board`.
+
 For an empty board, run `atlas canvas create --title TITLE --focus`. For a populated board, `board create` opens a separate canvas when the active one contains cards or groups. It reuses and names an empty active canvas. Pass `--new-canvas` when the user explicitly asks for a separate page, `--into-current` when they ask to append here, or `--canvas ID` for a named destination. Use one destination flag per create. Sync locates the original canvas from the board ID.
 
 Write each module as a `#` heading. Put parallel mechanics, characters or subsystems under sibling `##` headings. Give each 3–6 independent details as `- [标签] 短标题：一句话说明`. A module with at least two branches and six detail cards uses parallel lanes, up to three per row. Indent bullets for dependent details.
@@ -23,7 +25,7 @@ For a core loop, combo or state transition include a concise fenced Mermaid diag
 
 Place local reference art with `![图注](/path/to/img.png)`. PNG, JPG, WebP, GIF, HEIC, TIFF and passive SVG are supported. Relative paths resolve beside `--markdown file.md` or from the CLI working directory for stdin. Use angle brackets for paths containing spaces. Missing images are skipped.
 
-Keep unique `<!-- atlas:key -->` comments at the end of headings and bullets that may be renamed. Carry them into later revisions to preserve identity and meeting questions.
+Keep unique `<!-- atlas:key=ID -->` comments at the end of headings and bullets that may be renamed. Carry them into later revisions to preserve identity and meeting questions. Existing `<!-- atlas:ID -->` comments work with the same IDs.
 
 ````bash
 atlas board create --title '潮池能力评审' --markdown - --apply --focus <<'ATLAS'
@@ -59,7 +61,13 @@ To remove a specific group and its cards, run `atlas board delete-region --board
 
 Read `result.status` and keep the `canvas_id`, `canvas_title`, `board_id` and `batch_id`. `applied` means the canvas changed. `reviewable` means the proposal is awaiting approval in Living Atlas. `unchanged` means no permitted board changes were needed. If a write needs retrying after a lost response, reuse the same `--request-id` and the same input. `atlas batch diff --id BATCH_ID` inspects a proposal and `atlas batch rollback --id BATCH_ID` reverts an authorized batch when dependencies allow.
 
+## Inspect changes since a sync
+
+Keep the last applied `batch_id` as a checkpoint. Use `atlas board diff --batch BATCH_ID` to inspect that batch, including one that was rolled back. Run `atlas board diff --since BATCH_ID --board BOARD_ID` for the net changes after the checkpoint. Omit `--board` to compare the active canvas. The result contains `summaryCounts`, card and group changes, connection changes, and line counts with a short text preview. The MCP tool `diff_board_changes` accepts either `batch_id` or `since_batch_id`, with optional `board_id` in the second form. These reads require workspace-wide history access.
+
 ## Check the layout
+
+Run `atlas board doctor` to inspect the active board, or `atlas board doctor --board BOARD_ID` to inspect a saved canvas or imported board by ID. MCP exposes the same report through `diagnose_board_health` with optional `board_id`. This read requires workspace-wide access and returns status counts, pending and risk cards, open marks, text stickers, and structural findings without changing the board.
 
 After every applied sync, inspect `result.regions` and `result.layout_warnings`. Each group has a stable key, region ID, world-coordinate bounds in points, and a `pinned` flag. A healthy board returns `[]`. A warning object lists pairs with overlapping bounds or insufficient spacing, full-width or full-height gaps, reading-order inversions, and `out_of_bounds_cards` (any child card whose frame escaped its parent region or whose `parent_region_id` drifted). A spacing-only pair has zero intersection area.
 

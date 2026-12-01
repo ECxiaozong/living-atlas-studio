@@ -27,19 +27,23 @@ do {
     let info: [String: [String]] = [
       "commands": [
         "mcp", "workspace list", "canvas list", "canvas create", "read", "search", "content create", "proposal submit", "batch diff",
-        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "canvas snapshot", "board list", "board submit", "board create", "board sync", "board marks", "board mark-resolve", "widget open", "widget spec", "widget doctor", "widget install",
+        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "canvas snapshot", "board list", "board doctor", "board templates", "board submit", "board create", "board sync", "board diff", "board marks", "board mark-resolve", "widget open", "widget spec", "widget doctor", "widget install",
       ],
       "options": [
         "--workspace ID", "--request-id ID", "--id ID", "--version ID", "--query WORDS",
         "--limit N", "--cursor TOKEN", "--offset N", "--scope JSON_ARRAY", "--json -",
-        "--title TITLE", "--board BOARD_ID", "--markdown FILE|-", "--json FILE|- (board create/sync)",
+        "--title TITLE", "--board BOARD_ID", "--markdown FILE|-", "--json FILE|- (board create/sync)", "--template ID (board create)",
         "--canvas ID", "--new-canvas", "--into-current", "--apply", "--focus", "--unresolved", "--kind question|risk|todo|approved", "--resolution TEXT",
       ],
       "board_usage": [
         "board list [--id BOARD_ID]",
+        "board doctor [--board BOARD_ID]",
+        "board templates",
         "canvas create --title TITLE [--focus]",
-        "board create --title TITLE (--markdown FILE|- | --json FILE|-) [--canvas ID | --new-canvas | --into-current] [--apply] [--focus]",
+        "board create --title TITLE (--template ID | --markdown FILE|- | --json FILE|-) [--canvas ID | --new-canvas | --into-current] [--apply] [--focus]",
         "board sync --board BOARD_ID (--markdown FILE|- | --json FILE|-) [--relayout auto|all|keep] [--prune-protected] [--apply] [--focus]",
+        "board diff --batch BATCH_ID",
+        "board diff --since BATCH_ID [--board BOARD_ID]",
         "board layout --board BOARD_ID [--mode auto|all]",
         "board move --board BOARD_ID --key REGION_KEY_OR_ID --x X --y Y",
         "board delete-region --board BOARD_ID --key REGION_KEY_OR_ID [--workspace ID] [--canvas ID] [--force]",
@@ -72,7 +76,9 @@ do {
     let command = args.dropLast().joined(separator: " ")
     let details = ["board list": [BoardCLIHelp.warnings], "board delete-region": [BoardCLIHelp.deleteRegion], "board sync": [BoardCLIHelp.prune, BoardCLIHelp.layout, BoardCLIHelp.warnings],
       "board layout": [BoardCLIHelp.layout, BoardCLIHelp.warnings], "board move": [BoardCLIHelp.move, BoardCLIHelp.warnings],
-      "canvas snapshot": [BoardCLIHelp.snapshot], "widget open": [BoardCLIHelp.openWidget]]
+      "canvas snapshot": [BoardCLIHelp.snapshot], "widget open": [BoardCLIHelp.openWidget],
+      "board diff": [CoreL10n.RevisionDiff.help], "board doctor": [CoreL10n.BoardDoctor.help],
+      "board templates": [CoreL10n.BoardTemplates.listHelp]]
     var response = info
     if args.count > 1 {
       response = ["usage": (info["board_usage"] ?? []).filter { $0.hasPrefix(command) }, "notes": details[command] ?? []]
@@ -158,24 +164,29 @@ do {
       params[String(flag.dropFirst(2))] = .bool(true)
       continue
     }
+    if method == "board.create", flag == "--template", args.first?.hasPrefix("--") != false {
+      _ = try BoardTemplateCatalog.require(id: nil)
+    }
     guard !args.isEmpty else { throw AgentFault.invalid }
     let value = args.removeFirst()
     switch flag {
+    case "--batch", "--since":
+      guard method == "board.diff", !value.isEmpty, !value.hasPrefix("--"),
+        params[String(flag.dropFirst(2))] == nil else { throw AgentFault.invalid }
+      params[String(flag.dropFirst(2))] = .string(value)
     case "--plugin" where method == AgentWidgetOpen.method, "--presentation" where method == AgentWidgetOpen.method,
          "--card" where [AgentWidgetOpen.method, AgentCanvasSnapshot.method].contains(method),
          "--region" where method == AgentCanvasSnapshot.method:
       params[String(flag.dropFirst(2))] = .string(value)
     case "--workspace": workspace = value
     case "--request-id": id = value
-    case "--markdown" where boardWrite:
-      guard params["structure"] == nil, params["markdown"] == nil,
-        let markdown = try String(data: readInput(value), encoding: .utf8) else { throw AgentFault.invalid }
-      params["markdown"] = .string(markdown)
-      let files = BoardMarkdownMedia.localImageFiles(in: markdown, input: value)
-      if !files.isEmpty { params["images"] = .object(files) }
-    case "--json" where boardWrite:
-      guard params["structure"] == nil, params["markdown"] == nil else { throw AgentFault.invalid }
-      params["structure"] = try JSONDecoder().decode(AgentValue.self, from: readInput(value))
+    case "--template" where method == "board.create":
+      guard params["template"] == nil else { throw AgentFault.invalid }
+      params["template"] = .string(value)
+    case "--markdown" where boardWrite, "--json" where boardWrite:
+      let key = flag == "--markdown" ? "markdown" : "structure"
+      guard params[key] == nil else { throw AgentFault.invalid }
+      params[key] = .string(value)
     case "--json":
       let data = value == "-" ? try readInput(value) : Data(value.utf8)
       params = try JSONDecoder().decode([String: AgentValue].self, from: data)
@@ -194,14 +205,32 @@ do {
     default: throw AgentFault.invalid
     }
   }
+  if method == "board.create" { try BoardTemplateCatalog.validateInput(params) }
+  if boardWrite {
+    guard params["markdown"] == nil || params["structure"] == nil else { throw AgentFault.invalid }
+    if let path = params["markdown"]?.text {
+      guard let markdown = try String(data: readInput(path), encoding: .utf8) else { throw AgentFault.invalid }
+      params["markdown"] = .string(markdown)
+      let files = BoardMarkdownMedia.localImageFiles(in: markdown, input: path)
+      if !files.isEmpty { params["images"] = .object(files) }
+    }
+    if let path = params["structure"]?.text {
+      params["structure"] = try JSONDecoder().decode(AgentValue.self, from: readInput(path))
+    }
+  }
   if method == AgentWidgetOpen.method { _ = try AgentWidgetOpen(params: params) }
   if method == AgentCanvasSnapshot.method { _ = try AgentCanvasSnapshot(params: params) }
   let paths =
     ProcessInfo.processInfo.environment["LIVING_ATLAS_IPC_DIR"].map {
       AgentPaths(directory: URL(fileURLWithPath: $0))
     } ?? AgentPaths()
-  let result = try AgentClient.request(
-    method: method, workspace: workspace, params: params, id: id, paths: paths)
+  let result: AgentReply
+  if method == "board.templates" {
+    guard workspace == nil, params.isEmpty else { throw AgentFault.invalid }
+    result = AgentReply(id, result: BoardTemplateCatalog.listing)
+  } else {
+    result = try AgentClient.request(method: method, workspace: workspace, params: params, id: id, paths: paths)
+  }
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
   FileHandle.standardOutput.write(try encoder.encode(result) + Data("\n".utf8))

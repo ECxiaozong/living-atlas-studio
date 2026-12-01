@@ -358,7 +358,8 @@ extension AtlasStore {
     }
   }
 
-  static func createAgentBoardSource(_ body: String, title: String, db: Database, images: [String: StagedAsset] = [:]) throws -> BoardSource {
+  static func createAgentBoardSource(_ body: String, title: String, db: Database, images: [String: StagedAsset] = [:],
+                                     actor: String = "cli") throws -> BoardSource {
     let id = writingID(), now = writingDate()
     try db.execute(sql: "INSERT INTO document(id,kind,title,source_only,created_at) VALUES (?,'markdown',?,1,?)",
       arguments: [id, title, now])
@@ -366,7 +367,7 @@ extension AtlasStore {
       arguments: [writingID(), id, body, now])
     let version = try publishWriting(writing(id, db: db),
       blocks: [.init(kind: "paragraph", start: 0, end: body.unicodeScalars.count, text: body)],
-      db: db, incoming: images, actor: "cli", filename: title)
+      db: db, incoming: images, actor: actor, filename: title)
     guard let head = version.currentVersionID else { throw AtlasStoreError.invalid(CoreL10n.Errors.回来源文档未保存) }
     try db.execute(sql: "UPDATE document SET title=? WHERE id=?", arguments: [title, id])
     try db.execute(sql: "INSERT INTO index_outbox(entity_kind,entity_id,version_id,operation,created_at) VALUES ('document',?,?,'upsert',?)",

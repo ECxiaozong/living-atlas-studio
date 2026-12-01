@@ -6,9 +6,10 @@ public enum BoardDocumentParser {
   private static let bullet = #/^( *)(?:[-+*•◦▪]|\d+[.)、])\s+(.+)$/#
   private static let fence = #/^\s{0,3}(`{3,}|~{3,})\s*(\S*)/#
   private static let image = BoardMarkdownMedia.image
+  private static let tagPrefix = #/^\[([^\]]+)\]\s*/#
   private static func tagged(_ raw: String) -> (text: String, tags: [BoardTag]) {
     var text = raw.trimmingCharacters(in: .whitespaces), tags: [BoardTag] = []
-    while let token = text.prefixMatch(of: #/^\[([^\]]+)\]\s*/#) {
+    while let token = text.prefixMatch(of: tagPrefix) {
       let name = token.1.uppercased() == "TODO" ? "待定" : String(token.1)
       guard let tag = BoardTag.presets.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame })
         ?? BoardTag.statusPill(forCell: name) else { break }
@@ -17,7 +18,19 @@ public enum BoardDocumentParser {
     }
     return (text, tags)
   }
-  private static let explicit = #/\s*<!--\s*atlas:([\w.\-]+)\s*-->\s*$/#
+  private static let explicit = #/\s*<!--\s*atlas:(?:key=)?([\w.\-]+)\s*-->\s*$/#
+
+  private static func isPending(_ text: String) -> Bool {
+    guard let token = text.prefixMatch(of: tagPrefix) else { return false }
+    return token.1.uppercased() == "TODO" || BoardTag.statusPill(forCell: String(token.1))?.name == "待定"
+  }
+
+  static func topLevelTitles(in body: String) -> [String] {
+    body.split(separator: "\n").compactMap { line in
+      guard let heading = line.wholeMatch(of: headings), heading.1.count == 1 else { return nil }
+      return tagged(String(heading.2).replacing(explicit, with: "")).text
+    }
+  }
   
   public static func parse(_ source: BoardSource, moduleHeadingLevel: Int = 2) throws -> BoardStructure {
     var parser = Parser(source, moduleHeadingLevel: moduleHeadingLevel)
@@ -180,11 +193,11 @@ public enum BoardDocumentParser {
           while let last = bullets.last, last.indent >= indent { bullets.removeLast() }
           let text = String(match.2)
           let parts = Self.splitTitle(text)
-          let pending = text.hasPrefix("[待定]") || text.uppercased().hasPrefix("[TODO]")
+          let pending = BoardDocumentParser.isPending(text)
           add(pending ? .note : .outline, title: parts.title, body: parts.body,
               parent: current ?? root, line: i)
           bullets.append((indent, nodes.count - 1))
-        } else if line.hasPrefix("[待定]") || line.uppercased().hasPrefix("[TODO]") {
+        } else if BoardDocumentParser.isPending(line) {
           let parts = Self.splitTitle(line)
           add(.note, title: parts.title, body: parts.body, parent: current ?? root, line: i)
         } else {

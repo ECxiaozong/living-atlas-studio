@@ -108,6 +108,8 @@ final class Session: ObservableObject {
   }
   @Published var canvasHelp = false
   @Published var commandPalette = false
+  @Published var boardReviewHubOpen = false
+  @Published var boardTemplatePicker = false
   @Published var fullCanvasSearch = false
   private var focusedReadingOrigin: Area?
 
@@ -116,6 +118,20 @@ final class Session: ObservableObject {
     area = .overview
     commandPalette = !fullText && !alreadyOpen
     if fullText { fullCanvasSearch = true }
+  }
+
+  func openBoardReviewHub() {
+    guard store != nil else { return }
+    area = .overview
+    commandPalette = false
+    boardReviewHubOpen = true
+  }
+
+  func openBoardTemplatePicker() {
+    guard store != nil else { return }
+    area = .overview
+    commandPalette = false
+    boardTemplatePicker = true
   }
 
   func closeFocusedReading() {
@@ -208,6 +224,7 @@ final class Session: ObservableObject {
         if area == .workbench { area = .overview }
       }
       guard let oldValue, oldValue.canvasID != store?.canvasID || !oldValue.sharesWorkspace(with: store) else { return }
+      if boardTemplatePicker { boardTemplatePicker = false }
       let key = ConversationKey(directory: oldValue.directory, workspace: oldValue.workspaceID, canvas: oldValue.canvasID)
       if let previous = conversations[key], previous.stop(), previous.messages.isEmpty {
         conversations.removeValue(forKey: key)

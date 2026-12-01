@@ -18,8 +18,12 @@ public struct LocalizationCatalog {
 
   package var language: String { bundle.preferredLocalizations.first ?? "zh-Hans" }
 
-  public func text(_ key: String, arguments: [CVarArg] = []) -> String {
-    let value = bundle.localizedString(forKey: key, value: nil, table: "Localizable")
+  public func text(_ key: String, arguments: [CVarArg] = [], language: String? = nil) -> String {
+    let selected = language.map { Locale(identifier: $0).language.languageCode?.identifier == "en" ? "en" : "zh-Hans" }
+    let localized = selected.flatMap { code in
+      bundle.resourceURL.flatMap { Bundle(url: $0.appendingPathComponent("\(code).lproj")) }
+    } ?? bundle
+    let value = localized.localizedString(forKey: key, value: nil, table: "Localizable")
     let format = value == key ? fallback.localizedString(forKey: key, value: nil, table: "Localizable") : value
     precondition(!format.isEmpty && format != key, "Missing localization: \(key)")
     return arguments.isEmpty ? format : String(format: format, locale: .current, arguments: arguments)

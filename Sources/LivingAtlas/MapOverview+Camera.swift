@@ -1027,6 +1027,21 @@ extension MapOverview {
     else { locateDirectoryDestination(.entry(id)) }
   }
 
+  func consumeCanvasJump() {
+    guard let jump = s.canvasJump, jump.id == store.canvasID else { return }
+    s.canvasJump = nil
+    DispatchQueue.main.async {
+      switch jump.target {
+      case .entry(let id): locateDirectoryDestination(.entry(id))
+      case .region(let id): locateDirectoryDestination(.region(id))
+      case .board(let id): fitDesignBoard(id)
+      case .mark(let mark): meetingReview = true; locateReviewMark(mark)
+      case .widgetMark(let mark): locateWidgetReviewMark(mark)
+      case .widget(let id, let mode): openRequestedWidget(id, mode: mode)
+      }
+    }
+  }
+
   func locateDirectoryDestination(_ destination: CanvasDirectory.Destination) {
     returnFromSearch()
     if sourceReturn != nil { returnFromSource() }

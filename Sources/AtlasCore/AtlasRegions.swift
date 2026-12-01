@@ -72,6 +72,10 @@ enum RegionTable: String {
     // columns so fractional geometry survives exact conflict checks and undo/redo.
     let columns = keys.sorted().joined(separator: ",")
     guard let row = try Row.fetchOne(db, sql: "SELECT \(columns) FROM \(rawValue) WHERE \(idKey)=?", arguments: [id]) else { return nil }
+    return Self.fields(row, keys: keys)
+  }
+
+  static func fields(_ row: Row, keys: Set<String>) -> Fields {
     var values: Fields = [:]
     for key in keys {
       switch key {
@@ -184,7 +188,7 @@ func recordAppliedCanvasBatch(_ db: Database, _ operations: [(RegionEdit, Int)],
                               id: String, actor: String) throws {
   guard !operations.isEmpty else { return }
   var history = try MapHistory.read(db)
-  let stamp = Date.now.ISO8601Format()
+  let stamp = writingDate()
   try db.execute(
     sql: """
       INSERT INTO change_batch(id,status,actor_kind,read_scope_json,write_scope_json,base_revisions_json,policy_revision_at_plan,summary,created_at,applied_at)
