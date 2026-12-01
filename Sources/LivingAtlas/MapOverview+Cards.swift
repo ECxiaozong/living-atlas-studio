@@ -1286,7 +1286,10 @@ extension MapOverview {
     }
     closeMeetingReview()
     locateDirectoryDestination(.entry(card.id))
-    if card.plugin.widget?.inline?.supported == true {
+    if s.openAnchoredWorkbench(card, in: store) {
+      activeWidgetCard = nil
+      inlineWidgetCard = nil
+    } else if card.initialFocusTarget == nil && card.plugin.widget?.inline?.supported == true {
       activeWidgetCard = nil
       clearHover()
       inlineWidgetCard = card
@@ -1307,6 +1310,19 @@ extension MapOverview {
     inlineWidgetCard = nil
     clearHover()
     activeWidgetCard = card
+  }
+
+  func consumeWorkbenchHighlight() {
+    guard let id = s.workbenchHighlight else { return }
+    if entries.contains(where: { $0.id == id }) {
+      s.workbenchHighlight = nil
+      locateDirectoryDestination(.entry(id))
+      highlightWidget(id)
+    } else if let target = try? store.boardReviewTarget(id), target.canvasID != store.canvasID {
+      s.perform { try s.switchCanvas(target.canvasID) }
+    } else {
+      s.workbenchHighlight = nil
+    }
   }
 
   func highlightWidget(_ id: String) {

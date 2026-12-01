@@ -115,12 +115,12 @@ enum MCPServer {
       if let y = num("y") { ipcParams["y"] = .number(y) }
     case "open_widget":
       ipcMethod = AgentWidgetOpen.method
-      guard let card = str("card"),
-        ["mode", "canvas_id", "workspace_id"].allSatisfy({ arguments[$0] == nil || str($0) != nil }) else {
+      guard ["card", "plugin", "presentation", "mode", "canvas_id", "workspace_id"].allSatisfy({ arguments[$0] == nil || str($0) != nil }) else {
         return encodeError(id: id, code: -32602, message: AgentFault.invalid.message)
       }
-      ipcParams["card"] = .string(card)
-      if let mode = str("mode") { ipcParams["mode"] = .string(mode) }
+      for key in ["card", "plugin", "presentation", "mode"] {
+        if let value = str(key) { ipcParams[key] = .string(value) }
+      }
       if let canvas = str("canvas_id") { ipcParams["canvas"] = .string(canvas) }
       guard (try? AgentWidgetOpen(params: ipcParams)) != nil else {
         return encodeError(id: id, code: -32602, message: AgentFault.invalid.message)
@@ -263,10 +263,12 @@ enum MCPServer {
       "description": BoardCLIHelp.openWidget,
       "inputSchema": schema(properties: [
         "card": ["type": "string"],
+        "plugin": ["type": "string"],
+        "presentation": ["type": "string", "enum": ["sheet", "workspace"]],
         "mode": ["type": "string", "enum": ["play", "edit"]],
         "workspace_id": ["type": "string"],
         "canvas_id": ["type": "string"],
-      ], required: ["card"]),
+      ]),
     ],
     [
       "name": "snapshot_canvas",

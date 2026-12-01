@@ -97,7 +97,7 @@ struct Workspace: View {
               .accessibilityHidden(s.area != .overview)
             if s.area == .history {
               history
-            } else if s.area != .overview {
+            } else if s.area != .overview && s.area != .workbench {
               VStack(spacing: 0) {
                 Group {
                   if s.area == .graph {
@@ -121,6 +121,7 @@ struct Workspace: View {
                 }
               }
             }
+            PluginWorkbenchHost(session: s)
           } else {
             VStack(spacing: 18) {
               AtlasArt.compass.resizable().scaledToFit().frame(width: 34, height: 34)
@@ -141,7 +142,7 @@ struct Workspace: View {
             .paperSheet(cornerRadius: 16, elevated: true)
           }
         }.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
-        if let store = s.store, s.assistantShown && !canvasPresentation {
+        if let store = s.store, s.assistantShown && !canvasPresentation && s.area != .workbench {
           AtlasAssistant(session: s, store: store)
             .transition(.move(edge: .trailing).combined(with: .opacity))
         }
@@ -151,7 +152,9 @@ struct Workspace: View {
     .foregroundStyle(AtlasPalette.ink)
   }
   var body:some View {desktop
-    .task { s.openFirstAtlas() }
+    .task { s.refreshSidebarPlugins(); s.openFirstAtlas() }
+    .onReceive(NotificationCenter.default.publisher(for: .atlasLocalPluginsChanged)) { _ in s.refreshSidebarPlugins() }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in s.refreshSidebarPlugins() }
     .onChange(of: canvasPresentation) { _, active in s.setAssistantPresentation(active) }
     .sheet(isPresented: $s.canvasHelp) { CanvasGuide() }
     .onChange(of: s.area, initial: true) { _, area in
@@ -342,11 +345,13 @@ struct Workspace: View {
           .accessibilityLabel(taskButtonTitle)
 
         }
-        Button { s.toggleAssistant() } label: {
-          TaskCompanion(pose: s.assistantShown ? .exploring : .calm, size: 22)
+        if s.area != .workbench {
+          Button { s.toggleAssistant() } label: {
+            TaskCompanion(pose: s.assistantShown ? .exploring : .calm, size: 22)
+          }
+          .buttonStyle(TopBarPillButtonStyle(active: s.assistantShown))
+          .accessibilityLabel(AtlasL10n.Collaborator.title).help(s.assistantShown ? AtlasL10n.Collaborator.collapse : AtlasL10n.Collaborator.ask)
         }
-        .buttonStyle(TopBarPillButtonStyle(active: s.assistantShown))
-        .accessibilityLabel(AtlasL10n.Collaborator.title).help(s.assistantShown ? AtlasL10n.Collaborator.collapse : AtlasL10n.Collaborator.ask)
       }
     }
     .padding(.leading, 80)
@@ -462,7 +467,23 @@ struct Workspace: View {
         .disabled(s.store == nil)
         .help(area.navigationTitle)
       }
-      Spacer()
+      if !s.sidebarPlugins.isEmpty {
+        Rectangle().fill(Color.white.opacity(0.12)).frame(width: 28, height: 1).padding(.vertical, 4)
+        ScrollView {
+          VStack(spacing: 6) {
+            ForEach(s.sidebarPlugins) { plugin in
+              Button { s.openSidebarPlugin(plugin) } label: {
+                RailNavItem(title: plugin.sidebarLabel, icon: plugin.sidebarIcon,
+                  active: s.workbenches.contains { $0.id == s.activeWorkbenchID && $0.card.plugin.id == plugin.id },
+                  indicatorNamespace: railNamespace)
+              }
+              .disabled(s.store == nil)
+              .help(plugin.sidebarLabel)
+            }
+          }
+        }.scrollIndicators(.hidden)
+      }
+      Spacer(minLength: 0)
       Button {
         s.openSettings(s.profile == nil ? .models : .general)
       } label: {

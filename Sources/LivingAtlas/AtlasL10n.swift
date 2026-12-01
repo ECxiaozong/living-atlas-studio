@@ -132,6 +132,10 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0266Headline = tr("changelog.0.26.6.headline")
+    static let v0266Workbench = tr("changelog.0.26.6.workbench")
+    static let v0266KeepAlive = tr("changelog.0.26.6.keepAlive")
+    static let v0266CLI = tr("changelog.0.26.6.cli")
     static let v0265Headline = tr("changelog.0.26.5.headline")
     static let v0265Pupu = tr("changelog.0.26.5.pupu")
     static let v0265Trackpad = tr("changelog.0.26.5.trackpad")
@@ -208,6 +212,9 @@ enum AtlasL10n {
     static func installNamed(_ name: String) -> String { tr("plugins.installNamed", name) }
     static func uninstallTitle(_ name: String) -> String { tr("plugins.uninstallTitle", name) }
     static func commandPrefix(_ a: String) -> String { tr("plugins.commandPrefix", a) }
+    static let workbench = tr("plugins.workbench")
+    static let returnToBoard = tr("plugins.returnToBoard")
+    static func thumbnailsSaved(_ count: Int) -> String { tr("plugins.thumbnailsSaved", count) }
     static let widgetOpen = tr("plugins.widgetOpen")
     static let widgetPlay = tr("plugins.widgetPlay")
     static let widgetEdit = tr("plugins.widgetEdit")

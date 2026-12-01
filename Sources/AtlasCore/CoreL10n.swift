@@ -90,6 +90,9 @@ public enum CoreL10n {
     static func doctorLocalFile(_ path: String) -> String { tr("plugins.doctorLocalFile", path) }
     static let doctorAssets = tr("plugins.doctorAssets")
     static func doctorLoopback(_ url: String) -> String { tr("plugins.doctorLoopback", url) }
+    static let doctorSidebarMode = tr("plugins.doctorSidebarMode")
+    static let doctorSidebarAppearance = tr("plugins.doctorSidebarAppearance")
+    public static let sidebarUnsupported = tr("plugins.sidebarUnsupported")
     static func doctorInlineSize(_ size: String) -> String { tr("plugins.doctorInlineSize", size) }
     static func runFailed(_ code: Int) -> String { tr("plugins.runFailed", code) }
   }

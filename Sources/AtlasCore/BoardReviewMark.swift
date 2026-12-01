@@ -55,8 +55,12 @@ extension AtlasStore {
     try canvasDatabase.read { try Self.boardWidgetReviewMarks($0, entry: entry) }
   }
 
-  public func resolveBoardWidgetReviewMark(entry: MapEntry, id: String, resolution: String?) throws {
+  public func resolveBoardWidgetReviewMark(entry: MapEntry, id: String, resolution: String?,
+                                         matching expected: BoardWidgetDescriptor? = nil) throws {
     try canvasDatabase.write { db in
+      if let expected, try Self.boardWidgetDescriptor(db, entry: entry)?.hasSameBinding(as: expected) != true {
+        throw AtlasStoreError.invalid(CoreL10n.Boards.widgetUnavailable)
+      }
       guard let mark = try Self.boardWidgetReviewMarks(db, entry: entry).first(where: { $0.id == id }) else {
         throw AtlasStoreError.invalid(CoreL10n.Errors.疑问对应的卡片或分组已移除)
       }

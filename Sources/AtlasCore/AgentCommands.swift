@@ -37,7 +37,7 @@ extension AtlasAgentService {
       "board.sync": ["board", "relayout", "markdown", "structure", "images", "apply", "focus"],
       "board.marks": ["board", "unresolved", "kind", "offset", "limit", "canvas"],
       "board.mark-resolve": ["id", "resolution"],
-      AgentWidgetOpen.method: ["card", "mode", "canvas"],
+      AgentWidgetOpen.method: ["card", "plugin", "presentation", "mode", "canvas"],
       "board.submit": ["source", "version", "board", "structure"],
       "batch.diff": ["id", "offset", "limit"],
       "batch.apply": ["id"], "batch.rollback": ["id"],
@@ -711,29 +711,45 @@ extension AtlasAgentService {
   }
 
   private func openWidget(_ request: AgentWidgetOpen, store: AtlasStore, grant: AtlasAgentGrant) throws -> AgentValue {
-    let canvasID = request.canvas ?? store.canvasID
+    let canvasID = try request.canvas ?? (request.presentation == .workspace ? store.activeCanvasID() : store.canvasID)
     guard try store.canvasViews().contains(where: { $0.id == canvasID }) else { throw AgentFault.invalid }
     let canvas = store.canvas(canvasID)
-    let card = try canvas.canvasDatabase.read { db in
+    let card = try canvas.canvasDatabase.read { db -> BoardWidgetPlacement? in
       let scope = try allowedScope(store: canvas, db: db, grant: grant)
-      let visible = try AtlasStore.boardWidgets(db).filter { scope.placements.contains($0.entry.id) }
-      return BoardWidgetPlacement.matching(request.card, in: visible)
+      guard let query = request.card else {
+        guard let id = request.plugin else { throw AgentFault.invalid }
+        return try canvas.workbenchBinding(db, pluginID: id, permitted: scope.placements)
+      }
+      let cards = try request.presentation == .workspace && request.canvas == nil
+        ? AtlasStore.workspaceWidgets(db) : AtlasStore.boardWidgets(db)
+      let visible = cards.filter { scope.placements.contains($0.entry.id) &&
+        (request.plugin == nil || $0.descriptor.pluginID == request.plugin) }
+      return BoardWidgetPlacement.matching(query, in: visible)
     }
-    guard let card else { throw AgentFault("WIDGET_CARD_NOT_FOUND", CoreL10n.Boards.widgetCardNotFound) }
-    let plugin = card.descriptor.pluginID
-    guard LocalPluginRegistry.widget(id: plugin, in: pluginDirectory) != nil else {
+    guard request.card == nil || card != nil else {
+      throw AgentFault("WIDGET_CARD_NOT_FOUND", CoreL10n.Boards.widgetCardNotFound)
+    }
+    guard let plugin = card?.descriptor.pluginID ?? request.plugin else { throw AgentFault.invalid }
+    guard let installed = LocalPluginRegistry.widget(id: plugin, in: pluginDirectory) else {
       throw AgentFault("WIDGET_NOT_INSTALLED", CoreL10n.Boards.widgetNotInstalled(plugin))
+    }
+    if request.presentation == .workspace && !installed.isSidebarWorkbenchPlugin {
+      throw AgentFault("INVALID_REQUEST", CoreL10n.Plugins.sidebarUnsupported)
     }
     guard widgetIsEnabled(plugin) else {
       throw AgentFault("WIDGET_DISABLED", CoreL10n.Boards.widgetDisabled(plugin))
     }
     let mode = request.mode?.rawValue
+    let target = canvas.canvas(card?.canvasID ?? canvasID)
+    let presentation = request.presentation.rawValue
     DispatchQueue.main.async {
-      NotificationCenter.default.post(name: .atlasWidgetOpenRequested, object: canvas,
-        userInfo: ["card": card.entry.id, "mode": mode as Any])
+      var info = ["plugin": plugin, "presentation": presentation]
+      info["mode"] = mode
+      info["card"] = card?.entry.id
+      NotificationCenter.default.post(name: .atlasWidgetOpenRequested, object: target, userInfo: info)
     }
-    return .object(["card_id": .string(card.entry.id), "canvas_id": .string(canvasID),
-      "plugin_id": .string(plugin), "mode": mode.map(AgentValue.string) ?? .null])
+    return .object(["card_id": card.map { .string($0.entry.id) } ?? .null, "canvas_id": .string(target.canvasID),
+      "plugin_id": .string(plugin), "mode": mode.map(AgentValue.string) ?? .null, "presentation": .string(presentation)])
   }
 
   private func mutate(

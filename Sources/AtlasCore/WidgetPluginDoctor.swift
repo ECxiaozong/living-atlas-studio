@@ -72,6 +72,19 @@ public struct WidgetPluginDoctor: Encodable, Sendable {
       let valid = LocalWidgetPluginSpec.developmentURL(url) != nil
       record("widget.devUrl", valid, valid ? url : CoreL10n.Plugins.doctorLoopback(url))
     }
+    if let sidebar = widget.sidebar {
+      if let mode = sidebar.defaultMode?.trimmingCharacters(in: .whitespacesAndNewlines), !mode.isEmpty {
+        record("widget.sidebar.defaultMode", ["play", "edit"].contains(mode), CoreL10n.Plugins.doctorSidebarMode)
+      }
+      for (field, raw) in [("label", sidebar.label), ("icon", sidebar.icon)] {
+        guard let raw else { continue }
+        let healthy = !raw.isEmpty && !raw.contains(where: \.isNewline) &&
+          (field == "label" ? !raw.trimmingCharacters(in: .whitespaces).isEmpty :
+            raw.wholeMatch(of: #/[a-zA-Z0-9]+(?:[.][a-zA-Z0-9]+)*/#) != nil)
+        checks.append(.init(name: "widget.sidebar." + field, status: healthy ? .pass : .warn,
+          detail: healthy ? raw : CoreL10n.Plugins.doctorSidebarAppearance))
+      }
+    }
     if let inline = widget.inline {
       for (name, number) in [("minWidth", inline.minWidth), ("minHeight", inline.minHeight)] {
         if let number {

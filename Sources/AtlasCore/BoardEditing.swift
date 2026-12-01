@@ -185,53 +185,71 @@ extension AtlasStore {
 
   public func updateBoardWidgetResults(_ results: [(entry: MapEntry, thumbnailData: Data?,
                                                     updatedParams: [String: String]?, matching: BoardWidgetDescriptor?)]) throws {
-    let prepared = try results.compactMap { result -> (MapEntry, BoardImage?, StagedAsset?, [String: String]?, BoardWidgetDescriptor?)? in
-      guard result.thumbnailData != nil || result.updatedParams?.isEmpty == false else { return nil }
-      let image = try result.thumbnailData.map { try BoardImage.decode($0) }
-      let asset = try image.map { try stageAsset($0.bytes, mime: $0.mime) }
-      return (result.entry, image, asset, result.updatedParams, result.matching)
+    try updateWorkspaceWidgetResults([canvasID: results])
+  }
+
+  public typealias WidgetResult = (entry: MapEntry, thumbnailData: Data?, updatedParams: [String: String]?, matching: BoardWidgetDescriptor?)
+  private typealias PreparedWidgetResult = (MapEntry, BoardImage?, StagedAsset?, [String: String]?, BoardWidgetDescriptor?)
+
+  public func updateWorkspaceWidgetResults(_ groups: [String: [WidgetResult]]) throws {
+    let prepared = try groups.mapValues { results in
+      try results.compactMap { result -> PreparedWidgetResult? in
+        guard result.thumbnailData != nil || result.updatedParams?.isEmpty == false else { return nil }
+        let image = try result.thumbnailData.map { try BoardImage.decode($0) }
+        let asset = try image.map { try stageAsset($0.bytes, mime: $0.mime) }
+        return (result.entry, image, asset, result.updatedParams, result.matching)
+      }
     }
-    guard !prepared.isEmpty else { return }
+    guard prepared.values.contains(where: { !$0.isEmpty }) else { return }
     try canvasDatabase.write { db in
-      var edits: [RegionEdit] = []
-      var resized = Set<String>()
-      var versioned = Set<String>()
-      for (entry, image, asset, updatedParams, expected) in prepared {
-        let placement = try Self.placementState(db, entry.id)
-        guard placement["content_id"] as? String == entry.target,
-          let raw = placement["reader_state_json"] as? String,
-          var meta = try? JSONDecoder().decode(BoardPlacement.self, from: Data(raw.utf8)),
-          let card = try Self.boardCards(db, target: entry.target)[entry.target],
-          let descriptor = BoardWidgetDescriptor.extract(from: card.body).descriptor,
-          expected.map({ descriptor == $0 }) ?? true else {
-          throw AtlasStoreError.invalid(CoreL10n.Boards.widgetUnavailable)
-        }
-        let body = updatedParams.map { BoardWidgetDescriptor.updating(markdown: card.body, params: $0) } ?? card.body
-        guard body.utf8.count <= 1_048_576 else { throw AtlasStoreError.invalid(CoreL10n.Boards.widgetParamsTooLarge) }
-        let previous = meta.imageAsset
-        if let asset, let image {
-          try asset.register(db)
-          meta.imageAsset = asset.hash
-          meta.aspect = image.aspect
-        }
-        guard body != card.body || meta.imageAsset != previous else { continue }
-        meta.pinnedByUser = true
-        meta.layoutPinOnly = nil
-        var fields: Fields = ["reader_state_json": try Self.mergedBoardState(raw, meta)]
-        if previous == nil, meta.imageAsset != nil, meta.presentation != .imageCard, let height = placement["height"] as? Double {
-          fields["height"] = height + 112
-          resized.insert(entry.id)
-        }
-        if versioned.insert(entry.target).inserted {
-          edits.append(try Self.boardContentEdit(db, id: entry.target, title: card.title, body: body,
-            ocr: meta.imageAsset == previous ? card.ocr : nil, imageAsset: meta.imageAsset, preserveOrigins: true))
-        }
-        edits.append(try .patch(db, .placement, entry.id, fields))
+      // A content node can have placements on several canvases. Update the bound card's
+      // params last so sibling previews are checked against the descriptor they were sent.
+      let siblings = prepared.keys.filter { $0 != canvasID }.sorted()
+      for id in siblings + [canvasID] {
+        try CanvasScope.$id.withValue(id) { try applyWidgetResults(prepared[id] ?? [], db: db) }
       }
-      guard !edits.isEmpty else { return }
-      try saveRegionBatch(db, edits, title: CoreL10n.Boards.widgetSave) {
-        try Self.canvasNudge(db, cards: resized)
+    }
+  }
+
+  private func applyWidgetResults(_ prepared: [PreparedWidgetResult], db: Database) throws {
+    var edits: [RegionEdit] = []
+    var resized = Set<String>()
+    var versioned = Set<String>()
+    for (entry, image, asset, updatedParams, expected) in prepared {
+      let placement = try Self.placementState(db, entry.id)
+      guard placement["content_id"] as? String == entry.target,
+        let raw = placement["reader_state_json"] as? String,
+        var meta = try? JSONDecoder().decode(BoardPlacement.self, from: Data(raw.utf8)),
+        let card = try Self.boardCards(db, target: entry.target)[entry.target],
+        let descriptor = BoardWidgetDescriptor.extract(from: card.body).descriptor,
+        expected.map({ descriptor == $0 }) ?? true else {
+        throw AtlasStoreError.invalid(CoreL10n.Boards.widgetUnavailable)
       }
+      let body = updatedParams.map { BoardWidgetDescriptor.updating(markdown: card.body, params: $0) } ?? card.body
+      guard body.utf8.count <= 1_048_576 else { throw AtlasStoreError.invalid(CoreL10n.Boards.widgetParamsTooLarge) }
+      let previous = meta.imageAsset
+      if let asset, let image {
+        try asset.register(db)
+        meta.imageAsset = asset.hash
+        meta.aspect = image.aspect
+      }
+      guard body != card.body || meta.imageAsset != previous else { continue }
+      meta.pinnedByUser = true
+      meta.layoutPinOnly = nil
+      var fields: Fields = ["reader_state_json": try Self.mergedBoardState(raw, meta)]
+      if previous == nil, meta.imageAsset != nil, meta.presentation != .imageCard, let height = placement["height"] as? Double {
+        fields["height"] = height + 112
+        resized.insert(entry.id)
+      }
+      if versioned.insert(entry.target).inserted {
+        edits.append(try Self.boardContentEdit(db, id: entry.target, title: card.title, body: body,
+          ocr: meta.imageAsset == previous ? card.ocr : nil, imageAsset: meta.imageAsset, preserveOrigins: true))
+      }
+      edits.append(try .patch(db, .placement, entry.id, fields))
+    }
+    guard !edits.isEmpty else { return }
+    try saveRegionBatch(db, edits, title: CoreL10n.Boards.widgetSave) {
+      try Self.canvasNudge(db, cards: resized)
     }
   }
 

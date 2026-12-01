@@ -328,7 +328,9 @@ extension MapOverview {
       MeetingReviewPanel(marks: filteredReviewMarks, count: wholeLibraryReview ? libraryMarks.filter { !$0.resolved }.count : unresolvedReviewCount, filter: $reviewFilter,
         wholeLibrary: s.canvasViews.count > 1 ? $wholeLibraryReview : nil,
         active: reviewedMark, height: max(110, min(430, pane.height - 174)),
-        choose: locateReviewMark, step: stepReview, copy: copyMeetingMinutes,
+        choose: { mark in
+          if let open = widgetReviewAction(mark) { open() } else { locateReviewMark(mark) }
+        }, step: stepReview, copy: copyMeetingMinutes,
         export: exportMeetingMinutes, close: closeMeetingReview, widgetLocation: widgetReviewAction)
         .padding(.top, 12).padding(.trailing, 12).padding(.bottom, 52)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -409,7 +411,10 @@ extension MapOverview {
         let box = camera.distant ? overviewRect(entry) : frame(entry).offsetBy(
           dx: previewOffset(entry).width, dy: previewOffset(entry).height)
         if !marks.isEmpty && box.intersects(viewport) {
-          BoardReviewBadge(marks: marks) { openReviewBubble(entry.id, mode: .list) }
+          BoardReviewBadge(marks: marks) {
+            if marks.count == 1, let mark = marks.first, let open = widgetReviewAction(mark) { open() }
+            else { openReviewBubble(entry.id, mode: .list) }
+          }
             .accessibilityIdentifier("board.review.badge." + entry.id)
             .position(x: box.maxX - 10, y: max(10, box.minY - 4))
         }

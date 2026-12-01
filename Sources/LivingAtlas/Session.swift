@@ -39,6 +39,7 @@ final class Session: ObservableObject {
   let canvasQuestionBuffer = CanvasQuestionBuffer()
   let updater: AppUpdateController
   enum Area: String, CaseIterable {
+    case workbench
     case overview = "全图"
     case graph = "图谱"
     case library = "资料"
@@ -47,6 +48,7 @@ final class Session: ObservableObject {
 
     var navigationTitle: String {
       switch self {
+      case .workbench: return AtlasL10n.Plugins.workbench
       case .overview: return AtlasL10n.Navigation.画布
       case .graph: return AtlasL10n.Navigation.问答
       case .library: return AtlasL10n.Navigation.资料库
@@ -74,11 +76,12 @@ final class Session: ObservableObject {
   }
   private var restoring = false
   private var hasUnsavedDraft = false
+  private var nativeArea: Area { area == .workbench ? .overview : area }
   private func persistDesktop() {
     guard !restoring, let store else { return }
     do {
       let state = DesktopView(
-        area: area.rawValue, run: selected, documentVersion: shownPDF?.versionID,
+        area: nativeArea.rawValue, run: selected, documentVersion: shownPDF?.versionID,
         highlight: highlight, returnToQuestion: returnToQuestion, pane: readingPane.rawValue,
         questionReturn: questionReturn)
       try store.saveViewState(state, key: "desktop")
@@ -182,9 +185,26 @@ final class Session: ObservableObject {
   @Published var assistantSelectedEntrances = Set<String>()
   var assistantVisibleRuns: [String: String] = [:]
   var assistantNote: (id: String?, version: String?) = (nil, nil)
-  @Published var area: Area = .graph { didSet { persistDesktop() } }
+  @Published var sidebarPlugins: [LocalPlugin] = []
+  @Published var workbenches: [PluginWorkbench] = []
+  @Published var activeWorkbenchID: UUID?
+  @Published var workbenchHighlight: String?
+  @Published var area: Area = .graph {
+    didSet {
+      if oldValue == .workbench && area != .workbench {
+        workbenches.removeAll { !$0.card.plugin.sidebarKeepAlive }
+        activeWorkbenchID = nil
+      }
+      persistDesktop()
+    }
+  }
   @Published var store: AtlasStore? {
     didSet {
+      if let oldValue, !oldValue.sharesWorkspace(with: store) {
+        workbenches.removeAll()
+        workbenchHighlight = nil
+        if area == .workbench { area = .overview }
+      }
       guard let oldValue, oldValue.canvasID != store?.canvasID || !oldValue.sharesWorkspace(with: store) else { return }
       let key = ConversationKey(directory: oldValue.directory, workspace: oldValue.workspaceID, canvas: oldValue.canvasID)
       conversations[key]?.reset()
@@ -355,7 +375,7 @@ final class Session: ObservableObject {
     saveDraft(draft, anchor: nil)
     selected = nil
     questionReturn = nil
-    if area != .graph { focusedReadingOrigin = area }
+    if area != .graph { focusedReadingOrigin = nativeArea }
     area = .graph
     readingPane = .task
     returnToQuestion = false
@@ -375,7 +395,7 @@ final class Session: ObservableObject {
     returnToQuestion = false
     // A text selection binds this question, without moving or reloading the reader.
     if highlight != selection { highlight = nil }
-    if area != .graph { focusedReadingOrigin = area }
+    if area != .graph { focusedReadingOrigin = nativeArea }
     area = .graph
     readingPane = .task
     composerFocus = UUID()
@@ -434,7 +454,7 @@ final class Session: ObservableObject {
     selected = nil
     questionReturn = nil
     returnToQuestion = false
-    if area != .graph { focusedReadingOrigin = area }
+    if area != .graph { focusedReadingOrigin = nativeArea }
     area = .graph
     readingPane = .task
     composerFocus = UUID()
@@ -840,7 +860,7 @@ final class Session: ObservableObject {
         sourceFocusRequest = nil
       }
     }
-    if area != .graph { focusedReadingOrigin = area }
+    if area != .graph { focusedReadingOrigin = nativeArea }
     area = .graph
     readingPane = .task
   }
@@ -861,7 +881,7 @@ final class Session: ObservableObject {
         try store.readViewState(PDFReadingPlace.self, key: "pdf." + $0.versionID)
       }
       questionReturn = QuestionReturn(
-        area: area.rawValue, run: selected, documentVersion: shownPDF?.versionID, place: place,
+        area: nativeArea.rawValue, run: selected, documentVersion: shownPDF?.versionID, place: place,
         highlight: highlight)
     }
   }

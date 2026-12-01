@@ -31,6 +31,23 @@ public struct LocalWidgetInlineSpec: Codable, Equatable, Sendable {
   }
 }
 
+public struct LocalWidgetSidebarSpec: Codable, Equatable, Sendable {
+  public let supported: Bool
+  public let label: String?
+  public let icon: String?
+  public let defaultMode: String?
+  public let keepAlive: Bool?
+
+  public init(supported: Bool, label: String? = nil, icon: String? = nil,
+              defaultMode: String? = nil, keepAlive: Bool? = nil) {
+    self.supported = supported
+    self.label = label
+    self.icon = icon
+    self.defaultMode = defaultMode
+    self.keepAlive = keepAlive
+  }
+}
+
 public struct LocalWidgetPluginSpec: Codable, Equatable, Sendable {
   public let entry: String
   public var actionLabel: String? = nil
@@ -38,10 +55,13 @@ public struct LocalWidgetPluginSpec: Codable, Equatable, Sendable {
   public var allowFileBridge: Bool? = nil
   public var defaultWidth: Int? = nil
   public var defaultHeight: Int? = nil
+  public let sidebar: LocalWidgetSidebarSpec?
   public let inline: LocalWidgetInlineSpec?
 
   public init(entry: String, actionLabel: String? = nil, devUrl: String? = nil, allowFileBridge: Bool? = nil,
-              defaultWidth: Int? = nil, defaultHeight: Int? = nil, inline: LocalWidgetInlineSpec? = nil) {
+              defaultWidth: Int? = nil, defaultHeight: Int? = nil, inline: LocalWidgetInlineSpec? = nil,
+              sidebar: LocalWidgetSidebarSpec? = nil) {
+    self.sidebar = sidebar
     self.entry = entry
     self.actionLabel = actionLabel
     self.devUrl = devUrl
@@ -80,6 +100,17 @@ public struct LocalPlugin: Identifiable, Equatable, Sendable {
   public var widget: LocalWidgetPluginSpec? { manifest.widget }
   public var isCommandPlugin: Bool { executable != nil }
   public var isWidgetPlugin: Bool { widget != nil && widgetEntry != nil }
+
+  public var isSidebarWorkbenchPlugin: Bool { isWidgetPlugin && widget?.sidebar?.supported == true }
+  public var sidebarLabel: String { sidebarValue(widget?.sidebar?.label) ?? name }
+  public var sidebarIcon: String { sidebarValue(widget?.sidebar?.icon) ?? icon }
+  public var sidebarDefaultMode: String { sidebarValue(widget?.sidebar?.defaultMode) ?? "edit" }
+  public var sidebarKeepAlive: Bool { widget?.sidebar?.keepAlive ?? true }
+
+  private func sidebarValue(_ raw: String?) -> String? {
+    guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+    return value
+  }
 
   public var widgetSnippet: String {
     guard isWidgetPlugin, let widget else { return "" }

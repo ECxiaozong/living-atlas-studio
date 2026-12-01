@@ -1,3 +1,7 @@
+"changelog.0.26.6.headline" = "插件左侧常驻全屏工作台与 atlas-widget-v1 完整协议定稿";
+"changelog.0.26.6.workbench" = "支持插件通过 manifest.json 的 widget.sidebar 声明左侧深蓝导航栏常驻按钮，点击即在主内容区全屏打开插件工作台（presentation: workspace）。";
+"changelog.0.26.6.keepAlive" = "支持 keepAlive 保活秒切（画板与工作台切换不销毁状态、切回画板自动释放键盘焦点），自动绑定当前画板工程文件并与画板缩略图、批注坐标跳转实时互通。";
+"changelog.0.26.6.cli" = "atlas widget open 与 MCP open_widget 新增 --plugin 与 --presentation workspace 参数，同步更新 atlas widget spec、doctor 与内置开发文档。";
 "changelog.0.26.5.headline" = "噗噗真 Agent 与高命中缓存、触控板悬停缩放与全格式打包导出";
 "changelog.0.26.5.pupu" = "噗噗升级为按需查数真 Agent：采用冻结骨架目录 + 增量追加前缀显著提升提示词缓存命中率，支持按需读长卡全文、跨画板搜索与查看批注和红字贴纸，并在侧栏展示可折叠查阅步骤与缓存命中率。";
 "changelog.0.26.5.trackpad" = "修复鼠标指针悬停在卡片、长表格或分组上时，触控板双指捏合缩放与双指平移无响应的问题。";
@@ -1642,3 +1646,6 @@
 "collaborator.previewEdits" = "准备修改提案";
 "collaborator.toolFailed" = "未能完成查阅";
 "collaborator.annotations" = "%ld 条批注 · %ld 条贴纸";
+"plugins.workbench" = "工作台";
+"plugins.returnToBoard" = "返回画板";
+"plugins.thumbnailsSaved" = "已保存并同步刷新 %ld 张卡片缩略图";

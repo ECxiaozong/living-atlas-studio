@@ -688,7 +688,7 @@
 "cli.layoutHelp" = "auto 按标题顺序整理并保留手动锁定的分组。all 解除分组锁定并整理全部分组。同步时还可选 keep，尽量保留位置并推开相邻分组。";
 "cli.moveHelp" = "按画板坐标（点）移动分组及其中的卡片，同时锁定分组。用返回的 batch_id 可撤回本次更改。";
 "cli.snapshotHelp" = "保存画板 PNG。可用 --region 或 --card 指定一个分组或卡片。全景默认宽 3200 像素，局部默认宽 1600 像素，--width 可指定 64 至 8192 像素。";
-"cli.openWidgetHelp" = "按卡片 ID、插件参数 room 或 key、卡片标题查找并打开交互插件。可指定试玩或编辑模式。";
+"cli.openWidgetHelp" = "按卡片 ID、插件参数 room 或 key、卡片标题查找并打开交互插件。可指定试玩或编辑模式，或按插件 ID 打开侧边栏工作台。";
 "cli.warningHelp" = "regions 给出分组边界与锁定状态。layout_warnings 为空数组表示布局正常，有告警时可查看间距、空洞与阅读顺序。";
 "craft.align" = "对齐与分布";
 "craft.duplicate" = "原地复制";
@@ -735,3 +735,6 @@
 "boards.snapshotCardNotFound" = "当前画板找不到卡片「%@」。";
 "boards.editStatus" = "更改状态标签";
 "collaborator.toolLimit" = "已达到本轮查阅次数，请缩小问题范围后继续。";
+"plugins.doctorSidebarMode" = "工作台默认模式可选 play 或 edit";
+"plugins.doctorSidebarAppearance" = "请使用单行名称和有效的 SF Symbol 图标名";
+"plugins.sidebarUnsupported" = "此插件未声明侧边栏工作台能力（widget.sidebar.supported）";

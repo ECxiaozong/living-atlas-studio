@@ -122,16 +122,28 @@ public struct AgentCredential: Codable, Sendable {
 public struct AgentWidgetOpen: Sendable {
   public enum Mode: String, Sendable { case play, edit }
   public static let method = "widget.open"
-  public let card: String
+  public enum Presentation: String, Sendable { case sheet, workspace }
+  public let presentation: Presentation
+  public let plugin: String?
+  public let card: String?
   public let mode: Mode?
   public let canvas: String?
 
   public init(params: [String: AgentValue]) throws {
-    guard Set(params.keys).isSubset(of: ["card", "mode", "canvas"]),
-      let card = params["card"]?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !card.isEmpty,
+    func query(_ key: String) throws -> String? {
+      guard let raw = params[key] else { return nil }
+      guard let text = raw.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { throw AgentFault.invalid }
+      return text
+    }
+    let card = try query("card")
+    plugin = try query("plugin")
+    guard let presentation = Presentation(rawValue: try query("presentation") ?? (card == nil ? "workspace" : "sheet")),
+      card != nil || (plugin != nil && presentation == .workspace),
+      Set(params.keys).isSubset(of: ["card", "plugin", "presentation", "mode", "canvas"]),
       params["canvas"] == nil || params["canvas"]?.text?.isEmpty == false else { throw AgentFault.invalid }
     let mode = params["mode"]?.text.flatMap(Mode.init(rawValue:))
     guard params["mode"] == nil || mode != nil else { throw AgentFault.invalid }
+    self.presentation = presentation
     self.card = card
     self.mode = mode
     self.canvas = params["canvas"]?.text

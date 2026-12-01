@@ -346,13 +346,16 @@ struct PluginWidgetFoundationTests {
     let manifest = try #require(root["manifestSchema"]?.fields?["fields"]?.fields)
     #expect(manifest["id"]?.fields?["required"] == .bool(true))
     #expect(manifest["widget"]?.fields?["fields"]?.fields?["inline"]?.fields?["required"] == .bool(false))
+    #expect(manifest["widget"]?.fields?["fields"]?.fields?["sidebar"]?.fields?["required"] == .bool(false))
+    #expect(root["openWorkspace"]?.text == "atlas widget open --plugin <id> --presentation workspace")
     #expect(root["cardSyntax"]?.fields?["example"]?.text?.contains("```atlas-widget") == true)
     let host = try #require(root["hostToWidget"]?.fields)
     let widget = try #require(root["widgetToHost"]?.fields)
-    #expect(Set(host.keys) == ["init", "saved", "markResolved", "markCreated", "focusTarget"])
+    #expect(Set(host.keys) == ["init", "contextChanged", "saved", "markResolved", "markCreated", "focusTarget"])
     #expect(Set(widget.keys) == ["ready", "save", "resolveMark", "createMark", "focusTarget", "roomChanged", "notify"])
     let initialize = try #require(host["init"]?.fields?["fields"]?.fields)
     #expect(Set(initialize.keys).isSuperset(of: ["presentation", "theme", "hostTheme", "params", "file", "marks"]))
+    #expect(initialize["presentation"]?.fields?["enum"] == .list(["inline", "sheet", "workspace"].map(AgentValue.string)))
     #expect(initialize["marks"]?.fields?["items"]?.fields?["fields"]?.fields?["anchor"]?.fields?["required"] == .bool(false))
     let save = try #require(widget["save"]?.fields?["fields"]?.fields)
     #expect(Set(save.keys).isSuperset(of: ["content", "thumbnailDataUrl", "thumbnailsByKey", "thumbnailsByRoom", "params"]))
@@ -573,8 +576,8 @@ struct PluginWidgetFoundationTests {
     let tool = try #require(tools.first { $0["name"] as? String == "open_widget" })
     let schema = try #require(tool["inputSchema"] as? [String: Any])
     let properties = try #require(schema["properties"] as? [String: Any])
-    #expect(Set(properties.keys) == ["card", "mode", "workspace_id", "canvas_id"])
-    #expect(schema["required"] as? [String] == ["card"])
+    #expect(Set(properties.keys) == ["card", "plugin", "presentation", "mode", "workspace_id", "canvas_id"])
+    #expect(schema["required"] == nil)
     LocalPluginRegistry.setEnabled(false, pluginID: plugin.id, defaults: fixture.defaults)
     _ = try fixture.dispatch(AgentWidgetOpen.method, request, error: "WIDGET_DISABLED")
     try LocalPluginRegistry.uninstall(plugin)
@@ -1040,5 +1043,329 @@ struct PluginWidgetFoundationTests {
     #expect(sketches.count == 1)
     #expect(sketches[0].fields?["text"]?.text == "我要橘子🍊")
     #expect(sketches[0].fields?["target_card_id"]?.text == card.id)
+  }
+}
+
+extension PluginWidgetFoundationTests {
+  private func sidebarPlugin(_ fixture: AgentFixture, spec: LocalWidgetSidebarSpec = .init(supported: true),
+                             schemaVersion: Int = 2) throws -> LocalPlugin {
+    let folder = try makePluginFolder(in: fixture.root)
+    let manifest = folder.appendingPathComponent("manifest.json")
+    var model = try JSONDecoder().decode(LocalPluginManifest.self, from: Data(contentsOf: manifest))
+    model.schemaVersion = schemaVersion
+    model.widget = .init(entry: "index.html", allowFileBridge: true, sidebar: spec)
+    try JSONEncoder().encode(model).write(to: manifest)
+    return try LocalPluginRegistry.installFromFolder(folder, link: true, in: fixture.plugins)
+  }
+
+  private func sidebarSession(_ f: AgentFixture) -> Session {
+    let session = Session(defaults: f.defaults, agentAccess: f.service)
+    session.store = f.store
+    session.area = .overview
+    session.refreshSidebarPlugins(in: f.plugins)
+    return session
+  }
+
+  private func room(_ room: String, plugin: LocalPlugin, store: AtlasStore, file: String = "scene.json") throws -> MapEntry {
+    try store.addBoardNote(at: .zero, body: "```atlas-widget\nplugin: \(plugin.id)\nfile: \(file)\nroom: \(room)\n```")
+  }
+
+  @Test func sidebarManifestDoctorAndTransientLifetime() throws {
+    let f = try AgentFixture()
+    defer { f.close() }
+    let custom = LocalWidgetSidebarSpec(supported: true, label: "场景", icon: "map.fill", defaultMode: "play", keepAlive: false)
+    let plugin = try sidebarPlugin(f, spec: custom, schemaVersion: 1)
+    #expect(plugin.isSidebarWorkbenchPlugin && plugin.widget?.sidebar == custom)
+    #expect(plugin.sidebarLabel == "场景" && plugin.sidebarIcon == "map.fill")
+    #expect(plugin.sidebarDefaultMode == "play" && !plugin.sidebarKeepAlive)
+    #expect(WidgetPluginDoctor.inspect(pluginID: plugin.id, in: f.plugins).ok)
+    let s = sidebarSession(f)
+    #expect(s.sidebarPlugins == [plugin] && s.workbenches.isEmpty)
+    s.openSidebarPlugin(plugin)
+    let first = try #require(s.workbenches.first)
+    s.area = .history
+    #expect(s.workbenches.isEmpty && s.activeWorkbenchID == nil)
+    s.openSidebarPlugin(plugin)
+    #expect(s.activeWorkbenchID != first.id)
+    var model = plugin.manifest
+    model.widget = .init(entry: "index.html", sidebar: .init(supported: true, label: " ", icon: "bad icon", defaultMode: "browse"))
+    try JSONEncoder().encode(model).write(to: plugin.directory.appendingPathComponent("manifest.json"))
+    let report = WidgetPluginDoctor.inspect(pluginID: plugin.id, in: f.plugins)
+    #expect(!report.ok && report.checks.contains { $0.name == "widget.sidebar.defaultMode" && $0.status == .fail })
+    #expect(Set(report.checks.filter { $0.status == .warn }.map(\.name)) == ["widget.sidebar.label", "widget.sidebar.icon"])
+    try LocalPluginRegistry.uninstall(plugin)
+    s.refreshSidebarPlugins(in: f.plugins)
+    #expect(s.sidebarPlugins.isEmpty && s.workbenches.isEmpty && s.area == .overview)
+  }
+
+  @Test func sidebarBindingEmptyProjectAndLinkedCanvasTransactions() throws {
+    let f = try AgentFixture()
+    defer { f.close() }
+    let plugin = try sidebarPlugin(f)
+    #expect(plugin.sidebarDefaultMode == "edit" && plugin.sidebarKeepAlive)
+    #expect(plugin.sidebarLabel == plugin.name && plugin.sidebarIcon == plugin.icon)
+    let s = sidebarSession(f)
+    let url = try #require(AtlasPluginSchemeHandler.entryURL(plugin))
+    func open() throws -> PluginWidgetBridge {
+      s.openSidebarPlugin(plugin)
+      let mounted = try #require(s.workbenches.first)
+      return PluginWidgetBridge(card: mounted.card, store: mounted.store, url: url, presentation: .workspace) { _ in }
+    }
+    let empty = try open().initPayload()
+    #expect(empty["cardId"] as? String == "" && empty["file"] == nil)
+    #expect(empty["params"] as? [String: String] == ["mode": "edit"])
+    let secondary = f.store.canvas(try f.store.createCanvasView(title: "其他画板").id)
+    let distant = try room("beta", plugin: plugin, store: secondary)
+    #expect(try open().card.id == distant.id)
+    let primary = try room("alpha", plugin: plugin, store: f.store)
+    let sibling = try room("beta", plugin: plugin, store: f.store)
+    let otherFile = try room("beta", plugin: plugin, store: f.store, file: "other.json")
+    let old = try secondary.addBoardReviewMark(targetID: distant.id, note: "旧记录")
+    _ = try secondary.resolveBoardReviewMark(old)
+    let pending = try f.store.addBoardReviewMark(targetID: sibling.id, note: "新记录")
+    _ = try f.store.addBoardReviewMark(targetID: otherFile.id, note: "另一份工程")
+    let bridge = try open()
+    let payload = try bridge.initPayload()
+    #expect(payload["cardId"] as? String == primary.id)
+    #expect(payload["presentation"] as? String == "workspace")
+    let marks = try #require(payload["marks"] as? [[String: Any]])
+    #expect(Set(marks.compactMap { $0["id"] as? String }) == [old.id, pending.id])
+    #expect(marks.first { $0["id"] as? String == old.id }?["resolved"] as? Bool == true)
+    func send(_ type: String, _ fields: [String: Any]) -> [String: Any]? {
+      bridge.reply(to: fields.merging(["type": type, "protocol": WidgetProtocolSpec.version]) { _, value in value })
+    }
+    let created = send("createMark", ["kind": "risk", "text": "核对位置", "anchor": ["room": "beta", "x": 120, "y": 64]])
+    let id = try #require((created?["mark"] as? [String: Any])?["id"] as? String)
+    let mark = try #require(try f.store.boardReviewMarks().first { $0.id == id })
+    #expect(mark.targetID == sibling.id && mark.anchor?["x"] == "120")
+    #expect(send("resolveMark", ["markId": pending.id])?["ok"] as? Bool == true)
+    let image = try png(.green)
+    let thumbnail = "data:image/png;base64," + image.base64EncodedString()
+    #expect(send("save", ["content": "updated", "thumbnailsByRoom": ["alpha": thumbnail, "beta": thumbnail]])?["ok"] as? Bool == true)
+    #expect(try String(contentsOf: f.store.directory.appendingPathComponent("scene.json"), encoding: .utf8) == "updated")
+    let placements = try f.store.workspaceWidgets()
+    #expect(Set(placements.filter { $0.entry.board?.imageAsset == hash(image) }.map { $0.entry.id }) == [primary.id, sibling.id, distant.id])
+    let preview = try png(.red)
+    let generic = "data:image/png;base64," + preview.base64EncodedString()
+    #expect(send("save", ["thumbnailDataUrl": generic])?["ok"] as? Bool == true)
+    let shared = try f.store.workspaceWidgets().filter { $0.entry.board?.imageAsset == hash(preview) }
+    #expect(Set(shared.map { $0.entry.id }) == [primary.id, sibling.id, distant.id])
+    var highlighted: String?
+    bridge.focusTarget = { highlighted = $0 }
+    _ = send("focusTarget", ["match": ["room": "beta", "x": 120, "y": 64]])
+    #expect(highlighted == sibling.id)
+    _ = send("roomChanged", ["room": "alpha"])
+    #expect(highlighted == primary.id)
+    _ = send("createMark", ["kind": "todo", "text": "未知位置", "anchor": ["key": "missing"]])
+    #expect(try f.store.boardReviewMarks().first { $0.note == "未知位置" }?.targetID == primary.id)
+    let mounted = s.activeWorkbenchID
+    s.area = .library
+    let siblingDescriptor = try #require(try f.store.boardWidgetDescriptor(entry: sibling))
+    let anchored = PluginWidgetCard(entry: sibling, title: "", descriptor: siblingDescriptor, plugin: plugin,
+      initialFocusTarget: mark.anchor)
+    let cold = PluginWidgetBridge(card: anchored, store: f.store, url: url, presentation: .workspace) { _ in }
+    let ready: [String: Any] = ["type": "ready", "protocol": WidgetProtocolSpec.version]
+    #expect(cold.replies(to: ready).compactMap { $0["type"] as? String } == ["init", "focusTarget"])
+    _ = bridge.replies(to: ready)
+    #expect(try bridge.workbenchUpdates(card: bridge.card, store: f.store, isActive: false).isEmpty)
+    let hot = try bridge.workbenchUpdates(card: anchored, store: f.store, isActive: true)
+    #expect(hot.compactMap { $0["type"] as? String } == ["contextChanged", "focusTarget"])
+    #expect(hot.first?["cardId"] as? String == sibling.id && hot.last?["match"] as? [String: String] == mark.anchor)
+    #expect((hot.first?["marks"] as? [[String: Any]])?.contains { $0["id"] as? String == pending.id && $0["resolved"] as? Bool == true } == true)
+    let other = try #require(placements.first { $0.entry.id == otherFile.id })
+    let rebound = try bridge.workbenchUpdates(card: .init(entry: other.entry, title: other.title, descriptor: other.descriptor,
+      plugin: plugin, initialFocusTarget: ["room": "beta"]), store: f.store, isActive: true)
+    #expect(rebound.compactMap { $0["type"] as? String } == ["init", "focusTarget"])
+    #expect((rebound.first?["file"] as? [String: String])?["path"]?.hasSuffix("/other.json") == true)
+    #expect(s.openAnchoredWorkbench(anchored, in: f.store))
+    #expect(s.activeWorkbenchID == mounted)
+    s.store = try AtlasStore(directory: f.root.appendingPathComponent("second-atlas"))
+    #expect(s.workbenches.isEmpty && s.activeWorkbenchID == nil && s.area == .overview)
+    try verifySQLiteIntegrity(in: f.store.directory)
+  }
+
+  @Test func sidebarOpenRoutesAndValidatesCLIArguments() async throws {
+    let f = try AgentFixture()
+    defer { f.close() }
+    let plugin = try sidebarPlugin(f)
+    let args = ["widget", "open", "--plugin", plugin.id, "--presentation"]
+    _ = try f.call(args + ["workspace"], error: "APP_NOT_RUNNING")
+    _ = try f.call(args + ["sheet"], error: "INVALID_REQUEST")
+    _ = try f.call(args + ["inline"], error: "INVALID_REQUEST")
+    let session = sidebarSession(f)
+    let observer = NotificationCenter.default.addObserver(forName: .atlasWidgetOpenRequested, object: nil, queue: .main) { note in
+      MainActor.assumeIsolated { session.handleWorkspaceOpen(note) }
+    }
+    defer { NotificationCenter.default.removeObserver(observer) }
+    let request: [String: AgentValue] = ["plugin": .string(plugin.id), "presentation": .string("workspace")]
+    let result = try f.dispatch(AgentWidgetOpen.method, request)
+    #expect(result.fields?["presentation"]?.text == "workspace" && result.fields?["card_id"] == .null)
+    await Task.yield()
+    try await waitForWorkbench("workspace navigation event") { session.area == .workbench }
+    #expect(session.workbenches.first?.card.id == "")
+    let target = try room("two", plugin: plugin, store: f.store)
+    _ = try f.dispatch(AgentWidgetOpen.method, request.merging(["card": .string("two"), "mode": .string("play")]) { _, new in new })
+    try await waitForWorkbench("card navigation event") { session.workbenches.first?.card.id == target.id }
+    #expect(session.workbenches.first?.card.initialFocusTarget?["room"] == "two")
+    #expect(session.workbenches.first?.card.modeOverride == "play")
+    let canvas = f.store.canvas(try f.store.createCanvasView(title: "附图").id)
+    let remote = try room("remote", plugin: plugin, store: canvas)
+    let opened = try f.dispatch(AgentWidgetOpen.method, ["card": .string(remote.id), "presentation": .string("workspace")])
+    #expect(opened.fields?["canvas_id"]?.text == canvas.canvasID && opened.fields?["card_id"]?.text == remote.id)
+    try await waitForWorkbench("another canvas binding") { session.workbenches.first?.card.id == remote.id }
+    var legacy = plugin.manifest
+    legacy.widget = .init(entry: "index.html")
+    try JSONEncoder().encode(legacy).write(to: plugin.directory.appendingPathComponent("manifest.json"))
+    do {
+      _ = try f.service.dispatch(.init(method: AgentWidgetOpen.method, workspace: f.store.workspaceID, params: request,
+        capability: ""), store: f.store, grant: .full)
+      Issue.record("Expected a sidebar capability error")
+    } catch let fault as AgentFault {
+      #expect(fault.code == "INVALID_REQUEST" && fault.message.contains("widget.sidebar.supported"))
+    }
+  }
+
+  @Test func sidebarOpenOverLocalSocket() throws {
+    let f = try AgentFixture()
+    defer { f.service.revoke(); f.close() }
+    let plugin = try sidebarPlugin(f)
+    f.service.attach(store: f.store)
+    try f.service.authorize(.full, for: f.store)
+    let result = try f.call(["widget", "open", "--workspace", f.store.workspaceID, "--plugin", plugin.id, "--presentation", "workspace"])
+    #expect(result.fields?["plugin_id"]?.text == plugin.id && result.fields?["presentation"]?.text == "workspace")
+  }
+
+  private func mountedWebView(_ view: NSView) -> WKWebView? {
+    if let web = view as? WKWebView { return web }
+    return view.subviews.lazy.compactMap(mountedWebView).first
+  }
+
+  private func waitForWorkbench(_ label: String, _ condition: () async throws -> Bool) async throws {
+    let deadline = Date.now.addingTimeInterval(8)
+    while Date.now < deadline {
+      if try await condition() { return }
+      try await Task.sleep(for: .milliseconds(40))
+    }
+    throw AtlasStoreError.invalid("Timed out waiting for " + label)
+  }
+
+  private func workbenchWindow(_ s: Session) -> (NSView, NSWindow) {
+    let host = NSHostingView(rootView: PluginWorkbenchHost(session: s))
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.makeKeyAndOrderFront(nil)
+    return (host, window)
+  }
+
+  @Test func sidebarMountedWebViewLifetimeAcrossNavigationAndProjects() async throws {
+    let f = try AgentFixture()
+    defer { f.close() }
+    let plugin = try sidebarPlugin(f)
+    let s = sidebarSession(f)
+    let (host, window) = workbenchWindow(s)
+    defer { window.orderOut(nil); window.contentView = nil; window.close() }
+    #expect(mountedWebView(host) == nil)
+    s.openSidebarPlugin(plugin)
+    try await waitForWorkbench("first WebView") { mountedWebView(host) != nil }
+    let original = try #require(mountedWebView(host))
+    final class FocusProbe: NSView { override var acceptsFirstResponder: Bool { true } }
+    let responder = FocusProbe()
+    original.addSubview(responder)
+    #expect(window.makeFirstResponder(responder) && PluginWidgetFocusableWebView.hasFocus(in: window))
+    for area in [Session.Area.overview, .library, .history] {
+      s.area = area
+      try await waitForWorkbench("hidden stage") { (original as? PluginWidgetFocusableWebView)?.stageIsActive == false }
+      #expect(mountedWebView(host) === original)
+      #expect(!PluginWidgetFocusableWebView.hasFocus(in: window))
+      s.openSidebarPlugin(plugin)
+      try await waitForWorkbench("visible stage") { (original as? PluginWidgetFocusableWebView)?.stageIsActive == true }
+      #expect(mountedWebView(host) === original)
+    }
+    s.store = try AtlasStore(directory: f.root.appendingPathComponent("another-project"))
+    try await waitForWorkbench("old project to unmount") { mountedWebView(host) == nil }
+    s.openSidebarPlugin(plugin)
+    try await waitForWorkbench("new project to mount") { mountedWebView(host) != nil }
+    #expect(mountedWebView(host) !== original)
+    LocalPluginRegistry.setEnabled(false, pluginID: plugin.id, defaults: f.defaults)
+    s.refreshSidebarPlugins(in: f.plugins)
+    try await waitForWorkbench("disabled plugin to unmount") { mountedWebView(host) == nil }
+    #expect(s.area == .overview)
+  }
+
+  @Test func sidebarLiveWebViewRetainsDraftAndReceivesAnchoredFocus() async throws {
+    let f = try AgentFixture()
+    defer { f.close() }
+    let plugin = try sidebarPlugin(f)
+    let html = """
+      <script>
+      window.messages = [];
+      LivingAtlasWidget.onMessage(m => messages.push(m));
+      window.send = (type, fields) => LivingAtlasWidget.send({protocol: LivingAtlasWidget.version, type, ...fields});
+      send('ready');
+      </script>
+      """
+    try Data(html.utf8).write(to: plugin.directory.appendingPathComponent("index.html"))
+    let file = f.store.directory.appendingPathComponent("scene.json")
+    try Data("{}".utf8).write(to: file)
+    let main = try room("one", plugin: plugin, store: f.store)
+    let second = try room("two", plugin: plugin, store: f.store)
+    let initialMark = try f.store.addBoardReviewMark(targetID: second.id, note: "检查")
+    let s = sidebarSession(f)
+    let (host, window) = workbenchWindow(s)
+    defer { window.orderOut(nil); window.contentView = nil; window.close() }
+    #expect(mountedWebView(host) == nil)
+    s.openSidebarPlugin(plugin)
+    try await waitForWorkbench("SwiftUI to mount WKWebView") { mountedWebView(host) != nil }
+    let web = try #require(mountedWebView(host))
+    try await waitForWorkbench("WebKit ready/init handshake") { (try? await web.evaluateJavaScript("messages[0]?.type") as? String) == "init" }
+    let first = try #require(try await web.evaluateJavaScript("messages[0]") as? [String: Any])
+    #expect(first["presentation"] as? String == "workspace" && first["cardId"] as? String == main.id)
+    #expect((first["params"] as? [String: String])?["mode"] == "edit")
+    #expect((first["file"] as? [String: String])?["content"] == "{}")
+    #expect((first["hostTheme"] as? [String: String]) == AtlasTheme.current.widgetTheme)
+    #expect((first["marks"] as? [[String: Any]])?.first?["id"] as? String == initialMark.id)
+    let png = try png(.blue)
+    _ = try await web.callAsyncJavaScript("""
+      window.draft = 'unsaved';
+      send('save', {content:'saved', thumbnailsByRoom:{one:thumbnail,two:thumbnail}});
+      send('createMark', {kind:'risk',text:'定位',anchor:{room:'two',x:120,y:64}});
+      """, arguments: ["thumbnail": "data:image/png;base64," + png.base64EncodedString()], in: nil, contentWorld: .page)
+    try await waitForWorkbench("WebKit save/createMark") { try f.store.boardReviewMarks().count == 2 }
+    #expect(try f.store.workspaceWidgets().allSatisfy { $0.entry.board?.imageAsset == hash(png) })
+    let mark = try #require(try f.store.boardReviewMarks().first { $0.id != initialMark.id })
+    #expect(mark.targetID == second.id)
+    window.makeFirstResponder(web)
+    s.area = .overview
+    try await waitForWorkbench("hidden WebView to release focus") { !PluginWidgetFocusableWebView.hasFocus(in: window) }
+    #expect(mountedWebView(host) === web)
+    let descriptor = try #require(try f.store.boardWidgetDescriptor(entry: second))
+    #expect(s.openAnchoredWorkbench(.init(entry: second, title: "", descriptor: descriptor, plugin: plugin,
+      initialFocusTarget: mark.anchor), in: f.store))
+    try await waitForWorkbench("hot focusTarget in WebKit") { (try? await web.evaluateJavaScript("messages.at(-1)?.type") as? String) == "focusTarget" }
+    #expect(try await web.evaluateJavaScript("messages.at(-1).match") as? [String: String] == mark.anchor)
+    #expect(try await web.evaluateJavaScript("draft") as? String == "unsaved")
+    let latest = try #require(try await web.evaluateJavaScript("messages.findLast(m => m.type === 'contextChanged')") as? [String: Any])
+    #expect(latest["cardId"] as? String == second.id)
+    #expect((latest["marks"] as? [[String: Any]])?.contains { $0["id"] as? String == mark.id } == true)
+    _ = try await web.callAsyncJavaScript("send('resolveMark', {markId:id})", arguments: ["id": mark.id], in: nil, contentWorld: .page)
+    try await waitForWorkbench("resolved mark in SQLite") {
+      try f.store.boardReviewMarks().first { $0.id == mark.id }?.resolved == true
+    }
+    #expect(try await web.evaluateJavaScript("messages.filter(m => m.type === 'init').length") as? Int == 1)
+    #expect(mountedWebView(host) === web)
+    let other = try room("two", plugin: plugin, store: f.store, file: "another.json")
+    let otherDescriptor = try #require(try f.store.boardWidgetDescriptor(entry: other))
+    s.presentWorkbench(.init(entry: other, title: "", descriptor: otherDescriptor, plugin: plugin,
+      initialFocusTarget: ["room": "two"]), in: f.store)
+    try await waitForWorkbench("new file binding in the same WebView") {
+      (try? await web.evaluateJavaScript("messages.filter(m => m.type === 'init').at(-1).cardId") as? String) == other.id
+    }
+    #expect(mountedWebView(host) === web)
+    LocalPluginRegistry.setEnabled(false, pluginID: plugin.id, defaults: f.defaults)
+    s.refreshSidebarPlugins(in: f.plugins)
+    try await waitForWorkbench("SwiftUI to dismantle WKWebView") { mountedWebView(host) == nil }
+    #expect(s.area == .overview && s.workbenches.isEmpty)
   }
 }

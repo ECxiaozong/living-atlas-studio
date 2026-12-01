@@ -97,6 +97,21 @@ Living Atlas 通过自定义 `WKURLSchemeHandler` 直接托管插件目录内的
 - 完整返回标准 MIME Type：`.html`、`.js`/`.mjs`（`application/javascript; charset=utf-8`，原生支持 ES Modules）、`.css`、`.json`、`.png`/`.jpg`/`.webp`/`.svg`、`.woff2`/`.ttf`、`.wasm`、`.mp3`/`.wav`/`.ogg`；
 - 如插件配置了 `devUrl`，舞台顶栏支持一键切换到本地开发端口热重载。
 
+### 侧边栏工作台
+
+在版本 1 或 2 的 manifest 的 `widget` 对象中加入 `sidebar` 字段，例如：
+
+```json
+{
+  "entry": "index.html",
+  "sidebar": { "supported": true, "label": "场景编辑", "icon": "square.grid.2x2", "defaultMode": "edit", "keepAlive": true }
+}
+```
+
+`label`、`icon` 默认使用插件名称与图标，`defaultMode` 可选 `edit`（默认）或 `play`。首次打开时加载网页。默认在切换视图后保留编辑状态，`keepAlive: false` 使网页在离开时关闭。切换图谱、停用或卸载插件会结束会话。
+
+`atlas widget open --plugin <id> --presentation workspace` 优先绑定当前画板的工程。用 `--card <query> --presentation workspace` 打开指定卡片。MCP 的 `open_widget` 支持相同的 `plugin`、`card`、`presentation` 参数。工作台通过 `init.presentation === "workspace"` 识别宿主位置，无卡片时收到空 `cardId`、默认模式和空批注列表。文件内容仍需要 `allowFileBridge`。绑定同一工程文件的卡片共享批注及缩略图更新，带坐标的批注通过 `focusTarget.match` 定位。已打开的网页可处理 `contextChanged`（`cardId`、`params`、`marks`、`hostTheme`），在返回时更新侧栏数据并保留本地编辑状态。切换到另一份绑定文件时，同一网页会收到包含新工程内容的 `init`，随后处理定位消息。
+
 ### 3.3 双向协议（`atlas-widget-v1`）
 
 Living Atlas 在文档启动前（`atDocumentStart`）自动注入 `window.LivingAtlasWidget`：

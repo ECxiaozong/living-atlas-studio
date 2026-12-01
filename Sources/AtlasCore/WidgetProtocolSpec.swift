@@ -8,7 +8,7 @@ public enum WidgetProtocolSpec {
 
   public enum HostMessage: String {
     case initialize = "init"
-    case saved, markResolved, markCreated, focusTarget
+    case contextChanged, saved, markResolved, markCreated, focusTarget
   }
 
   public enum WidgetMessage: String {
@@ -54,16 +54,20 @@ public enum WidgetProtocolSpec {
     let host = [
       launch: message(launch, [
         "pluginId": field("string", .string("example-widget")),
-        "cardId": field("string", .string("card-id")),
+        "cardId": field("string", .string("card-id"), description: "Empty for a workspace without a card binding."),
         "params": field("object<string, string>", params),
         "theme": field("string", .string("light"), values: ["light"]),
-        "presentation": field("string", .string("inline"), values: ["inline", "sheet"]),
+        "presentation": field("string", .string("inline"), values: ["inline", "sheet", "workspace"]),
         "hostTheme": theme,
         "file": object([
           "path": field("string", .string("/path/to/workspace/scene.json")),
           "content": field("string", .string("{}"), required: false),
         ], required: false, description: "Included when the card binds a file and the manifest allows file access."),
         "marks": field("array", .list([mark.example]), items: mark.schema),
+      ]),
+      HostMessage.contextChanged.rawValue: message(HostMessage.contextChanged.rawValue, [
+        "cardId": field("string", .string("card-id")), "params": field("object<string, string>", params),
+        "marks": field("array", .list([mark.example]), items: mark.schema), "hostTheme": theme,
       ]),
       HostMessage.saved.rawValue: message(HostMessage.saved.rawValue, ["ok": ok, "message": error]),
       HostMessage.markResolved.rawValue: message(HostMessage.markResolved.rawValue, ["ok": ok, "markId": markID, "message": error]),
@@ -119,6 +123,13 @@ public enum WidgetProtocolSpec {
         "allowFileBridge": field("boolean", .bool(true), required: false),
         "defaultWidth": field("integer", .number(1040), required: false),
         "defaultHeight": field("integer", .number(720), required: false),
+        "sidebar": object([
+          "supported": field("boolean", .bool(true), description: "Offer a full-window sidebar workbench."),
+          "label": field("string", .string("Studio"), required: false, description: "Defaults to the manifest name."),
+          "icon": field("string", .string("square.grid.2x2"), required: false, description: "SF Symbol. Defaults to the plugin icon."),
+          "defaultMode": field("string", .string("edit"), required: false, description: "Default workspace mode when params omit mode. Defaults to edit.", values: ["play", "edit"]),
+          "keepAlive": field("boolean", .bool(true), required: false, description: "Retain the mounted workbench while hidden. Defaults to true."),
+        ], required: false, includeInExample: true),
         "inline": object([
           "supported": field("boolean", .bool(true)),
           "actionLabel": field("string", .string("Play"), required: false),
@@ -138,6 +149,7 @@ public enum WidgetProtocolSpec {
     cardSyntax["fence"] = .string("atlas-widget")
     cardSyntax["example"] = .string("```atlas-widget\nplugin: example-widget\nfile: scene.json\nroom: room_02\n```")
     return .object([
+      "openWorkspace": .string("atlas widget open --plugin <id> --presentation workspace"),
       "protocol": .string(version), "manifestSchema": manifest.schema, "cardSyntax": .object(cardSyntax),
       "hostToWidget": .object(host), "widgetToHost": .object(widget),
     ])

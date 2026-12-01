@@ -2,6 +2,17 @@
 
 本文件记录 Living Atlas Studio 每个发行版本的主要变化。应用内也会在发现新版本时展示更新摘要，并在升级重启后首次启动时自动展示本次更新内容（可在「设置 → 通用与操控 → 更新日志」随时回看）。
 
+## [v0.26.6] - 2026-12-02
+
+### 插件左侧常驻全屏工作台（Layer 4）与 `atlas-widget-v1` 通用协议定稿
+
+- **侧边栏常驻全屏工作台（Sidebar Workbench）**：
+  - 插件可在 `manifest.json` 声明 `widget.sidebar`（`supported`、`label`、`icon`、`defaultMode`、`keepAlive`），启用后自动显示在左侧深蓝导航栏下方，点击即在主内容区全屏打开插件工作台（`presentation: "workspace"`）。
+  - 支持 `keepAlive: true` 保活秒切：在「画板 ↔ 工作台」之间切换不销毁 `WKWebView`、不丢失当前编辑与试玩状态，切离时自动释放键盘焦点不干扰画板快捷键；切换图谱或停用插件时自动清理。
+  - 自动绑定当前画板（及同图谱）首个引用该插件的工程文件，也支持空图谱无绑定文件启动；工作台内的 `save`（多卡缩略图联动）、`createMark`、`resolveMark`、`focusTarget` 与画板实时双向互通，点击画板带坐标批注可直接切进全屏工作台热定位。
+- **CLI & MCP 与协议文档同步**：
+  - `atlas widget open` 与 MCP `open_widget` 新增 `--plugin` 与 `--presentation workspace` 参数；`atlas widget spec`、`atlas widget doctor`、`SKILL.md` 与 `Resources/Plugins/README.md` 同步定稿 `atlas-widget-v1` 四大通用挂载位（`command` / `inline` / `sheet` / `workspace`）。
+
 ## [v0.26.5] - 2026-12-02
 
 ### 噗噗真 Agent 与高命中缓存、触控板悬停缩放修复与全格式打包导出

@@ -9,11 +9,20 @@ public struct BoardWidgetDescriptor: Equatable, Sendable {
   public let devURL: URL?
   public let params: [String: String]
 
+  public static func unbound(pluginID: String) -> Self {
+    .init(pluginID: pluginID, action: nil, title: nil, file: nil, devURL: nil, params: [:])
+  }
+
   public func resolvedFile(in workspace: URL) -> URL? {
     guard let file, !file.contains("\0") else { return nil }
     let expanded = (file as NSString).expandingTildeInPath
     let url = expanded.hasPrefix("/") ? URL(fileURLWithPath: expanded) : workspace.appendingPathComponent(expanded)
-    return url.resolvingSymlinksInPath().standardizedFileURL
+    if FileManager.default.fileExists(atPath: url.path) {
+      return url.resolvingSymlinksInPath().standardizedFileURL
+    }
+    // Resolve the existing parent so the first atomic save preserves the binding identity.
+    return url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+      .appendingPathComponent(url.lastPathComponent, isDirectory: false)
   }
 
   public func hasSameBinding(as other: Self) -> Bool {
@@ -124,6 +133,7 @@ public struct BoardWidgetDescriptor: Equatable, Sendable {
 }
 
 public struct BoardWidgetPlacement: Sendable {
+  public let canvasID: String
   public let entry: MapEntry
   public let title: String
   public let descriptor: BoardWidgetDescriptor
@@ -141,12 +151,50 @@ extension AtlasStore {
     try canvasDatabase.read(Self.boardWidgets)
   }
 
+  public func workbenchBinding(pluginID: String) throws -> BoardWidgetPlacement? {
+    try canvasDatabase.read { try workbenchBinding($0, pluginID: pluginID) }
+  }
+
+  func workbenchBinding(_ db: Database, pluginID: String, permitted: Set<String>? = nil) throws -> BoardWidgetPlacement? {
+    var fileless: BoardWidgetPlacement?
+    for id in try Self.widgetCanvasIDs(db) {
+      let cards = try CanvasScope.$id.withValue(id) { try Self.boardWidgets(db) }
+      for card in cards where card.descriptor.pluginID == pluginID && permitted?.contains(card.entry.id) != false {
+        guard let url = card.descriptor.resolvedFile(in: directory) else {
+          if card.descriptor.file == nil && fileless == nil { fileless = card }
+          continue
+        }
+        if FileManager.default.fileExists(atPath: url.path) {
+          if (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true { return card }
+        } else if (try? url.deletingLastPathComponent().resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+          return card
+        }
+      }
+    }
+    return fileless
+  }
+
+  public func workspaceWidgets() throws -> [BoardWidgetPlacement] {
+    try canvasDatabase.read(Self.workspaceWidgets)
+  }
+
+  static func workspaceWidgets(_ db: Database) throws -> [BoardWidgetPlacement] {
+    try widgetCanvasIDs(db).flatMap { id in
+      try CanvasScope.$id.withValue(id) { try boardWidgets(db) }
+    }
+  }
+
+  private static func widgetCanvasIDs(_ db: Database) throws -> [String] {
+    let active = CanvasScope.id
+    return try [active] + canvasViews(db).map(\.id).filter { $0 != active }
+  }
+
   static func boardWidgets(_ db: Database) throws -> [BoardWidgetPlacement] {
     let cards = try boardCards(db)
     return try mapEntries(db).compactMap { entry in
       guard let card = cards[entry.target], entry.board != nil,
         let descriptor = BoardWidgetDescriptor.extract(from: card.body).descriptor else { return nil }
-      return .init(entry: entry, title: card.title, descriptor: descriptor)
+      return .init(canvasID: CanvasScope.id, entry: entry, title: card.title, descriptor: descriptor)
     }
   }
 }

@@ -47,7 +47,7 @@ do {
         "board marks [--canvas ID] [--board BOARD_ID] [--unresolved] [--kind question|risk|todo|approved] [--offset N] [--limit N]",
         "board mark-resolve --id MARK_ID --resolution TEXT",
         "batch diff|apply|rollback --id BATCH_ID",
-        "widget open --card QUERY [--mode play|edit] [--workspace ID] [--canvas ID]",
+        "widget open [--card QUERY] [--plugin ID] [--presentation sheet|workspace] [--mode play|edit] [--workspace ID] [--canvas ID]",
         "widget spec",
         "widget doctor --plugin ID [--plugins-dir PATH]",
       ],
@@ -139,7 +139,8 @@ do {
     guard !args.isEmpty else { throw AgentFault.invalid }
     let value = args.removeFirst()
     switch flag {
-    case "--card" where [AgentWidgetOpen.method, AgentCanvasSnapshot.method].contains(method),
+    case "--plugin" where method == AgentWidgetOpen.method, "--presentation" where method == AgentWidgetOpen.method,
+         "--card" where [AgentWidgetOpen.method, AgentCanvasSnapshot.method].contains(method),
          "--region" where method == AgentCanvasSnapshot.method:
       params[String(flag.dropFirst(2))] = .string(value)
     case "--workspace": workspace = value

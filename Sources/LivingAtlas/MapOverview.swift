@@ -274,7 +274,7 @@ struct MapOverview: View {
       boardProposals = try store.pendingBoardProposals()
       boardCards = snapshot.entries.contains { $0.board != nil } ? try store.boardCards() : [:]
       if let inline = inlineWidgetCard {
-        let descriptor = boardCards[inline.entry.target].flatMap { BoardWidgetDescriptor.extract(from: $0.body).descriptor }
+        let descriptor = inline.entry.flatMap { boardCards[$0.target] }.flatMap { BoardWidgetDescriptor.extract(from: $0.body).descriptor }
         if !snapshot.entries.contains(where: { $0.id == inline.id }) ||
           descriptor?.hasSameBinding(as: inline.descriptor) != true {
           inlineWidgetCard = nil
@@ -857,6 +857,7 @@ struct MapOverview: View {
         consumePageRequest()
       }
       if entries.isEmpty, regions.isEmpty { question = drafts.first { $0.referenceID == nil } }
+      if isVisible { consumeWorkbenchHighlight() }
       locateRequestedRun()
       locateRelationEntrance()
       consumeAssistantDestination()
@@ -935,6 +936,7 @@ struct MapOverview: View {
     .onChange(of: isVisible) { _, shown in
       if shown {
         update()
+        consumeWorkbenchHighlight()
       } else {
         inlineWidgetCard = nil
         flushQuestion()
@@ -1027,14 +1029,20 @@ struct MapOverview: View {
       if !showing { restorePresentation() }
     }
     .onReceive(NotificationCenter.default.publisher(for: .atlasWidgetOpenRequested)) { note in
-      guard s.store === store, let canvas = note.object as? AtlasStore, store.sharesWorkspace(with: canvas),
-        let id = note.userInfo?["card"] as? String else { return }
+      guard s.store === store, let canvas = note.object as? AtlasStore, store.sharesWorkspace(with: canvas) else { return }
       let mode = note.userInfo?["mode"] as? String
       inlineWidgetCard = nil
       presentationMode.wrappedValue = false
       restorePresentation()
       coordinates.surface?.window?.makeKeyAndOrderFront(nil)
       NSApp.activate()
+      if note.userInfo?["presentation"] as? String == "workspace" {
+        activeWidgetCard = nil
+        s.refreshSidebarPlugins()
+        s.handleWorkspaceOpen(note)
+        return
+      }
+      guard let id = note.userInfo?["card"] as? String else { return }
       if canvas.canvasID == store.canvasID {
         openRequestedWidget(id, mode: mode)
       } else {
@@ -1042,7 +1050,7 @@ struct MapOverview: View {
       }
     }
     .onReceive(NotificationCenter.default.publisher(for: .atlasLifecycleChanged)) { note in
-      if note.object as? AtlasStore === store { update { try reloadReviewMarks() } }
+      if store.sharesWorkspace(with: note.object as? AtlasStore) { update { try reloadReviewMarks() } }
     }
     .onDisappear {
       inlineWidgetCard = nil

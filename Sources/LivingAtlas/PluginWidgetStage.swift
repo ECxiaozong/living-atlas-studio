@@ -95,7 +95,7 @@ import WebKit
 }
 
 struct PluginWidgetCard: Identifiable {
-  let entry: MapEntry
+  let entry: MapEntry?
   let title: String
   let descriptor: BoardWidgetDescriptor
   let plugin: LocalPlugin
@@ -103,7 +103,7 @@ struct PluginWidgetCard: Identifiable {
   var initialFocusTarget: [String: String]? = nil
   let launchID = UUID()
 
-  var id: String { entry.id }
+  var id: String { entry?.id ?? "" }
   var devURL: URL? { descriptor.devURL ?? LocalWidgetPluginSpec.developmentURL(plugin.widget?.devUrl) }
 
   func boundFile(in workspace: URL) -> URL? {
@@ -112,7 +112,7 @@ struct PluginWidgetCard: Identifiable {
   }
 }
 
-enum PluginWidgetPresentation: String { case inline, sheet }
+enum PluginWidgetPresentation: String { case inline, sheet, workspace }
 
 enum PluginWidgetStatus {
   case notice(String), saved(String), error(String)
@@ -135,6 +135,22 @@ struct PluginWidgetStageSheet: View {
   let store: AtlasStore
   var focusTarget: (String) -> Void = { _ in }
   @Environment(\.dismiss) private var dismiss
+  var body: some View {
+    let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1200, height: 900)
+    let width = min(CGFloat(card.plugin.widget?.defaultWidth ?? 1040), max(420, screen.width - 48))
+    let height = min(CGFloat(card.plugin.widget?.defaultHeight ?? 720), max(320, screen.height - 88))
+    PluginWidgetStage(card: card, store: store, presentation: .sheet, focusTarget: focusTarget, close: { dismiss() })
+      .frame(width: max(420, width), height: max(320, height))
+  }
+}
+
+struct PluginWidgetStage: View {
+  let card: PluginWidgetCard
+  let store: AtlasStore
+  let presentation: PluginWidgetPresentation
+  var isActive = true
+  let focusTarget: (String) -> Void
+  let close: () -> Void
   @ViewState private var development = false
   @ViewState private var reload = UUID()
   @ViewState private var status: PluginWidgetStatus?
@@ -142,16 +158,17 @@ struct PluginWidgetStageSheet: View {
   private var url: URL? { development ? card.devURL : AtlasPluginSchemeHandler.entryURL(card.plugin) }
 
   var body: some View {
-    let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1200, height: 900)
-    let width = min(CGFloat(card.plugin.widget?.defaultWidth ?? 1040), max(420, screen.width - 48))
-    let height = min(CGFloat(card.plugin.widget?.defaultHeight ?? 720), max(320, screen.height - 88))
+    let workspace = presentation == .workspace
     VStack(spacing: 0) {
       HStack(spacing: 9) {
-        Label(card.descriptor.title ?? card.title, systemImage: card.plugin.icon)
+        Label(workspace ? card.plugin.sidebarLabel : card.descriptor.title ?? card.title,
+          systemImage: workspace ? card.plugin.sidebarIcon : card.plugin.icon)
           .font(AtlasTypeface.reading.font(17, weight: .semibold))
           .foregroundStyle(AtlasPalette.ink).lineLimit(1)
-        AtlasStamp(title: development ? AtlasL10n.Plugins.widgetDevelopment : AtlasL10n.Plugins.widgetLocal,
-          ink: AtlasPalette.blueInk)
+        if !workspace {
+          AtlasStamp(title: development ? AtlasL10n.Plugins.widgetDevelopment : AtlasL10n.Plugins.widgetLocal,
+            ink: AtlasPalette.blueInk)
+        }
         if let file = card.boundFile(in: store.directory) {
           AtlasStamp(title: file.lastPathComponent, ink: AtlasPalette.umber).lineLimit(1).help(file.path)
         }
@@ -171,18 +188,19 @@ struct PluginWidgetStageSheet: View {
         }
         .buttonStyle(PaperButton(compact: true))
         .accessibilityLabel(AtlasL10n.Plugins.widgetReload).help(AtlasL10n.Plugins.widgetReload)
-        Button(AtlasL10n.Center.done) { dismiss() }
+        Button(workspace ? AtlasL10n.Plugins.returnToBoard : AtlasL10n.Center.done, action: close)
           .buttonStyle(PaperButton(primary: true, compact: true)).fixedSize()
       }
-      .padding(.horizontal, 14).padding(.vertical, 9)
+      .padding(.horizontal, 14).padding(.vertical, workspace ? 0 : 9)
+      .frame(height: workspace ? 36 : nil)
       .background(AtlasPalette.paper)
       Rectangle().fill(AtlasPalette.gold.opacity(0.55)).frame(height: 1)
       if let url {
-        PluginWidgetWebView(card: card, store: store, url: url, presentation: .sheet,
+        PluginWidgetWebView(card: card, store: store, url: url, presentation: presentation, isActive: isActive,
           focusTarget: focusTarget, status: { status = $0 }).id(reload)
       }
     }
-    .frame(width: max(420, width), height: max(320, height))
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     .environment(\.colorScheme, .light)
   }
 }
@@ -268,11 +286,21 @@ final class PluginWidgetFocusableWebView: WKWebView {
     return false
   }
 
+  var stageIsActive = true {
+    didSet {
+      guard !stageIsActive, let responder = window?.firstResponder as? NSView,
+        responder === self || responder.isDescendant(of: self) else { return }
+      window?.makeFirstResponder(nil)
+    }
+  }
+
+  override var acceptsFirstResponder: Bool { stageIsActive && super.acceptsFirstResponder }
+
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     guard let window else { return }
     DispatchQueue.main.async { [weak self, weak window] in
-      if let self, let window, self.window === window { window.makeFirstResponder(self) }
+      if let self, self.stageIsActive, let window, self.window === window { window.makeFirstResponder(self) }
     }
   }
 }
@@ -282,6 +310,7 @@ private struct PluginWidgetWebView: NSViewRepresentable {
   let store: AtlasStore
   let url: URL
   let presentation: PluginWidgetPresentation
+  var isActive = true
   let focusTarget: (String) -> Void
   let status: (PluginWidgetStatus) -> Void
 
@@ -295,6 +324,9 @@ private struct PluginWidgetWebView: NSViewRepresentable {
   }
 
   func updateNSView(_ webView: WKWebView, context: Context) {
+    if presentation == .workspace {
+      context.coordinator.updateWorkbench(card: card, store: store, isActive: isActive, web: webView)
+    }
     context.coordinator.status = status
     context.coordinator.focusTarget = focusTarget
   }
@@ -309,10 +341,10 @@ private struct PluginWidgetWebView: NSViewRepresentable {
 @MainActor final class PluginWidgetBridge: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
   static let handlerName = "atlasWidget"
   static let protocolVersion = WidgetProtocolSpec.version
-  let card: PluginWidgetCard
-  let store: AtlasStore
+  private(set) var card: PluginWidgetCard
+  private(set) var store: AtlasStore
   let url: URL
-  let boundFile: URL?
+  private(set) var boundFile: URL?
   let presentation: PluginWidgetPresentation
   var focusTarget: (String) -> Void
   var status: (PluginWidgetStatus) -> Void
@@ -326,6 +358,54 @@ private struct PluginWidgetWebView: NSViewRepresentable {
     self.presentation = presentation
     self.focusTarget = focusTarget
     self.status = status
+  }
+
+  // The injected adapter stamps outgoing workspace messages with the binding it last received.
+  // Delayed saves from the previous card must never be written into the newly opened file.
+  private var bindingID = UUID().uuidString
+  private var ready = false
+  private var active = true
+
+  /// Rebind the existing JS realm. Only a change of project needs a fresh file payload.
+  func updateWorkbench(card next: PluginWidgetCard, store nextStore: AtlasStore, isActive: Bool, web: WKWebView) {
+    (web as? PluginWidgetFocusableWebView)?.stageIsActive = isActive
+    do { dispatch(try workbenchUpdates(card: next, store: nextStore, isActive: isActive), to: web) }
+    catch {
+      DispatchQueue.main.async { [weak self] in self?.status(.error(AtlasL10n.Plugins.widgetReadFailed)) }
+    }
+  }
+
+  func workbenchUpdates(card next: PluginWidgetCard, store nextStore: AtlasStore, isActive: Bool) throws -> [[String: Any]] {
+    let resumed = !active
+    active = isActive
+    guard isActive else { return [] }
+    let launched = next.launchID != card.launchID
+    let file = launched ? next.boundFile(in: nextStore.directory) : boundFile
+    let changedFile = boundFile != file
+    if launched && (card.id != next.id || changedFile) { bindingID = UUID().uuidString }
+    boundFile = file
+    card = next
+    store = nextStore
+    guard ready, launched || resumed else { return [] }
+    var updates: [[String: Any]]
+    if changedFile {
+      // Require a successful handshake before accepting writes to the new project.
+      ready = false
+      updates = [try initPayload()]
+      ready = true
+    } else {
+      var context = try contextFields()
+      context["type"] = WidgetProtocolSpec.HostMessage.contextChanged.rawValue
+      updates = [envelope(context)]
+    }
+    if launched, let match = next.initialFocusTarget, !match.isEmpty {
+      updates.append(envelope(["type": WidgetProtocolSpec.HostMessage.focusTarget.rawValue, "match": match]))
+    }
+    return updates
+  }
+
+  func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    ready = false
   }
 
   func makeWebView() -> WKWebView {
@@ -375,16 +455,25 @@ private struct PluginWidgetWebView: NSViewRepresentable {
     guard message.name == Self.handlerName, message.frameInfo.isMainFrame,
       accepts(message.frameInfo.request.url), let web = message.webView,
       let payload = message.body as? [String: Any] else { return }
+    if presentation == .workspace, payload["type"] as? String != WidgetProtocolSpec.WidgetMessage.ready.rawValue,
+      (!ready || payload["_atlasBinding"] as? String != bindingID) { return }
     let replies = replies(to: payload)
+    dispatch(replies, to: web)
+  }
+
+  private func dispatch(_ replies: [[String: Any]], to web: WKWebView) {
     guard !replies.isEmpty else { return }
-    web.callAsyncJavaScript("for (const payload of replies) window.LivingAtlasWidget?.__dispatchFromHost(payload)",
-      arguments: ["replies": replies], in: message.frameInfo, in: .page, completionHandler: nil)
+    var arguments: [String: Any] = ["replies": replies]
+    arguments["binding"] = presentation == .workspace ? bindingID : ""
+    web.callAsyncJavaScript("for (const payload of replies) window.LivingAtlasWidget?.__dispatchFromHost(payload, binding)",
+      arguments: arguments, in: nil, in: .page, completionHandler: nil)
   }
 
   func replies(to payload: [String: Any]) -> [[String: Any]] {
     guard let response = reply(to: payload) else { return [] }
-    if response["type"] as? String == WidgetProtocolSpec.HostMessage.initialize.rawValue,
-      let match = card.initialFocusTarget, !match.isEmpty {
+    guard response["type"] as? String == WidgetProtocolSpec.HostMessage.initialize.rawValue else { return [response] }
+    ready = true
+    if let match = card.initialFocusTarget, !match.isEmpty {
       return [response, envelope(["type": WidgetProtocolSpec.HostMessage.focusTarget.rawValue, "match": match])]
     }
     return [response]
@@ -403,8 +492,9 @@ private struct PluginWidgetWebView: NSViewRepresentable {
       catch { status(.error(AtlasL10n.Plugins.widgetReadFailed)) }
     case .save:
       do {
-        let hasThumbnail = try save(payload)
-        status(.saved(hasThumbnail ? AtlasL10n.Plugins.widgetThumbnailSaved : AtlasL10n.Plugins.widgetSaved))
+        let count = try save(payload)
+        let saved = presentation == .workspace ? AtlasL10n.Plugins.thumbnailsSaved(count) : AtlasL10n.Plugins.widgetThumbnailSaved
+        status(.saved(count > 0 ? saved : AtlasL10n.Plugins.widgetSaved))
         return envelope(["type": WidgetProtocolSpec.HostMessage.saved.rawValue, "ok": true])
       } catch {
         let text = AtlasL10n.Plugins.widgetSaveFailed
@@ -431,7 +521,7 @@ private struct PluginWidgetWebView: NSViewRepresentable {
         return envelope(["type": WidgetProtocolSpec.HostMessage.markCreated.rawValue, "ok": false, "message": text])
       }
     case .focusTarget:
-      if let match = payload["match"] as? [String: String] { highlightTarget(matching: match) }
+      if let match = try? Self.anchor(payload["match"]) { highlightTarget(matching: match) }
     case .roomChanged:
       if let room = payload["room"] as? String, !room.isEmpty { highlightTarget(matching: ["room": room]) }
     case .notify:
@@ -442,7 +532,7 @@ private struct PluginWidgetWebView: NSViewRepresentable {
     return nil
   }
 
-  func initPayload() throws -> [String: Any] {
+  private func contextFields() throws -> [String: Any] {
     let descriptor = try currentDescriptor()
     var params = descriptor.params
     if let override = card.modeOverride {
@@ -450,11 +540,19 @@ private struct PluginWidgetWebView: NSViewRepresentable {
     } else if presentation == .inline, params["mode"] == nil {
       params["mode"] = "play"
     }
-    let marks = try store.boardWidgetReviewMarks(entry: card.entry).map(Self.markPayload)
-    var payload: [String: Any] = [
-      "type": WidgetProtocolSpec.HostMessage.initialize.rawValue, "pluginId": card.plugin.id, "cardId": card.id, "params": params, "theme": "light",
-      "presentation": presentation.rawValue, "hostTheme": AtlasTheme.current.widgetTheme, "marks": marks
-    ]
+    if presentation == .workspace, params["mode"] == nil {
+      params["mode"] = card.plugin.sidebarDefaultMode
+    }
+    return ["cardId": card.id, "params": params, "hostTheme": AtlasTheme.current.widgetTheme,
+      "marks": try reviewMarks().map(Self.markPayload)]
+  }
+
+  func initPayload() throws -> [String: Any] {
+    var payload = try contextFields()
+    payload["type"] = WidgetProtocolSpec.HostMessage.initialize.rawValue
+    payload["pluginId"] = card.plugin.id
+    payload["theme"] = "light"
+    payload["presentation"] = presentation.rawValue
     if let boundFile {
       var file: [String: Any] = ["path": boundFile.path]
       if FileManager.default.fileExists(atPath: boundFile.path) {
@@ -474,17 +572,24 @@ private struct PluginWidgetWebView: NSViewRepresentable {
     return fields
   }
 
-  private func createMark(_ payload: [String: Any]) throws -> BoardReviewMark {
-    guard let kind = (payload["kind"] as? String).flatMap(BoardReviewMark.Kind.init(rawValue:)),
-      let text = payload["text"] as? String,
-      let fields = payload["anchor"] as? [String: Any], !fields.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
-    let anchor = try fields.mapValues { value -> String in
+  private static func anchor(_ raw: Any?) throws -> [String: String] {
+    guard let fields = raw as? [String: Any], !fields.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+    return try fields.mapValues { value -> String in
       if let text = value as? String { return text }
       if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
         number.doubleValue.isFinite { return number.stringValue }
       throw CocoaError(.fileReadCorruptFile)
     }
-    let mark = try store.addBoardWidgetReviewMark(entry: card.entry, matching: card.descriptor,
+  }
+
+  private func createMark(_ payload: [String: Any]) throws -> BoardReviewMark {
+    guard let kind = (payload["kind"] as? String).flatMap(BoardReviewMark.Kind.init(rawValue:)),
+      let text = payload["text"] as? String, let entry = card.entry else { throw CocoaError(.fileReadCorruptFile) }
+    let anchor = try Self.anchor(payload["anchor"])
+    _ = try currentDescriptor()
+    let target = presentation == .workspace ? try roomTarget(anchor, canvasID: store.activeCanvasID()) : nil
+    let canvas = store.canvas(target?.canvasID ?? store.canvasID)
+    let mark = try canvas.addBoardWidgetReviewMark(entry: target?.entry ?? entry, matching: target?.descriptor ?? card.descriptor,
       kind: kind, note: text, anchor: anchor)
     NotificationCenter.default.post(name: .atlasLifecycleChanged, object: store)
     status(.saved(AtlasL10n.Plugins.widgetMarkCreated))
@@ -493,12 +598,23 @@ private struct PluginWidgetWebView: NSViewRepresentable {
 
   private func resolveMark(_ id: String, resolution: String?) throws {
     _ = try currentDescriptor()
-    try store.resolveBoardWidgetReviewMark(entry: card.entry, id: id, resolution: resolution)
+    guard let entry = card.entry else { throw CocoaError(.fileNoSuchFile) }
+    if presentation == .workspace, let mark = try reviewMarks().first(where: { $0.id == id }),
+      let target = try linkedWidgets().first(where: { $0.entry.id == mark.targetID || $0.entry.regionID == mark.targetID }) {
+      try store.canvas(target.canvasID).resolveBoardWidgetReviewMark(entry: target.entry, id: id,
+        resolution: resolution, matching: target.descriptor)
+    } else {
+      try store.resolveBoardWidgetReviewMark(entry: entry, id: id, resolution: resolution, matching: card.descriptor)
+    }
     NotificationCenter.default.post(name: .atlasLifecycleChanged, object: store)
     status(.saved(AtlasL10n.Plugins.widgetMarkResolved))
   }
 
   private func highlightTarget(matching match: [String: String]) {
+    if presentation == .workspace, (try? currentDescriptor()) != nil, let target = try? roomTarget(match) {
+      focusTarget(target.entry.id)
+      return
+    }
     guard !match.isEmpty, (try? currentDescriptor()) != nil,
       let target = try? linkedWidgets().first(where: { candidate in
         match.allSatisfy { candidate.descriptor.params[$0.key] == $0.value }
@@ -508,20 +624,42 @@ private struct PluginWidgetWebView: NSViewRepresentable {
 
   private func linkedWidgets() throws -> [BoardWidgetPlacement] {
     guard let boundFile else { return [] }
-    return try store.boardWidgets().filter {
-      $0.descriptor.resolvedFile(in: store.directory) == boundFile
+    let cards = try presentation == .workspace ? store.canvas(store.activeCanvasID()).workspaceWidgets() : store.boardWidgets()
+    return cards.filter { $0.descriptor.resolvedFile(in: store.directory) == boundFile }
+  }
+
+  private func roomTarget(_ anchor: [String: String], canvasID: String? = nil) throws -> BoardWidgetPlacement? {
+    let keys = ["room", "key"].filter { anchor[$0]?.isEmpty == false }
+    guard !keys.isEmpty else { return nil }
+    return try linkedWidgets().first { candidate in
+      (canvasID == nil || candidate.canvasID == canvasID) &&
+        keys.allSatisfy { candidate.descriptor.params[$0] == anchor[$0] }
     }
   }
 
+  private func reviewMarks() throws -> [BoardReviewMark] {
+    guard let entry = card.entry else { return [] }
+    guard presentation == .workspace, boundFile != nil else { return try store.boardWidgetReviewMarks(entry: entry) }
+    var targets = Set<String>()
+    for linked in try linkedWidgets() {
+      targets.insert(linked.entry.id)
+      if let region = linked.entry.regionID { targets.insert(region) }
+    }
+    return try store.boardReviewMarks().filter { targets.contains($0.targetID) }
+  }
+
   private func currentDescriptor() throws -> BoardWidgetDescriptor {
-    guard let descriptor = try store.boardWidgetDescriptor(entry: card.entry),
-      descriptor.hasSameBinding(as: card.descriptor) else {
+    guard let entry = card.entry else { return card.descriptor }
+    guard let descriptor = try store.boardWidgetDescriptor(entry: entry),
+      descriptor.hasSameBinding(as: card.descriptor),
+      presentation != .workspace || boundFile == nil || descriptor.resolvedFile(in: store.directory) == boundFile else {
       throw CocoaError(.fileNoSuchFile)
     }
     return descriptor
   }
 
-  private func save(_ payload: [String: Any]) throws -> Bool {
+  private func save(_ payload: [String: Any]) throws -> Int {
+    guard let entry = card.entry else { throw CocoaError(.fileNoSuchFile) }
     let descriptor = try currentDescriptor()
     let thumbnail = try Self.thumbnailData(payload["thumbnailDataUrl"])
     var thumbnailURLs = payload["thumbnailsByRoom"] as? [String: String] ?? [:]
@@ -531,19 +669,20 @@ private struct PluginWidgetWebView: NSViewRepresentable {
       guard let dict = rawParams as? [String: String] else { throw CocoaError(.fileReadCorruptFile) }
       params = dict
     }
-    var results = [(entry: card.entry, thumbnailData: thumbnail, updatedParams: params, matching: Optional(descriptor))]
-    if boundFile != nil, !thumbnailURLs.isEmpty {
+    var results: [String: [AtlasStore.WidgetResult]] = [store.canvasID: [(entry, thumbnail, params, descriptor)]]
+    let sharedPreview = presentation == .workspace && thumbnailURLs.isEmpty ? thumbnail : nil
+    if boundFile != nil, sharedPreview != nil || !thumbnailURLs.isEmpty {
       for linked in try linkedWidgets() {
-        guard let url = linked.descriptor.thumbnailKeys.lazy.compactMap({ thumbnailURLs[$0] }).first,
-          let image = try Self.thumbnailData(url) else { continue }
+        let url = linked.descriptor.thumbnailKeys.lazy.compactMap { thumbnailURLs[$0] }.first
+        guard let image = try Self.thumbnailData(url) ?? sharedPreview else { continue }
         if linked.entry.id == card.id {
-          if thumbnail == nil { results[0].thumbnailData = image }
+          if thumbnail == nil { results[store.canvasID]?[0].thumbnailData = image }
         } else {
-          results.append((linked.entry, image, nil, linked.descriptor))
+          results[linked.canvasID, default: []].append((linked.entry, image, nil, linked.descriptor))
         }
       }
     }
-    let hasThumbnail = results.contains { $0.thumbnailData != nil }
+    let thumbnails = results.values.reduce(0) { $0 + $1.filter { $0.thumbnailData != nil }.count }
     if let boundFile, let content = payload["content"], !(content is NSNull) {
       let data: Data
       if let text = content as? String {
@@ -555,7 +694,7 @@ private struct PluginWidgetWebView: NSViewRepresentable {
       let previous = try previousContents(at: boundFile)
       try data.write(to: boundFile, options: .atomic)
       do {
-        try store.updateBoardWidgetResults(results)
+        try store.updateWorkspaceWidgetResults(results)
       } catch {
         if (try? Data(contentsOf: boundFile)) == data {
           if let previous { try? previous.write(to: boundFile, options: .atomic) }
@@ -564,12 +703,12 @@ private struct PluginWidgetWebView: NSViewRepresentable {
         throw error
       }
     } else {
-      try store.updateBoardWidgetResults(results)
+      try store.updateWorkspaceWidgetResults(results)
     }
-    if hasThumbnail || params?.isEmpty == false {
+    if thumbnails > 0 || params?.isEmpty == false {
       NotificationCenter.default.post(name: .atlasLifecycleChanged, object: store)
     }
-    return hasThumbnail
+    return thumbnails
   }
 
   private static func thumbnailData(_ value: Any?) throws -> Data? {
@@ -595,15 +734,19 @@ private struct PluginWidgetWebView: NSViewRepresentable {
   private static let script = """
     (() => {
       const subscribers = new Set();
+      let binding = "";
       Object.defineProperty(window, 'LivingAtlasWidget', { value: Object.freeze({
         version: '\(protocolVersion)',
-        send(payload) { window.webkit.messageHandlers.\(handlerName).postMessage(payload); },
+        send(payload) {
+          window.webkit.messageHandlers.\(handlerName).postMessage(binding ? {...payload, _atlasBinding: binding} : payload);
+        },
         onMessage(fn) {
           if (typeof fn !== 'function') throw new TypeError('Expected a message callback');
           subscribers.add(fn);
           return () => subscribers.delete(fn);
         },
-        __dispatchFromHost(payload) {
+        __dispatchFromHost(payload, nextBinding) {
+          if (nextBinding && (payload.type === 'init' || payload.type === 'contextChanged')) binding = nextBinding;
           for (const fn of [...subscribers]) {
             try { fn(payload); } catch (error) { console.error(error); }
           }

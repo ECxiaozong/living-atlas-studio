@@ -455,7 +455,7 @@ extension MapOverview {
   }
 
   func focusLayout() {
-    guard let surface = coordinates.surface, let window = surface.window,
+    guard isVisible, let surface = coordinates.surface, let window = surface.window,
       (window.firstResponder as? NSTextInputClient)?.hasMarkedText() != true else { return }
     if window.firstResponder !== surface { window.makeFirstResponder(surface) }
   }
