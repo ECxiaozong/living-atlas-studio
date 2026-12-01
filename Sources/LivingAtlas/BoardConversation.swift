@@ -5,6 +5,8 @@ import SwiftUI
   struct Source: Identifiable, Equatable {
     let id, title: String
 
+    init(id: String, title: String) { self.id = id; self.title = title }
+
     init(_ card: CollaboratorContext.Card) {
       id = card.id
       let reading = BoardReadingText(title: card.title, body: card.body)
@@ -19,9 +21,14 @@ import SwiftUI
   struct Message: Identifiable {
     let id = UUID()
     let user: Bool
-    let editing: Bool
     var text: String
     var sources = [Source]()
+    var proposal: Preview?
+    var applied = false
+    var appliedCount = 0
+    var localExport = false
+    var shareFormat: String?
+    var preparing = false
   }
   struct Preview {
     let context: CollaboratorContext
@@ -31,7 +38,6 @@ import SwiftUI
 
   @Published var messages = [Message]()
   @Published var draft = ""
-  @Published var editing = false
   @Published var preview: Preview?
   @Published var error = ""
   @Published private(set) var running = false
@@ -39,7 +45,7 @@ import SwiftUI
   private var job: Task<Void, Never>?
 
   static let editInstruction = """
-    根据最后的用户请求返回 {"operations":[...]}。每项 op 为 update、child、sibling、note、question。
+    默认用清晰自然的中文 Markdown 回答。用户要求修改、新增、补充、标注、评审或整理画板内容时，先简短说明方案，再在回复末尾用独立的 ```atlas-edits 代码块输出 {"operations":[...]}。每项 op 为 update、child、sibling、note、question。
     target 是上下文中 inScope 为 true 的卡片 id，或选中的分组 id；整张画板可使用分组 id 或不指定 target 新增。
     update 仅对 editable 卡片，可选 title、body、tags。child 和 sibling 需要 title，可提供 body。
     note 需要 body。question 只提供 target 与 body。tags 是 [{"name":"风险","color":"terracotta"}]，
@@ -55,65 +61,119 @@ import SwiftUI
 
   func reset() {
     stop()
-    messages = []; draft = ""; preview = nil; error = ""; editing = false
+    messages = []; draft = ""; preview = nil; error = ""
   }
 
   func send(session: Session, store: AtlasStore) {
     let question = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !running, !question.isEmpty, session.profile != nil else { return }
+    guard !running, !question.isEmpty else { return }
     do {
+      if let action = PupuLocalAction.match(question) {
+        messages.append(.init(user: true, text: question))
+        draft = ""; error = ""
+        switch action {
+        case .markdown:
+          _ = try BoardMarkdownSpecExporter.render(store: store)
+          messages.append(.init(user: false, text: "", localExport: true))
+        case .share(let format):
+          messages.append(.init(user: false, text: "", shareFormat: format))
+        case .open(let name):
+          let context = try store.collaboratorContext(cards: [], group: nil)
+          let cards = context.cards.filter { $0.title.localizedCaseInsensitiveContains(name) }
+          let groups = context.groups.filter { $0.value.localizedCaseInsensitiveContains(name) }
+          if cards.count + groups.count == 1 {
+            let source = cards.first.map(Source.init) ?? groups.first.map { Source(id: $0.key, title: $0.value) }!
+            session.area = .overview; session.assistantDestination = source.id
+            messages.append(.init(user: false, text: AtlasL10n.Collaborator.located, sources: [source]))
+          } else {
+            messages.append(.init(user: false, text: AtlasL10n.Collaborator.notLocated))
+          }
+        }
+        return
+      }
+      guard session.profile != nil else { error = AtlasL10n.Navigation.请先设置模型; return }
       let context = try session.currentCollaboratorContext(store)
       let json = try JSONEncoder().encode(context)
-      var materials: [ProviderMaterial] = messages.filter { !$0.editing && !$0.text.isEmpty }.map {
+      var materials: [ProviderMaterial] = messages.filter { !$0.text.isEmpty }.map {
         $0.user ? .previousQuestion($0.text) : .history($0.text)
       }
       materials.append(.quotation(String(decoding: json, as: UTF8.self)))
-      let edit = editing
-      let prompt = edit ? Self.editInstruction + "\n" + question : question
-      messages.append(.init(user: true, editing: edit, text: question))
+      messages.append(.init(user: true, text: question))
       let selected = Set(context.selected)
-      if !edit {
-        messages.append(.init(user: false, editing: false, text: "",
-                              sources: context.cards.filter { selected.contains($0.id) }.map(Source.init)))
-      }
-      draft = ""; error = ""; running = true
-      if edit { preview = nil }
-      let token = UUID()
-      generation = token
+      messages.append(.init(user: false, text: "",
+                            sources: context.cards.filter { selected.contains($0.id) }.map(Source.init)))
+      let index = messages.count - 1
+      draft = ""; error = ""; running = true; preview = nil
+      let token = UUID(); generation = token
       job = Task {
         defer { if generation == token { running = false; job = nil } }
         do {
           var output = ""
-          try await session.streamAssistant(question: prompt, materials: materials, editing: edit, in: store) { delta in
+          try await session.streamAssistant(question: Self.editInstruction + "\n" + question, materials: materials, editing: false, in: store) { delta in
             try Task.checkCancellation()
             guard generation == token else { throw CancellationError() }
             guard output.utf8.count + delta.utf8.count <= 256_000 else { throw AtlasStoreError.invalid(AtlasL10n.Navigation.范围解析结果过长) }
             output += delta
-            if !edit { messages[messages.count - 1].text = output }
+            let parsed = Self.response(output, streaming: true)
+            messages[index].text = parsed.text
+            messages[index].preparing = parsed.json != nil
           }
-          if edit && token == generation {
-            let edits = try CollaboratorEdit.preview(output, in: context)
-            preview = .init(context: context, edits: edits, selected: Set(edits.indices))
-          } else if token == generation {
-            // Only attach other cards if the answer explicitly refers to their ID or quoted title.
-            let mentioned = context.cards.filter {
-              !selected.contains($0.id) && (output.contains($0.id) || (!$0.title.isEmpty && output.contains("《" + $0.title + "》")))
-            }
-            messages[messages.count - 1].sources += mentioned.map(Source.init)
+          guard token == generation else { return }
+          let parsed = Self.response(output, streaming: false)
+          messages[index].text = parsed.text
+          messages[index].preparing = false
+          if let json = parsed.json {
+            let edits = try CollaboratorEdit.preview(json, in: context)
+            let proposal = Preview(context: context, edits: edits, selected: Set(edits.indices))
+            messages[index].proposal = proposal; preview = proposal
+            if messages[index].text.isEmpty { messages[index].text = AtlasL10n.Collaborator.proposalSummary }
           }
+          let mentioned = context.cards.filter {
+            !selected.contains($0.id) && (output.contains($0.id) || (!$0.title.isEmpty && output.contains("《" + $0.title + "》")))
+          }
+          messages[index].sources += mentioned.map(Source.init)
         } catch { if token == generation { self.error = error.localizedDescription } }
       }
     } catch { self.error = error.localizedDescription }
   }
 
-  func apply(session: Session, store: AtlasStore) {
-    guard let preview, !preview.selected.isEmpty, session.store === store else { return }
+  static func response(_ output: String, streaming: Bool) -> (text: String, json: String?) {
+    let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.hasPrefix("{") { return ("", trimmed) }
+    for marker in ["```atlas-edits", "```json"] {
+      if let start = output.range(of: marker) {
+        let rest = output[start.upperBound...]
+        if marker == "```json" {
+          let candidate = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+          let compact = candidate.filter { !$0.isWhitespace }
+          guard output[..<start.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                compact.hasPrefix("{\"operations\"") else { continue }
+        }
+        let end = rest.range(of: "```")
+        let json = String(rest[..<(end?.lowerBound ?? rest.endIndex)]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let before = String(output[..<start.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return (before, json)
+      }
+    }
+    // Hold partial opening fences until their language is known.
+    if streaming, let start = output.range(of: "```", options: .backwards),
+       !output[start.upperBound...].contains("\n"),
+       "atlas-edits".hasPrefix(String(output[start.upperBound...])) {
+      return (String(output[..<start.lowerBound]), nil)
+    }
+    return (output, nil)
+  }
+
+  func apply(session: Session, store: AtlasStore, messageID: UUID? = nil) {
+    let index = messageID.flatMap { id in messages.firstIndex { $0.id == id } }
+    guard let preview = index.flatMap({ messages[$0].proposal }) ?? preview, !preview.selected.isEmpty, session.store === store else { return }
     do {
       let edits = preview.edits.enumerated().compactMap { preview.selected.contains($0.offset) ? $0.element : nil }
       let ids = try store.applyCollaboratorEdits(edits, in: preview.context)
       self.preview = nil
+      if let index { messages[index].applied = true; messages[index].appliedCount = edits.count }
       let notice = AtlasL10n.Collaborator.applied(edits.count)
-      messages.append(.init(user: false, editing: true, text: notice))
+      if index == nil { messages.append(.init(user: false, text: notice)) }
       announce(session, store, ids, origin: preview.context.selected.first, notice: notice)
     } catch { self.error = error.localizedDescription }
   }

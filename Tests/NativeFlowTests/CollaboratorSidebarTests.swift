@@ -199,7 +199,9 @@ extension BoardOfficeTests {
       try await wait("request \(index)") { replay.requests.count > index || !thread.error.isEmpty }
       try #require(thread.error.isEmpty, "\(thread.error)")
       try replay.emit(first, to: index)
-      if !thread.editing {
+      if first.contains("```atlas-edits") {
+        try await wait("streaming proposal") { thread.messages.last?.preparing == true && thread.running }
+      } else {
         try await wait("streaming prefix") { thread.messages.last?.text == first && thread.running }
       }
       try replay.emit(last, to: index, finish: true)
@@ -239,16 +241,15 @@ extension BoardOfficeTests {
 
     session.assistantDestination = wind.id
     try await settle(window, 570)
-    try press(AtlasL10n.Collaborator.edit)
-    try await settle(window, 100)
-    try #require(thread.editing)
     let plan = """
       {"operations":[{"op":"update","target":"\(wind.id)","title":"顺风减费","body":"顺风时，移动与闪避各减 2 点风压。"},
       {"op":"child","target":"\(wind.id)","title":"风暴衰减","body":"进入雷暴带后，顺风折扣减半。"},
       {"op":"note","target":"\(wind.id)","title":"首局平衡","body":"待评审：连续闪避是否会耗尽敌方回合？"}]}
       """
-    try await request("顺风减费改为 2 点，拆出风暴衰减子卡，再加一张首局平衡便签。", index: 2, first: "{", last: String(plan.dropFirst()))
+    try await request("顺风减费改为 2 点，拆出风暴衰减子卡，再加一张首局平衡便签。", index: 2, first: "这是修改方案。\n\n```atlas-edits\n", last: plan + "\n```")
     #expect(thread.preview?.edits.count == 3)
+    #expect(thread.messages.last?.text == "这是修改方案。")
+    #expect(thread.messages.last?.proposal?.edits.count == 3)
     #expect(try active.boardCards() == contents && active.atlasMap().entries == baseline)
     try shot("03-右侧编辑画板模式与变更预览卡")
     try capture(window, "03-AI助手-改画板提案预览", environment: "ATLAS_V201_SHOTS")
@@ -327,5 +328,40 @@ extension BoardOfficeTests {
     #expect(sibling.board?.parent == entry.board?.parent && sibling.regionID == entry.regionID)
     let remote = try store.createCanvasView(title: "另一张画板")
     #expect(throws: (any Error).self) { try store.canvas(remote.id).applyCollaboratorEdits([edits[0]], in: fresh) }
+  }
+}
+
+@MainActor struct CollaboratorSidebarTests {
+  @Test func localActionsAndStreamingResponses() throws {
+    #expect(PupuLocalAction.match("导出成 markdown") == .markdown)
+    #expect(PupuLocalAction.match("帮我导出文档") == .markdown)
+    #expect(PupuLocalAction.match("解释一下怎么导出 markdown") == nil)
+    #expect(PupuLocalAction.match("定位到核心循环") == .open("核心循环"))
+    let partial = BoardConversation.response("建议如下：\n```atlas-edits\n{\"operations\":[", streaming: true)
+    #expect(partial.text == "建议如下：")
+    #expect(partial.json != nil)
+    let raw = BoardConversation.response(#"{"operations":[]}"#, streaming: false)
+    #expect(raw.text.isEmpty && raw.json != nil)
+    let fenced = BoardConversation.response("说明\n```atlas-edits\n{\"operations\":[]}\n```", streaming: false)
+    #expect(fenced.text == "说明" && fenced.json == #"{"operations":[]}"#)
+  }
+
+  @Test func offlineExportUsesFullBoard() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = try AtlasStore(directory: directory)
+    let body = String(repeating: "完整内容", count: 300)
+    _ = try store.addBoardNote(at: .zero, body: body)
+    let exporter = try BoardShareExporter(store)
+    let destination = directory.appendingPathComponent("board.md")
+    let result = try exporter.markdown(to: destination, selected: Set(exporter.plan.sections.map(\.id)))
+    #expect(result.markdown.contains(body))
+    #expect(try String(contentsOf: destination, encoding: .utf8) == result.markdown)
+    #expect(!result.markdown.contains("〔原文截断〕"))
+    let bundleFolder = directory.appendingPathComponent("导出包测试", isDirectory: true)
+    let packaged = try exporter.markdownPackage(to: bundleFolder, selected: Set(exporter.plan.sections.map(\.id)))
+    let packagedMD = bundleFolder.appendingPathComponent("导出包测试.md")
+    #expect(FileManager.default.fileExists(atPath: packagedMD.path))
+    #expect(try String(contentsOf: packagedMD, encoding: .utf8) == packaged.markdown)
   }
 }

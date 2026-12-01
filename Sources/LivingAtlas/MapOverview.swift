@@ -849,7 +849,7 @@ struct MapOverview: View {
       }
     }
     .sheet(isPresented: $s.shareBoard) {
-      BoardShareSheet(store: store, selectedRegions: selectedRegions,
+      BoardShareSheet(store: store, selectedRegions: selectedRegions, initialFormat: s.shareFormat,
         viewport: CGRect(x: -camera.x / camera.zoom, y: -camera.y / camera.zoom,
           width: canvasSize.width / camera.zoom, height: canvasSize.height / camera.zoom), zoom: camera.zoom)
     }

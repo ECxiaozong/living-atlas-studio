@@ -20,7 +20,7 @@ struct LocalizationTests {
     #expect(AtlasL10n.Navigation.画布操作帮助 == "画板操作帮助")
     #expect(AtlasL10n.Board.同步设计画板 == "同步画板结构")
     #expect(AtlasL10n.Canvas.展开为设计画板 == "展开为画板")
-    #expect(AtlasL10n.Collaborator.open == "打开 AI 助手")
+    #expect(AtlasL10n.Collaborator.open == "打开噗噗")
     #expect(AtlasL10n.Collaborator.group("机制", 3) == "分组：机制（含 3 张卡片）")
   }
 

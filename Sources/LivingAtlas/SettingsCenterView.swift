@@ -165,6 +165,7 @@ struct SettingsCenterView: View {
 
 private struct UpdateSectionCard: View {
   @ObservedObject var updater: AppUpdateController
+  @ViewState private var previewedRelease: AppUpdateRelease?
 
   private var statusLine: String {
     switch updater.state {
@@ -182,18 +183,38 @@ private struct UpdateSectionCard: View {
     AtlasSectionCard(title: AtlasL10n.Updates.title) {
       HStack(alignment: .center, spacing: 10) {
         VStack(alignment: .leading, spacing: 4) {
-          Text(AtlasL10n.Updates.current(updater.currentVersion)).font(.system(size: 14, weight: .semibold))
+          HStack(spacing: 8) {
+            Text(AtlasL10n.Updates.current(updater.currentVersion)).font(.system(size: 14, weight: .semibold))
+            Button(AtlasL10n.Updates.releaseNotes) {
+              previewedRelease = nil
+              updater.showingReleaseNotes = true
+            }
+            .buttonStyle(PaperButton(compact: true))
+            .fixedSize()
+          }
           Text(statusLine).font(.system(size: 12.5)).foregroundStyle(AtlasPalette.umber)
         }
         Spacer(minLength: 8)
-        if case .readyToInstall = updater.state {
-          Button(AtlasL10n.Updates.installRestart) { updater.installAndRelaunch() }
-            .buttonStyle(.borderedProminent).tint(AtlasPalette.blueInk)
+        if let release = updater.availableRelease {
+          Button(AtlasL10n.Updates.reviewUpdate) {
+            previewedRelease = release
+            updater.showingReleaseNotes = true
+          }
+          .buttonStyle(PaperButton(primary: true, compact: true)).fixedSize()
         } else {
           Button(AtlasL10n.Updates.checkNow) { updater.checkForUpdates(manual: true) }
             .buttonStyle(PaperButton(compact: true))
             .disabled(updater.state == .checking)
         }
+      }
+      if let release = updater.availableRelease, !release.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        Text(UpdateReleaseNotesSheet.readableNotes(release.notes))
+          .font(.system(size: 12.5))
+          .lineSpacing(3).lineLimit(3)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(10)
+          .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 7))
+          .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.75) }
       }
       PaperRule()
       Toggle(AtlasL10n.Updates.autoCheck, isOn: $updater.autoCheck).toggleStyle(AtlasSwitchStyle())
@@ -206,6 +227,10 @@ private struct UpdateSectionCard: View {
         Button(AtlasL10n.Updates.syncSkill) { updater.syncExternalSkill() }
           .buttonStyle(PaperButton(compact: true)).fixedSize()
       }
+    }
+    .sheet(isPresented: $updater.showingReleaseNotes, onDismiss: { previewedRelease = nil }) {
+      UpdateReleaseNotesSheet(mode: previewedRelease.map(UpdateReleaseNotesSheet.Mode.available) ?? .history,
+        updater: updater)
     }
   }
 }

@@ -1,0 +1,180 @@
+import AtlasCore
+import Foundation
+import Testing
+@testable import LivingAtlas
+
+@MainActor
+struct AppUpdateNoticeTests {
+  private let lastLaunched = "updater.lastLaunchedVersion"
+  private let pendingVersion = "updater.pendingInstalledVersion"
+  private let pendingNotes = "updater.pendingInstalledNotes"
+  private let dismissedNotice = "updater.dismissedNoticeVersion"
+  private let currentVersion = "0.26.2"
+
+  @Test func freshInstallRecordsVersionWithoutShowingNotice() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let updater = AppUpdateController(defaults: defaults, currentVersion: currentVersion)
+
+    updater.evaluatePostUpdateNoticeIfNeeded(respectingTestEnvironment: false)
+
+    #expect(updater.recentUpdateNotice == nil)
+    #expect(defaults.string(forKey: lastLaunched) == currentVersion)
+  }
+
+  @Test func inAppUpdatePreservesReleaseNotesThroughInstallAndRelaunch() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("atlas-notice-\(suite)")
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    let archive = try makeArchive(in: directory)
+    let release = AppUpdateRelease(
+      version: currentVersion,
+      downloadURL: URL(string: "https://updates.invalid/release.zip")!,
+      sha256: AppUpdateClient.sha256Hex(archive),
+      notes: "## 本次更新\n\n- 新增升级前后的更新日志。"
+    )
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [UpdateNoticeHTTP.self]
+    UpdateNoticeHTTP.responses = [
+      "/manifest.json": try JSONEncoder().encode(release),
+      "/release.zip": archive,
+    ]
+    defer { UpdateNoticeHTTP.responses = [:] }
+    let session = URLSession(configuration: configuration)
+    defer { session.invalidateAndCancel() }
+    let client = AppUpdateClient(manifestURL: URL(string: "https://updates.invalid/manifest.json")!,
+      fallbackGitHubAPIURL: nil, session: session)
+    let previous = AppUpdateController(defaults: defaults, client: client, currentVersion: "0.26.1",
+      cacheRoot: directory.appendingPathComponent("cache"))
+    previous.evaluatePostUpdateNoticeIfNeeded(respectingTestEnvironment: false)
+
+    previous.checkForUpdates(manual: true)
+    for _ in 0..<100 {
+      if previous.state != .checking { break }
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    try #require(previous.state == .available(release))
+    #expect(previous.availableRelease == release)
+    #expect(previous.autoDownload)
+    await previous.download(release)
+    guard case .readyToInstall(let stagedRelease, let stagedApp) = previous.state else {
+      Issue.record("Expected the downloaded release to be ready, got \(previous.state)")
+      return
+    }
+    #expect(stagedRelease == release)
+    previous.dismissBanner(for: release.version)
+    #expect(previous.dismissedBannerVersion == release.version)
+    #expect(previous.availableRelease == release)
+
+    var didLaunch = false
+    var didTerminate = false
+    previous.installAndRelaunch(launchSwap: { app, _ in
+      #expect(app == stagedApp)
+      #expect(defaults.string(forKey: pendingVersion) == release.version)
+      #expect(defaults.string(forKey: pendingNotes) == release.notes)
+      didLaunch = true
+    }, terminate: { didTerminate = true })
+    #expect(didLaunch && didTerminate)
+
+    let upgraded = AppUpdateController(defaults: defaults, currentVersion: currentVersion)
+    upgraded.evaluatePostUpdateNoticeIfNeeded(respectingTestEnvironment: false)
+    #expect(upgraded.recentUpdateNotice == InstalledUpdateNotice(
+      version: currentVersion, notes: release.notes, automatic: true))
+    #expect(defaults.string(forKey: lastLaunched) == currentVersion)
+    #expect(defaults.object(forKey: pendingVersion) == nil)
+    #expect(defaults.object(forKey: pendingNotes) == nil)
+
+    upgraded.dismissRecentUpdateNotice()
+    #expect(upgraded.recentUpdateNotice == nil)
+    #expect(defaults.string(forKey: dismissedNotice) == currentVersion)
+    let relaunched = AppUpdateController(defaults: defaults, currentVersion: currentVersion)
+    relaunched.evaluatePostUpdateNoticeIfNeeded(respectingTestEnvironment: false)
+    #expect(relaunched.recentUpdateNotice == nil)
+  }
+
+  @Test func manuallyReplacedAppShowsBuiltInHighlights() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set("0.26.1", forKey: lastLaunched)
+    let updater = AppUpdateController(defaults: defaults, currentVersion: currentVersion)
+
+    updater.evaluatePostUpdateNoticeIfNeeded(respectingTestEnvironment: false)
+
+    let notice = try #require(updater.recentUpdateNotice)
+    #expect(notice.version == currentVersion)
+    #expect(!notice.automatic)
+    #expect(notice.notes == ReleaseNotesCatalog.formattedNotes(for: currentVersion))
+    #expect(notice.notes.contains(AtlasL10n.Changelog.v0262LocalExport))
+    #expect(defaults.string(forKey: lastLaunched) == currentVersion)
+  }
+
+  @Test func blankRemoteNotesFallBackToCatalogAndNormalTestLaunchLeavesDefaultsUntouched() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(false, forKey: "updater.autoCheck")
+    defaults.set("0.26.1", forKey: lastLaunched)
+    defaults.set(currentVersion, forKey: pendingVersion)
+    defaults.set(" \n", forKey: pendingNotes)
+    let updater = AppUpdateController(defaults: defaults, currentVersion: currentVersion)
+
+    updater.startAutomaticChecksIfNeeded()
+    #expect(updater.recentUpdateNotice == nil)
+    #expect(defaults.string(forKey: lastLaunched) == "0.26.1")
+    #expect(defaults.string(forKey: pendingVersion) == currentVersion)
+    updater.evaluatePostUpdateNoticeIfNeeded(respectingTestEnvironment: false)
+    #expect(updater.recentUpdateNotice == InstalledUpdateNotice(
+      version: currentVersion, notes: ReleaseNotesCatalog.formattedNotes(for: currentVersion), automatic: true))
+  }
+
+  @Test func catalogHasCurrentAndRecentReleasesInOrder() {
+    #expect(ReleaseNotesCatalog.entries.map(\.version) == ["0.26.2", "0.26.1", "0.26.0"])
+    #expect(ReleaseNotesCatalog.entries.map(\.date) == ["2026-12-01", "2026-12-01", "2026-11-30"])
+    #expect(ReleaseNotesCatalog.entries.map { $0.highlights.count } == [4, 2, 2])
+    #expect(ReleaseNotesCatalog.entry(for: "v0.26.2") == ReleaseNotesCatalog.entries.first)
+    #expect(ReleaseNotesCatalog.entry(for: "0.26.3") == nil)
+  }
+
+  private func makeArchive(in directory: URL) throws -> Data {
+    let app = directory.appendingPathComponent("Living Atlas.app")
+    let contents = app.appendingPathComponent("Contents")
+    let macOS = contents.appendingPathComponent("MacOS")
+    try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+    try Data().write(to: macOS.appendingPathComponent("LivingAtlas"))
+    try Data().write(to: contents.appendingPathComponent("Info.plist"))
+    let archive = directory.appendingPathComponent("release.zip")
+    let ditto = Process()
+    ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+    ditto.arguments = ["-c", "-k", "--keepParent", app.path, archive.path]
+    try ditto.run()
+    ditto.waitUntilExit()
+    try #require(ditto.terminationStatus == 0)
+    return try Data(contentsOf: archive)
+  }
+}
+
+private final class UpdateNoticeHTTP: URLProtocol {
+  static var responses: [String: Data] = [:]
+
+  override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "updates.invalid" }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    guard let url = request.url, let body = Self.responses[url.path],
+      let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+    else {
+      client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+      return
+    }
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: body)
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {}
+}

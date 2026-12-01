@@ -211,6 +211,7 @@ struct Workspace: View {
       }.padding(22).frame(minWidth:550,minHeight:420).background(AtlasPalette.paper)
     }
     .sheet(isPresented: $s.settings) { SettingsCenterView().environmentObject(s) }
+    .modifier(InstalledUpdatePresentation(updater: s.updater))
     .alert(
       AtlasL10n.Navigation.这一步未完成, isPresented: Binding(get: { !s.error.isEmpty }, set: { if !$0 { s.error = "" } })
     ) {
@@ -313,6 +314,7 @@ struct Workspace: View {
       if !s.saving.isEmpty && s.saving != AtlasL10n.Navigation.已保存 {
         Text(s.saving).font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
       }
+      UpdateReadyBanner(updater: s.updater, compact: narrow)
       if s.store != nil {
         Button { s.openCanvasPalette() } label: {
           HStack(spacing: 8) {
@@ -461,6 +463,13 @@ struct Workspace: View {
         .help(area.navigationTitle)
       }
       Spacer()
+      Button {
+        s.openSettings(s.profile == nil ? .models : .general)
+      } label: {
+        RailNavItem(title: AtlasL10n.Navigation.设置, icon: "gearshape", active: s.settings, indicatorNamespace: railNamespace)
+      }
+      .accessibilityLabel(AtlasL10n.Navigation.设置)
+      .help(AtlasL10n.Navigation.设置2)
     }
     .padding(.vertical, 14)
     .frame(width: 72)

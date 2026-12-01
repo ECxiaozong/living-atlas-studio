@@ -334,6 +334,31 @@ public enum BoardMarkdownSpecExporter {
     return result
   }
 
+  /// Exports Markdown and referenced image assets into a single self-contained folder:
+  /// `<folder>/<stem>.md` alongside `<folder>/assets/...` (created only when images exist).
+  @discardableResult
+  public static func exportPackage(
+    store: AtlasStore,
+    to folder: URL,
+    fileName: String? = nil,
+    selectedRegionIDs: Set<String>? = nil
+  ) throws -> BoardMarkdownSpecResult {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let rawStem = (fileName ?? folder.lastPathComponent).trimmingCharacters(in: .whitespacesAndNewlines)
+    let stem = rawStem.isEmpty ? "board" : rawStem
+    let mdURL = folder.appendingPathComponent(stem + ".md")
+    let relDir = "assets"
+    let assetsURL = folder.appendingPathComponent(relDir, isDirectory: true)
+    let result = try render(
+      store: store,
+      selectedRegionIDs: selectedRegionIDs,
+      assetsRelativeDir: relDir,
+      writeAssetsTo: assetsURL
+    )
+    try Data(result.markdown.utf8).write(to: mdURL, options: .atomic)
+    return result
+  }
+
   private static func yamlString(_ text: String) -> String {
     let escaped = text
       .replacingOccurrences(of: "\\", with: "\\\\")

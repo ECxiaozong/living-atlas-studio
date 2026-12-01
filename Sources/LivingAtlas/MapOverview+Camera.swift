@@ -1005,7 +1005,8 @@ extension MapOverview {
   func consumeAssistantDestination() {
     guard let id = s.assistantDestination else { return }
     s.assistantDestination = nil
-    locateDirectoryDestination(.entry(id))
+    if regionTree.regions[id] != nil { locateDirectoryDestination(.region(id)) }
+    else { locateDirectoryDestination(.entry(id)) }
   }
 
   func locateDirectoryDestination(_ destination: CanvasDirectory.Destination) {

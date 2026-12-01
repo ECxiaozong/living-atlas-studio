@@ -41,7 +41,7 @@ struct AssistantReply: View {
         Text(L.title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(AtlasPalette.blueInk)
       }
       AnswerReader(text: message.text, streaming: streaming, zoom: 0.91,
-                   measured: { height = max(22, $0) }, naturalCanvasHeight: true)
+                   measured: { height = max(22, $0) }, naturalCanvasHeight: true, wrapCodeBlocks: true)
         .frame(height: height)
       if let first = message.sources.first {
         HStack(spacing: 5) {

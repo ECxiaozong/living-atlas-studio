@@ -46,7 +46,7 @@ private struct CollaboratorSidebar: View {
         .background(AtlasPalette.paperHeader.opacity(0.52))
         .overlay(alignment: .bottom) { AtlasPalette.line.opacity(0.32).frame(height: 0.5) }
 
-      let messages = thread.messages.filter { $0.editing == thread.editing }
+      let messages = thread.messages
       if messages.isEmpty && thread.error.isEmpty {
         emptyState.frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
@@ -94,16 +94,16 @@ private struct CollaboratorSidebar: View {
       Text(L.intro).font(AtlasTypeface.reading.font(21).weight(.medium))
         .foregroundStyle(AtlasPalette.blueInk).padding(.top, 5).padding(.bottom, 21)
       VStack(spacing: 7) {
-        suggestion(L.summary, "text.alignleft", edit: false)
-        suggestion(L.questions, "questionmark.bubble", edit: false)
-        suggestion(L.organize, "square.stack.3d.up", edit: true)
+        suggestion(L.summary, "text.alignleft")
+        suggestion(L.exportExample, "doc.text")
+        suggestion(L.riskExample, "exclamationmark.bubble")
+        suggestion(L.questions, "questionmark.bubble")
       }
     }
   }
 
-  private func suggestion(_ title: String, _ symbol: String, edit: Bool) -> some View {
+  private func suggestion(_ title: String, _ symbol: String) -> some View {
     Button {
-      thread.editing = edit
       thread.draft = title
       focusRequest = UUID()
     } label: {
@@ -112,7 +112,7 @@ private struct CollaboratorSidebar: View {
         Text(title)
         Spacer(minLength: 6)
         Image(systemName: "arrow.up.left").font(.system(size: 9)).foregroundStyle(AtlasPalette.umber.opacity(0.7))
-      }.font(.system(size: 12)).padding(.horizontal, 12).frame(width: 170, height: 30)
+      }.font(.system(size: 12)).padding(.horizontal, 12).frame(maxWidth: 260, minHeight: 30)
     }.buttonStyle(AssistantGhostStyle(pill: true))
   }
 
@@ -128,23 +128,42 @@ private struct CollaboratorSidebar: View {
                 .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(AtlasPalette.line.opacity(0.30)) }
                 .frame(maxWidth: (width - 32) * 0.84, alignment: .trailing)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-            } else if message.editing {
-              Label(message.text, systemImage: "checkmark.circle").font(.callout).foregroundStyle(AtlasPalette.sage)
-            } else if !message.text.isEmpty {
-              AssistantReply(message: message, streaming: thread.running && message.id == messages.last?.id,
-                locate: { id in session.area = .overview; session.assistantDestination = id },
-                paste: { thread.paste(message, session: session, store: store) })
+            } else {
+              VStack(alignment: .leading, spacing: 10) {
+                if !message.text.isEmpty {
+                  AssistantReply(message: message, streaming: thread.running && message.id == messages.last?.id,
+                    locate: { id in session.area = .overview; session.assistantDestination = id },
+                    paste: { thread.paste(message, session: session, store: store) })
+                } else if message.localExport || message.shareFormat != nil || message.preparing {
+                  HStack(spacing: 6) {
+                    TaskCompanion(pose: message.preparing ? .working : .calm, size: 22).accessibilityHidden(true)
+                    Text(L.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(AtlasPalette.blueInk)
+                  }
+                }
+                if message.localExport { PupuExportCard(session: session, store: store) }
+                if let format = message.shareFormat { PupuShareCard(session: session, format: format) }
+                if message.preparing {
+                  HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(L.generating).font(.system(size: 12)).foregroundStyle(AtlasPalette.umber)
+                  }
+                  .padding(.horizontal, 10).padding(.vertical, 6)
+                  .background(AtlasPalette.paperHeader.opacity(0.8), in: Capsule())
+                }
+                if let proposal = message.proposal {
+                  AssistantProposal(preview: proposal, toggle: { i in
+                    guard let index = thread.messages.firstIndex(where: { $0.id == message.id }), !thread.messages[index].applied else { return }
+                    if thread.messages[index].proposal?.selected.contains(i) == true { thread.messages[index].proposal?.selected.remove(i) }
+                    else { thread.messages[index].proposal?.selected.insert(i) }
+                  }, apply: { thread.apply(session: session, store: store, messageID: message.id) })
+                    .disabled(message.applied)
+                  if message.applied { Label(L.applied(message.appliedCount), systemImage: "checkmark.circle.fill").font(.system(size: 12, weight: .medium)).foregroundStyle(AtlasPalette.sage) }
+                }
+              }
             }
           }
-          if thread.running && (thread.editing || messages.last?.text.isEmpty == true) {
-            Label(thread.editing ? L.generating : L.thinking, systemImage: "ellipsis.bubble")
-              .font(.callout).foregroundStyle(AtlasPalette.umber)
-          }
-          if thread.editing, let preview = thread.preview {
-            AssistantProposal(preview: preview, toggle: { i in
-              if preview.selected.contains(i) { thread.preview?.selected.remove(i) }
-              else { thread.preview?.selected.insert(i) }
-            }, apply: { thread.apply(session: session, store: store) })
+          if thread.running && messages.last?.text.isEmpty == true && messages.last?.preparing == false {
+            Label(L.thinking, systemImage: "ellipsis.bubble").font(.callout).foregroundStyle(AtlasPalette.umber)
           }
           if !thread.error.isEmpty {
             Text(thread.error).font(.callout).foregroundStyle(AtlasPalette.terracotta).textSelection(.enabled)
@@ -159,8 +178,8 @@ private struct CollaboratorSidebar: View {
   }
 
   private var composer: some View {
-    let prompt = thread.editing ? L.editPlaceholder : L.placeholder
-    let canSend = session.profile != nil && !thread.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let prompt = L.placeholder
+    let canSend = !thread.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
     return VStack(alignment: .leading, spacing: 10) {
       if let selection {
@@ -183,10 +202,17 @@ private struct CollaboratorSidebar: View {
             send: { thread.send(session: session, store: store) })
         }
       HStack(spacing: 6) {
-        HStack(spacing: 0) {
-          mode(L.chat, edit: false)
-          mode(L.edit, edit: true)
-        }.padding(2).background(AtlasPalette.paperHeader.opacity(0.92), in: Capsule()).fixedSize()
+        if selection == nil {
+          HStack(spacing: 4) {
+            Image(systemName: "rectangle.3.group").font(.system(size: 9.5))
+            Text(L.wholeBoard)
+          }
+          .font(.system(size: 10.5, weight: .medium))
+          .foregroundStyle(AtlasPalette.umber)
+          .padding(.horizontal, 8).frame(height: 24)
+          .background(AtlasPalette.paperHeader.opacity(0.7), in: Capsule())
+          .lineLimit(1)
+        }
         Button { session.openSettings(.models) } label: {
           HStack(spacing: 5) {
             Circle().fill(session.profile == nil ? AtlasPalette.umber : AtlasPalette.sage).frame(width: 5, height: 5)
@@ -219,16 +245,6 @@ private struct CollaboratorSidebar: View {
     guard let profile = session.profile else { return L.configure }
     if profile.isCodexCLI { return L.cliModel(profile.model) }
     return profile.usesAPIKey ? L.apiModel(profile.model) : L.subscriptionModel(profile.model)
-  }
-
-  private func mode(_ title: String, edit: Bool) -> some View {
-    let active = thread.editing == edit
-    return Button { thread.editing = edit; focusRequest = UUID() } label: {
-      Text(title).font(.system(size: 11, weight: active ? .semibold : .regular))
-        .foregroundStyle(active ? AtlasPalette.blueInk : AtlasPalette.umber)
-        .padding(.horizontal, 8).frame(height: 22)
-        .background(active ? AtlasPalette.paper : .clear, in: Capsule())
-    }.buttonStyle(.plain).disabled(thread.running).accessibilityAddTraits(active ? .isSelected : [])
   }
 
   private func icon(_ symbol: String, _ title: String, _ action: @escaping () -> Void) -> some View {

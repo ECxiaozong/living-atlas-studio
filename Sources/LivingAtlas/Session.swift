@@ -96,9 +96,11 @@ final class Session: ObservableObject {
     }
   }
   @Published var shareBoard = false
+  var shareFormat: String?
   func openBoardShare() {
     guard store != nil else { return }
     area = .overview
+    shareFormat = nil
     shareBoard = true
   }
   @Published var canvasHelp = false

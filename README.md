@@ -1,126 +1,220 @@
-![Living Atlas 封面插画：一本展开的地图集，一行朱红色的划线沿折页分出两条路径](docs/images/living-atlas-cover.jpg)
+<p align="center">
+  <img src="docs/images/living-atlas-cover.jpg" alt="Living Atlas 封面插画：一本展开的地图集，一行朱红色的划线沿折页分出两条路径" width="100%" />
+</p>
 
-# Living Atlas Studio
+<h1 align="center">Living Atlas Studio</h1>
 
-**Living Atlas 是一款本地优先的 macOS 空间白板。** 在同一张可缩放的画布上，你可以读 PDF、从一句回答分出几条追问，也可以把整份 Markdown 设计稿展开成带图片、表格和流程图的方案板。问题保留来处，卡片可以重新编排，整张板还能导出成别人用浏览器就能打开的网页。
+<p align="center">
+  <strong>本地优先的 macOS 空间白板与知识图谱工作室</strong><br/>
+  在同一张可缩放的暖纸画布上读 PDF、从一句回答分头追问、将整份 Markdown 设计稿展开为空间画板，并让「噗噗」或外部编码 Agent 与你协作。
+</p>
 
-**[下载 Mac 版](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)** · [安装与第一次追问](#安装与第一次追问) · [CLI 与 MCP](#cli-与-mcp) · [从源码运行](#从源码运行)
+<p align="center">
+  <a href="https://github.com/ECxiaozong/living-atlas-studio/releases/latest">
+    <img src="https://img.shields.io/github/v/release/ECxiaozong/living-atlas-studio?style=flat-square&color=2A4C5D&label=Download" alt="Latest Release" />
+  </a>
+  <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-4A6070?style=flat-square" alt="macOS 14+ Apple Silicon" />
+  <img src="https://img.shields.io/badge/Swift-6.1%2B-C68B46?style=flat-square" alt="Swift 6.1+" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-4E7061?style=flat-square" alt="MIT License" />
+  </a>
+</p>
 
-[非线性问答](#从同一句话分头追问)　[阅读与聊天迁移](#把文档和旧聊天带进来)　[检索与外部研究](#找回材料和查阅网页)　[画板与文档同步](#从设计稿到空间画板)　[编辑与手绘](#编辑连线和手绘)　[助手与评审](#助手改板与评审待办)　[导出与备份](#分享成品或带走整个图谱)
+<p align="center">
+  <a href="#快速下载与首次打开"><strong>快速下载与安装</strong></a> ·
+  <a href="#噗噗统一侧栏与评审待办">噗噗协作与本地工具</a> ·
+  <a href="#分享导出与完整备份">无损导出与分享</a> ·
+  <a href="#cli-与-mcp">CLI 与 MCP</a> ·
+  <a href="CHANGELOG.md">更新日志</a> ·
+  <a href="#从源码运行">从源码运行</a>
+</p>
+
+---
+
+## 快速下载与首次打开
+
+1. **下载最新版**：前往 [GitHub Releases](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) 下载 `Living-Atlas-x.y.z-arm64.zip`（支持 **Apple Silicon Mac，macOS 14 或更高版本**）。
+2. **安装到应用程序**：解压后将 **`Living Atlas.app`** 拖入「应用程序（`/Applications`）」文件夹。
+3. **首次打开解除拦截**（因预览版采用本机签名、尚未购买 Apple 开发者公证，直接双击可能会被 macOS 提示“已损坏”或“无法验证开发者”，在终端执行一次即可正常打开）：
+
+```sh
+xattr -cr "/Applications/Living Atlas.app"
+open "/Applications/Living Atlas.app"
+```
+
+4. **开始使用**：
+   - 按 `⌘N` 新建图谱并选择一个本机文件夹（全部内容本地保存在 `workspace.sqlite` 与 `assets/` 中）；
+   - 导入一份 PDF、粘贴一段 Markdown，或直接按 `⌘L` 呼出右侧 **「噗噗」**；
+   - 如需接入大模型，按 `⌘,` 打开「模型与 AI」，支持 OpenAI 兼容 API、本机 **Codex CLI** 或 **ChatGPT 账户**；不配模型也能使用画板编辑、手绘和离线无损导出。
+
+> **自动更新与更新日志**：应用内置检查更新与 SHA-256 校验下载，下载新版本前可预览改动内容，升级重启后首次打开会自动展示本次更新说明（完整记录见 [CHANGELOG.md](CHANGELOG.md)）。
+
+---
+
+## 核心亮点一览
+
+| 场景 | Living Atlas 能做什么 |
+| :--- | :--- |
+| **非线性研究与追问** | 从文档或回答里的任意一句话就地分出多条追问，每张子卡保留来源与历史版本，回答生成中即可选句分叉 |
+| **Markdown 设计画板** | 把长设计稿展开为带分组、图片、表格与 Mermaid 流程图的无限空间画板，支持按改动预览增量同步 |
+| **「噗噗」统一侧栏** | 不再区分“问答 / 改画板”，同一对话流内无缝问答、离线执行原生导出/定位工具、并生成可勾选且支持 `⌘Z` 撤销的改板方案 |
+| **多格式无损分享** | 一键导出 Markdown 文档（含图片目录、Mermaid、表格与评审状态）、单文件离线交互 HTML 网页、分组高清图集 PNG 或多页 PDF 画册 |
+| **本地优先 & Agent 友好** | 单文件夹 SQLite 图谱，自带 `atlas` CLI 与 `atlas mcp` stdio 服务，支持外部 Coding Agent 直接建板、审板与迭代 |
+
+---
+
+## 噗噗统一侧栏与评审待办
+
+右侧侧栏由吉祥物 **「噗噗」** 负责——**没有繁琐的「问答 / 改画板」模式切换**，所有讨论、本地工具和画板改动提案都在同一条清晰的时间线里完成：
+
+- **零幻觉原生本地工具（离线可用）**：直接输入「导出成 markdown」「导出 html / pdf / png」或「定位到核心循环」，噗噗会直接调用本地无损引擎生成导出卡片（支持一键保存 `.md`、复制全文或跳转导出面板），绝不让大模型截断胡编；
+- **统一问答与可撤销改板**：长代码行在窄侧栏内自动软换行、绝不裁切；需要改板时直接提出要求，噗噗会在同一条对话里给出可勾选的修改预览卡，确认应用后仍可随时 `⌘Z` 一键撤销。
+
+![噗噗统一侧栏：同一时间线内的离线无损 Markdown 导出工具卡与窄栏自动换行代码块](docs/images/v0.26.2/pupu-unified.jpg)
+
+<table>
+  <tr>
+    <td width="44%" valign="top">
+      <img src="docs/images/v0.26.2/pupu-export-card.jpg" alt="噗噗离线原生导出卡片" />
+      <br/><sub>输入「导出成 markdown」离线触发零幻觉原生工具卡，一键保存或复制无损文档。</sub>
+    </td>
+    <td width="56%" valign="top">
+      <img src="docs/images/v0.26.1/meeting-review.jpg" alt="评审待办与标记定位" />
+      <br/><sub>评审时可将疑问、风险和待办直接钉在卡片上，点击即可定位原处并导出会议纪要。</sub>
+    </td>
+  </tr>
+</table>
+
+---
 
 ## 从同一句话分头追问
 
-![分叉示意：从「退潮后，灯塔与岸边之间露出了一条石路」分别追问「石路每天都会出现吗」和「过去的人怎样判断返程时间」](docs/images/one-source-two-questions.jpg)
+![分叉示意：从同一句话分出两条独立追问路径](docs/images/one-source-two-questions.jpg)
 
-选中海岸手记里的「退潮后，灯塔与岸边之间露出了一条石路」，你可以一边查潮汐规律，一边查守望人的返程记录。任何一支回答里遇到值得细读的词，都可以就地再问一层。
+选中材料里的任意一句，可以同时展开多条研究支线；任何一条回答里遇到新线索，都能继续向下追问，停止或重新生成也不会丢失旧分支的原始引用上下文。
 
-![运行中的北岬手记画板：同一条回答分别连到石路出现规律和守望人返程时间两个问题](docs/images/v0.26.1/branching.jpg)
+![运行中的画板分叉追问效果](docs/images/v0.26.1/branching.jpg)
 
-图中每张子卡都带着自己引用的那句话。**回答还在生成时就能选句分叉**，停止或重新生成后，旧分支仍指向当时读到的版本。也可以选中两份材料之间的关系，带着两端的依据提问，在发送前查看本次引用了什么。
+---
 
-*本文实机图截自 macOS 发行版 v0.26.1（build 261）。北岬手记是演示项目，问答和助手提案使用示例内容。*
+## 阅读、旧聊天迁移与检索
 
-## 把文档和旧聊天带进来
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/v0.26.1/reading-desk.jpg" alt="PDF 高亮与 Markdown 并排阅读" />
+      <br/><strong>PDF 与 Markdown 并排读</strong><br/><sub>支持页内高亮、划线、墨迹与扫描页框选提问，点击引文直接回到原页选区。</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/v0.26.1/chat-import.jpg" alt="导入旧聊天记录" />
+      <br/><strong>从旧聊天接着问</strong><br/><sub>支持导入 ChatGPT 导出包或粘贴文本，保留角色顺序与原档上下文。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/v0.26.1/local-search.jpg" alt="本地全文与语义检索" />
+      <br/><strong>本地检索与历史版本</strong><br/><sub>检索问题、回答与材料正文（含历史版本），命中片段可直接打开来源或引用追问。</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/v0.26.1/web-research.jpg" alt="外部网页研究摘录" />
+      <br/><strong>外部网页研究</strong><br/><sub>读取公开网页正文并保留原址与摘录，随时收藏入图谱继续追问。</sub>
+    </td>
+  </tr>
+</table>
 
-**PDF 与 Markdown 可以并排读。** 下图左边是灯塔手记，高亮留在 PDF 原页。右上是围绕「远端那块白石」的追问，右下是自己写的值守笔记。点回答上的引文可以回到对应页和选区，引用过的笔记也能回到当时的版本。
+---
 
-![PDF 原页的黄色高亮、引用它的回答，以及画布上打开的 Markdown 笔记](docs/images/v0.26.1/reading-desk.jpg)
+## 从设计稿到空间画板，编辑与手绘
 
-PDF 支持页内高亮、划线、文字批注和墨迹。没有文字层的扫描页可以框选区域提问。Markdown 既可导入也可直接写，段落、代码和表格能和问答放在同一处阅读。
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/v0.26.1/board-overview.jpg" alt="多分组空间画板总览" />
+      <br/><strong>多分组总览与流畅缩放</strong><br/><sub>支持多画板标签、缩略图导航、`⌘K` 快速跳转，并针对百卡超密画板专门优化缩放与拖拽帧率。</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/v0.26.1/board-detail.jpg" alt="卡片图文表格与流程图近景" />
+      <br/><strong>富文本、图片、表格与 Mermaid</strong><br/><sub>支持霞鹜文楷与现代黑体切换，代码使用 Fira Code 排版。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/v0.26.1/document-sync.jpg" alt="Markdown 增量结构同步预览" />
+      <br/><strong>设计稿增量对比同步</strong><br/><sub>原稿更新后按新增、修改、待核对逐条对照，仅勾选需要同步的部分。</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/v0.26.1/sketch.jpg" alt="手绘工具条与激光笔标注" />
+      <br/><strong>对齐连线、手绘草图与激光笔</strong><br/><sub>框选对齐分布、`⌘V` 粘贴图文网址，以及 `P` 画笔、`R/O/A/T` 图形标注与 `L` 临时激光笔。</sub>
+    </td>
+  </tr>
+</table>
 
-**从旧聊天接着问。** 导入 ChatGPT 导出包、会话文件，或直接粘贴文本。先预览要带进图谱的会话，再从原消息里选段。下面这次导入保留了四条消息的角色、顺序和版本，日后还可以打开原档核对上下文。
+---
 
-![聊天导入窗口显示北岬展览会话、四条原消息、角色与版本](docs/images/v0.26.1/chat-import.jpg)
+## 分享导出与完整备份
 
-## 找回材料和查阅网页
+| 导出格式 | 适用场景 |
+| :--- | :--- |
+| **Markdown 文档**（适合 AI / 归档） | 无损导出完整结构、图片目录、Mermaid、表格、已砍项与评审结论，可直接复制或交给 Coding Agent |
+| **单文件交互网页（HTML）** | 发给同事用浏览器直接离线平移、缩放与搜索整张画板 |
+| **按分组清晰图集（PNG 文件夹）** | 自动按分组输出高清 Retina 图集，超大分组自动拆页 |
+| **多页设计画册（PDF）** | 按分组逐页翻阅汇报 |
+| **选中分组 / 当前视野（单张 PNG）** | 快速复制或保存局部截图 |
 
-**本地搜索**能查问题、回答和材料正文。比如只记得「石路」，搜索结果会列出出现过这个词的段落。可以打开来源，也可以直接引用命中片段提问。搜索范围可包含历史版本。配置模型后，还可以用自然语言描述要找的内容。
+<table>
+  <tr>
+    <td width="52%" valign="top">
+      <img src="docs/images/v0.26.2/export-sheet.jpg" alt="重塑后的分享与导出画板弹窗" />
+      <br/><sub>统一暖纸卡片、支持按分组筛选并显示卡片数，导出后支持一键「在访达中显示」。</sub>
+    </td>
+    <td width="48%" valign="top">
+      <img src="docs/images/v0.26.2/whats-new.jpg" alt="v0.26.2 升级后自动更新说明卡" />
+      <br/><sub>升级重启后首次打开自动展示本次更新要点，随时可在设置中回看更新日志。</sub>
+    </td>
+  </tr>
+</table>
 
-![搜索石路后的命中列表、原句预览，以及打开来源和引用提问的操作](docs/images/v0.26.1/local-search.jpg)
+完整数据始终保存在本机文件夹中（`workspace.sqlite` + `assets/`），可通过「图谱与备份」导出完整项目副本并在另一台 Mac 无缝恢复。
 
-**外部研究**用于查公开网页、读取正文并保留来源地址。已有网页摘录时，也可以粘贴正文，选段提问或收藏到图谱。图中保留了 NOAA 原网页的地址与摘录。[示例原文](https://oceanservice.noaa.gov/facts/tides.html)
-
-![外部研究窗口里的 NOAA 页面地址、手动粘贴的潮差定义和收藏入口](docs/images/v0.26.1/web-research.jpg)
-
-## 从设计稿到空间画板
-
-一份展陈草案可以展开成多个分组。缩小时看「登岛动线」「观测站」「夜航与灯号」之间的位置，右下的缩略图可以快速漫游。顶部几个标签分别放问题地图、原文和展签排版，都属于同一图谱。按 `⌘K` 输入卡片名或分组名可以直接跳过去，也能在这里找操作命令。
-
-![展陈草案总览，六个分组、多个画板标签和右下缩略图同时可见](docs/images/v0.26.1/board-overview.jpg)
-
-拉近「候潮的半小时」，能读到一路相连的说明卡、建筑图版和展签表格。卡片支持图片、列表、表格、Mermaid 流程图及中文行内 Markdown。正文可选霞鹜文楷或现代黑体，代码用等宽字体排版。
-
-![展陈分组近景，候潮说明分别连到观测站立面图和展签清单](docs/images/v0.26.1/board-detail.jpg)
-
-**设计稿改了，可以只同步选中的变更。** 第二稿新增了展签、修改了白石的说明，也删去了一道留题。预览把新增、更新和待核对条目分别列出，更新项可以对照旧文和新文，再勾选要应用的部分。
-
-![同步画板结构预览，含新增展签、远端白石的旧文和新文，以及待核对的留题](docs/images/v0.26.1/document-sync.jpg)
-
-## 编辑、连线和手绘
-
-用 `⌘V` 放入文字、列表、图片或网址，用 `⌘D` 复制所选卡片。从卡片四边的连接点拖向另一张卡就能连线，再调整方向、颜色和线型。框选多张卡后，浮动工具条提供边缘对齐、居中和等距分布。图中选中的是三张同排展签。
-
-![近岸石阶、远端白石和岬角观测站三张展签被框选，正上方显示对齐和分布工具条](docs/images/v0.26.1/board-alignment.jpg)
-
-打开画笔工具条，用 `P` 自由画、`R` 画框、`O` 画圆、`A` 画箭头、`T` 写标注。图版上圈出的排线椭圆和箭头会留在画板里，适合边讲边改。演示时只想临时指出一处，用 `L` 激光笔，轨迹会自行消退。
-
-![实机手绘工具条展开，观测站立面被交叉排线椭圆圈出，红箭头指向图版](docs/images/v0.26.1/sketch.jpg)
-
-## 助手改板与评审待办
-
-右侧 AI 助手有「问答」和「改画板」两种模式。可以针对整板提问，也可以选中某张卡，把讨论限定在它的内容上。在「改画板」里提出「补一张岸线对照卡，再加一条核对图注的便签」，会先看到两项可勾选的改动。确认后应用，也可以撤销。
-
-![北岬画板的助手侧栏预览新增子卡和便签，并提供应用到画板按钮](docs/images/v0.26.1/assistant-edits.jpg)
-
-评审时可以把疑问、风险和待办直接钉在对应卡片上。点待办会定位到原处，能看到它指的是哪张图、哪段文字。这里的「补一张面向海岸的立面图」就挂在观测站图版上。评审结束可以标记解决，或复制、导出会议纪要。
-
-![观测站图版上的待修改标记、对应说明，以及右侧待处理和已解决列表](docs/images/v0.26.1/meeting-review.jpg)
-
-## 分享成品，或带走整个图谱
-
-| 要带走什么 | 选用的格式 |
-| --- | --- |
-| 一张能在浏览器里平移、缩放、查阅的画板 | 单文件交互 HTML |
-| 按分组翻阅的画册 | 多页 PDF |
-| 当前视野、选中的分组或整套分组图 | PNG，超大分组可拆页 |
-| 可继续编辑或交给编程助手的规格 | Markdown |
-
-![发行版的分享与导出窗口，列出图集、PDF、交互网页、单张 PNG 和 Markdown，并可逐组选择](docs/images/v0.26.1/export.jpg)
-
-如果想在另一台 Mac **接着编辑**，从「图谱与备份」导出完整项目。图谱的内容和布局存在 `workspace.sqlite`，附件在 `assets/`，恢复备份会新建副本。使用在线模型时，本轮提问与选用的上下文会发往相应服务。
-
-![图谱备份与恢复界面中的完整备份、恢复副本与本机恢复点](docs/images/v0.26.1/backup.jpg)
-
-## 安装与第一次追问
-
-1. 从发行页下载以 `arm64.zip` 结尾的包，解压后把 **Living Atlas.app** 拖入「应用程序」。当前预览版支持 **Apple Silicon Mac，macOS 14 或更高版本**。应用采用本机签名，尚未经过 Apple 公证。[下载发行包](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Apple 首次打开说明](https://support.apple.com/zh-cn/102445)
-2. 按 `⌘N` 新建图谱，选一个本机文件夹。导入一份有文字层的 PDF，或新写一段 Markdown。
-3. 按 `⌘,` 打开「模型与 AI」，选择受支持的模型 API、本机 Codex CLI 或 ChatGPT 账户。回到材料，选中一句话并点「追问」。收到回答后，再从回答里选一句试试。
+---
 
 ## CLI 与 MCP
 
-应用随附 `atlas`。先打开图谱，在「设置 → 外部 Agent 与 CLI」授权，再从终端查看当前工作区与画板。
+Living Atlas 随安装包附带本地命令行 `atlas` 与 `atlas mcp` stdio 服务，方便 Claude Code、Codex 等外部 Agent 直接读写你的设计画板：
 
-```sh
-"/Applications/Living Atlas.app/Contents/Helpers/atlas" workspace list
-"/Applications/Living Atlas.app/Contents/Helpers/atlas" board list
-```
+1. **直接安装 `.zip` 发行版的用户（推荐）**：
+   - 打开应用后进入 **`设置 (⌘,) → 外部 Agent 与 CLI`**，一键开启本地授权、复制现成的 MCP 客户端配置，并同步 `SKILL.md` 到 `~/.agents/skills/living-atlas-board/`。
+   - 终端可直接调用随包命令：
+     ```sh
+     "/Applications/Living Atlas.app/Contents/Helpers/atlas" workspace list
+     "/Applications/Living Atlas.app/Contents/Helpers/atlas" board list
+     ```
+2. **从源码仓库安装软链接与 Skill**：
+   - 可运行 `./Tools/安装外部CLI与Skill.sh "/Applications/Living Atlas.app"` 将 `atlas` 装入 `PATH`。
 
-外部 Agent 可以从 Markdown 创建画板、预览后续修订、调整分组并导出结果。在源码目录运行 `./Tools/安装外部CLI与Skill.sh "/Applications/Living Atlas.app"` 即可安装命令和建图 Skill。随后，`atlas mcp` 可作为 MCP stdio 服务接入客户端。本地命令插件也可以出现在 `⌘K` 命令面板里。[画板 Agent 工作流](Resources/Skills/living-atlas-board/SKILL.md) · [MCP 配置与插件开发](Resources/Plugins/README.md)
+更多说明见 [画板 Agent 工作流 (SKILL.md)](Resources/Skills/living-atlas-board/SKILL.md) 与 [MCP 配置与插件开发](Resources/Plugins/README.md)。
 
-![设置内的 MCP 配置复制按钮与本地命令插件入口](docs/images/v0.26.1/agent-mcp.jpg)
+---
 
 ## 从源码运行
 
-项目使用 Swift、SwiftUI、AppKit 和 SQLite，需要 Swift 6.1 或更高版本的 macOS 工具链。首次构建会下载锁定版本的 GRDB。
+项目采用原生 **Swift / SwiftUI / AppKit / SQLite (GRDB)** 构建，需要 **macOS 14+** 与 **Swift 6.1+** 工具链：
 
 ```sh
 git clone https://github.com/ECxiaozong/living-atlas-studio.git
 cd living-atlas-studio
 ./Tools/构建应用.sh
-open 'dist/Living Atlas.app'
+open "dist/Living Atlas.app"
 ```
 
-运行测试用 `./Tools/运行测试.sh`。阅读代码可以从 [图谱与存储](Sources/AtlasCore)、[原生界面](Sources/LivingAtlas) 或 [CLI](Sources/AtlasCLI) 入手。报告问题时，请附上应用版本、macOS 版本和复现步骤。[提交 Issue](https://github.com/ECxiaozong/living-atlas-studio/issues)
+- 运行测试：`./Tools/运行测试.sh`
+- 核心模块：[图谱与存储 (`Sources/AtlasCore`)](Sources/AtlasCore) · [原生界面 (`Sources/LivingAtlas`)](Sources/LivingAtlas) · [CLI (`Sources/AtlasCLI`)](Sources/AtlasCLI)
+- 反馈问题：请附上应用版本号、macOS 版本与复现步骤前往 [GitHub Issues](https://github.com/ECxiaozong/living-atlas-studio/issues) 提交。
 
-Living Atlas 使用 GRDB.swift、markdown-it、KaTeX 和 Mermaid，采用霞鹜文楷 Lite 与 Fira Code。画板的手绘交互受到 Excalidraw 启发。
+---
+
+## 致谢与开源协议
+
+Living Atlas Studio 使用 [GRDB.swift](https://github.com/groue/GRDB.swift)、markdown-it、KaTeX 与 Mermaid，字体采用霞鹜文楷 Lite 与 Fira Code，画板手绘交互受到 Excalidraw 启发。
+
+本项目基于 [MIT License](LICENSE) 开源。

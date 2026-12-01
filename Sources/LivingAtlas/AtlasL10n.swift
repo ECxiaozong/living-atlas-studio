@@ -48,6 +48,13 @@ enum AtlasL10n {
   }
 
   enum Share {
+    static let documents = tr("share.documents")
+    static let albums = tr("share.albums")
+    static let selectAll = tr("share.selectAll")
+    static let deselectAll = tr("share.deselectAll")
+    static let reveal = tr("share.reveal")
+    static func selectedCount(_ a: Int, _ b: Int) -> String { tr("share.selectedCount", a, b) }
+    static func exported(_ name: String) -> String { tr("share.exported", name) }
     static let title = tr("share.title")
     static let menu = tr("share.menu")
     static let overview = tr("share.overview")
@@ -99,10 +106,35 @@ enum AtlasL10n {
     static let syncingSkill = tr("updates.syncingSkill")
     static let skillSynced = tr("updates.skillSynced")
     static let installRestart = tr("updates.installRestart")
+    static let releaseNotes = tr("updates.releaseNotes")
+    static let reviewUpdate = tr("updates.reviewUpdate")
+    static let fullHistory = tr("updates.fullHistory")
+    static let hideHistory = tr("updates.hideHistory")
+    static let automaticallyInstalled = tr("updates.automaticallyInstalled")
+    static let understood = tr("updates.understood")
+    static let later = tr("updates.later")
+    static let download = tr("updates.download")
+    static let noNotes = tr("updates.noNotes")
     static func current(_ a: String) -> String { tr("updates.current", a) }
     static func available(_ a: String) -> String { tr("updates.available", a) }
     static func downloading(_ a: String) -> String { tr("updates.downloading", a) }
     static func ready(_ a: String) -> String { tr("updates.ready", a) }
+    static func installed(_ a: String) -> String { tr("updates.installed", a) }
+    static func readyBanner(_ a: String) -> String { tr("updates.readyBanner", a) }
+    static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
+  }
+  enum Changelog {
+    static let v0262Headline = tr("changelog.0.26.2.headline")
+    static let v0262Sidebar = tr("changelog.0.26.2.sidebar")
+    static let v0262LocalExport = tr("changelog.0.26.2.localExport")
+    static let v0262Share = tr("changelog.0.26.2.share")
+    static let v0262UpdateNotes = tr("changelog.0.26.2.updateNotes")
+    static let v0261Headline = tr("changelog.0.26.1.headline")
+    static let v0261Performance = tr("changelog.0.26.1.performance")
+    static let v0261Verification = tr("changelog.0.26.1.verification")
+    static let v0260Headline = tr("changelog.0.26.0.headline")
+    static let v0260Updater = tr("changelog.0.26.0.updater")
+    static let v0260Integrations = tr("changelog.0.26.0.integrations")
   }
   enum Plugins {
     static let title = tr("plugins.title")
@@ -183,6 +215,18 @@ enum AtlasL10n {
   }
 
   enum Collaborator {
+    static let exportExample = tr("collaborator.exportExample")
+    static let riskExample = tr("collaborator.riskExample")
+    static let wholeBoard = tr("collaborator.wholeBoard")
+    static let proposalSummary = tr("collaborator.proposalSummary")
+    static let openedExport = tr("collaborator.openedExport")
+    static let located = tr("collaborator.located")
+    static let notLocated = tr("collaborator.notLocated")
+    static let exportReady = tr("collaborator.exportReady")
+    static let exportDetail = tr("collaborator.exportDetail")
+    static let saveMarkdown = tr("collaborator.saveMarkdown")
+    static let copyFull = tr("collaborator.copyFull")
+    static let openExport = tr("collaborator.openExport")
     static let thinking = tr("collaborator.thinking")
     static let sendHint = tr("collaborator.sendHint")
     static func subscriptionModel(_ value: String) -> String { tr("collaborator.subscriptionModel", value) }

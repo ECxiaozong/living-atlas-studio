@@ -1,0 +1,45 @@
+import AtlasCore
+
+struct AppChangelogEntry: Identifiable, Equatable {
+  let version: String
+  let date: String
+  let headline: String
+  let highlights: [String]
+
+  var id: String { version }
+
+  var formattedNotes: String {
+    headline + "\n\n" + highlights.map { "• \($0)" }.joined(separator: "\n")
+  }
+}
+
+enum ReleaseNotesCatalog {
+  static let entries: [AppChangelogEntry] = [
+    AppChangelogEntry(
+      version: "0.26.2", date: "2026-12-01", headline: AtlasL10n.Changelog.v0262Headline,
+      highlights: [
+        AtlasL10n.Changelog.v0262Sidebar,
+        AtlasL10n.Changelog.v0262LocalExport,
+        AtlasL10n.Changelog.v0262Share,
+        AtlasL10n.Changelog.v0262UpdateNotes,
+      ]
+    ),
+    AppChangelogEntry(
+      version: "0.26.1", date: "2026-12-01", headline: AtlasL10n.Changelog.v0261Headline,
+      highlights: [AtlasL10n.Changelog.v0261Performance, AtlasL10n.Changelog.v0261Verification]
+    ),
+    AppChangelogEntry(
+      version: "0.26.0", date: "2026-11-30", headline: AtlasL10n.Changelog.v0260Headline,
+      highlights: [AtlasL10n.Changelog.v0260Updater, AtlasL10n.Changelog.v0260Integrations]
+    ),
+  ]
+
+  static func entry(for version: String) -> AppChangelogEntry? {
+    guard let normalized = SemanticVersion(version)?.description else { return nil }
+    return entries.first { $0.version == normalized }
+  }
+
+  static func formattedNotes(for version: String) -> String {
+    entry(for: version)?.formattedNotes ?? ""
+  }
+}

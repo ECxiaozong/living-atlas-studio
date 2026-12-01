@@ -2,8 +2,8 @@ import WebKit
 
 /// A fixed, offline document. Model output only enters the isolated renderer as a string.
 enum AnswerMarkdown {
-  static var document: String { document(theme: .current) }
-  static func document(theme: AtlasTheme) -> String {
+  static var document: String { document(theme: .current, wrapCodeBlocks: false) }
+  static func document(theme: AtlasTheme = .current, wrapCodeBlocks: Bool = false) -> String {
     let readingFallback = AtlasTypeface.readingStyle == .wenkai
       ? "AtlasWenKai,\"PingFang SC\",serif"
       : "-apple-system,BlinkMacSystemFont,\"PingFang SC\",sans-serif"
@@ -11,7 +11,7 @@ enum AnswerMarkdown {
       ? "AtlasWenKai,\"Songti SC\",Georgia,serif"
       : "-apple-system,BlinkMacSystemFont,\"PingFang SC\",sans-serif"
     return """
-    <!doctype html><html lang="\(Bundle.module.preferredLocalizations.first ?? "zh-Hans")"><meta charset="utf-8">
+    <!doctype html><html lang="\(Bundle.module.preferredLocalizations.first ?? "zh-Hans")"\(wrapCodeBlocks ? " class=\"wrap-code\"" : "")><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src atlas-font:; base-uri 'none'; form-action 'none';">
     <style>
       @font-face{font-family:AtlasWenKai;src:url("atlas-font://bundle/LXGWWenKaiLite-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
@@ -44,9 +44,11 @@ enum AnswerMarkdown {
       .diagram button,.diagram small{font:12px -apple-system,sans-serif;color:#2a4c5d;background:#f5efe1;border:1px solid #d4c4ab;border-radius:4px;padding:3px 7px;margin-bottom:5px}
       .diagram [hidden]{display:none}
       .table-wrap,pre,.math-block{overscroll-behavior-x:contain}
-      .language{color:var(--atlas-secondaryInk,#776149);font:.74em/1.4 var(--atlas-code,AtlasFira),ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px}
-      pre{overflow-x:auto;white-space:pre;overflow-wrap:normal;padding:.65em .8em;border:1px solid var(--atlas-line,#e2d6c3);border-inline-start:2.5px solid var(--atlas-accent,#b5966a);background:var(--atlas-inset,#f6f0e4);border-radius:6px}
+      .language{color:var(--atlas-secondaryInk,#776149);font:.74em/1.4 var(--atlas-code,AtlasFira),ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.05em;display:inline-block;padding:.22em .65em;border-radius:999px;background:var(--atlas-inset,#f0e8da);margin-bottom:4px}
+      pre{overflow-x:auto;padding:.65em .8em;border:1px solid var(--atlas-line,#e2d6c3);border-inline-start:2.5px solid var(--atlas-accent,#b5966a);background:var(--atlas-inset,#f6f0e4);border-radius:6px}
       pre code{white-space:pre;background:transparent;color:var(--atlas-ink,#23313a);padding:0}
+      html.wrap-code pre{overflow-x:hidden;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+      html.wrap-code pre code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
       .math-block{overflow-x:auto;margin:.55em 0 .85em;text-align:center}
       math{font-family:math;font-size:1.06em} .math-block math{margin-inline:auto}
       .math-source{font-family:var(--atlas-code,AtlasFira),ui-monospace,Menlo,monospace;white-space:pre-wrap}

@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct BoardShareSheet: View {
   let store: AtlasStore
   let selectedRegions: Set<String>
+  var initialFormat: String? = nil
   let viewport: CGRect
   let zoom: CGFloat
   @Environment(\.dismiss) private var dismiss
@@ -14,8 +15,10 @@ struct BoardShareSheet: View {
   @ViewState private var selected = Set<String>()
   @ViewState private var status = ""
   @ViewState private var busy = false
+  @ViewState private var exportedURL: URL?
+  @ViewState private var failed = false
 
-  private enum Mode: CaseIterable {
+  private enum Mode: String, CaseIterable {
     case album, pdf, html, single, markdown
     static let visual: [Mode] = [.album, .pdf, .html, .single]
     var label: (String, String, String) {
@@ -53,55 +56,111 @@ struct BoardShareSheet: View {
         AtlasArt.compass.resizable().scaledToFit().frame(width: 40, height: 40)
       }
       PaperRule()
-      VStack(spacing: 9) {
+      VStack(alignment: .leading, spacing: 8) {
+        Text(AtlasL10n.Share.documents).font(.headline)
         LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 9) {
-          ForEach(Mode.visual, id: \.self) { option in
-            modeButton(option, badge: nil)
-          }
+          modeButton(.markdown, badge: AtlasL10n.Share.markdownBadge)
+          modeButton(.html, badge: nil)
         }
-        modeButton(.markdown, badge: AtlasL10n.Share.markdownBadge)
+        Text(AtlasL10n.Share.albums).font(.headline).padding(.top, 3)
+        LazyVGrid(columns: [.init(.flexible()), .init(.flexible()), .init(.flexible())], spacing: 9) {
+          ForEach([Mode.album, .pdf, .single], id: \.self) { option in modeButton(option, badge: nil) }
+        }
       }
       if let exporter, mode != .single {
-        Text(AtlasL10n.Share.directory).font(.headline)
+        HStack {
+          Text(AtlasL10n.Share.directory).font(.headline)
+          Spacer()
+          Text(AtlasL10n.Share.selectedCount(selected.count, exporter.plan.sections.count)).font(.caption).foregroundStyle(AtlasPalette.umber)
+          Button {
+            selected = selected.count == exporter.plan.sections.count ? [] : Set(exporter.plan.sections.map(\.id))
+            status = ""; exportedURL = nil
+          } label: {
+            Text(selected.count == exporter.plan.sections.count ? AtlasL10n.Share.deselectAll : AtlasL10n.Share.selectAll)
+              .font(.system(size: 11.5, weight: .medium))
+              .padding(.horizontal, 9).frame(height: 24)
+          }.buttonStyle(AssistantGhostStyle(pill: true))
+        }
         ScrollView {
-          LazyVGrid(columns: [.init(.flexible(), alignment: .leading), .init(.flexible(), alignment: .leading)],
-            alignment: .leading, spacing: 9) {
+          LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 7) {
             ForEach(exporter.plan.sections) { group in
-              Toggle(isOn: Binding(get: { selected.contains(group.id) }, set: {
-                if $0 { selected.insert(group.id) } else { selected.remove(group.id) }
-                status = ""
-              })) {
-                Text(group.title).lineLimit(1)
-              }.toggleStyle(.checkbox).help(group.title)
+              let picked = selected.contains(group.id)
+              Button {
+                if picked { selected.remove(group.id) } else { selected.insert(group.id) }
+                status = ""; exportedURL = nil
+              } label: {
+                HStack(spacing: 7) {
+                  Image(systemName: picked ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(picked ? AtlasPalette.blueInk : AtlasPalette.umber.opacity(0.7))
+                  Text(group.title)
+                    .font(.system(size: 12.5, weight: picked ? .medium : .regular))
+                    .foregroundStyle(AtlasPalette.ink)
+                    .lineLimit(1)
+                  Spacer(minLength: 4)
+                  Text("\(group.count)")
+                    .font(.system(size: 10.5))
+                    .monospacedDigit()
+                    .foregroundStyle(AtlasPalette.umber)
+                }
+                .padding(.horizontal, 9).padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(picked ? AtlasPalette.blueInk.opacity(0.08) : AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8))
+                .overlay {
+                  RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(picked ? AtlasPalette.blueInk.opacity(0.45) : AtlasPalette.line.opacity(0.65), lineWidth: 1)
+                }
+              }.buttonStyle(.plain).help(group.title)
             }
-          }.padding(4)
-        }.frame(height: min(105, max(32, CGFloat((exporter.plan.sections.count + 1) / 2) * 27)))
+          }.padding(2)
+        }.frame(height: min(116, max(36, CGFloat((exporter.plan.sections.count + 1) / 2) * 36)))
       }
       PaperRule()
       HStack {
-        Button(AtlasL10n.Center.done) { dismiss() }.keyboardShortcut(.cancelAction)
+        Button(AtlasL10n.Center.done) { dismiss() }.buttonStyle(PaperButton(compact: true)).keyboardShortcut(.cancelAction)
         Spacer()
-        if mode == .single { Button(AtlasL10n.Share.save) { save() } }
+        if mode == .single { Button(AtlasL10n.Share.save) { save() }.buttonStyle(PaperButton(compact: true)) }
         if mode == .markdown {
           Button(AtlasL10n.Share.copyMarkdown) {
             if let exporter {
               run(copiedMessage: AtlasL10n.Share.copiedMarkdown) { _ = try exporter.copyMarkdown(selected: selected) }
             }
           }
+          .buttonStyle(PaperButton(compact: true))
           .disabled(exporter == nil || (selected.isEmpty && exporter?.plan.sections.isEmpty == false))
         }
         Button(mode == .single ? AtlasL10n.Share.copy : mode == .markdown ? AtlasL10n.Share.exportMarkdown : AtlasL10n.Share.export) {
           if mode == .single, let exporter {
             run(copiedMessage: AtlasL10n.Share.copied) { try await exporter.copy(selected: selectedRegions, viewport: viewport, zoom: zoom) }
           } else { save() }
-        }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).tint(AtlasPalette.blueInk)
+        }.keyboardShortcut(.defaultAction).buttonStyle(PaperButton(primary: true, compact: true))
           .disabled(exporter == nil || (mode != .single && selected.isEmpty && exporter?.plan.sections.isEmpty == false))
       }
-      if busy || !status.isEmpty { Text(busy ? AtlasL10n.Share.busy : status).font(.callout).textSelection(.enabled) }
+      if busy || !status.isEmpty {
+        HStack(spacing: 8) {
+          if busy {
+            ProgressView().controlSize(.small)
+          } else {
+            Image(systemName: failed ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+              .foregroundStyle(failed ? AtlasPalette.terracotta : AtlasPalette.sage)
+          }
+          Text(busy ? AtlasL10n.Share.busy : status).textSelection(.enabled)
+          Spacer()
+          if let url = exportedURL { Button(AtlasL10n.Share.reveal) { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(PaperButton(compact: true)) }
+        }
+        .font(.system(size: 12.5, weight: .medium))
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background((failed ? AtlasPalette.terracotta : busy ? AtlasPalette.blueInk : AtlasPalette.sage).opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+        .overlay {
+          RoundedRectangle(cornerRadius: 9)
+            .strokeBorder((failed ? AtlasPalette.terracotta : busy ? AtlasPalette.blueInk : AtlasPalette.sage).opacity(0.28), lineWidth: 1)
+        }
+      }
     }.padding(22).frame(width: 566).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.cream)
       .disabled(busy).interactiveDismissDisabled(busy)
       .task {
         do {
+          if let initialFormat, let initial = Mode(rawValue: initialFormat) { mode = initial }
           let share = try BoardShareExporter(store)
           selected = Set(share.plan.sections.map(\.id))
           exporter = share
@@ -115,11 +174,11 @@ struct BoardShareSheet: View {
       mode = option
       status = ""
     } label: {
-      HStack(spacing: 11) {
-        Image(systemName: label.2).font(.system(size: 20)).frame(width: 27)
+      VStack(alignment: .leading, spacing: 6) {
+        HStack { Image(systemName: label.2).font(.system(size: 16)); Spacer(); if active { Image(systemName: "checkmark.circle.fill").foregroundStyle(AtlasPalette.gold) } }
         VStack(alignment: .leading, spacing: 4) {
           HStack(spacing: 7) {
-            Text(label.0).font(AtlasTypeface.reading.font(15).weight(.semibold))
+            Text(label.0).font(AtlasTypeface.reading.font(13).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
             if let badge {
               Text(badge)
                 .font(.system(size: 10.5, weight: .semibold))
@@ -130,23 +189,24 @@ struct BoardShareSheet: View {
           }
           Text(label.1).font(.caption).lineLimit(2)
         }
-        Spacer(minLength: 2)
-        if active { Image(systemName: "checkmark.circle.fill").foregroundStyle(AtlasPalette.gold) }
-      }.padding(11).frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
-        .foregroundStyle(active ? AtlasPalette.cream : AtlasPalette.ink)
-        .background(active ? AtlasPalette.blueInk : AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 7))
-        .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(AtlasPalette.line.opacity(0.7)) }
+      }.padding(10).frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+        .foregroundStyle(AtlasPalette.ink)
+        .background(active ? AtlasPalette.blueInk.opacity(0.08) : AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 9))
+        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(active ? AtlasPalette.blueInk.opacity(0.7) : AtlasPalette.line.opacity(0.7), lineWidth: active ? 1.5 : 1) }
     }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
   }
 
-  private func run(copiedMessage: String? = nil, _ action: @escaping @MainActor () async throws -> Void) {
+  private func run(copiedMessage: String? = nil, url: URL? = nil, _ action: @escaping @MainActor () async throws -> Void) {
     busy = true
+    failed = false
+    exportedURL = nil
     Task { @MainActor in
       defer { busy = false }
       do {
         try await action()
-        status = copiedMessage ?? AtlasL10n.Share.saved
-      } catch { status = error.localizedDescription }
+        exportedURL = url
+        status = copiedMessage ?? url.map { AtlasL10n.Share.exported($0.lastPathComponent) } ?? AtlasL10n.Share.saved
+      } catch { failed = true; status = error.localizedDescription }
     }
   }
 
@@ -166,22 +226,27 @@ struct BoardShareSheet: View {
         url = folder.appendingPathComponent("\(name) (\(suffix))")
         suffix += 1
       }
-      run { try await exporter.album(to: url, selected: selected) }
+      run(url: url) { try await exporter.album(to: url, selected: selected) }
+    } else if mode == .markdown {
+      let panel = NSSavePanel()
+      panel.canCreateDirectories = true
+      panel.nameFieldStringValue = name
+      guard panel.runModal() == .OK, let rawURL = panel.url else { return }
+      let folder = rawURL.pathExtension.lowercased() == "md" ? rawURL.deletingPathExtension() : rawURL
+      run(url: folder) { _ = try exporter.markdownPackage(to: folder, selected: selected) }
     } else {
       let panel = NSSavePanel()
-      let markdownType = UTType(filenameExtension: "md") ?? .plainText
-      let type: UTType = mode == .pdf ? .pdf : mode == .html ? .html : mode == .markdown ? markdownType : .png
-      let ext = mode == .markdown ? "md" : (type.preferredFilenameExtension ?? "png")
+      let type: UTType = mode == .pdf ? .pdf : mode == .html ? .html : .png
+      let ext = type.preferredFilenameExtension ?? "png"
       panel.allowedContentTypes = [type]
       panel.nameFieldStringValue = name + "." + ext
       guard panel.runModal() == .OK, let url = panel.url else { return }
-      run {
+      run(url: url) {
         switch mode {
         case .pdf: try await exporter.pdf(to: url, selected: selected)
         case .html: try await exporter.html(to: url, selected: selected)
-        case .markdown: _ = try exporter.markdown(to: url, selected: selected)
         case .single: try await exporter.single(selected: selectedRegions, viewport: viewport, zoom: zoom).write(to: url, options: .atomic)
-        case .album: break
+        case .album, .markdown: break
         }
       }
     }

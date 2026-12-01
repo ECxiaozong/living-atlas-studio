@@ -707,6 +707,7 @@ struct AnswerReader: NSViewRepresentable {
   var reading: CanvasAnswerReading?
   var measured: ((Double) -> Void)?
   var naturalCanvasHeight = false
+  var wrapCodeBlocks = false
   var onReaderScroll: (() -> Void)?
   var canvasWheelEnabled = false
   var collecting = false
@@ -719,6 +720,7 @@ struct AnswerReader: NSViewRepresentable {
     var onSelectText: (() -> Void)?
     var selectedSource: ((String,NSRange?,CGPoint?) -> Void)?
     var naturalCanvasHeight = false
+    var wrapCodeBlocks = false
     var onReaderScroll: (() -> Void)?
     var renderedWheelMode: Int?
     var wheelBounds = CanvasWebWheelBounds()
@@ -884,7 +886,7 @@ struct AnswerReader: NSViewRepresentable {
       wheelBounds = CanvasWebWheelBounds()
       rendering = false
       rendered = nil
-      navigation = webView.loadHTMLString(AnswerMarkdown.document, baseURL: nil)
+      navigation = webView.loadHTMLString(AnswerMarkdown.document(wrapCodeBlocks: wrapCodeBlocks), baseURL: nil)
     }
   }
   func makeCoordinator() -> Coordinator { Coordinator() }
@@ -926,7 +928,8 @@ struct AnswerReader: NSViewRepresentable {
     context.environment.canvasTextCoordinates?.installPinch(on: view)
     view.navigationDelegate = context.coordinator
     view.setValue(false, forKey: "drawsBackground")
-    context.coordinator.navigation = view.loadHTMLString(AnswerMarkdown.document, baseURL: nil)
+    context.coordinator.wrapCodeBlocks = wrapCodeBlocks
+    context.coordinator.navigation = view.loadHTMLString(AnswerMarkdown.document(wrapCodeBlocks: wrapCodeBlocks), baseURL: nil)
     return view
   }
   func updateNSView(_ view: WKWebView, context: Context) {
