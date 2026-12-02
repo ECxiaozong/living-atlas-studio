@@ -779,6 +779,7 @@ extension MapOverview {
       case .objects(let payload): try installObjects(payload, at: origin, exact: true)
       case .image(let data): try installBoardImage(BoardImage.decode(data), at: origin, exact: true)
       case .file(let url): addFile(url, at: origin)
+      case .mediaFiles(let urls): try installBoardMedia(urls, at: origin, exact: true)
       case .bookmark(let url): try installBookmark(url, at: origin)
       case .text(let text):
         let entry = try store.addBoardNote(at: origin, body: text, exact: true)
@@ -832,11 +833,32 @@ extension MapOverview {
 
   func chooseMaterial(imagesOnly: Bool = false) {
     let panel = NSOpenPanel()
-    panel.allowedContentTypes = (imagesOnly ? BoardImage.extensions : BoardImportedDocument.extensions.union(BoardImage.extensions))
+    panel.allowedContentTypes = (imagesOnly ? BoardImage.extensions : BoardImportedDocument.extensions.union(BoardImage.extensions).union(BoardMediaDescriptor.extensions))
       .sorted().compactMap { UTType(filenameExtension: $0) }
     panel.allowsMultipleSelection = true
     guard panel.runModal() == .OK else { return }
-    for url in panel.urls { addFile(url) }
+    addFiles(panel.urls)
+  }
+
+  func addFiles(_ urls: [URL], at origin: CGPoint? = nil) {
+    let media = urls.filter(CanvasPasteboard.isMediaFile)
+    if !media.isEmpty {
+      s.perform { try installBoardMedia(media, at: origin ?? materialOrigin(), exact: origin != nil) }
+    }
+    for (index, url) in urls.filter({ !CanvasPasteboard.isMediaFile($0) }).enumerated() {
+      let offset = CGFloat(index + (media.isEmpty ? 0 : 1)) * 22
+      addFile(url, at: origin.map { CGPoint(x: $0.x + offset, y: $0.y + offset) })
+    }
+  }
+
+  private func installBoardMedia(_ urls: [URL], at origin: CGPoint, exact: Bool) throws {
+    let scoped = urls.filter { $0.startAccessingSecurityScopedResource() }
+    defer { scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
+    let added = try store.addBoardMediaFiles(urls, at: origin, exact: exact)
+    update()
+    if let entry = added.last { select(entry) }
+    focusLayout()
+    showUndoNotice(AtlasL10n.Media.imported)
   }
 
   func addFile(_ url: URL, at dropPoint: CGPoint? = nil) {
@@ -1005,7 +1027,14 @@ extension MapOverview {
       Button(AtlasL10n.Canvas.同步更新画板) { chooseBoardSource(entry, sync: true) }
     }
     if let meta = entry.board, let content = boardCards[entry.target] {
-      Button(AtlasL10n.Canvas.编辑2("\(meta.presentation == .imageCard ? AtlasL10n.Canvas.图注 : AtlasL10n.Canvas.条目)")) { boardDetail = .init(entry: entry, editing: true) }
+      if meta.presentation == .imageCard {
+        if meta.imageAsset != nil {
+          Button(AtlasL10n.Lightbox.open) { openBoardImage(entry, title: content.title) }
+        }
+        Button(AtlasL10n.Lightbox.editDetail) { boardDetail = .init(entry: entry, editing: true) }
+      } else {
+        Button(AtlasL10n.Canvas.编辑2(AtlasL10n.Canvas.条目)) { boardDetail = .init(entry: entry, editing: true) }
+      }
       if meta.anchor != nil { Button(AtlasL10n.Canvas.查看原文) { openBoardSource(entry) } }
       if meta.presentation == .imageCard && content.ocr == nil {
         Button(AtlasL10n.Canvas.识别图片文字) { recognizeBoardImage(entry) }

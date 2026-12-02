@@ -1,0 +1,197 @@
+import { element } from './markdown.js';
+import { sidebarPlugins } from './workbench.js';
+
+export const paletteWords = {
+  zh: { search: '搜索', scope: '搜索画板、内容或指令', command: '指令', card: '卡片',
+    noResults: '没有匹配结果。', loading: '正在搜索…', failed: '没能搜索图谱。', theme: '切换外观为{theme}' },
+  en: { search: 'Search', scope: 'Search boards, content, or commands', command: 'Command', card: 'Card',
+    noResults: 'No matches.', loading: 'Searching…', failed: 'Could not search the workspace.', theme: 'Switch appearance to {theme}' },
+};
+
+export function searchPath(query, cardsOnly = false) {
+  return '/api/search?' + new URLSearchParams({ q: query, limit: '30', ...(cardsOnly ? { kind: 'card' } : {}) });
+}
+
+export function highlighted(text, ranges = []) {
+  const line = element('span', 'search-snippet');
+  const chars = Array.from(text);
+  let previous = 0;
+  for (const [start, end] of ranges) {
+    line.append(chars.slice(previous, start).join(''), element('mark', '', chars.slice(start, end).join('')));
+    previous = end;
+  }
+  line.append(chars.slice(previous).join(''));
+  return line;
+}
+
+export function paletteEntries({ canvases = [], plugins = [], commands = [], titles }) {
+  return [
+    ...commands.map(({ id, title }) => ({ key: 'command:' + id, type: 'command', id, title, label: titles.command })),
+    ...canvases.map(({ id, title }) => ({ key: 'canvas:' + id, type: 'canvas', id, title: title || titles.untitled, label: titles.board })),
+    ...sidebarPlugins(plugins).map(plugin => ({ key: 'plugin:' + plugin.id, type: 'plugin', id: plugin.id,
+      title: plugin.widget.sidebar.label || plugin.name, label: titles.plugins, aliases: [plugin.name] })),
+  ];
+}
+
+function localScore(entry, query) {
+  const normalize = text => text.normalize('NFKC').toLowerCase();
+  const name = normalize(entry.title);
+  if (name === query) return 630;
+  if (name.startsWith(query)) return 530;
+  const keywords = [entry.title, entry.label, ...(entry.aliases ?? [])].map(normalize).join(' ');
+  return query.split(/\s+/u).every(term => keywords.includes(term)) ? 250 : 0;
+}
+
+export function paletteResults(entries, hits, query, labels) {
+  const terms = query.trim().normalize('NFKC').toLowerCase();
+  if (!terms) return entries;
+  return [
+    ...entries.map(entry => ({ ...entry, score: localScore(entry, terms) })).filter(entry => entry.score),
+    ...hits.map(hit => ({
+      key: JSON.stringify([hit.kind, hit.canvas_id, hit.item_id ?? hit.target_id]), type: 'hit', hit,
+      title: hit.title || labels.untitled, label: [labels[hit.kind], hit.canvas_title].filter(Boolean).join(' · '),
+      score: hit.score,
+    })),
+  ].sort((a, b) => b.score - a.score);
+}
+
+export function dispatchPalette(entry, actions) {
+  return actions[entry.type](entry.type === 'hit' ? entry.hit : entry.id);
+}
+
+export function createPalette({ dialog, text, labels, entries, request, actions, enabled = () => true, delay = 130 }) {
+  const input = element('input');
+  input.type = 'search';
+  input.maxLength = 256;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.placeholder = text.scope;
+  input.setAttribute('aria-label', text.scope);
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-expanded', 'true');
+  input.setAttribute('aria-autocomplete', 'list');
+  const list = element('div', 'palette-results');
+  list.id = 'palette-results';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', text.search);
+  input.setAttribute('aria-controls', list.id);
+  const status = element('p', 'palette-status');
+  status.setAttribute('role', 'status');
+  status.hidden = true;
+  const close = element('button', 'button icon', '×');
+  close.type = 'button';
+  close.setAttribute('aria-label', labels.close);
+  close.addEventListener('click', dismiss);
+  const header = element('div', 'palette-header');
+  header.append(input, close);
+  dialog.setAttribute('aria-label', text.search);
+  dialog.append(header, list, status);
+
+  let current = [];
+  let rows = [];
+  let index = 0;
+  let sequence = 0;
+  let timer;
+  let opener;
+
+  function select(next, scroll = false) {
+    index = next;
+    rows.forEach((row, i) => row.setAttribute('aria-selected', String(i === index)));
+    if (rows[index]) {
+      input.setAttribute('aria-activedescendant', rows[index].id);
+      if (scroll) rows[index].scrollIntoView({ block: 'nearest' });
+    } else input.removeAttribute('aria-activedescendant');
+  }
+
+  function execute(entry) {
+    if (!entry) return;
+    dismiss();
+    return dispatchPalette(entry, actions);
+  }
+
+  function show(hits = [], message = '', preserve = false) {
+    const previous = preserve ? current[index]?.key : '';
+    current = paletteResults(entries(), hits, input.value, labels);
+    rows = current.map((entry, i) => {
+      const row = element('button', 'palette-result');
+      row.type = 'button';
+      row.id = 'palette-option-' + i;
+      row.tabIndex = -1;
+      row.setAttribute('role', 'option');
+      row.append(element('strong', '', entry.title), element('small', '', entry.label));
+      if (entry.hit?.snippet) row.append(highlighted(entry.hit.snippet, entry.hit.highlights));
+      row.addEventListener('click', () => execute(entry));
+      return row;
+    });
+    list.replaceChildren(...rows);
+    select(Math.max(0, current.findIndex(entry => entry.key === previous)));
+    status.textContent = message || (current.length ? '' : text.noResults);
+    status.hidden = !status.textContent;
+  }
+
+  function refresh() {
+    clearTimeout(timer);
+    const version = ++sequence;
+    const query = input.value.trim();
+    show([], query ? text.loading : '');
+    if (!query) return;
+    timer = setTimeout(async () => {
+      try {
+        const hits = await request(searchPath(query));
+        if (dialog.open && sequence === version) show(hits, '', true);
+      } catch {
+        if (dialog.open && sequence === version) show([], text.failed, true);
+      }
+    }, delay);
+  }
+
+  function open() {
+    if (dialog.open || !enabled()) return;
+    opener = document.activeElement;
+    input.value = '';
+    dialog.showModal();
+    refresh();
+    input.focus();
+  }
+
+  function dismiss() {
+    if (!dialog.open) return;
+    clearTimeout(timer);
+    ++sequence;
+    dialog.close();
+    opener?.focus({ preventScroll: true });
+  }
+
+  input.addEventListener('input', event => { if (!event.isComposing) refresh(); });
+  input.addEventListener('compositionend', refresh);
+  dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+  document.addEventListener('keydown', event => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
+      if (!enabled()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) {
+        if (dialog.open) dismiss();
+        else open();
+      }
+      return;
+    }
+    if (!dialog.open) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss();
+    } else if (event.target === input) {
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        const delta = event.key === 'ArrowUp' ? -1 : 1;
+        if (current.length) select((index + delta + current.length) % current.length, true);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        return execute(current[index]);
+      }
+    }
+  }, true);
+  return { open, dismiss, get isOpen() { return dialog.open; } };
+}

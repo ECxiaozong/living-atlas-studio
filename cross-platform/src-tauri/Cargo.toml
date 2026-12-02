@@ -1,0 +1,17 @@
+[package]
+name = "living-atlas-studio"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "living_atlas_studio"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = "=2.6.3"
+
+[dependencies]
+tauri = "=2.11.5"
+serde = { version = "1", features = ["derive"] }
+atlas-core = { path = "../crates/atlas-core" }
+atlas-server = { path = "../crates/atlas-server" }

@@ -307,6 +307,11 @@ public enum BoardMarkdownSpecExporter {
     }
 
     func emitCard(_ entry: MapEntry, headingLevel: Int) {
+      if entry.board?.media != nil, let raw = cards[entry.target]?.body, BoardMediaDescriptor.parse(raw) != nil {
+        lines.append(raw)
+        lines.append("")
+        return
+      }
       let hashes = String(repeating: "#", count: min(6, max(3, headingLevel)))
       let tagSuffix = tags(for: entry).isEmpty ? "" : " " + tags(for: entry).map { "[\($0)]" }.joined(separator: " ")
       lines.append("\(hashes) \(title(for: entry))\(tagSuffix)")

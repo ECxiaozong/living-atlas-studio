@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 2,
+  "id": "atlas-meeting-timer",
+  "name": "会议计时器",
+  "version": "1.0.0",
+  "icon": "timer",
+  "widget": {
+    "entry": "index.html",
+    "actionLabel": "会议计时器",
+    "inline": { "supported": true },
+    "sidebar": { "supported": true, "label": "会议计时器", "icon": "timer", "keepAlive": true }
+  }
+}

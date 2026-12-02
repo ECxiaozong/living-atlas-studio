@@ -99,17 +99,25 @@ import UniformTypeIdentifiers
     return data as Data
   }
 
-  static func artwork(_ store: AtlasStore, entries: [MapEntry], cards: [String: BoardCard], images imageCache: BoardImageCache? = nil) async -> [String: NSImage] {
-    var media: [String: NSImage] = [:]
+  struct Artwork {
+    var images: [String: NSImage] = [:]
+    var richMedia: [String: BoardMediaPreview] = [:]
+  }
+
+  static func artwork(_ store: AtlasStore, entries: [MapEntry], cards: [String: BoardCard], images imageCache: BoardImageCache? = nil) async -> Artwork {
+    var result = Artwork()
     let images = imageCache ?? BoardImageCache()
     for entry in entries {
-      if let hash = entry.board?.imageAsset {
-        media[entry.id] = await images.image(hash: hash, store: store)
+      if let media = entry.board?.media {
+        result.richMedia[entry.id] = await BoardMediaPreviewCache.shared.preview(
+          .init(workspace: store.directory, descriptor: media), store: store)
+      } else if let hash = entry.board?.imageAsset {
+        result.images[entry.id] = await images.image(hash: hash, store: store)
       } else if entry.board?.role == .diagram, let card = cards[entry.target] {
-        media[entry.id] = await BoardDiagramRenderer.shared.image(for: BoardWidgetDescriptor.extract(from: card.body).displayMarkdown)
+        result.images[entry.id] = await BoardDiagramRenderer.shared.image(for: BoardWidgetDescriptor.extract(from: card.body).displayMarkdown)
       }
     }
-    return media
+    return result
   }
 
   struct Topology {
@@ -129,7 +137,7 @@ import UniformTypeIdentifiers
   }
 
   static func layer(topology: Topology, entries: [MapEntry], groups: [CanvasRegion], cards: [String: BoardCard],
-                    media: [String: NSImage], frames: [String: CGRect], world: CGRect, expandRegions: Bool = true,
+                    media: Artwork, frames: [String: CGRect], world: CGRect, expandRegions: Bool = true,
                     sketches: [CanvasSketchElement] = [], navigationLanes: Set<String>? = nil,
                     appearance: AtlasAppearance = .light) -> some View {
     func style(_ id: String?) -> AtlasPalette.RegionStyle { AtlasPalette.regionStyles[id.flatMap { topology.colors[$0] } ?? 0] }
@@ -191,11 +199,14 @@ import UniformTypeIdentifiers
       ForEach(entries) { entry in
         let box = frames[entry.id]!
         Group {
-          if let meta = entry.board, let card = cards[entry.target] {
+          if let descriptor = entry.board?.media {
+            BoardMediaCardFace(descriptor: descriptor, title: cards[entry.target]?.title ?? descriptor.displayTitle,
+              preview: media.richMedia[entry.id])
+          } else if let meta = entry.board, let card = cards[entry.target] {
             BoardPaperCard(card: card, meta: meta, mineral: style(entry.regionID),
               level: BoardPaperLevel(meta: meta, hasChildren: topology.parents.contains(entry.id)), lifted: false, selected: false,
-              image: meta.imageAsset == nil ? nil : media[entry.id],
-              diagram: meta.role == .diagram && meta.imageAsset == nil ? media[entry.id] : nil,
+              image: meta.imageAsset == nil ? nil : media.images[entry.id],
+              diagram: meta.role == .diagram && meta.imageAsset == nil ? media.images[entry.id] : nil,
               outlineAction: nil, openSource: nil, foldedCount: 0, toggleFold: nil)
           } else {
             let text = cards[entry.target]

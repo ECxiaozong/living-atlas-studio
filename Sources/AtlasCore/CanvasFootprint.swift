@@ -11,7 +11,7 @@ public enum CanvasFootprint {
     if let page = entry.page { return CGRect(x: entry.x, y: entry.y, width: page.width, height: page.height + CanvasPDFPage.header) }
     if let board = entry.board {
       // Measured board sizes are stored with the placement. Use legacy defaults for missing dimensions.
-      let size = (board.role ?? .outline).size
+      let size = board.media?.preferredSize ?? (board.role ?? .outline).size
       return CGRect(x: entry.x, y: entry.y, width: entry.readingWidth ?? size.width, height: entry.readingHeight ?? size.height)
     }
     let legacyHeight: CGFloat = entry.kind == "turn" ? max(240, (measuredHeight ?? 200) + 168) : 340

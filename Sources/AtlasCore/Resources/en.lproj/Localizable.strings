@@ -816,3 +816,8 @@
 "cardLinks.listHelp" = "List card links on the active board. Supply a card ID to see its outgoing and incoming links.";
 "cardLinks.connectHelp" = "Preview a semantic link between two cards. Set apply to true to commit it.";
 "cardLinks.disconnectHelp" = "Preview removing a card link. Set apply to true to commit the removal.";
+
+"media.unavailable" = "Couldn’t read media file";
+"media.invalidMarkdown" = "Enter a valid media link or media block";
+"media.importFiles" = "Import media";
+"media.missingFile" = "Media file missing: %@";

@@ -1,0 +1,1547 @@
+import { createPalette, paletteEntries, paletteWords } from './palette.js';
+import { cardLinks, linkWords } from './card-links.js';
+import { addTextSticker, deleteTextSticker, screenToWorld, submitCardBatch, toggleCardSelection } from './board-edits.js';
+import { createMinimap } from './minimap.js';
+import { createLanShare, lanShareWords } from './lan-share.js';
+import { applyTag, envelope, failureType, filters, languageFor, lifecycle, markKinds, matchesFilter, statuses, tagLabel, widgetMessage, words } from './logic.js';
+import { element, imageElement, markdown } from './markdown.js';
+import { cameraController, edgeLayer, enableCardDrag, setBounds, sketchLayer, tourIndex, tourStops } from './canvas.js';
+import { bindBoardLightbox, createLightbox } from './lightbox.js';
+import { appearanceKey, appearances, hostTheme, postWidget, pushWidgetTheme } from './theme.js';
+import { appendExchange, askPupu, chatEndpoint, modelMessages, providerKey, readProvider } from './pupu.js';
+import { createWorkbenches, sidebarPlugins } from './workbench.js';
+import { bindExport, exportChoices } from './export-menu.js';
+import { historyDrawer } from './history.js';
+import { reviewHub } from './review-hub.js';
+import { templatePicker } from './templates.js';
+import { android, assetUrl, boardPath, download, native, nativeCommand, request, widgetUrl } from './transport.js';
+
+const locale = languageFor(navigator.language);
+const t = words[locale];
+const searchText = paletteWords[locale];
+const linkText = linkWords[locale];
+const shareText = lanShareWords[locale];
+const canShareOnLan = !/Android|iPhone|iPad/i.test(navigator.userAgent);
+const setLanShare = async enabled => JSON.parse(await nativeCommand('atlas_lan_share', { enabled }));
+const openLanShare = createLanShare({
+  text: shareText, openSheet,
+  load: native ? () => setLanShare(null) : () => request('/api/lan-share'),
+  toggle: native ? setLanShare : undefined,
+});
+document.documentElement.lang = locale === 'zh' ? 'zh-Hans' : 'en';
+const nodes = Object.fromEntries(['rail', 'nav-items', 'workspace-title', 'header-actions', 'boards', 'board', 'filters',
+  'viewport', 'world', 'board-message', 'camera-controls', 'drawer', 'page', 'sheet', 'notice']
+  .map(id => [id, document.getElementById(id)]));
+const workbench = element('section', 'page workbench');
+workbench.hidden = true;
+nodes.page.after(workbench);
+const workbenches = createWorkbenches(mountWorkbench, session => session.panel.remove(),
+  (session, visible) => { session.panel.hidden = !visible; });
+const tools = nodes['camera-controls'];
+const zoomText = element('output', 'zoom-value');
+let minimap;
+const camera = cameraController(nodes.viewport, nodes.world, value => {
+  zoomText.textContent = Math.round(value * 100) + '%';
+  minimap?.paint();
+});
+minimap = createMinimap({ view: nodes.viewport, camera, text: t.minimap });
+const batchBar = element('div', 'batch-bar');
+batchBar.setAttribute('role', 'group');
+batchBar.setAttribute('aria-label', t.batchActions);
+batchBar.hidden = true;
+const spotHint = element('p', 'sticker-placement', t.stickerPlacement);
+spotHint.setAttribute('role', 'status');
+spotHint.hidden = true;
+nodes.board.append(minimap.root);
+nodes.viewport.append(batchBar, spotHint);
+const batchStatuses = [statuses[0], { name: '风险', color: 'terracotta' }, ...statuses.slice(1)];
+let selectedCards = new Set();
+let placingSticker = false;
+const cameras = new Map();
+const pendingCards = new Set();
+let scene = null;
+let page = 'board';
+let drawer = '';
+let historyPanel;
+let reviewPanel;
+let reviewScene;
+let filter = 'all';
+let markFilter = 'all';
+let focusId = '';
+let thread = null;
+let pupuHistory = false;
+let pupuDraft = '';
+let pupuError = '';
+let pupuBusy = false;
+let pupuWaiting = false;
+const pupuSaves = new Map();
+let workspaceEpoch = 0;
+let tour = null;
+const systemAppearance = matchMedia('(prefers-color-scheme: dark)');
+let appearance = localStorage.getItem(appearanceKey) || 'light';
+if (!appearances.includes(appearance)) appearance = 'light';
+let theme;
+let plugins = [];
+let currentWidget = null;
+let workspaceReady = !native;
+let loadSequence = 0;
+let noticeTimeout;
+let navPending = false;
+
+function button(text, fn, className = 'button') {
+  const control = element('button', className, text);
+  control.type = 'button';
+  if (fn) control.addEventListener('click', fn);
+  return control;
+}
+
+function icon(glyph, name, fn) {
+  const control = button(glyph, fn, 'button icon');
+  control.setAttribute('aria-label', name);
+  control.title = name;
+  return control;
+}
+
+function pressed(control, selected) { control.setAttribute('aria-pressed', String(selected)); return control; }
+
+function hint(message) {
+  clearTimeout(noticeTimeout);
+  nodes.notice.textContent = message;
+  nodes.notice.hidden = !message;
+  noticeTimeout = setTimeout(() => { nodes.notice.hidden = true; }, 4200);
+}
+
+function title(item) { return item?.title || t.untitled; }
+
+function currentCanvas() { return scene?.canvas?.id; }
+function applyAppearance() {
+  theme = hostTheme(appearance, systemAppearance.matches);
+  const root = document.documentElement;
+  root.dataset.appearance = theme.appearance;
+  for (const [property, value] of Object.entries({
+    '--paper': theme.canvasBg, '--surface': theme.surfaceBg, '--ink': theme.ink,
+    '--accent': theme.accent, '--brass': theme.brass, '--serif': theme.fontFamily,
+  })) root.style.setProperty(property, value);
+  for (const select of document.querySelectorAll('.appearance-select')) select.value = appearance;
+  pushWidgetTheme(currentWidget?.mount.contentWindow, currentWidget?.binding, theme, currentWidget?.context);
+  workbenches.theme(theme);
+}
+
+function setAppearance(value) {
+  appearance = value;
+  localStorage.setItem(appearanceKey, appearance);
+  applyAppearance();
+}
+
+function appearanceSelect() {
+  const select = element('select', 'button appearance-select');
+  select.setAttribute('aria-label', t.appearance);
+  for (const mode of appearances) {
+    const option = element('option', '', t[mode]);
+    option.value = mode;
+    select.append(option);
+  }
+  select.value = appearance;
+  select.addEventListener('change', () => setAppearance(select.value));
+  return select;
+}
+
+function nav(target) {
+  if (tour) exitTour();
+  if (target === 'board' && page === 'board') drawer = '';
+  page = target;
+  if (target !== 'board') {
+    drawer = '';
+    setStickerPlacement(false);
+  }
+  render();
+}
+
+function rememberCamera() {
+  if (currentCanvas()) cameras.set(currentCanvas(), camera.get());
+}
+
+function fit(animate = false) {
+  if (scene) camera.fit([...(scene.regions ?? []), ...(scene.cards ?? []), ...(scene.sketch_annotations ?? [])], animate === true);
+}
+
+function boardMessage(message) {
+  nodes['board-message'].textContent = message;
+  nodes['board-message'].hidden = !message;
+}
+
+async function load(id, { reset = false, fallback = false, animate = false } = {}) {
+  const seq = ++loadSequence;
+  if (!scene) boardMessage(t.loading);
+  try {
+    const fresh = await request(boardPath(id)).catch(error => {
+      if (fallback && id && error.status === 404) return request(boardPath());
+      throw error;
+    });
+    if (seq !== loadSequence) return;
+    const previous = currentCanvas();
+    if (previous !== fresh.canvas?.id || reset) {
+      if (tour) exitTour();
+      if (!reset) rememberCamera();
+      else {
+        cameras.clear();
+        pupuSaves.clear();
+      }
+      filter = 'all';
+      markFilter = 'all';
+      focusId = '';
+      selectedCards.clear();
+      setStickerPlacement(false);
+      resetPupu();
+    }
+    scene = fresh;
+    render();
+    if (tour) {
+      const stops = tourStops(scene);
+      if (stops.length) {
+        tour.stops = stops;
+        tour.index = tourIndex(tour.index, 0, stops.length);
+        showTourStop();
+      } else exitTour();
+    }
+    if (previous !== currentCanvas() || reset || animate) {
+      requestAnimationFrame(() => {
+        if (seq !== loadSequence) return;
+        if (animate) { fit(true); return; }
+        const stored = cameras.get(currentCanvas()) ?? scene.canvas?.camera;
+        if (stored?.zoom && Number.isFinite(stored.x) && Number.isFinite(stored.y)) camera.set({ x: stored.x, y: stored.y, zoom: stored.zoom });
+        else fit();
+      });
+    }
+  } catch (error) {
+    if (seq !== loadSequence) return;
+    boardMessage(t.connectionError);
+    if (!scene) {
+      nodes['board-message'].append(' ', button(t.retry, () => load(id)));
+    } else hint(error.status === 404 ? t.noBoards : t.connectionError);
+  }
+}
+
+async function fetchPlugins() {
+  plugins = await request('/api/plugins').catch(() => []);
+  workbenches.reconcile(plugins);
+}
+
+function navButton(label, glyph, action, selected) {
+  const control = button('', action, 'nav-button');
+  const picture = element('span', 'nav-icon', glyph);
+  picture.setAttribute('aria-hidden', 'true');
+  control.append(picture, label);
+  if (selected) control.setAttribute('aria-current', 'page');
+  return control;
+}
+
+function openWorkbench(plugin) {
+  const cached = workbenches.cached(plugin.id);
+  const card = cached ? cached.card : scene?.cards?.find(card => card.widget?.plugin_id === plugin.id);
+  launchWidget(plugin, card, 'workspace');
+}
+
+function switchCanvas(id) {
+  if (tour) exitTour();
+  page = 'board';
+  if (id !== currentCanvas()) return load(id);
+  render();
+}
+
+function openPupu(toggle = false) {
+  if (tour) exitTour();
+  drawer = toggle && page === 'board' && drawer === 'pupu' ? '' : 'pupu';
+  page = 'board';
+  render();
+}
+
+function render() {
+  nodes['workspace-title'].textContent = scene?.workspace?.title || 'Living Atlas';
+  const navItems = { board: '▧', marks: '⌁', plugins: '◇', settings: '⚙' };
+  if (page !== 'workbench') workbenches.leave();
+  else if (!workbenches.active) page = 'plugins';
+  nodes['nav-items'].replaceChildren(
+    ...Object.entries(navItems).map(([key, glyph]) => navButton(t[key], glyph, () => nav(key), page === key)),
+    ...sidebarPlugins(plugins).map(plugin => navButton(
+      plugin.widget.sidebar.label || plugin.name, '◇', () => openWorkbench(plugin),
+      workbenches.active?.plugin.id === plugin.id,
+    )),
+  );
+  nodes.rail.setAttribute('aria-label', t.workspace);
+  nodes.viewport.setAttribute('aria-label', t.board);
+  nodes.boards.setAttribute('aria-label', t.board);
+  nodes.filters.setAttribute('aria-label', t.status);
+  nodes['header-actions'].replaceChildren(appearanceSelect());
+  if (workspaceReady && scene) {
+    nodes['header-actions'].append(icon('↻', t.refresh, async () => { await fetchPlugins(); await load(currentCanvas()); }));
+    const search = button(searchText.search, () => palette.open());
+    search.setAttribute('aria-haspopup', 'dialog');
+    search.setAttribute('aria-keyshortcuts', 'Meta+K Control+K');
+    search.title = searchText.search + ' · ' + (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K');
+    nodes['header-actions'].prepend(search);
+    const pupu = pressed(button(t.pupu, () => openPupu(true)), drawer === 'pupu');
+    const history = pressed(button(t.history, openHistory), drawer === 'history');
+    history.setAttribute('aria-controls', 'drawer');
+    const review = pressed(button(t.reviewHealth, toggleReviews), drawer === 'reviews');
+    review.setAttribute('aria-controls', 'drawer');
+    review.dataset.reviewToggle = '';
+    nodes['header-actions'].append(review, history, pupu, exportMenu());
+    if (canShareOnLan) {
+      const share = button(shareText.title, openLanShare);
+      share.setAttribute('aria-haspopup', 'dialog');
+      nodes['header-actions'].append(share);
+    }
+    const create = button(t.fromTemplate, openTemplates);
+    create.setAttribute('aria-haspopup', 'dialog');
+    nodes['header-actions'].append(create);
+  }
+  nodes.boards.replaceChildren(...(scene?.canvases ?? []).map(tab => {
+    const control = button(title(tab), () => switchCanvas(tab.id), 'tab');
+    control.setAttribute('role', 'tab');
+    control.setAttribute('aria-selected', String(tab.id === currentCanvas()));
+    return control;
+  }));
+  nodes.board.hidden = page !== 'board';
+  nodes.drawer.hidden = page !== 'board' || !drawer;
+  const showWidget = page === 'workbench';
+  workbench.hidden = !showWidget;
+  nodes.page.hidden = page === 'board' || showWidget;
+  document.body.classList.toggle('tour-active', Boolean(tour));
+  if (page === 'board') renderBoard();
+  if (!nodes.drawer.hidden) renderDrawer();
+  if (nodes.drawer.hidden || drawer !== 'reviews') {
+    reviewPanel = undefined;
+    reviewScene = undefined;
+  }
+  if (!nodes.page.hidden) renderPage();
+}
+
+function renderBoard() {
+  nodes.filters.replaceChildren();
+  nodes.world.replaceChildren();
+  tools.hidden = !scene?.canvas;
+  minimap.setScene(scene);
+  renderBatchBar();
+  if (!scene) { boardMessage(workspaceReady ? t.loading : t.noWorkspace); return; }
+  if (!scene.canvas) { boardMessage(t.noBoards); return; }
+  boardMessage(!(scene.cards.length || scene.regions.length || scene.sketches.length) ? t.noCards : '');
+  tourButton.disabled = !tourStops(scene).length;
+  const sticker = pressed(button(t.newSticker, () => setStickerPlacement(!placingSticker)), placingSticker);
+  sticker.dataset.stickerTool = '';
+  nodes.filters.append(button(t.newSticky, openSticky), sticker);
+  for (const key of filters) {
+    nodes.filters.append(pressed(button(t[key], () => { filter = key; renderBoard(); }, 'pill'), key === filter));
+  }
+  const reviewCounts = new Map();
+  for (const mark of scene.marks) if (!mark.resolved) reviewCounts.set(mark.target_id, (reviewCounts.get(mark.target_id) ?? 0) + 1);
+  const matching = new Set(scene.cards.filter(card => tour || matchesFilter(card, filter, scene.marks, scene.sketch_annotations)).map(card => card.id));
+  const fragment = document.createDocumentFragment();
+  scene.regions.forEach((region, index) => {
+    const box = element('section', 'region' + (focusId === region.id ? ' focused' : ''));
+    setBounds(box, region);
+    const header = element('header');
+    header.append(element('span', 'region-badge', String(index + 1)), element('h2', '', region.title ?? t.ungrouped));
+    const count = reviewCounts.get(region.id);
+    if (count) header.append(reviewButton(count, () => openReviewTarget(region)));
+    fragment.append(box);
+    box.append(header);
+    header.addEventListener('dblclick', () => openReviewTarget(region));
+    header.append(icon('+', t.add, () => openMarkForm(region)));
+  });
+  fragment.append(edgeLayer(scene.cards, scene.edges, matching));
+
+  for (const card of scene.cards) {
+    const box = element('article', 'card' + (matching.has(card.id) ? '' : ' dim') + (focusId === card.id ? ' focused' : ''));
+    box.dataset.cardId = card.id;
+    box.classList.toggle('selected', selectedCards.has(card.id));
+    box.dataset.presentation = card.reader_state.presentation ?? '';
+    box.dataset.role = card.reader_state.role ?? '';
+    setBounds(box, card);
+    const head = element('div', 'card-head');
+    const heading = button(title(card), () => openReader(card), 'card-title');
+    heading.title = t.read;
+    head.append(heading);
+    if (!tour) {
+      const move = icon('⠿', t.move, null);
+      move.classList.add('card-move');
+      move.dataset.placementId = card.id;
+      enableCardDrag(move, box, card, camera, position => moveCard(card, position),
+        () => !tour && !placingSticker && !pendingCards.has(card.id) && scene?.cards.includes(card),
+        minimap.previewCard);
+      head.append(move);
+    }
+    const count = reviewCounts.get(card.id);
+    if (count) head.append(reviewButton(count, () => openReviewTarget(card)));
+    box.append(head);
+    const tags = element('div', 'card-tags');
+    for (const tag of card.tags) {
+      if (Object.hasOwn(lifecycle, tag.name)) {
+        const index = statuses.findIndex(item => lifecycle[item.name] === lifecycle[tag.name]);
+        const next = statuses[(index + 1) % statuses.length];
+        const toggle = button(tagLabel(tag, locale), () => saveStatus(card, next), 'tag ' + tag.color);
+        toggle.title = t.status + ' · ' + tagLabel(next, locale);
+        toggle.disabled = pendingCards.has(card.id);
+        tags.append(toggle);
+      } else tags.append(element('span', 'tag ' + tag.color, tagLabel(tag, locale)));
+    }
+    box.append(tags);
+    const body = element('div', 'card-body');
+    cardContents(body, card, false);
+    for (const holder of body.querySelectorAll('[data-image-asset]')) {
+      holder.tabIndex = 0;
+      holder.setAttribute('aria-haspopup', 'dialog');
+      holder.setAttribute('aria-keyshortcuts', 'Enter');
+      const image = holder.querySelector('img');
+      if (image) image.draggable = false;
+    }
+    box.append(body);
+    if (card.widget) {
+      const footer = element('div', 'card-footer');
+      const plugin = plugins.find(p => p.id === card.widget.plugin_id);
+      const action = card.widget.action || plugin?.widget.actionLabel || t.openPlugin;
+      footer.append(button(action, () => openWidgetForCard(card, plugin)));
+      box.append(footer);
+    }
+    fragment.append(box);
+  }
+  fragment.append(...sketchLayer(scene.sketches, focusId, tour ? undefined : openStickerActions));
+  nodes.world.append(fragment);
+}
+
+function renderBatchBar() {
+  const cards = scene?.cards?.filter(card => selectedCards.has(card.id)) ?? [];
+  batchBar.hidden = Boolean(tour) || cards.length === 0;
+  if (batchBar.hidden) { batchBar.replaceChildren(); return; }
+  const count = element('output', 'batch-count', t.selectedCards.replace('{count}', cards.length));
+  const status = element('select', 'button');
+  status.setAttribute('aria-label', t.status);
+  const placeholder = element('option', '', t.status);
+  placeholder.value = '';
+  placeholder.disabled = true;
+  status.append(placeholder, ...batchStatuses.map(tag => {
+    const option = element('option', '', tagLabel(tag, locale));
+    option.value = tag.name;
+    return option;
+  }));
+  status.value = '';
+  status.disabled = cards.some(card => pendingCards.has(card.id));
+  status.addEventListener('change', () => saveCardBatch(cards, { status: status.value }));
+  const controls = [
+    ['left', t.alignLeft, 2], ['top', t.alignTop, 2], ['distribute', t.distributeCards, 3],
+  ].map(([layout, label, minimum]) => {
+    const control = button(label, () => saveCardBatch(cards, { layout }));
+    control.disabled = status.disabled || cards.length < minimum;
+    return control;
+  });
+  batchBar.replaceChildren(count, status, ...controls, button(t.clearSelection, clearCardSelection));
+}
+
+function clearCardSelection() {
+  if (!selectedCards.size) return;
+  selectedCards.clear();
+  for (const box of nodes.world.querySelectorAll('.card.selected')) box.classList.remove('selected');
+  renderBatchBar();
+}
+
+async function saveCardBatch(cards, action) {
+  if (cards.some(card => pendingCards.has(card.id)) || !cards.every(card => scene?.cards.includes(card))) return;
+  for (const card of cards) pendingCards.add(card.id);
+  const originalScene = scene;
+  renderBatchBar();
+  try {
+    const saved = await submitCardBatch(request, cards, action);
+    if (saved) for (const card of cards) {
+      const next = saved.cards.find(item => item.id === card.id);
+      if (next) Object.assign(card, next);
+    }
+    if (saved?.changed && scene === originalScene) hint(t.batchSaved);
+  } catch (error) {
+    if (scene === originalScene) hint(error.status === 409 ? t.conflict : t.saveError);
+  } finally {
+    for (const card of cards) pendingCards.delete(card.id);
+    if (page === 'board' && scene === originalScene) {
+      renderBoard();
+      if (drawer === 'reviews') { reviewScene = undefined; renderDrawer(); }
+    }
+  }
+}
+
+function setStickerPlacement(active) {
+  placingSticker = active && Boolean(currentCanvas()) && page === 'board' && !tour;
+  spotHint.hidden = !placingSticker;
+  nodes.viewport.classList.toggle('placing-sticker', placingSticker);
+  const control = nodes.filters.querySelector('[data-sticker-tool]');
+  if (control) pressed(control, placingSticker);
+  if (placingSticker) nodes.viewport.focus({ preventScroll: true });
+}
+
+function stickerPoint(event) {
+  const viewport = nodes.viewport.getBoundingClientRect();
+  return screenToWorld({ x: event.clientX - viewport.left, y: event.clientY - viewport.top }, camera.get());
+}
+
+function openTextSticker(point) {
+  const canvasId = currentCanvas();
+  const epoch = workspaceEpoch;
+  if (!canvasId) return;
+  setStickerPlacement(false);
+  const form = element('form', 'sheet-body form');
+  const input = element('textarea');
+  input.rows = 3;
+  input.required = true;
+  const submit = button(t.addSticker, null, 'button primary');
+  submit.type = 'submit';
+  form.append(field(t.stickerText, input), submit);
+  const message = formMessage(form, '');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!input.value.trim()) { input.focus(); return; }
+    if (submit.disabled) return;
+    submit.disabled = true;
+    try {
+      const sticker = await addTextSticker(request, canvasId, input.value, point);
+      if (nodes.sheet.contains(form)) closeSheet();
+      if (epoch === workspaceEpoch && canvasId === currentCanvas()) {
+        focusId = sticker.id;
+        await load(canvasId);
+      }
+    } catch { message.textContent = t.saveError; submit.disabled = false; }
+  });
+  openSheet(t.newSticker, form);
+  input.focus();
+}
+
+function openStickerActions(sticker) {
+  const canvasId = currentCanvas();
+  const epoch = workspaceEpoch;
+  if (!canvasId) return;
+  const body = element('div', 'sheet-body form');
+  const remove = button(t.deleteSticker, async () => {
+    remove.disabled = true;
+    try {
+      await deleteTextSticker(request, canvasId, sticker.id);
+      if (nodes.sheet.contains(body)) closeSheet();
+      if (epoch === workspaceEpoch && canvasId === currentCanvas()) {
+        if (focusId === sticker.id) focusId = '';
+        await load(canvasId);
+      }
+    } catch { message.textContent = t.saveError; remove.disabled = false; }
+  });
+  body.append(element('p', 'sticker-contents', sticker.text), remove);
+  const message = formMessage(body, '');
+  openSheet(t.stickerText, body);
+}
+
+nodes.viewport.addEventListener('click', event => {
+  if (!currentCanvas() || tour || event.target.closest('.batch-bar')) return;
+  if (placingSticker && event.detail) {
+    event.preventDefault();
+    event.stopPropagation();
+    openTextSticker(stickerPoint(event));
+    return;
+  }
+  const box = event.target.closest('.card');
+  if (event.shiftKey && box) {
+    event.preventDefault();
+    event.stopPropagation();
+    selectedCards = toggleCardSelection(selectedCards, box.dataset.cardId);
+    box.classList.toggle('selected', selectedCards.has(box.dataset.cardId));
+    renderBatchBar();
+  } else if (!event.target.closest('.card, .sketch-text, button, a')) clearCardSelection();
+}, true);
+
+nodes.viewport.addEventListener('contextmenu', event => {
+  if (!currentCanvas() || tour || event.target.closest('.sketch-text, .card, .batch-bar, button, a')) return;
+  event.preventDefault();
+  openTextSticker(stickerPoint(event));
+});
+
+function cardContents(container, card, full) {
+  const image = card.reader_state.image_asset ||
+    (card.reader_state.presentation === 'image_card' ? card.original_asset_sha256 : null);
+  if (image) container.append(imageElement(image, title(card), t.assetUnavailable));
+  if (full && card.question && card.question !== card.display_markdown) container.append(markdown(card.question, t.assetUnavailable));
+  if (card.display_markdown) {
+    const source = full ? card.display_markdown : card.display_markdown.slice(0, 18000);
+    container.append(markdown(source, t.assetUnavailable, card.image_refs ?? {}));
+  }
+  if (full && card.ocr) container.append(markdown(card.ocr, t.assetUnavailable));
+  if (full && card.original_asset_sha256) {
+    const link = element('a', 'button', t.download);
+    link.href = assetUrl(card.original_asset_sha256);
+    link.download = card.document_kind === 'pdf' ? 'document.pdf' : 'attachment';
+    container.append(link);
+  }
+}
+
+function reviewButton(count, fn) {
+  const control = button(String(count), fn, 'review-count');
+  control.setAttribute('aria-label', t.unresolved + ' · ' + count);
+  return control;
+}
+
+function openSheet(label, body, widget = false) {
+  if (currentWidget?.presentation === 'sheet') closeWidget();
+  const heading = element('header', 'sheet-head');
+  const name = element('h2', '', label);
+  name.id = 'sheet-label';
+  heading.append(name);
+  if (widget) heading.append(appearanceSelect());
+  heading.append(icon('×', t.close, () => closeSheet()));
+  nodes.sheet.classList.remove('template-sheet', 'card-reader-sheet');
+  nodes.sheet.classList.toggle('widget', widget);
+  nodes.sheet.setAttribute('aria-labelledby', name.id);
+  nodes.sheet.replaceChildren(heading, body);
+  if (!nodes.sheet.open) nodes.sheet.showModal();
+}
+
+function closeSheet() { if (nodes.sheet.open) nodes.sheet.close(); }
+nodes.sheet.addEventListener('close', () => {
+  if (nodes.sheet.open) return;
+  if (currentWidget?.presentation === 'sheet') closeWidget();
+  nodes.sheet.replaceChildren();
+});
+
+async function moveCard(card, position) {
+  const focused = document.activeElement?.dataset.placementId === card.id;
+  const original = { x: card.x, y: card.y };
+  const originalScene = scene;
+  pendingCards.add(card.id);
+  Object.assign(card, position);
+  renderBoard();
+  if (focused) focusMoveHandle(card);
+  try {
+    const saved = await request('/api/cards/move', { id: card.id, ...position, layout_revision: card.layout_revision });
+    Object.assign(card, saved);
+  } catch (error) {
+    Object.assign(card, original);
+    hint(error.status === 409 ? t.conflict : t.saveError);
+  } finally {
+    pendingCards.delete(card.id);
+    if (page === 'board' && scene === originalScene) {
+      const keepFocus = focused && document.activeElement?.dataset.placementId === card.id;
+      renderBoard();
+      if (keepFocus) focusMoveHandle(card);
+    }
+  }
+}
+
+function focusMoveHandle(card) {
+  nodes.world.querySelector(`[data-placement-id="${CSS.escape(card.id)}"]`)?.focus({ preventScroll: true });
+}
+
+function openSticky() {
+  const canvasId = currentCanvas();
+  if (!canvasId) return;
+  const form = element('form', 'sheet-body form');
+  const name = element('input');
+  name.required = true;
+  name.maxLength = 240;
+  const body = element('textarea');
+  body.maxLength = 262144;
+  const submit = button(t.create, null, 'button primary');
+  submit.type = 'submit';
+  form.append(field(t.title, name), field(t.body, body), submit);
+  const status = formMessage(form, '');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!name.value.trim()) { name.focus(); return; }
+    submit.disabled = true;
+    const { x, y, zoom } = camera.get();
+    try {
+      const card = await request('/api/cards/create', { canvas_id: canvasId, title: name.value, body: body.value,
+        x: (nodes.viewport.clientWidth / 2 - x) / zoom - 127, y: (nodes.viewport.clientHeight / 2 - y) / zoom - 68 });
+      if (nodes.sheet.contains(form)) closeSheet();
+      if (canvasId === currentCanvas()) {
+        filter = 'all';
+        focusId = card.id;
+        await load(canvasId);
+      }
+    } catch { status.textContent = t.saveError; submit.disabled = false; }
+  });
+  openSheet(t.newSticky, form);
+}
+
+function startTour() {
+  const stops = tourStops(scene);
+  if (!stops.length || tour) return;
+  setStickerPlacement(false);
+  tour = { stops, index: 0, camera: camera.get(), drawer };
+  drawer = '';
+  render();
+  showTourStop();
+  tourExit.focus({ preventScroll: true });
+}
+
+function exitTour() {
+  if (!tour) return;
+  const saved = tour;
+  tour = null;
+  drawer = saved.drawer;
+  tourControls.hidden = true;
+  camera.set(saved.camera);
+  render();
+  tourButton.focus({ preventScroll: true });
+}
+
+function showTourStop() {
+  const { stops, index } = tour;
+  const stop = stops[index];
+  tourControls.hidden = false;
+  tourPrevious.disabled = index === 0;
+  tourNext.disabled = index === stops.length - 1;
+  tourText.textContent = t.tourPosition.replace('{stop}', index + 1).replace('{total}', stops.length) + ' · ' + title(stop);
+  camera.focus(stop, true);
+}
+
+function stepTour(change) {
+  const next = tourIndex(tour.index, change, tour.stops.length);
+  if (tour.index === next) return;
+  tour.index = next;
+  showTourStop();
+}
+
+function openReader(card) {
+  const body = element('div', 'reader-content');
+  const toolbar = element('div', 'reader-toolbar');
+  toolbar.append(button(t.status, () => openStatus(card)), button(t.add, () => openMarkForm(card)));
+  if (card.widget) toolbar.append(button(t.openPlugin, () => openWidgetForCard(card, plugins.find(p => p.id === card.widget.plugin_id))));
+  body.append(toolbar);
+  cardContents(body, card, true);
+  const epoch = workspaceEpoch;
+  const canvas = currentCanvas();
+  let readerLoad = loadSequence;
+  const layout = element('div', 'sheet-body card-reader');
+  const links = cardLinks({
+    cardId: card.id, request, text: linkText,
+    labels: { ...t, searchLoading: searchText.loading, searchFailed: searchText.failed,
+      invalidLink: locale === 'zh' ? '请选择两张内容不同且已保存的卡片。' : 'Choose two saved cards with different content.' },
+    locate: (id, canvasId) => {
+      drawer = '';
+      filter = 'all';
+      return locate(id, canvasId, true);
+    },
+    onChange: () => {
+      if (epoch !== workspaceEpoch || currentCanvas() !== canvas || loadSequence !== readerLoad) return;
+      const refresh = load(canvas);
+      readerLoad = loadSequence;
+      return refresh;
+    },
+    isCurrent: () => epoch === workspaceEpoch && nodes.sheet.open && nodes.sheet.contains(layout),
+  });
+  toolbar.append(button(linkText.title, () => {
+    links.root.scrollIntoView({ block: 'start' });
+    links.root.focus({ preventScroll: true });
+  }, 'button reader-links-shortcut'));
+  layout.append(body, links.root);
+  openSheet(title(card), layout);
+  nodes.sheet.classList.add('card-reader-sheet');
+  void links.load();
+}
+
+async function saveStatus(card, tag) {
+  if (pendingCards.has(card.id)) return false;
+  pendingCards.add(card.id);
+  const previous = card.tags;
+  card.tags = applyTag(card.tags, tag);
+  renderBoard();
+  try {
+    const saved = await request('/api/tags', { id: card.id, status: tag.name, layout_revision: card.layout_revision });
+    card.tags = saved.tags;
+    card.layout_revision = saved.layout_revision;
+    return true;
+  } catch (error) {
+    card.tags = previous;
+    hint(error.status === 409 ? t.conflict : t.saveError);
+    return false;
+  } finally {
+    pendingCards.delete(card.id);
+    if (page === 'board') renderBoard();
+  }
+}
+
+function openStatus(card) {
+  const body = element('div', 'sheet-body');
+  const toolbar = element('div', 'reader-toolbar');
+  const active = card.tags.find(tag => Object.hasOwn(lifecycle, tag.name));
+  for (const tag of statuses) {
+    const selected = active && lifecycle[active.name] === lifecycle[tag.name];
+    const action = pressed(button(tagLabel(tag, locale), async () => {
+      action.disabled = true;
+      if (await saveStatus(card, tag)) closeSheet();
+      else action.disabled = false;
+    }), Boolean(selected));
+    toolbar.append(action);
+  }
+  body.append(toolbar);
+  openSheet(t.status + ' · ' + title(card), body);
+}
+
+function openReviewTarget(item, markId) {
+  const body = element('div', 'sheet-body');
+  const marks = scene.marks.filter(mark => mark.target_id === item.id && (!markId || mark.id === markId));
+  const stickers = markId ? [] : scene.sketch_annotations.filter(sticker => sticker.target_card_id === item.id);
+  body.append(button(t.add, () => openMarkForm(item), 'button primary'));
+  body.append(reviewsContent(marks, stickers, false));
+  openSheet(title(item), body);
+}
+
+function field(label, input) {
+  const wrapper = element('label', '', label);
+  wrapper.append(input);
+  return wrapper;
+}
+
+function formMessage(parent, text) {
+  const p = element('p', 'form-message', text);
+  p.setAttribute('role', 'status');
+  parent.append(p);
+  return p;
+}
+
+function openMarkForm(item) {
+  const body = element('div', 'sheet-body');
+  const form = element('form', 'form');
+  const kind = element('select');
+  for (const key of markKinds) { const option = element('option', '', t[key]); option.value = key; kind.append(option); }
+  const note = element('textarea');
+  note.required = true;
+  note.maxLength = 8192;
+  const submit = button(t.add, null, 'button primary');
+  submit.type = 'submit';
+  form.append(field(t.kind, kind), field(t.note, note), submit);
+  const error = formMessage(form, '');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      await request('/api/marks', { target_id: item.id, kind: kind.value, note: note.value });
+      closeSheet();
+      await load(currentCanvas());
+    } catch { error.textContent = t.saveError; submit.disabled = false; }
+  });
+  body.append(form);
+  openSheet(t.add + ' · ' + title(item), body);
+}
+
+function openResolve(mark) {
+  const body = element('div', 'sheet-body');
+  const form = element('form', 'form');
+  const text = element('textarea');
+  text.maxLength = 8192;
+  text.value = mark.resolution || '';
+  const submit = button(t.resolve, null, 'button primary');
+  submit.type = 'submit';
+  form.append(field(t.resolution, text), submit);
+  const error = formMessage(form, '');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      await request('/api/marks/resolve', { id: mark.id, resolution: text.value });
+      closeSheet();
+      await load(currentCanvas());
+    } catch { error.textContent = t.saveError; submit.disabled = false; }
+  });
+  body.append(form);
+  openSheet(t.resolve + ' · ' + mark.target_title, body);
+}
+
+async function locate(id, canvasId, animate = false) {
+  closeSheet();
+  if (tour) exitTour();
+  page = 'board';
+  if (canvasId && canvasId !== currentCanvas()) {
+    await load(canvasId);
+    if (canvasId !== currentCanvas()) return;
+  }
+  focusId = id;
+  render();
+  const item = [...(scene?.cards ?? []), ...(scene?.regions ?? []), ...(scene?.sketch_annotations ?? [])].find(entry => entry.id === id);
+  if (item) {
+    if (animate) nodes.viewport.focus({ preventScroll: true });
+    const canvas = currentCanvas();
+    requestAnimationFrame(() => {
+      if (canvas === currentCanvas() && focusId === id) camera.focus(item, animate);
+    });
+  }
+  return item;
+}
+
+function reviewsContent(marks, stickers, controls) {
+  const root = element('div');
+  if (!marks.length && !stickers.length) {
+    root.append(element('p', 'empty', t.noMarks));
+    return root;
+  }
+  if (controls && marks.length) {
+    const switches = element('div', 'list-tabs');
+    ['all', 'unresolved', 'resolved'].forEach(key => switches.append(pressed(button(t[key], () => { markFilter = key; render(); }, 'pill'), key === markFilter)));
+    root.append(switches);
+  }
+  const visible = marks.filter(mark => !controls || markFilter === 'all' || mark.resolved === (markFilter === 'resolved'));
+  if (marks.length) root.append(element('h3', '', t.reviews));
+  const list = element('div', 'list');
+  for (const mark of visible) {
+    const row = element('article', 'record');
+    row.append(element('strong', '', mark.target_title), element('span', 'tag ' + (mark.resolved ? 'sage' : 'terracotta'),
+      t[mark.kind] + ' · ' + t[mark.resolved ? 'resolved' : 'unresolved']), element('p', '', mark.note));
+    if (mark.resolution) row.append(element('p', '', mark.resolution));
+    row.append(button(t.focus, () => locate(mark.target_id, mark.canvas_id)));
+    if (!mark.resolved) row.append(button(t.resolve, () => openResolve(mark)));
+    list.append(row);
+  }
+  root.append(list);
+  if (stickers.length) {
+    root.append(element('h3', '', t.stickers));
+    const list = element('div', 'list');
+    for (const sticker of stickers) {
+      const row = element('article', 'record');
+      row.append(element('p', '', sticker.text), element('small', '', [sticker.target_card_title || sticker.region_title,
+        `(${sticker.x}, ${sticker.y})`].filter(Boolean).join(' · ')));
+      row.append(element('br'), button(t.focus, () => locate(sticker.id, currentCanvas())));
+      list.append(row);
+    }
+    root.append(list);
+  }
+  return root;
+}
+
+function openHistory(toggle = true) {
+  if (toggle !== false && drawer === 'history' && page === 'board') drawer = '';
+  else {
+    if (tour) exitTour();
+    page = 'board';
+    drawer = 'history';
+    const epoch = workspaceEpoch;
+    const isCurrent = () => epoch === workspaceEpoch;
+    historyPanel = historyDrawer({
+      request, button, t, locale, isCurrent,
+      locate: (id, canvas) => {
+        if (!isCurrent()) return;
+        drawer = '';
+        filter = 'all';
+        void locate(id, canvas, true);
+      },
+      refreshBoard: () => isCurrent() && load(currentCanvas(), { fallback: true }),
+    });
+  }
+  render();
+}
+
+function openTemplates() {
+  const epoch = workspaceEpoch;
+  const form = templatePicker({
+    request, button, t, locale, isCurrent: () => epoch === workspaceEpoch,
+    created: async (id, picker) => {
+      if (epoch !== workspaceEpoch) return;
+      if (nodes.sheet.contains(picker)) closeSheet();
+      if (tour) exitTour();
+      page = 'board';
+      drawer = '';
+      await load(id, { animate: true });
+    },
+  });
+  openSheet(t.fromTemplate, form);
+  nodes.sheet.classList.add('template-sheet');
+}
+
+function toggleReviews(toggle = true) {
+  if (tour) exitTour();
+  drawer = toggle !== false && page === 'board' && drawer === 'reviews' ? '' : 'reviews';
+  page = 'board';
+  render();
+  if (drawer === 'reviews') reviewPanel.root.querySelector('button')?.focus();
+  else nodes['header-actions'].querySelector('[data-review-toggle]')?.focus();
+}
+
+async function locateReview(id, canvas) {
+  if (matchMedia('(max-width: 839px)').matches) drawer = '';
+  await locate(id, canvas, true);
+}
+
+async function openReviewAnchor(mark) {
+  await locateReview(mark.target_id, mark.canvas_id);
+  const card = scene?.cards.find(card => card.id === mark.target_id);
+  const plugin = plugins.find(plugin => plugin.id === card?.widget?.plugin_id);
+  if (plugin) launchWidget(plugin, card, 'sheet', mark.anchor);
+  else hint(t.missingPlugin);
+}
+
+function renderDrawer() {
+  const head = element('header', 'drawer-head');
+  head.append(element('h2', '', drawer === 'history' ? t.history : drawer === 'pupu' ? t.pupu : t.reviewHealth),
+    icon('×', t.close, () => {
+      if (drawer === 'reviews') toggleReviews();
+      else { drawer = ''; render(); }
+    }));
+  if (drawer === 'history') {
+    nodes.drawer.replaceChildren(head, historyPanel);
+    return;
+  }
+  if (drawer === 'reviews') {
+    reviewPanel ??= reviewHub({
+      t, button, request, locate: locateReview,
+      openAnchor: openReviewAnchor,
+      hasAnchor: mark => scene?.cards.some(card => card.id === mark.target_id && card.widget),
+      finalize: (item, tag) => {
+        const card = scene?.cards.find(card => card.id === item.id);
+        return card && saveStatus(card, tag);
+      },
+      refreshBoard: id => page === 'board' && currentCanvas() === id && load(id),
+    });
+    if (nodes.drawer.lastChild !== reviewPanel.root) nodes.drawer.replaceChildren(head, reviewPanel.root);
+    if (reviewScene !== scene) {
+      reviewScene = scene;
+      void reviewPanel.refresh(currentCanvas());
+    }
+    return;
+  }
+  const switches = element('div', 'drawer-switch');
+  switches.append(pressed(button(t.pupu, () => { drawer = 'pupu'; render(); }, 'pill'), drawer === 'pupu'),
+    button(t.reviewHealth, toggleReviews, 'pill'));
+  nodes.drawer.replaceChildren(head, switches);
+  renderPupu();
+}
+
+function resetPupu(history = false) {
+  pupuHistory = history;
+  thread = null;
+  pupuDraft = '';
+  pupuError = '';
+}
+
+function threadPath(canvas, id) {
+  return `/api/thread?canvas=${encodeURIComponent(canvas)}&id=${encodeURIComponent(id)}`;
+}
+
+function refreshPupu() {
+  if (page === 'board' && drawer === 'pupu') renderDrawer();
+}
+
+function renderPupu() {
+  const pending = pupuSaves.get(currentCanvas());
+  const threads = scene?.pupu_threads ?? [];
+  const options = element('div', 'list-tabs');
+  const history = pressed(button(t.thread, () => { resetPupu(!pupuHistory); renderDrawer(); }), pupuHistory);
+  const fresh = button(t.newThread, () => { resetPupu(); renderDrawer(); });
+  const settings = button(t.providerSettings, openProviderSettings);
+  history.disabled = fresh.disabled = Boolean(pupuBusy || pending);
+  options.append(history, fresh, settings);
+  nodes.drawer.append(options);
+  if (pupuHistory && !thread && !pending) {
+    const list = element('div', 'thread-list');
+    for (const summary of threads) {
+      const control = button(summary.title || t.untitled, () => selectThread(summary));
+      control.disabled = pupuBusy;
+      list.append(control);
+    }
+    nodes.drawer.append(threads.length ? list : element('p', 'empty', t.noThreads));
+  }
+  const record = pending?.record ?? thread?.record;
+  if (record) {
+    const list = element('div', 'list pupu-messages');
+    for (const message of record.messages ?? []) {
+      const bubble = element('article', 'record');
+      bubble.append(element('strong', '', message.user ? t.you : t.pupu), markdown(message.text, t.assetUnavailable));
+      list.append(bubble);
+    }
+    nodes.drawer.append(list);
+    if (thread && !pending) {
+      const remove = button(t.deleteThread, confirmThreadDeletion);
+      remove.disabled = pupuBusy;
+      nodes.drawer.append(remove);
+    }
+  }
+  const provider = readProvider(localStorage);
+  if (!pending && (!provider.baseUrl || !provider.model || (pupuHistory && !thread?.record.summary))) {
+    if (pupuError) nodes.drawer.append(element('p', 'form-message', pupuError));
+    return;
+  }
+  const form = element('form', 'form pupu-compose');
+  const question = element('textarea');
+  question.required = !pending;
+  question.maxLength = 8192;
+  question.rows = 3;
+  question.value = pupuDraft;
+  question.disabled = Boolean(pupuBusy || pending);
+  question.addEventListener('input', () => { pupuDraft = question.value; });
+  const submit = button(pending ? t.retrySave : t.send, null, 'button primary');
+  submit.type = 'submit';
+  submit.disabled = pupuBusy;
+  if (!pending) form.append(field(t.questionLabel, question));
+  form.append(submit);
+  formMessage(form, pupuError || (pupuWaiting ? t.answerPending : ''));
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    sendPupu(pending ? null : question.value.trim(), provider);
+  });
+  nodes.drawer.append(form);
+}
+
+async function selectThread(summary) {
+  if (pupuBusy) return;
+  const canvas = currentCanvas();
+  const epoch = workspaceEpoch;
+  pupuBusy = true;
+  pupuError = '';
+  refreshPupu();
+  try {
+    const record = await request(threadPath(canvas, summary.id));
+    if (epoch === workspaceEpoch && currentCanvas() === canvas) thread = { id: summary.id, record };
+  } catch { pupuError = t.connectionError; }
+  finally { pupuBusy = false; refreshPupu(); }
+}
+
+function confirmThreadDeletion() {
+  const selected = thread;
+  const canvas = currentCanvas();
+  const epoch = workspaceEpoch;
+  const body = element('div', 'sheet-body');
+  const remove = button(t.deleteThread, async () => {
+    remove.disabled = true;
+    pupuBusy = true;
+    try {
+      const index = await request('/api/thread', { canvas_id: canvas, id: selected.id }, 'DELETE');
+      if (epoch === workspaceEpoch && canvas === currentCanvas()) {
+        scene.pupu_threads = index;
+        resetPupu(true);
+      }
+      closeSheet();
+    } catch { hint(t.saveError); remove.disabled = false; }
+    finally { pupuBusy = false; refreshPupu(); }
+  }, 'button primary');
+  body.append(element('p', '', t.deleteThreadNotice), remove);
+  openSheet(t.confirmThread, body);
+}
+
+function openProviderSettings() {
+  const provider = readProvider(localStorage);
+  const form = element('form', 'sheet-body form');
+  const endpoint = element('input');
+  endpoint.type = 'url';
+  endpoint.placeholder = 'https://api.openai.com/v1';
+  endpoint.required = true;
+  endpoint.value = provider.baseUrl ?? '';
+  const key = element('input');
+  key.type = 'password';
+  key.autocomplete = 'off';
+  key.value = provider.apiKey ?? '';
+  const model = element('input');
+  model.required = true;
+  model.value = provider.model ?? '';
+  const save = button(t.saveSettings, null, 'button primary');
+  save.type = 'submit';
+  form.append(field(t.baseUrl, endpoint), field('API Key', key), field(t.model, model),
+    element('p', 'form-message', t.providerScope), save);
+  const status = formMessage(form, '');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!model.value.trim()) { model.focus(); return; }
+    try { chatEndpoint(endpoint.value); }
+    catch { status.textContent = t.invalidProvider; return; }
+    localStorage.setItem(providerKey, JSON.stringify({ baseUrl: endpoint.value.trim(), apiKey: key.value.trim(), model: model.value.trim() }));
+    closeSheet();
+    refreshPupu();
+  });
+  openSheet(t.providerSettings, form);
+}
+
+async function sendPupu(question, provider) {
+  const canvas = currentCanvas();
+  const epoch = workspaceEpoch;
+  const prior = thread?.record;
+  const inView = () => epoch === workspaceEpoch && canvas === currentCanvas();
+  let pending = pupuSaves.get(canvas);
+  if (pupuBusy || (!pending && !question)) return;
+
+  pupuError = '';
+  pupuBusy = true;
+  try {
+    if (!pending) {
+      pupuWaiting = true;
+      refreshPupu();
+      const reply = await askPupu(provider, modelMessages(scene, prior?.messages ?? [], question));
+      if (epoch !== workspaceEpoch) return;
+      pending = { record: appendExchange(prior, question, reply), expected: prior?.summary?.updatedAt };
+      pupuSaves.set(canvas, pending);
+    }
+    pupuWaiting = false;
+    const { record, expected } = pending;
+    const index = await request('/api/thread', { canvas_id: canvas, expected_updated_at: expected, thread: record });
+    pupuSaves.delete(canvas);
+    if (inView()) {
+      scene.pupu_threads = index;
+      thread = { id: record.summary.id, record };
+      pupuDraft = '';
+    }
+  } catch (error) {
+    if (error.status === 409) pupuSaves.delete(canvas);
+    const message = error.status === 409 ? t.threadConflict
+      : Object.hasOwn(t, error.message) ? t[error.message] : t.saveError;
+    if (inView()) pupuError = message;
+    else hint(message);
+  } finally {
+    pupuWaiting = false;
+    pupuBusy = false;
+    refreshPupu();
+  }
+}
+
+function renderPage() {
+  nodes.page.replaceChildren(element('h2', '', t[page]));
+  if (page === 'marks') {
+    nodes.page.append(reviewsContent(scene?.marks ?? [], scene?.sketch_annotations ?? [], true));
+  } else if (page === 'plugins') {
+    renderPlugins();
+  } else if (page === 'settings') {
+    renderSettings();
+  }
+}
+
+function renderPlugins() {
+  if (native && workspaceReady) nodes.page.append(archiveInput(t.pluginArchive, true));
+  if (!plugins.length) { nodes.page.append(element('p', 'empty', t.noPlugins)); return; }
+  const list = element('div', 'list');
+  for (const plugin of plugins) {
+    const row = element('div', 'plugin-option');
+    row.append(element('strong', '', plugin.widget.sidebar?.label || plugin.name));
+    const cards = scene?.cards?.filter(card => card.widget?.plugin_id === plugin.id) ?? [];
+    if (cards.length > 1) {
+      const select = element('select', 'button');
+      select.setAttribute('aria-label', t.selectCard);
+      cards.forEach(card => { const option = element('option', '', title(card)); option.value = card.id; select.append(option); });
+      row.append(select, button(t.openPlugin, () => launchWidget(plugin, cards.find(card => card.id === select.value),
+        plugin.widget.sidebar?.supported ? 'workspace' : 'sheet')));
+    } else if (cards.length || plugin.widget.sidebar?.supported) {
+      row.append(button(t.openPlugin, () => launchWidget(plugin, cards[0], plugin.widget.sidebar?.supported ? 'workspace' : 'sheet')));
+    }
+    list.append(row);
+  }
+  nodes.page.append(list);
+}
+
+function openWidgetForCard(card, plugin) {
+  if (!plugin) { hint(t.missingPlugin); return; }
+  launchWidget(plugin, card, 'sheet');
+}
+
+function widgetSession(plugin, card, presentation) {
+  const mount = element('iframe', 'widget-frame');
+  mount.title = card?.widget.title || plugin.name;
+  mount.setAttribute('sandbox', 'allow-scripts');
+  mount.setAttribute('referrerpolicy', 'no-referrer');
+  mount.src = widgetUrl(plugin);
+  return { mount, plugin, card, presentation, binding: '', queue: Promise.resolve() };
+}
+
+function mountWorkbench(plugin, card) {
+  const session = widgetSession(plugin, card, 'workspace');
+  const panel = element('section', 'workbench-panel');
+  const head = element('header', 'section-head');
+  head.append(element('h2', '', session.mount.title), icon('×', t.close, () => {
+    workbenches.close();
+    nav('board');
+  }));
+  panel.append(head, session.mount);
+  workbench.append(panel);
+  return { ...session, panel };
+}
+
+function launchWidget(plugin, card, presentation, anchor) {
+  if (presentation === 'workspace') {
+    if (tour) exitTour();
+    if (sidebarPlugins([plugin]).length === 0) return;
+    workbenches.open(plugin, card);
+    page = 'workbench';
+    drawer = '';
+  } else {
+    const session = widgetSession(plugin, card, presentation);
+    const body = element('div', 'sheet-body');
+    body.append(session.mount);
+    openSheet(session.mount.title, body, true);
+    session.anchor = anchor;
+    currentWidget = session;
+  }
+  render();
+}
+
+function closeWidget() {
+  currentWidget?.mount.remove();
+  currentWidget = null;
+}
+
+function widgetIsMounted(session) {
+  return session === currentWidget || workbenches.owns(session);
+}
+
+window.addEventListener('message', event => {
+  const session = currentWidget?.mount.contentWindow === event.source && currentWidget
+    || workbenches.receive(event.source);
+  if (!session) return;
+  const message = widgetMessage(event, session.mount.contentWindow);
+  if (!message) return;
+  session.queue = session.queue.then(() => routeWidget(session, message)).catch(() => {});
+});
+
+async function routeWidget(session, message) {
+  if (!widgetIsMounted(session)) return;
+  const replyToWidget = reply => postWidget(session.mount.contentWindow, session.binding, reply);
+  try {
+    const result = await request(`/api/plugins/${encodeURIComponent(session.plugin.id)}/message`, {
+      cardId: session.card?.id || '', presentation: session.presentation, binding: session.binding, message,
+    });
+    if (!widgetIsMounted(session)) return;
+    if (result.type === 'init') {
+      session.binding = result._atlasBinding;
+      delete result._atlasBinding;
+      result.hostTheme = theme;
+      session.context = result;
+    }
+    if (result.type === 'notify') { if (result.message) hint(result.message); return; }
+    replyToWidget(result);
+    if (result.type === 'init' && session.anchor) {
+      replyToWidget(envelope('focusTarget', { match: session.anchor, cardId: session.card.id }));
+      session.anchor = undefined;
+    }
+    if (result.type === 'focusTarget' && result.cardId) {
+      if (session.presentation === 'sheet') closeSheet();
+      await locate(result.cardId, result.canvasId);
+    } else if (['saved', 'markResolved', 'markCreated'].includes(result.type)) {
+      await load(currentCanvas());
+      if (!widgetIsMounted(session) || !session.card) return;
+      const next = await request(`/api/plugins/${encodeURIComponent(session.plugin.id)}/message`, {
+        cardId: session.card.id, presentation: session.presentation, message: envelope('ready'),
+      });
+      if (widgetIsMounted(session) && next._atlasBinding === session.binding) {
+        const { cardId, params, marks } = next;
+        session.context = { ...session.context, cardId, params, marks };
+        pushWidgetTheme(session.mount.contentWindow, session.binding, theme, session.context);
+      }
+    }
+  } catch {
+    if (message.type === 'ready') hint(t.widgetLoadError);
+    else if (failureType[message.type]) {
+      replyToWidget(envelope(failureType[message.type], { ok: false, message: t.saveError, markId: message.markId }));
+    }
+  }
+}
+
+function exportMenu() {
+  const menu = element('details', 'export-menu');
+  const trigger = element('summary', 'button', t.exportMenu);
+  const choices = element('div', 'export-options');
+  for (const choice of exportChoices(t, currentCanvas())) {
+    const action = bindExport(choice, {
+      request, save: saveDownload, close: () => { menu.open = false; }, fail: () => hint(t.exportError),
+    });
+    choices.append(button(choice.label, action));
+  }
+  menu.append(trigger, choices);
+  return menu;
+}
+
+function renderSettings() {
+  const panel = element('div', 'settings-panel');
+  if (native && !android) {
+    const form = element('form', 'form');
+    const path = element('input');
+    path.type = 'text';
+    path.required = true;
+    path.value = localStorage.getItem('workspace-dir') ?? '';
+    const submit = button(t.openWorkspace, null, 'button primary');
+    submit.type = 'submit';
+    form.append(field(t.workspacePath, path), submit);
+    const error = formMessage(form, '');
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      try {
+        if (pupuBusy) return;
+        ++workspaceEpoch;
+        await nativeCommand('atlas_open', { directory: path.value });
+        localStorage.setItem('workspace-dir', path.value);
+        await openedWorkspace();
+      } catch { error.textContent = t.openError; }
+      finally { submit.disabled = false; }
+    });
+    panel.append(form);
+  }
+  if (native) panel.append(archiveInput(t.chooseArchive, false));
+  if (workspaceReady) {
+    panel.append(exportMenu());
+    if (native) panel.append(button(t.archive, async event => {
+      const control = event.currentTarget;
+      if (navPending) return;
+      navPending = control.disabled = true;
+      hint(t.nativeExporting);
+      try {
+        const path = await nativeCommand('atlas_export_archive');
+        hint(path ? (android ? t.exported : path) : '');
+      }
+      catch { hint(t.exportError); }
+      finally { navPending = control.disabled = false; }
+    }));
+  }
+  nodes.page.append(panel);
+}
+
+async function openedWorkspace() {
+  workspaceReady = true;
+  palette.dismiss();
+  closeSheet();
+  closeWidget();
+  workbenches.clear();
+  await fetchPlugins();
+  page = 'board';
+  await load(undefined, { reset: true });
+}
+
+async function saveDownload(content, mime, filename) {
+  if (native) await nativeCommand('atlas_export_text', { filename, content });
+  else download(content, mime, filename);
+}
+
+function archiveInput(label, plugin) {
+  const input = element('input');
+  input.type = 'file';
+  input.accept = plugin ? '.zip,application/zip' : '.zip,.latlas,application/zip';
+  input.hidden = true;
+  const group = element('span');
+  const choose = button(label, () => input.click());
+  group.append(input, choose);
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    if (!file || navPending || (!plugin && pupuBusy)) { input.value = ''; return; }
+    navPending = choose.disabled = true;
+    hint(t.nativeImporting);
+    try {
+      await nativeCommand('atlas_import_begin');
+      for (let lo = 0; lo < file.size; lo += 512 * 1024) {
+        const bytes = new Uint8Array(await file.slice(lo, lo + 512 * 1024).arrayBuffer());
+        let string = '';
+        for (let i = 0; i < bytes.length; i += 8192) string += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        await nativeCommand('atlas_import_chunk', { chunk: btoa(string) });
+      }
+      if (!plugin) ++workspaceEpoch;
+      await nativeCommand('atlas_import_commit', { plugin });
+      hint('');
+      if (plugin) { await fetchPlugins(); render(); }
+      else { localStorage.removeItem('workspace-dir'); await openedWorkspace(); }
+    } catch { hint(plugin ? t.pluginInstallError : t.importError); }
+    finally { navPending = choose.disabled = false; input.value = ''; }
+  });
+  return group;
+}
+
+const lightbox = createLightbox(t);
+bindBoardLightbox(nodes.world, lightbox, {
+  enabled: () => page === 'board' && !placingSticker && !nodes.sheet.open && !palette.isOpen,
+  fallbackFocus: nodes.viewport,
+  fallbackTitle: t.untitled,
+});
+
+function paletteCommands() {
+  const nextTheme = theme.appearance === 'light' ? 'dark' : 'light';
+  return [
+    ...(currentCanvas() ? [{ id: 'sticky', title: t.newSticky }, { id: 'sticker', title: t.newSticker }] : []),
+    { id: 'template', title: t.fromTemplate },
+    ...(!tour && tourStops(scene).length ? [{ id: 'tour', title: t.tour }] : []),
+    ...(currentCanvas() ? [
+      { id: 'review', title: t.reviewHealth },
+      { id: 'history', title: t.history },
+      { id: 'pupu', title: t.pupu },
+    ] : []),
+    ...(canShareOnLan ? [{ id: 'lan-share', title: shareText.title }] : []),
+    { id: 'theme', title: searchText.theme.replace('{theme}', t[nextTheme]) },
+  ];
+}
+
+const palette = createPalette({
+  dialog: document.getElementById('command-palette'), request, text: searchText,
+  labels: { ...t, card: searchText.card, region: t.group, review_mark: t.reviews, sticker: t.stickers },
+  entries: () => paletteEntries({ canvases: scene?.canvases, plugins, commands: paletteCommands(),
+    titles: { ...t, command: searchText.command } }),
+  enabled: () => Boolean(workspaceReady && scene && !lightbox.isOpen),
+  actions: {
+    canvas: id => { closeSheet(); return switchCanvas(id); },
+    plugin: id => {
+      const plugin = sidebarPlugins(plugins).find(plugin => plugin.id === id);
+      if (plugin) { closeSheet(); openWorkbench(plugin); }
+    },
+    command: id => {
+      closeSheet();
+      if (page !== 'board' && ['sticky', 'sticker', 'tour'].includes(id)) nav('board');
+      if (tour && (id === 'sticky' || id === 'sticker')) exitTour();
+      return {
+        sticky: openSticky, sticker: () => setStickerPlacement(true), template: openTemplates, tour: startTour, review: () => toggleReviews(false),
+        history: () => openHistory(false), pupu: openPupu,
+        'lan-share': openLanShare,
+        theme: () => setAppearance(theme.appearance === 'light' ? 'dark' : 'light'),
+      }[id]();
+    },
+    hit: async hit => {
+      if (tour) exitTour();
+      drawer = '';
+      filter = 'all';
+      const item = await locate(hit.target_id, hit.canvas_id, true);
+      if (item && hit.kind === 'review_mark') openReviewTarget(item, hit.item_id);
+    },
+  },
+});
+
+const tourButton = icon('▷', t.tour, startTour);
+const tourControls = element('div', 'tour-controls');
+const tourPrevious = icon('←', t.previousStop, () => stepTour(-1));
+const tourNext = icon('→', t.nextStop, () => stepTour(1));
+const tourExit = button('Esc', exitTour);
+tourExit.setAttribute('aria-label', t.tourExit);
+tourExit.title = t.tourExit;
+const tourText = element('output', 'tour-position');
+tourControls.append(tourPrevious, tourText, tourNext, tourExit);
+tourControls.hidden = true;
+nodes.board.append(tourControls);
+document.addEventListener('keydown', event => {
+  if (!tour || nodes.sheet.open || palette.isOpen || lightbox.isOpen || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || !['ArrowLeft', 'ArrowRight', 'Escape'].includes(event.key)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.key === 'Escape') exitTour();
+  else stepTour(event.key === 'ArrowRight' ? 1 : -1);
+}, true);
+document.addEventListener('keydown', event => {
+  if (!currentCanvas() || page !== 'board' || tour || nodes.sheet.open || palette.isOpen || lightbox.isOpen ||
+      event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
+      event.target.closest?.('input, select, textarea, [contenteditable]')) return;
+  if (event.key.toLowerCase() === 'm' && !event.repeat) {
+    event.preventDefault();
+    minimap.toggle();
+  } else if (event.key === 'Enter' && placingSticker && event.target === nodes.viewport) {
+    event.preventDefault();
+    openTextSticker(screenToWorld({ x: nodes.viewport.clientWidth / 2, y: nodes.viewport.clientHeight / 2 }, camera.get()));
+  } else if (event.key === 'Escape' && placingSticker) setStickerPlacement(false);
+  else if (event.key === 'Escape') clearCardSelection();
+});
+systemAppearance.addEventListener('change', () => { if (appearance === 'system') applyAppearance(); });
+applyAppearance();
+
+tools.append(icon('−', t.zoomOut, () => camera.zoom(1 / 1.2)), zoomText,
+  icon('+', t.zoomIn, () => camera.zoom(1.2)), icon('⊡', t.fit, fit), tourButton);
+zoomText.setAttribute('aria-label', t.zoom);
+window.addEventListener('resize', () => { if (!cameras.size && currentCanvas() && camera.get().zoom < 0.08) fit(); });
+
+async function start() {
+  if (native) {
+    try {
+      const directory = localStorage.getItem('workspace-dir');
+      workspaceReady = directory && !android ? await nativeCommand('atlas_open', { directory }) : await nativeCommand('atlas_open_recent');
+    } catch { workspaceReady = false; }
+    if (!workspaceReady) page = 'settings';
+  }
+  render();
+  if (workspaceReady) {
+    await fetchPlugins();
+    await load();
+  }
+}
+start();

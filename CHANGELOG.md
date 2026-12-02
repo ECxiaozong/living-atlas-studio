@@ -2,6 +2,22 @@
 
 本文件记录 Living Atlas Studio 每个发行版本的主要变化。应用内也会在发现新版本时展示更新摘要，并在升级重启后首次启动时自动展示本次更新内容（可在「设置 → 通用与操控 → 更新日志」随时回看）。
 
+## [v0.30.0] - 2026-12-02
+
+### 画板原生富媒体卡（视频 / 音频 / 网页与本地 HTML 预览）、全分辨率图片灯箱与跨平台源码同步
+
+- **画板原生富媒体卡（视频卡 / 音频卡 / 网页与本地 HTML 预览卡）**：
+  - 支持极简标准 Markdown 链接（`![图注](/path/demo.mp4)` / `.mp3` / `index.html`）与专用 ` ```atlas-media ` 围栏块，支持从访达直接拖入 `.mp4`/`.mov`/`.m4v`/`.webm`、`.mp3`/`.wav`/`.m4a`/`.aac`/`.ogg`/`.flac` 与本地 `.html` 文件自动生成对应媒体卡（单次 `change_batch` 可 `⌘Z` 撤销），且在 `board sync` 与 Markdown 导出中无损往返。
+  - **视频卡**：画板静态呈现提取后的首帧封面 + 播放/时长角标（零常驻播放器内存），点击/双击弹出原生 `AVPlayerView` 播放（进度条、静音、全屏；`.webm` 自动降级至沙箱 `WKWebView`）；导出 PNG / PDF / 离线 HTML 时自动降级渲染封面与时长角标，不出现破图。
+  - **音频卡**：卡片内嵌原生波形与播放进度条，点一下即可试听与拖动定位，内置单实例 `BoardAudioPlayerHub` 防止多卡串音并在切换画板/关闭窗口时自动停止。
+  - **网页 / 本地 HTML 预览卡**：免写 `manifest.json` 即可在画板上贴入本地静态站点入口（如 `site/index.html`）或在线链接；收起态仅显示缩略图/标题摘要，点击后弹出只读 `WKWebView` 浏览（严格限定 `allowingReadAccessTo` 为文件父目录，支持同目录相对静态资源与内置 `<video>`/`<audio>` 播放，关闭立即销毁释放内存）。
+  - **全链路兼容**：`atlas board sync`、`atlas board doctor`（自动检出缺失的本地视频/音频/HTML 资源）、`atlas canvas snapshot` 与 `atlas board export`（PNG / PDF / 离线 HTML / Markdown）全链路识别新卡型并保持零重叠布局。
+- **全分辨率画板图片灯箱**：
+  - 双击画板图片卡、插件缩略图、Mermaid 流程图或卡片详情图，即可弹出全分辨率只读灯箱放大查看（保留超高清原图分辨率与 SVG 矢量清晰度，支持触控板捏合/滚轮/键盘 `25%–800%` 缩放、拖拽平移、一键复制原图、同画板多图 `←`/`→` 翻页及 `Esc`/`Space`/点遮罩关闭，绝不改变画板卡片尺寸）。
+- **开源仓库结构与文档升级**：
+  - 正式将 Windows / Linux / Android 跨平台端（零外部依赖 Rust 核心 + `atlas-rs` CLI & stdio MCP + 暖纸/暖夜 Web 画板 + Tauri 2 + 局域网扫码分享）同步至 [`cross-platform/`](cross-platform/README.md)，仓库根目录保持 macOS SwiftPM 结构零破坏兼容。
+  - 全面刷新中英双语 [README.md](README.md) 与 [README.en.md](README.en.md)，覆盖 `v0.27.0`–`v0.30.0` 全部新能力、快捷键速查与多端架构说明。
+
 ## [v0.29.0] - 2026-12-02
 
 ### 交互式画板小地图、多选原子批量操作、卡片语义连线透视与快速捕获卡片

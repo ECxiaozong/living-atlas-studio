@@ -1,0 +1,88 @@
+# Reference workflow. Keep this here until a maintainer explicitly enables it.
+# If enabled, copy to .github/workflows/ and dispatch it manually.
+name: Living Atlas Studio packages
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SQLITE_URL: https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip
+  TAURI_CLI_VERSION: 2.11.4
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: 04_项目开发/LivingAtlasCrossPlatform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install build tools
+        shell: pwsh
+        run: |
+          rustup target add x86_64-pc-windows-msvc
+          cargo install tauri-cli --version $env:TAURI_CLI_VERSION --locked
+          Invoke-WebRequest $env:SQLITE_URL -OutFile "$env:RUNNER_TEMP/sqlite.zip"
+          Expand-Archive "$env:RUNNER_TEMP/sqlite.zip" "$env:RUNNER_TEMP/sqlite"
+      - name: Verify Web logic and build atlas.exe, NSIS and MSI
+        shell: pwsh
+        run: |
+          node --test web/tests/*.test.mjs
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'MSVC x64 tools are required' }
+          Import-Module (Join-Path $vs 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          .\scripts\build-windows.ps1 -SqliteSource "$env:RUNNER_TEMP/sqlite/sqlite-amalgamation-3500400/sqlite3.c"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: living-atlas-windows-x64
+          if-no-files-found: error
+          path: |
+            04_项目开发/LivingAtlasCrossPlatform/native/windows-x64/atlas.exe
+            04_项目开发/LivingAtlasCrossPlatform/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi
+            04_项目开发/LivingAtlasCrossPlatform/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+
+  android:
+    runs-on: ubuntu-24.04
+    env:
+      ANDROID_NDK_VERSION: 28.2.13676358
+    defaults:
+      run:
+        working-directory: 04_项目开发/LivingAtlasCrossPlatform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev
+          sdkmanager "ndk;${ANDROID_NDK_VERSION}" "platforms;android-36" "build-tools;36.0.0"
+          printf 'NDK_HOME=%s/ndk/%s\n' "$ANDROID_HOME" "$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+          rustup target add aarch64-linux-android
+          cargo install tauri-cli --version "$TAURI_CLI_VERSION" --locked
+          curl --fail --location "$SQLITE_URL" --output "$RUNNER_TEMP/sqlite.zip"
+          unzip -q "$RUNNER_TEMP/sqlite.zip" -d "$RUNNER_TEMP/sqlite"
+      - name: Verify offline and build the arm64 debug APK
+        run: |
+          cargo test --locked --offline
+          cargo clippy --offline --locked --all-targets -- -D warnings
+          cargo fmt --all --check
+          node --test web/tests/*.test.mjs
+          ./scripts/build-android.sh "$RUNNER_TEMP/sqlite/sqlite-amalgamation-3500400/sqlite3.c" aarch64 --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: living-atlas-android-arm64-debug
+          if-no-files-found: error
+          path: 04_项目开发/LivingAtlasCrossPlatform/src-tauri/gen/android/app/build/outputs/apk/**/*.apk

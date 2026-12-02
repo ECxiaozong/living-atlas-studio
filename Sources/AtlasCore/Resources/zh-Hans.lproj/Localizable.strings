@@ -822,3 +822,8 @@
 "cardLinks.listHelp" = "列出当前画板的卡片连线。提供卡片 ID 可查看它的出向和入向连线。";
 "cardLinks.connectHelp" = "预览两张卡片之间的语义连线。将 apply 设为 true 可提交修改。";
 "cardLinks.disconnectHelp" = "预览移除卡片连线。将 apply 设为 true 可提交修改。";
+
+"media.unavailable" = "无法读取媒体文件";
+"media.invalidMarkdown" = "请输入有效的媒体链接或媒体块";
+"media.importFiles" = "导入媒体";
+"media.missingFile" = "找不到媒体文件：%@";

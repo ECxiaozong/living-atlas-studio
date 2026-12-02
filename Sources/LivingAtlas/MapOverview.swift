@@ -86,6 +86,9 @@ struct MapOverview: View {
   @ViewState var boardError: String?
   @ViewState var reviewedProposalID: String?
   @ViewState var boardDetail: BoardDetailRequest?
+  @ViewState var activeMedia: BoardMediaRequest?
+  @ViewState var mediaCoverRevision = 0
+  @ViewState var boardImageLightbox = BoardImageLightboxPresenter()
   @ViewState var activeWidgetCard: PluginWidgetCard?
   @ViewState var inlineWidgetCard: PluginWidgetCard?
   @ViewState var highlightedWidgetCardID: String?
@@ -265,6 +268,13 @@ struct MapOverview: View {
       if let movedBatch, try store.latestCanvasEditID() != movedBatch { self.movedBatch = nil }
       if let undoNotice, try store.latestCanvasEditID() != undoNotice.batch { self.undoNotice = nil }
       let snapshot = try store.atlasMap()
+      let audio = BoardAudioPlayerHub.shared
+      if let track = audio.track, track.workspace == store.workspaceID, track.canvas == store.canvasID,
+         !snapshot.entries.contains(where: {
+           $0.id == track.card && $0.board?.media?.kind == .audio && $0.board?.media?.source == track.source
+         }) {
+        audio.stop()
+      }
       var files = pageFiles
       for version in Set(snapshot.entries.compactMap { $0.page?.version }) where files[version] == nil {
         files[version] = try? store.pdfInfo(versionID: version)
@@ -920,11 +930,14 @@ struct MapOverview: View {
         viewport: CGRect(x: -camera.x / camera.zoom, y: -camera.y / camera.zoom,
           width: canvasSize.width / camera.zoom, height: canvasSize.height / camera.zoom), zoom: camera.zoom)
     }
-    .sheet(item: $boardDetail) { request in
+    .sheet(item: $boardDetail, onDismiss: { boardImageLightbox.dismiss(restoreFocus: false) }) { request in
       if let card = boardCards[request.entry.target] {
         let detail = { (image: NSImage?) in
           BoardCardDetail(entry: request.entry, card: card, image: image,
-            startsEditing: request.editing, close: { boardDetail = nil; focusLayout() }) { title, body, tags in
+            startsEditing: request.editing, close: { boardDetail = nil; focusLayout() },
+            openImage: { image, edit in
+              openBoardImage(request.entry, title: card.title, preview: image, editInDetail: edit)
+            }) { title, body, tags in
             try store.editBoardCard(request.entry, title: title, body: body, tags: tags)
             update()
           }
@@ -932,6 +945,16 @@ struct MapOverview: View {
         if let hash = request.entry.board?.imageAsset {
           BoardImageCard(hash: hash, store: store, cache: boardImages, content: detail)
         } else { detail(nil) }
+      }
+    }
+    .sheet(item: $activeMedia, onDismiss: focusLayout) { request in
+      if request.key.descriptor.kind == .web {
+        BoardWebPreviewSheet(request: request, saveCover: { image in
+          BoardMediaPreviewCache.shared.saveWebCover(image, for: request.key)
+          mediaCoverRevision += 1
+        }, close: { activeMedia = nil })
+      } else {
+        BoardVideoPlayerSheet(request: request, store: store, close: { activeMedia = nil })
       }
     }
     .sheet(item: $activeWidgetCard, onDismiss: { focusLayout() }) { card in
@@ -948,11 +971,7 @@ struct MapOverview: View {
     }
     .dropDestination(for: URL.self) { urls, point in
       guard !urls.isEmpty, urls.allSatisfy(CanvasPasteboard.droppedURL) else { return false }
-      let origin = worldPoint(point)
-      for (index, url) in urls.enumerated() {
-        let offset = CGFloat(index) * 22
-        addFile(url, at: CGPoint(x: origin.x + offset, y: origin.y + offset))
-      }
+      addFiles(urls, at: worldPoint(point))
       return true
     }
     .onChange(of: action.wrappedValue, initial: true) { _, next in
@@ -1126,6 +1145,16 @@ struct MapOverview: View {
 
   var body: some View {
     mapScene
+      .onDisappear {
+        boardImageLightbox.dismiss(restoreFocus: false)
+        stopBoardMedia()
+      }
+      .onChange(of: isVisible) { _, visible in
+        if !visible {
+          boardImageLightbox.dismiss(restoreFocus: false)
+          stopBoardMedia()
+        }
+      }
       .environment(\.canvasPreviews, previews)
       .environment(\.canvasTextCoordinates, coordinates)
       .onChange(of: focusedReader) { _, id in

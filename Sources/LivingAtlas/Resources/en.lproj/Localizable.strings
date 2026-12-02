@@ -1,3 +1,6 @@
+"changelog.0.30.0.headline" = "Native Rich Media Cards (Video, Audio, Web & Local HTML Preview) and Full-Resolution Image Lightbox";
+"changelog.0.30.0.richMedia" = "Added native video cards (first-frame posters, AVPlayer playback, clean export fallback), audio cards (inline waveform scrubber with exclusive playback), and read-only web / local index.html preview cards (zero idle WebView memory, drag-and-drop, and full atlas sync / doctor / export support).";
+"changelog.0.30.0.lightbox" = "Double-click any board image, widget thumbnail, or Mermaid diagram to inspect it in a read-only full-resolution lightbox (25%–800% zoom, drag to pan, copy original, and board gallery paging without altering card dimensions).";
 "changelog.0.29.0.headline" = "Interactive Board Minimap, atomic multi-card batch bar, Card Links inspector, and Quick Capture";
 "changelog.0.29.0.minimapBatch" = "Added the Interactive Board Minimap (⇧⌘M / ⌘K with click-and-drag panning) and a multi-selection floating bar for atomic batch status updates and alignment with single-step ⌘Z undo.";
 "changelog.0.29.0.linksCapture" = "Added the Card Links & Backlinks inspector, the ⌥⌘C Quick Capture card sheet (⌘↩ commit to a region or free sticky note), and atlas board link CLI plus MCP list_card_links / connect_cards.";
@@ -1824,3 +1827,44 @@
 "boardBatch.selected" = "%ld selected";
 "boardBatch.clearSelection" = "Clear Selection";
 "boardBatch.moreAlignment" = "More Alignment Options";
+
+/* Board image viewer */
+"lightbox.open" = "Enlarge Image";
+"lightbox.editDetail" = "Edit Card Details";
+"lightbox.edit" = "Edit Card";
+"lightbox.copy" = "Copy Image";
+"lightbox.untitled" = "Untitled Image";
+"lightbox.zoomIn" = "Zoom In";
+"lightbox.zoomOut" = "Zoom Out";
+"lightbox.fit" = "Fit to Window";
+"lightbox.actual" = "Actual Size";
+"lightbox.actualRatio" = "1:1";
+"lightbox.previous" = "Previous Image";
+"lightbox.next" = "Next Image";
+"lightbox.loading" = "Loading Image";
+"lightbox.loadFailed" = "Couldn’t load this image";
+"lightbox.dimensions" = "%@ × %@";
+"lightbox.page" = "%ld of %ld";
+"lightbox.percent" = "%ld%%";
+
+"media.video" = "Video";
+"media.audio" = "Audio";
+"media.web" = "Web preview";
+"media.localWeb" = "Local webpage";
+"media.play" = "Play";
+"media.pause" = "Pause";
+"media.preview" = "Preview";
+"media.previewBookmark" = "Preview webpage";
+"media.close" = "Close";
+"media.back" = "Back";
+"media.forward" = "Forward";
+"media.reload" = "Reload";
+"media.capture" = "Capture as cover";
+"media.openExternal" = "Open in browser";
+"media.unavailable" = "Couldn’t open media";
+"media.playbackFailed" = "Couldn’t play this file";
+"media.webFailed" = "Couldn’t load page";
+"media.captureFailed" = "Couldn’t capture page";
+"media.imported" = "Imported media";
+"media.seek" = "Playback position";
+"media.missingFileLabel" = "Media file missing";

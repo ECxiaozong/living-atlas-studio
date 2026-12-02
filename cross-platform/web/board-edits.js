@@ -1,0 +1,48 @@
+import { widthOf } from './canvas.js';
+
+export function toggleCardSelection(selection, id) {
+  const next = new Set(selection);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
+
+export function cardBatchUpdates(cards, action) {
+  const update = (card, fields) => ({ id: card.id, layout_revision: card.layout_revision, ...fields });
+  if (action.status) return cards.map(card => update(card, { status: action.status }));
+  if (cards.length < 2) return [];
+  if (action.layout === 'left' || action.layout === 'top') {
+    const axis = action.layout === 'left' ? 'x' : 'y';
+    const edge = cards.reduce((min, card) => Math.min(min, card[axis]), Infinity);
+    return cards.map(card => update(card, { [axis]: edge }));
+  }
+  if (action.layout !== 'distribute' || cards.length < 3) return [];
+  const sorted = [...cards].sort((a, b) => a.x - b.x || a.y - b.y || (a.id < b.id ? -1 : Number(a.id > b.id)));
+  const first = sorted[0];
+  const last = sorted.at(-1);
+  const totalWidth = sorted.reduce((sum, card) => sum + widthOf(card), 0);
+  const gap = Math.max(0, (last.x + widthOf(last) - first.x - totalWidth) / (sorted.length - 1));
+  let x = first.x;
+  return sorted.map(card => {
+    const entry = update(card, { x });
+    x += widthOf(card) + gap;
+    return entry;
+  });
+}
+
+export function submitCardBatch(request, cards, action) {
+  const updates = cardBatchUpdates(cards, action);
+  if (updates.length) return request('/api/cards/batch-update', { updates });
+}
+
+export function screenToWorld(point, camera) {
+  return { x: (point.x - camera.x) / camera.zoom, y: (point.y - camera.y) / camera.zoom };
+}
+
+export function addTextSticker(request, canvas_id, text, point) {
+  const value = text.trim();
+  if (value) return request('/api/sketches/sticker', { canvas_id, text: value, x: point.x, y: point.y });
+}
+
+export function deleteTextSticker(request, canvas_id, id) {
+  return request('/api/sketches/sticker', { canvas_id, id }, 'DELETE');
+}

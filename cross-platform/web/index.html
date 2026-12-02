@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Living Atlas</title>
+  <link rel="stylesheet" href="./studio.css">
+</head>
+<body>
+  <nav id="rail" class="rail" aria-label="Workspace">
+    <div class="brand"><span class="brand-symbol" aria-hidden="true">◈</span><strong>Living Atlas</strong></div>
+    <div id="nav-items"></div>
+  </nav>
+
+  <main class="studio">
+    <header class="studio-header">
+      <div class="title-row">
+        <h1 id="workspace-title">Living Atlas</h1>
+        <div id="header-actions" class="header-actions"></div>
+      </div>
+      <div id="boards" class="boards" role="tablist"></div>
+    </header>
+
+    <div class="work-area">
+      <section id="board" class="board-pane">
+        <div id="filters" class="filters" role="group"></div>
+        <div id="viewport" class="viewport" tabindex="0">
+          <div id="world" class="world"></div>
+          <p id="board-message" class="board-message" role="status" hidden></p>
+        </div>
+        <div id="camera-controls" class="camera-controls"></div>
+      </section>
+      <aside id="drawer" class="drawer" hidden></aside>
+      <section id="page" class="page" hidden></section>
+    </div>
+  </main>
+
+  <dialog id="sheet" class="sheet"></dialog>
+  <dialog id="command-palette" class="sheet palette"></dialog>
+  <p id="notice" class="notice" role="status" hidden></p>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -3,6 +3,26 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Lightbox {
+    static let open = tr("lightbox.open")
+    static let editDetail = tr("lightbox.editDetail")
+    static let edit = tr("lightbox.edit")
+    static let copy = tr("lightbox.copy")
+    static let untitled = tr("lightbox.untitled")
+    static let zoomIn = tr("lightbox.zoomIn")
+    static let zoomOut = tr("lightbox.zoomOut")
+    static let fit = tr("lightbox.fit")
+    static let actual = tr("lightbox.actual")
+    static let actualRatio = tr("lightbox.actualRatio")
+    static let previous = tr("lightbox.previous")
+    static let next = tr("lightbox.next")
+    static let loading = tr("lightbox.loading")
+    static let loadFailed = tr("lightbox.loadFailed")
+    static func dimensions(_ width: String, _ height: String) -> String { tr("lightbox.dimensions", width, height) }
+    static func page(_ index: Int, _ total: Int) -> String { tr("lightbox.page", index, total) }
+    static func percent(_ value: Int) -> String { tr("lightbox.percent", value) }
+  }
+
   enum BoardMinimap {
     static let title = tr("boardMinimap.title")
     static func toggle(isVisible: Bool, language: String? = nil) -> String {
@@ -76,6 +96,7 @@ enum AtlasL10n {
       case .ungroupedCard: tr("reviewHub.ungroupedCard")
       case .missingWidgetPlugin: tr("reviewHub.missingWidgetPlugin")
       case .missingWidgetFile: tr("reviewHub.missingWidgetFile")
+      case .missingMediaFile: Media.missingFileLabel
       case .orphanedMark: orphanedMark
       }
     }
@@ -304,6 +325,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0300Headline = tr("changelog.0.30.0.headline")
+    static let v0300RichMedia = tr("changelog.0.30.0.richMedia")
+    static let v0300Lightbox = tr("changelog.0.30.0.lightbox")
     static let v0290Headline = tr("changelog.0.29.0.headline")
     static let v0290MinimapBatch = tr("changelog.0.29.0.minimapBatch")
     static let v0290LinksCapture = tr("changelog.0.29.0.linksCapture")
@@ -605,6 +629,30 @@ enum AtlasL10n {
     static let after = tr("collaborator.after")
     static let generating = tr("collaborator.generating")
     static let resize = tr("collaborator.resize")
+  }
+
+  enum Media {
+    static let video = tr("media.video")
+    static let audio = tr("media.audio")
+    static let web = tr("media.web")
+    static let localWeb = tr("media.localWeb")
+    static let play = tr("media.play")
+    static let pause = tr("media.pause")
+    static let preview = tr("media.preview")
+    static let previewBookmark = tr("media.previewBookmark")
+    static let close = tr("media.close")
+    static let back = tr("media.back")
+    static let forward = tr("media.forward")
+    static let reload = tr("media.reload")
+    static let capture = tr("media.capture")
+    static let openExternal = tr("media.openExternal")
+    static let unavailable = tr("media.unavailable")
+    static let playbackFailed = tr("media.playbackFailed")
+    static let webFailed = tr("media.webFailed")
+    static let captureFailed = tr("media.captureFailed")
+    static let imported = tr("media.imported")
+    static let seek = tr("media.seek")
+    static let missingFileLabel = tr("media.missingFileLabel")
   }
 
   enum Boards {

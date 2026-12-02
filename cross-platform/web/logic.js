@@ -1,0 +1,230 @@
+// @ts-check
+
+/** @typedef {import('./contracts.js').Tag} Tag */
+/** @typedef {import('./contracts.js').ReviewTarget} ReviewTarget */
+/** @typedef {import('./contracts.js').ReviewMark} ReviewMark */
+/** @typedef {import('./contracts.js').SketchAnnotation} SketchAnnotation */
+/** @typedef {import('./contracts.js').CameraPose} CameraPose */
+export const lifecycle = Object.freeze({
+  待定: 'pending', 未定稿: 'pending', 待确认: 'pending',
+  已定稿: 'final', 已确认: 'final', 砍项: 'cut',
+});
+export const statuses = [
+  { name: '待定', color: 'ochre' }, { name: '已定稿', color: 'sage' }, { name: '砍项', color: 'plum' },
+];
+export const filters = ['all', 'pending', 'risk', 'final', 'core', 'cut', 'annotated'];
+export const markKinds = ['question', 'risk', 'todo', 'approved'];
+
+/** @param {Tag[]} tags @param {Tag} tag */
+export function applyTag(tags, tag) {
+  if (!Object.hasOwn(lifecycle, tag.name)) {
+    return tags.some(item => item.name === tag.name) ? [...tags] : [...tags, tag];
+  }
+  const next = [];
+  let inserted = false;
+  for (const item of tags) {
+    if (!Object.hasOwn(lifecycle, item.name)) next.push(item);
+    else if (!inserted) {
+      next.push(tag);
+      inserted = true;
+    }
+  }
+  if (!inserted) next.push(tag);
+  return next;
+}
+
+/** @param {ReviewTarget} card
+ * @param {string} filter @param {Pick<ReviewMark,'target_id'>[]} marks @param {Pick<SketchAnnotation,'target_card_id'>[]} stickers */
+export function matchesFilter(card, filter, marks, stickers) {
+  if (filter === 'all') return true;
+  if (filter === 'annotated') {
+    return marks.some(m => m.target_id === card.id || m.target_id === card.parent_region_id)
+      || stickers.some(s => s.target_card_id === card.id);
+  }
+  return (card.tags || []).some(({ name }) => {
+    if (filter === 'risk') return name === '风险';
+    if (filter === 'core') return ['核心', '核心机制', 'P0'].includes(name);
+    return Object.hasOwn(lifecycle, name) && lifecycle[/** @type {keyof typeof lifecycle} */ (name)] === filter;
+  });
+}
+
+export const words = {
+  zh: {
+    history: '历史记录', noHistory: '还没有变更记录。', loadingHistory: '正在读取记录…', historyError: '没能读取记录。',
+    loadingDiff: '正在读取变更…', diffError: '没能读取这次变更。', noDiff: '这次没有卡片、大区或连线变更。',
+    rolledBack: '已回滚', rollback: '回滚这次变更', cancel: '取消', confirmRollback: '回滚这次变更？',
+    rollbackImpact: '将撤销这条记录中的变更。若有关联内容在之后被修改，图谱会保留现状。',
+    rollbackConflict: '这次变更无法回滚。重新打开记录可查看当前状态。', rollbackError: '没能回滚这次变更。',
+    addedCards: '新增卡片', modifiedCards: '修改卡片', removedCards: '移除卡片',
+    addedRegions: '新增大区', renamedRegions: '大区改名', removedRegions: '移除大区', addedEdges: '新增连线', removedEdges: '移除连线',
+    group: '大区', statusTags: '状态', noStatusTags: '无标签', position: '位置', bodyLineCounts: '正文新增 {added} 行，移除 {removed} 行',
+    fromTemplate: '从模板新建画板', createBoard: '创建画板', boardTitle: '画板名称', template: '模板', templateLanguage: '内容语言',
+    loadingTemplates: '正在读取模板…', templateError: '没能读取模板。', creatingBoard: '正在创建画板…', createBoardError: '没建成画板，检查名称后再试。',
+    reviewHealth: '评审与体检', decisions: '待拍板', reviewTab: '批注与贴纸', health: '健康体检',
+    noStatus: '无状态', cardTotal: '共 {total} 张卡片', finalizeCard: '定稿',
+    noDecisions: '没有待拍板的卡片。', noOpenReviews: '没有未解决的批注或手绘贴纸。',
+    boardHealthy: '画板结构健康', doctorError: '没能读取画板体检报告。', openAnchor: '打开插件锚点',
+    overlapping_cards: '卡片重叠',
+    empty_region: '空大区',
+    ungrouped_card: '卡片未分组',
+    missing_widget_plugin: '绑定的插件不可用',
+    missing_widget_file: '找不到绑定文件',
+    orphaned_mark: '批注的目标已删除',
+    board: '画板', marks: '批注与贴纸', plugins: '插件工作台', settings: '设置',
+    pupu: '噗噗 AI', reviews: '评审批注', stickers: '手绘贴纸', openReview: '添加批注',
+    all: '全部', pending: '待定', risk: '风险', final: '已定稿', core: '核心', cut: '砍项', annotated: '有批注',
+    question: '待确认', todo: '待修改', approved: '已定稿', unresolved: '未解决', resolved: '已解决',
+    workspace: '图谱', workspacePath: '图谱文件夹路径', openWorkspace: '打开图谱',
+    chooseArchive: '导入图谱压缩包', export: '导出 Markdown', archive: '导出图谱', refresh: '刷新',
+    nativeImporting: '正在导入图谱…', nativeExporting: '正在打包图谱…', noWorkspace: '打开图谱后即可查看画板。',
+    openError: '打不开图谱，请检查文件夹中是否有 workspace.sqlite。', loading: '正在读取画板…',
+    connectionError: '没能读取画板。', saveError: '没保存成功。', conflict: '卡片已被修改。刷新后再试。',
+    retry: '重试', noBoards: '这个图谱没有画板。', noCards: '这张画板是空的。',
+    noMarks: '这张画板还没有批注或贴纸。', noPlugins: '没有已安装的画板插件。',
+    noThreads: '这张画板还没有保存的会话。', ungrouped: '未分组', untitled: '未命名内容',
+    close: '关闭', fit: '适应画板', zoomIn: '放大', zoomOut: '缩小', zoom: '缩放',
+    lightboxFit: '适应', actualImageSize: '实际尺寸', previousImage: '上一张', nextImage: '下一张',
+    loadingImage: '正在加载图片…', imageUnavailable: '打不开这张图片。',
+    read: '精读卡片', reading: '精读', status: '更改状态', focus: '定位', openPlugin: '打开插件',
+    missingPlugin: '插件未安装。', widgetLoadError: '打不开插件，请检查安装目录。',
+    note: '批注内容', kind: '批注类型', resolution: '处理结论', resolve: '解决批注',
+    add: '添加批注', thread: '保存的会话', you: '你', download: '下载', assetUnavailable: '找不到附件',
+    importError: '导入失败。请选择包含 workspace.sqlite 的 ZIP 或 .latlas 文件。',
+    exportError: '没能导出文件。', exported: '已导出图谱', pluginArchive: '安装插件压缩包',
+    appearance: '外观', light: '暖羊皮纸', dark: '暖夜深色', system: '跟随系统',
+    exportMenu: '导出', exportHtml: '离线 HTML', pluginInstallError: '没能安装插件。请检查压缩包和插件清单。', actionBrief: '会议行动清单', newSticky: '新建便利贴', title: '标题', body: '正文',
+    create: '创建便利贴', move: '移动卡片', tour: '开始巡演', tourExit: '退出巡演', previousStop: '上一站', nextStop: '下一站',
+    tourPosition: '第 {stop}/{total} 站',
+    providerSettings: '模型设置', providerScope: '发送时，问题、近期对话和画板大纲会发给所选模型服务。',
+    baseUrl: 'Base URL', model: '模型', saveSettings: '保存设置', send: '发送', questionLabel: '问题', newThread: '新建会话',
+    deleteThread: '删除会话', confirmThread: '删除此会话？', deleteThreadNotice: '会话将从图谱中移除，无法恢复。',
+    answerPending: '等待模型回复…', threadConflict: '会话已在其他窗口更新。请重新打开会话。',
+    retrySave: '重试保存', invalidProvider: '请输入 HTTPS 服务地址或本机模型地址。',
+    providerConnection: '连不上模型服务，请检查 Base URL 和服务的跨域设置。',
+    providerKey: '模型服务拒绝访问，请检查 API Key。',
+    providerLimit: '模型服务限制了请求频率，请稍后再试。',
+    providerModel: '找不到模型或对话接口，请检查模型名称和 Base URL。',
+    providerReply: '模型服务未返回可用回复。',
+    minimap: '小地图', batchActions: '批量编辑卡片', selectedCards: '已选 {count} 张', clearSelection: '清除选中',
+    alignLeft: '左对齐', alignTop: '顶对齐', distributeCards: '水平分布', batchSaved: '已更新所选卡片',
+    newSticker: '添加文字贴纸', stickerText: '文字贴纸', stickerPlacement: '选择贴纸位置，或按 Enter 放在中央',
+    addSticker: '添加贴纸', deleteSticker: '删除贴纸',
+    selectCard: '选择卡片', done: '完成', citation: '引用',
+  },
+  en: {
+    history: 'History', noHistory: 'No changes yet.', loadingHistory: 'Reading history…', historyError: 'Could not load history.',
+    loadingDiff: 'Reading changes…', diffError: 'Could not load this change.', noDiff: 'This batch has no card, region, or connection changes.',
+    rolledBack: 'Rolled back', rollback: 'Roll back changes', cancel: 'Cancel', confirmRollback: 'Roll back this change?',
+    rollbackImpact: 'This reverts the changes in this entry. If later edits affect the same content, the workspace will stay as it is.',
+    rollbackConflict: 'This change could not be rolled back. Reopen History to see the current state.', rollbackError: 'Could not roll back this change.',
+    addedCards: 'Added cards', modifiedCards: 'Edited cards', removedCards: 'Removed cards',
+    addedRegions: 'Added regions', renamedRegions: 'Renamed regions', removedRegions: 'Removed regions', addedEdges: 'Added connections', removedEdges: 'Removed connections',
+    group: 'Region', statusTags: 'Status', noStatusTags: 'No tags', position: 'Position', bodyLineCounts: 'Body: {added} lines added, {removed} removed',
+    fromTemplate: 'New board from template', createBoard: 'Create board', boardTitle: 'Board name', template: 'Template', templateLanguage: 'Content language',
+    loadingTemplates: 'Reading templates…', templateError: 'Could not load templates.', creatingBoard: 'Creating board…', createBoardError: 'Could not create the board. Check the name and try again.',
+    reviewHealth: 'Review & Health', decisions: 'Decisions', reviewTab: 'Reviews', health: 'Health',
+    noStatus: 'No status', cardTotal: 'Cards ({total})', finalizeCard: 'Finalize',
+    noDecisions: 'No cards need a decision.', noOpenReviews: 'No open reviews or sketch stickers.',
+    boardHealthy: 'Board structure is healthy', doctorError: 'Could not load the board health report.', openAnchor: 'Open plugin anchor',
+    overlapping_cards: 'Overlapping cards',
+    empty_region: 'Empty region',
+    ungrouped_card: 'Ungrouped card',
+    missing_widget_plugin: 'Bound plugin unavailable',
+    missing_widget_file: 'Bound file missing',
+    orphaned_mark: 'Review target deleted',
+    board: 'Board', marks: 'Reviews & stickers', plugins: 'Plugin workbench', settings: 'Settings',
+    pupu: 'Pupu AI', reviews: 'Reviews', stickers: 'Sketch stickers', openReview: 'Add review',
+    all: 'All', pending: 'Pending', risk: 'Risk', final: 'Final', core: 'Core', cut: 'Cut', annotated: 'Annotated',
+    question: 'Needs review', todo: 'Needs changes', approved: 'Approved', unresolved: 'Open', resolved: 'Resolved',
+    workspace: 'Workspace', workspacePath: 'Workspace folder path', openWorkspace: 'Open workspace',
+    chooseArchive: 'Import workspace archive', export: 'Export Markdown', archive: 'Export workspace', refresh: 'Refresh',
+    nativeImporting: 'Importing workspace…', nativeExporting: 'Packing workspace…', noWorkspace: 'Open a workspace to view its boards.',
+    openError: 'Could not open the workspace. Check that the folder contains workspace.sqlite.', loading: 'Loading board…',
+    connectionError: 'Could not load the board.', saveError: 'Could not save.', conflict: 'The card changed. Refresh and try again.',
+    retry: 'Retry', noBoards: 'This workspace has no boards.', noCards: 'This board is empty.',
+    noMarks: 'This board has no reviews or stickers.', noPlugins: 'No board plugins are installed.',
+    noThreads: 'This board has no saved conversations.', ungrouped: 'Ungrouped', untitled: 'Untitled',
+    close: 'Close', fit: 'Fit board', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoom: 'Zoom',
+    lightboxFit: 'Fit', actualImageSize: 'Actual size', previousImage: 'Previous image', nextImage: 'Next image',
+    loadingImage: 'Loading image…', imageUnavailable: 'Could not open this image.',
+    read: 'Read card', reading: 'Reader', status: 'Change status', focus: 'Locate', openPlugin: 'Open plugin',
+    missingPlugin: 'Plugin is not installed.', widgetLoadError: 'Could not open the plugin. Check its installation folder.',
+    note: 'Review note', kind: 'Review type', resolution: 'Resolution', resolve: 'Resolve review',
+    add: 'Add review', thread: 'Saved conversations', you: 'You', download: 'Download', assetUnavailable: 'Attachment unavailable',
+    importError: 'Import failed. Choose a ZIP or .latlas file containing workspace.sqlite.',
+    exportError: 'Could not export the file.', exported: 'Workspace exported', pluginArchive: 'Install plugin archive',
+    appearance: 'Appearance', light: 'Warm Parchment', dark: 'Warm Obsidian', system: 'Follow system',
+    exportMenu: 'Export', exportHtml: 'Offline HTML', pluginInstallError: 'Could not install the plugin. Check the ZIP and its manifest.', actionBrief: 'Meeting Action Brief', newSticky: 'New sticky note', title: 'Title', body: 'Body',
+    create: 'Create note', move: 'Move card', tour: 'Start tour', tourExit: 'Exit tour', previousStop: 'Previous stop', nextStop: 'Next stop',
+    tourPosition: 'Stop {stop}/{total}',
+    providerSettings: 'Model settings', providerScope: 'Sending shares your question, recent conversation, and board outline with the model provider.',
+    baseUrl: 'Base URL', model: 'Model', saveSettings: 'Save settings', send: 'Send', questionLabel: 'Question', newThread: 'New conversation',
+    deleteThread: 'Delete conversation', confirmThread: 'Delete this conversation?', deleteThreadNotice: 'This permanently removes the conversation from the workspace.',
+    answerPending: 'Waiting for the model…', threadConflict: 'The conversation changed in another window. Reopen it to continue.',
+    retrySave: 'Retry save', invalidProvider: 'Enter an HTTPS address or a local model address.',
+    providerConnection: 'Could not reach the model. Check the Base URL and the provider’s cross-origin settings.',
+    providerKey: 'The service denied access. Check the API Key.',
+    providerLimit: 'The model service is rate limiting requests. Try again shortly.',
+    providerModel: 'Could not find the model or chat endpoint. Check the model and Base URL.',
+    providerReply: 'The model service did not return a usable reply.',
+    minimap: 'Minimap', batchActions: 'Edit selected cards', selectedCards: '{count} selected', clearSelection: 'Clear selection',
+    alignLeft: 'Align left', alignTop: 'Align top', distributeCards: 'Distribute horizontally', batchSaved: 'Updated selected cards',
+    newSticker: 'Add text sticker', stickerText: 'Text sticker', stickerPlacement: 'Choose a spot or press Enter to place in the center',
+    addSticker: 'Add sticker', deleteSticker: 'Delete sticker',
+    selectCard: 'Select card', done: 'Done', citation: 'Reference',
+  },
+};
+
+/** @param {string} language */
+export function languageFor(language) { return /^zh(?:-|$)/i.test(language) ? 'zh' : 'en'; }
+
+/** @param {Tag} tag @param {'zh'|'en'} locale */
+export function tagLabel(tag, locale) {
+  if (locale === 'zh') return tag.name;
+  const key = lifecycle[/** @type {keyof typeof lifecycle} */ (tag.name)];
+  if (key && Object.hasOwn(lifecycle, tag.name)) return words.en[key];
+  if (tag.name === '风险') return words.en.risk;
+  if (tag.name === '核心') return words.en.core;
+  if (tag.name === '核心机制') return 'Core mechanic';
+  return tag.name;
+}
+
+/** @param {string[][]} rows @param {number} contentWidth */
+export function tableWidths(rows, contentWidth) {
+  const count = Math.max(1, ...rows.map(row => row.length));
+  if (count === 1) return [Math.max(1, contentWidth)];
+  const total = Math.max(count * 44, contentWidth);
+  const weights = Array(count).fill(4);
+  rows.forEach((row, index) => row.forEach((cell, column) => {
+    const glyphs = [...cell.replace(/\*\*|`/g, '').trim()];
+    const length = glyphs.reduce((sum, char) => sum + ((char.codePointAt(0) ?? 0) < 128 ? 0.55 : 1), 0);
+    weights[column] = Math.max(weights[column], length * (index === 0 ? 1.05 : 1));
+  }));
+  const softened = weights.map(weight => Math.min(weight, 72) ** 0.72);
+  const min = Math.min(Math.max(68, total * 0.085), total / count);
+  const weightSum = softened.reduce((a, b) => a + b, 0);
+  const widths = softened.map(weight => Math.max(min, total * weight / weightSum));
+  const allocated = widths.reduce((a, b) => a + b, 0);
+  return widths.map(width => width * total / allocated);
+}
+
+export const PROTOCOL = 'atlas-widget-v1';
+export const widgetTypes = Object.freeze(['ready', 'save', 'createMark', 'resolveMark', 'focusTarget', 'roomChanged', 'notify']);
+export const failureType = Object.freeze({ save: 'saved', createMark: 'markCreated', resolveMark: 'markResolved' });
+
+/** @param {MessageEvent} event @param {Window|null} expectedFrame */
+export function widgetMessage(event, expectedFrame) {
+  if (!expectedFrame || event.source !== expectedFrame || event.origin !== 'null') return null;
+  const data = event.data?.atlasWidget;
+  return data?.protocol === PROTOCOL && widgetTypes.includes(data.type) ? data : null;
+}
+
+/** @param {string} type @param {Record<string, unknown>} [fields] */
+export function envelope(type, fields = {}) { return { ...fields, protocol: PROTOCOL, type }; }
+
+/** @param {CameraPose} camera @param {number} scale @param {number} x @param {number} y */
+export function zoomAt(camera, scale, x, y) {
+  const zoom = Math.min(2.5, Math.max(0.08, camera.zoom * scale));
+  const ratio = zoom / camera.zoom;
+  return { x: x - (x - camera.x) * ratio, y: y - (y - camera.y) * ratio, zoom };
+}

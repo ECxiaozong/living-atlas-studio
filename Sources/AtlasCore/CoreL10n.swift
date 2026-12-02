@@ -206,6 +206,13 @@ public enum CoreL10n {
     static func runFailed(_ code: Int) -> String { tr("plugins.runFailed", code) }
   }
 
+  enum Media {
+    static let unavailable = tr("media.unavailable")
+    static let invalidMarkdown = tr("media.invalidMarkdown")
+    static let importFiles = tr("media.importFiles")
+    static func missingFile(_ path: String) -> String { tr("media.missingFile", path) }
+  }
+
   enum Boards {
     static let deleteRegion = tr("boards.deleteRegion")
     static func retainedGroup(_ title: String) -> String { tr("boards.retainedGroup", title) }

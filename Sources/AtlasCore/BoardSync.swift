@@ -67,7 +67,7 @@ extension AtlasStore {
   static func mergedBoardState(_ raw: String, _ state: BoardPlacement) throws -> String {
     var value = try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] ?? [:]
     let keys = ["presentation", "tags", "board_parent", "source_key", "source_doc_id", "source_version_id",
-      "source_heading", "anchor", "image_asset", "pinned_by_user", "layout_pin_only", "board_id", "role", "board_module", "aspect"]
+      "source_heading", "anchor", "image_asset", "pinned_by_user", "layout_pin_only", "board_id", "role", "board_module", "aspect", "media"]
     for key in keys { value[key] = nil }
     let board = try JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any] ?? [:]
     value.merge(board) { _, replacement in replacement }
@@ -532,8 +532,9 @@ extension AtlasStore {
         let current = CanvasFootprint.reserved(previous)
         let measured = size(node)
         let preferredSize = measured
-        let fitsText = node.role == .table || node.role.presentation == .compactNode || node.role == .note
-        if fitsText, previous.board?.pinnedByUser == false, preferredSize != current.size {
+        let fitsContent = node.role == .table || node.role.presentation == .compactNode || node.role == .note ||
+          (node.role == .media && previous.board?.media?.kind != node.media?.kind)
+        if fitsContent, previous.board?.pinnedByUser == false, preferredSize != current.size {
           let preferred = CGRect(origin: current.origin, size: preferredSize)
           let grows = preferred.width > current.width || preferred.height > current.height
           if grows && lockedRegions.contains(region) {
@@ -576,6 +577,7 @@ extension AtlasStore {
       meta.documentID = source.id; meta.versionID = source.version; meta.anchor = node.anchor
       meta.boardID = plan.boardID; meta.moduleKey = key; meta.role = node.role
       meta.imageAsset = node.imageReference.flatMap { source.images[$0] }; meta.aspect = aspect(node)
+      meta.media = node.media
       if previous == nil {
         try Self.newBoardContent(db, id: target)
       }

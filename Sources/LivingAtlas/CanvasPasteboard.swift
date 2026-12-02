@@ -16,13 +16,17 @@ struct CanvasPasteboard: Codable {
   var regions: [CanvasRegion]? = nil
 
   enum Input {
-    case objects(CanvasPasteboard), image(Data), file(URL), bookmark(URL), text(String), foreignText(String)
+    case objects(CanvasPasteboard), image(Data), file(URL), mediaFiles([URL]), bookmark(URL), text(String), foreignText(String)
+  }
+
+  static func isMediaFile(_ url: URL) -> Bool {
+    url.isFileURL && BoardMediaDescriptor.kind(forExtension: url.pathExtension) != nil
   }
 
   static func droppedURL(_ url: URL) -> Bool {
     if !url.isFileURL { return BoardBookmark.address(url.absoluteString) != nil }
     let ext = url.pathExtension.lowercased()
-    return ext == "webloc" || BoardImage.extensions.contains(ext) || BoardImportedDocument.extensions.contains(ext)
+    return isMediaFile(url) || ext == "webloc" || BoardImage.extensions.contains(ext) || BoardImportedDocument.extensions.contains(ext)
   }
 
   static func input(from board: NSPasteboard, workspace: String) -> Input? {
@@ -31,6 +35,7 @@ struct CanvasPasteboard: Codable {
       return .objects(payload)
     }
     let urls = (board.readObjects(forClasses: [NSURL.self]) ?? []).compactMap { $0 as? URL }
+    if !urls.isEmpty, urls.allSatisfy(isMediaFile) { return .mediaFiles(urls) }
     if let file = urls.first(where: { $0.isFileURL && BoardImage.extensions.contains($0.pathExtension.lowercased()) }) {
       return .file(file)
     }

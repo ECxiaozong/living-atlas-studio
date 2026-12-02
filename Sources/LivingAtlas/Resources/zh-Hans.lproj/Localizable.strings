@@ -1,3 +1,6 @@
+"changelog.0.30.0.headline" = "画板原生富媒体卡（视频、音频与网页 / 本地 HTML 预览）与全分辨率图片灯箱";
+"changelog.0.30.0.richMedia" = "画板原生支持视频卡（首帧封面、AVPlayer 播放与导出降级）、音频卡（内嵌波形试听条、单实例防串音）以及网页 / 本地 index.html 只读预览卡（免写配置、收起零内存占用，支持拖入与 atlas sync / doctor / export 全链路兼容）。";
+"changelog.0.30.0.lightbox" = "双击画板图片、插件缩略图或 Mermaid 流程图可打开全分辨率只读灯箱放大查看（支持 25%–800% 缩放、拖拽平移、复制原图与同画板多图翻页，绝不改变画板卡片尺寸）。";
 "changelog.0.29.0.headline" = "交互式画板小地图、多选原子批量操作、卡片语义连线透视与快速捕获卡片";
 "changelog.0.29.0.minimapBatch" = "新增交互式画板小地图（⇧⌘M / ⌘K，支持点击与拖动漫游）以及多选卡片底部浮动条（一键原子批量设置状态标签或左/顶对齐与水平分布，单次 ⌘Z 全批撤销）。";
 "changelog.0.29.0.linksCapture" = "新增卡片语义连线与反链透视面板、⌥⌘C 快速捕获卡片浮层（支持归属大区或自由便利贴与 ⌘↩ 一键落板），同步新增 atlas board link CLI 与 MCP list_card_links / connect_cards。";
@@ -1833,3 +1836,44 @@
 "boardBatch.selected" = "已选 %ld 张";
 "boardBatch.clearSelection" = "清除选中";
 "boardBatch.moreAlignment" = "更多对齐方式";
+
+/* Board image viewer */
+"lightbox.open" = "放大查看图片";
+"lightbox.editDetail" = "编辑卡片详情";
+"lightbox.edit" = "编辑卡片";
+"lightbox.copy" = "复制图片";
+"lightbox.untitled" = "未命名图片";
+"lightbox.zoomIn" = "放大";
+"lightbox.zoomOut" = "缩小";
+"lightbox.fit" = "适应窗口";
+"lightbox.actual" = "实际大小";
+"lightbox.actualRatio" = "1:1";
+"lightbox.previous" = "上一张图片";
+"lightbox.next" = "下一张图片";
+"lightbox.loading" = "正在读取图片";
+"lightbox.loadFailed" = "无法读取这张图片";
+"lightbox.dimensions" = "%@ × %@";
+"lightbox.page" = "第 %ld / %ld 张";
+"lightbox.percent" = "%ld%%";
+
+"media.video" = "视频";
+"media.audio" = "音频";
+"media.web" = "网页预览";
+"media.localWeb" = "本地网页";
+"media.play" = "播放";
+"media.pause" = "暂停";
+"media.preview" = "预览";
+"media.previewBookmark" = "预览网页";
+"media.close" = "关闭";
+"media.back" = "后退";
+"media.forward" = "前进";
+"media.reload" = "刷新";
+"media.capture" = "截屏作为封面";
+"media.openExternal" = "在浏览器中打开";
+"media.unavailable" = "无法打开媒体";
+"media.playbackFailed" = "无法播放此文件";
+"media.webFailed" = "网页加载失败";
+"media.captureFailed" = "无法截取网页";
+"media.imported" = "已导入媒体";
+"media.seek" = "播放进度";
+"media.missingFileLabel" = "媒体文件缺失";

@@ -126,10 +126,37 @@ extension BoardShareExporter {
     if meta.role == .table { classes.append("card-table") }
     if meta.imageAsset != nil { classes.append("card-image") }
     if meta.role == .diagram { classes.append("card-diagram") }
+    if meta.media != nil { classes.append("card-media") }
     return classes.joined(separator: " ")
   }
 
+  private func richMedia(_ descriptor: BoardMediaDescriptor, title: String) async -> String {
+    let preview = await BoardMediaPreviewCache.shared.preview(.init(workspace: store.directory, descriptor: descriptor), store: store)
+    let type = escape(descriptor.typeLabel)
+    let duration = preview.duration ?? descriptor.durationSeconds
+    let metadata = duration.map { type + " · " + boardMediaTime($0) } ?? type
+    let artwork: String
+    switch descriptor.kind {
+    case .audio:
+      let samples = preview.waveform.isEmpty ? BoardMediaPreviewCache.fallbackWaveform(descriptor.source) : preview.waveform
+      let bars = samples.map { "<i style=\"height:\(Int($0 * 100))%\"></i>" }.joined()
+      artwork = "<div class=\"media-wave\" aria-hidden=\"true\">\(bars)</div>"
+    case .video, .web:
+      let portrait: String
+      if let bitmap = preview.image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+         let bytes = NSBitmapImageRep(cgImage: bitmap).representation(using: .png, properties: [:]) {
+        portrait = "<img class=\"media-cover\" alt=\"\(escape(title))\" src=\"data:image/png;base64,\(bytes.base64EncodedString())\">"
+      } else {
+        portrait = ""
+      }
+      let mark = descriptor.kind == .video ? "<span class=\"media-play\" aria-hidden=\"true\">&#9654;</span>" : ""
+      artwork = "<div class=\"media-preview\" aria-hidden=\"true\">\(portrait)\(mark)</div>"
+    }
+    return artwork + "<div class=\"media-info\">\(metadata)</div><div class=\"media-path\">\(escape(descriptor.source))</div>"
+  }
+
   private func material(_ entry: MapEntry, card: BoardCard) async throws -> String {
+    if let media = entry.board?.media { return await richMedia(media, title: card.title) }
     let markdown = BoardWidgetDescriptor.extract(from: card.body).displayMarkdown
     if entry.board?.imageAsset != nil {
       let caption = markdown.isEmpty ? "" : "<p class=\"caption\">\(BoardInlineMarkdown.html(markdown))</p>"
@@ -272,7 +299,7 @@ extension BoardShareExporter {
         let extraStamps = tags.count > 2 ? "<div class=\"stamps-wrap\">\(stampsHTML)</div>" : ""
         let displayTitle = card.map { BoardReadingText(title: $0.title, body: $0.body).title } ?? AtlasL10n.Canvas.材料
         let classes = cardClasses(for: entry)
-        let isFixedMedia = entry.board?.imageAsset != nil || entry.board?.role == .diagram
+        let isFixedMedia = entry.board?.imageAsset != nil || entry.board?.role == .diagram || entry.board?.media != nil
         content += "<article class=\"\(classes)\" id=\"\(escape(cardID))\" tabindex=\"0\" data-section=\"g\(i)\" data-status=\"\(statusList)\" style=\"\(style)\(cardPosition(box, fixedHeight: isFixedMedia))\"><div class=\"card-head\"><h3>\(BoardInlineMarkdown.html(displayTitle))</h3>\(inlineStamps)</div>\(extraStamps)\(body)</article>"
       }
     }

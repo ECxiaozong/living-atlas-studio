@@ -127,6 +127,7 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
   public var anchor: BoardAnchor?
   public var bookmarkURL: URL?
   public var imageAsset: String?
+  public var media: BoardMediaDescriptor?
   public var pinnedByUser = false
   var layoutPinOnly: Bool?
 
@@ -142,7 +143,7 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
   public init(presentation: BoardPresentation) { self.presentation = presentation }
 
   enum CodingKeys: String, CodingKey {
-    case presentation, tags, anchor, role, aspect, bookmarkURL
+    case presentation, tags, anchor, role, aspect, bookmarkURL, media
     case parent = "board_parent", sourceKey = "source_key", documentID = "source_doc_id"
     case versionID = "source_version_id", imageAsset = "image_asset", pinnedByUser = "pinned_by_user"
     case boardID = "board_id", moduleKey = "board_module"
@@ -167,6 +168,7 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
     moduleKey = try c.decodeIfPresent(String.self, forKey: .moduleKey)
     bookmarkURL = try c.decodeIfPresent(URL.self, forKey: .bookmarkURL)
     aspect = try c.decodeIfPresent(Double.self, forKey: .aspect)
+    media = try c.decodeIfPresent(BoardMediaDescriptor.self, forKey: .media)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -187,6 +189,7 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
     try c.encodeIfPresent(moduleKey, forKey: .moduleKey)
     try c.encodeIfPresent(bookmarkURL, forKey: .bookmarkURL)
     try c.encodeIfPresent(aspect, forKey: .aspect)
+    try c.encodeIfPresent(media, forKey: .media)
   }
 }
 
@@ -218,14 +221,14 @@ extension BoardReadingText {
 
 public struct BoardNode: Codable, Equatable, Sendable {
   public enum Role: String, Codable, Sendable {
-    case module, outline, table, note, image, diagram
-    var isFigure: Bool { self == .diagram || self == .table || self == .image }
+    case module, outline, table, note, image, diagram, media
+    var isFigure: Bool { self == .diagram || self == .table || self == .image || self == .media }
     public var presentation: BoardPresentation {
       switch self {
       case .module, .outline: .compactNode
       case .note: .stickyNote
       case .image: .imageCard
-      case .table, .diagram: .standard
+      case .table, .diagram, .media: .standard
       }
     }
     public var size: CGSize {
@@ -233,7 +236,7 @@ public struct BoardNode: Codable, Equatable, Sendable {
       case .module, .outline: CGSize(width: 254, height: 58)
       case .note: CGSize(width: 254, height: 136)
       case .image: CGSize(width: 300, height: 220)
-      case .table, .diagram: CGSize(width: 420, height: 260)
+      case .table, .diagram, .media: CGSize(width: 420, height: 260)
       }
     }
   }
@@ -246,6 +249,7 @@ public struct BoardNode: Codable, Equatable, Sendable {
       let table = BoardTable(body)
       return CGSize(width: table.width, height: table.height)
     case .diagram: return CGSize(width: 500, height: 250)
+    case .media: return media?.preferredSize ?? role.size
     default:
       return role.size
     }
@@ -266,6 +270,7 @@ public struct BoardNode: Codable, Equatable, Sendable {
   public var tags: [BoardTag]
   public var anchor: BoardAnchor
   public var imageReference: String?
+  public var media: BoardMediaDescriptor? { role == .media ? BoardMediaDescriptor.parse(body) : nil }
 }
 
 public struct BoardRelation: Codable, Equatable, Sendable {
@@ -285,7 +290,7 @@ public struct BoardStructure: Codable, Equatable, Sendable {
     guard !nodes.isEmpty, nodes.count <= 1_200, relations.count <= 300 else {
       throw AtlasStoreError.invalid(CoreL10n.Errors.画板需包含1至1200个条目)
     }
-    let lines = source.body.components(separatedBy: "\n")
+    let lines = source.body.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
     var byKey: [String: BoardNode] = [:]
     for node in nodes {
       guard !node.key.isEmpty, node.key.utf8.count <= 240, !node.key.contains("|"),
@@ -297,7 +302,8 @@ public struct BoardStructure: Codable, Equatable, Sendable {
         lines[node.anchor.line].contains(node.anchor.quote),
         node.anchor.page == source.pages[node.anchor.line],
         node.anchor.heading.count <= 400,
-        (node.role == .image ? node.imageReference.flatMap { source.images[$0] } != nil : node.imageReference == nil)
+        (node.role == .image ? node.imageReference.flatMap { source.images[$0] } != nil : node.imageReference == nil),
+        node.role != .media || node.media != nil
       else { throw AtlasStoreError.invalid(CoreL10n.Errors.画板条目) }
       guard (node.parent == nil) == (node.role == .module) else {
         throw AtlasStoreError.invalid(CoreL10n.Errors.画板条目需要归入分组)

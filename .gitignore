@@ -3,3 +3,6 @@ dist/
 .swiftpm/
 .DS_Store
 Tools/__pycache__/
+cross-platform/target/
+cross-platform/src-tauri/target/
+cross-platform/node_modules/

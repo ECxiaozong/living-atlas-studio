@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会议计时器</title><link rel="stylesheet" href="timer.css">
+<script src="timer.js" defer></script></head><body><main>
+<label>议题<input id="topic" maxlength="120" value="讨论议题"></label>
+<section><output id="clock" role="timer">05:00</output>
+<label>时长（分钟）<input type="number" id="minutes" min="1" max="180" value="5"></label></section>
+<div class="actions"><button id="toggle" data-start="开始" data-pause="暂停">开始</button>
+<button id="reset">重置</button></div>
+<label>评分<select id="score">
+<option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+<label>结论<textarea id="note" maxlength="600" rows="2"></textarea></label>
+<button id="record" disabled>记录结论</button>
+<small id="status" role="status" data-unbound="从画板卡片打开计时器即可记录结论。" data-sent="已记录结论"
+  data-failed="没能记录结论，请重试。"></small></main></body></html>

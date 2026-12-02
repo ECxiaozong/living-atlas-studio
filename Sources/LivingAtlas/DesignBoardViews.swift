@@ -116,6 +116,8 @@ struct BoardPaperCard: View {
   var manageDisabledWidget: (() -> Void)? = nil
   var openWidget: ((BoardWidgetDescriptor, LocalPlugin) -> Void)? = nil
   var playWidget: ((BoardWidgetDescriptor, LocalPlugin) -> Void)? = nil
+  var openImage: ((NSImage) -> Void)? = nil
+  var previewBookmark: ((URL) -> Void)? = nil
   var changeStatus: ((BoardTag, BoardTag?) -> Void)? = nil
   @AppStorage(AtlasTypeface.readingStyleKey) private var readingFontStyleRaw = AtlasReadingFontStyle.wenkai.rawValue
 
@@ -171,7 +173,7 @@ struct BoardPaperCard: View {
     VStack(spacing: 0) {
       material.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
       if widget.descriptor != nil, meta.presentation != .imageCard, let image {
-        Image(nsImage: image).resizable().scaledToFit()
+        zoomableImage(image)
           .frame(maxWidth: .infinity).frame(height: 104)
           .padding(.horizontal, 10).padding(.bottom, 8)
           .accessibilityLabel(AtlasL10n.Plugins.widgetThumbnail)
@@ -190,6 +192,16 @@ struct BoardPaperCard: View {
     .contentShape(Rectangle())
     .accessibilityElement(children: .contain)
     .accessibilityLabel(card.title)
+  }
+
+  @ViewBuilder private func zoomableImage(_ image: NSImage) -> some View {
+    let artwork = Image(nsImage: image).resizable().scaledToFit()
+    if let openImage {
+      artwork.onTapGesture(count: 2) { openImage(image) }
+        .accessibilityAction(named: Text(AtlasL10n.Lightbox.open)) { openImage(image) }
+    } else {
+      artwork
+    }
   }
 
   private func widgetBar(_ descriptor: BoardWidgetDescriptor, open: @escaping (BoardWidgetDescriptor, LocalPlugin) -> Void) -> some View {
@@ -269,7 +281,14 @@ struct BoardPaperCard: View {
         HStack(spacing: 4) { ForEach(inlineTags, id: \.name) { stamp($0) } }
       }
       additionalTags
-      Link(url.absoluteString, destination: url).font(.caption).lineLimit(1).truncationMode(.middle)
+      HStack(spacing: 7) {
+        Link(url.absoluteString, destination: url).font(.caption).lineLimit(1).truncationMode(.middle)
+        if let previewBookmark {
+          Spacer(minLength: 0)
+          Button(AtlasL10n.Media.previewBookmark) { previewBookmark(url) }
+            .buttonStyle(PaperButton(compact: true)).fixedSize()
+        }
+      }
     }.padding(13)
   }
 
@@ -374,7 +393,7 @@ struct BoardPaperCard: View {
   private var illustration: some View {
     VStack(spacing: 0) {
       Group {
-        if let image { Image(nsImage: image).resizable().scaledToFit().accessibilityLabel(card.title) }
+        if let image { zoomableImage(image).accessibilityLabel(card.title) }
         else { Image(systemName: "photo").font(.system(size: 25)).foregroundStyle(AtlasPalette.umber.opacity(0.6)) }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -417,7 +436,7 @@ struct BoardPaperCard: View {
       if meta.role == .table {
         BoardTablePreview(markdown: displayMarkdown).equatable()
       } else if let diagram {
-        Image(nsImage: diagram).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+        zoomableImage(diagram).frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         Text(displayMarkdown).font(.system(size: 11, design: .monospaced)).lineLimit(8)
       }
@@ -482,6 +501,7 @@ struct BoardCardDetail: View {
   let image: NSImage?
   let startsEditing: Bool
   let close: () -> Void
+  var openImage: ((NSImage, @escaping () -> Void) -> Void)? = nil
   let save: (String, String, [BoardTag]) throws -> Void
   @ViewState private var title = ""
   @ViewState private var text = ""
@@ -493,7 +513,8 @@ struct BoardCardDetail: View {
   @FocusState private var titleFocused: Bool
 
   private var kind: (String, Color, String) {
-    switch entry.board?.presentation {
+    if let media = entry.board?.media { return (media.typeLabel, AtlasPalette.ochre, media.icon) }
+    return switch entry.board?.presentation {
     case .compactNode: (AtlasL10n.Board.大纲条目, AtlasPalette.blueInk, "list.bullet.indent")
     case .stickyNote: (AtlasL10n.Board.便签, BoardTag.Color.ochre.ink, "note.text")
     case .imageCard: (AtlasL10n.Board.卡片, AtlasPalette.sage, "photo")
@@ -553,6 +574,8 @@ struct BoardCardDetail: View {
               .lineSpacing(3)
               .textSelection(.enabled)
           }
+        } else if let media = entry.board?.media {
+          Text(media.source).font(.caption).foregroundStyle(AtlasPalette.umber).textSelection(.enabled)
         } else {
           AnswerReader(text: displayMarkdown).frame(minHeight: 230)
         }
@@ -577,11 +600,21 @@ struct BoardCardDetail: View {
   @ViewBuilder private var framedImage: some View {
     if let image {
       Image(nsImage: image).resizable().scaledToFit()
+        .onTapGesture(count: 2) { showImage(image) }
+        .accessibilityAction(named: Text(AtlasL10n.Lightbox.open)) { showImage(image) }
         .frame(maxWidth: .infinity, maxHeight: editing ? 164 : 240)
         .padding(10)
         .background(AtlasPalette.paperHeader, in: RoundedRectangle(cornerRadius: 8))
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(AtlasPalette.line, lineWidth: 0.85) }
         .accessibilityLabel(card.title)
+    }
+  }
+
+  private func showImage(_ image: NSImage) {
+    openImage?(image) {
+      guard !editing else { return }
+      editing = true
+      titleFocused = entry.board?.presentation == .compactNode
     }
   }
 
@@ -1087,6 +1120,8 @@ struct BoardReviewChoices {
   private let images = NSCache<NSString, NSImage>()
   private var pending: [String: Task<Preview?, Never>] = [:]
   init() { images.totalCostLimit = 40_000_000; images.countLimit = 72 }
+
+  func cachedImage(hash: String) -> NSImage? { images.object(forKey: hash as NSString) }
 
   func image(hash: String, store: AtlasStore) async -> NSImage? {
     let key = hash as NSString

@@ -41,6 +41,54 @@ extension AtlasStore {
     }
   }
 
+  @discardableResult public func addBoardMediaFiles(_ files: [URL], at origin: CGPoint, exact: Bool = false) throws -> [MapEntry] {
+    guard !files.isEmpty else { return [] }
+    let root = directory.standardizedFileURL.resolvingSymlinksInPath()
+    let prefix = root.path + "/"
+    let media = try files.map { file -> BoardMediaDescriptor in
+      guard file.isFileURL,
+        let kind = BoardMediaDescriptor.kind(forExtension: file.pathExtension),
+        (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
+        throw AtlasStoreError.invalid(CoreL10n.Media.unavailable)
+      }
+      let path = file.standardizedFileURL.resolvingSymlinksInPath().path
+      let relative = path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path
+      let title = file.deletingPathExtension().lastPathComponent.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+      let descriptor = BoardMediaDescriptor(kind: kind, source: relative, title: title)
+      guard let parsed = BoardMediaDescriptor.parse(descriptor.markdown),
+        resolveMediaURL(for: parsed, workspaceRoot: root)?.path == path else {
+        throw AtlasStoreError.invalid(CoreL10n.Media.unavailable)
+      }
+      return parsed
+    }
+    return try canvasDatabase.write { db in
+      var entries: [MapEntry] = [], edits: [RegionEdit] = []
+      var point = origin
+      var obstacles = try Self.mapEntries(db).map { CanvasFootprint.reserved($0) } + Array(Self.boardRegions(db).values)
+      for descriptor in media {
+        var meta = BoardPlacement(presentation: .standard)
+        meta.role = .media
+        meta.media = descriptor
+        meta.pinnedByUser = true
+        let size = descriptor.preferredSize
+        if !exact || !entries.isEmpty {
+          point = CanvasFootprint.available(near: point, size: size, obstacles: obstacles,
+            viewport: CGSize(width: 1200, height: 800))
+        }
+        let (entry, journal) = try Self.prepareManualBoardEntry(db, meta: meta, title: descriptor.displayTitle,
+          body: descriptor.markdown, at: point, size: size)
+        entries.append(entry)
+        edits += journal
+        obstacles.append(CGRect(origin: point, size: size))
+        point.y += size.height + 22
+      }
+      try saveRegionBatch(db, edits, title: CoreL10n.Media.importFiles) {
+        exact ? [] : try Self.canvasNudge(db, cards: Set(entries.map(\.id)))
+      }
+      return entries
+    }
+  }
+
   @discardableResult public func addBoardDiagram(_ markdown: String, at origin: CGPoint) throws -> MapEntry {
     try canvasDatabase.write { db in
       var meta = BoardPlacement(presentation: .standard)
@@ -149,16 +197,23 @@ extension AtlasStore {
     let point = insertion != .available ? origin : try CanvasFootprint.available(near: origin, size: size,
       obstacles: mapEntries(db).map { CanvasFootprint.reserved($0) } + Array(boardRegions(db).values),
       viewport: CGSize(width: 1200, height: 800))
+    let (entry, journal) = try prepareManualBoardEntry(db, meta: meta, title: title, body: body,
+      at: point, size: size, region: region)
+    try saveRegionBatch(db, edits + journal, title: label, id: batch) {
+      if insertion == .atPointer { return [] }
+      return try Self.canvasNudge(db, cards: [entry.id], regions: Set(region.map { [$0] } ?? []))
+    }
+    return entry
+  }
+
+  private static func prepareManualBoardEntry(_ db: Database, meta: BoardPlacement, title: String, body: String,
+                                               at point: CGPoint, size: CGSize, region: String? = nil) throws -> (MapEntry, [RegionEdit]) {
     let target = writingID()
     try newBoardContent(db, id: target)
     let entry = MapEntry(id: writingID(), kind: "content", target: target, topic: region, x: point.x, y: point.y,
       readingWidth: size.width, readingHeight: size.height, expanded: false, board: meta)
     let content = try boardContentEdit(db, id: target, title: title, body: body, imageAsset: meta.imageAsset)
-    try saveRegionBatch(db, edits + [content, try addBoardPlacement(entry)], title: label, id: batch) {
-      if insertion == .atPointer { return [] }
-      return try Self.canvasNudge(db, cards: [entry.id], regions: Set(region.map { [$0] } ?? []))
-    }
-    return entry
+    return (entry, [content, try addBoardPlacement(entry)])
   }
 
   public func editBoardCard(_ entry: MapEntry, title: String, body: String, tags: [BoardTag]? = nil) throws {
@@ -330,8 +385,20 @@ extension AtlasStore {
     guard !edits.isEmpty || meta.tags != previousTags else { return ([], false) }
     meta.pinnedByUser = true
     meta.layoutPinOnly = nil
+    let previousMedia = meta.media
+    if previousMedia != nil, body != row?["body_markdown"] as String? {
+      guard let next = BoardMediaDescriptor.parse(body) else { throw AtlasStoreError.invalid(CoreL10n.Media.invalidMarkdown) }
+      meta.media = next
+    }
     var fields: Fields = ["reader_state_json": try Self.mergedBoardState(raw, meta)]
     var grew = false
+    if let previousMedia, let next = meta.media, previousMedia.kind != next.kind {
+      let currentHeight = p["height"] as? Double ?? previousMedia.preferredSize.height
+      if currentHeight == previousMedia.preferredSize.height {
+        fields["height"] = Double(next.preferredSize.height)
+        grew = next.preferredSize.height > currentHeight
+      }
+    }
     if let role = meta.role, role.presentation == .compactNode || role == .note {
       let previous = BoardReadingText(title: row?["title"] ?? "", body: row?["body_markdown"] ?? "")
       let current = CGSize(width: p["width"] as? Double ?? role.size.width, height: p["height"] as? Double ?? role.size.height)

@@ -30,7 +30,7 @@ public struct BoardHealthReport: Codable, Equatable, Sendable {
 public struct BoardHealthFinding: Codable, Equatable, Identifiable, Sendable {
   public enum Kind: String, Codable, Sendable {
     case overlappingCards, emptyRegion, ungroupedStickyNote, ungroupedCard
-    case missingWidgetPlugin, missingWidgetFile, orphanedMark
+    case missingWidgetPlugin, missingWidgetFile, missingMediaFile, orphanedMark
   }
 
   public struct Target: Codable, Equatable, Sendable {
@@ -43,13 +43,13 @@ public struct BoardHealthFinding: Codable, Equatable, Identifiable, Sendable {
   public let title: String
   public let target: Target?
   public let otherCard: BoardHealthReport.Card?
-  public let pluginID, file, markID: String?
+  public let pluginID, file, markID, message: String?
   public var id: String {
-    [kind.rawValue, target?.id, otherCard?.id, markID].compactMap { $0 }.joined(separator: "/")
+    [kind.rawValue, target?.id, otherCard?.id, markID, kind == .missingMediaFile ? file : nil].compactMap { $0 }.joined(separator: "/")
   }
 
   fileprivate init(_ kind: Kind, title: String, target: Target? = nil, otherCard: BoardHealthReport.Card? = nil,
-                   pluginID: String? = nil, file: String? = nil, markID: String? = nil) {
+                   pluginID: String? = nil, file: String? = nil, markID: String? = nil, message: String? = nil) {
     self.kind = kind
     self.title = title
     self.target = target
@@ -57,6 +57,7 @@ public struct BoardHealthFinding: Codable, Equatable, Identifiable, Sendable {
     self.pluginID = pluginID
     self.file = file
     self.markID = markID
+    self.message = message
   }
 }
 
@@ -156,6 +157,27 @@ public enum BoardDoctor {
       if containingRegion == nil {
         let kind: BoardHealthFinding.Kind = entry.board?.presentation == .stickyNote ? .ungroupedStickyNote : .ungroupedCard
         findings.append(.init(kind, title: card.title, target: target))
+      }
+      if let media = entry.board?.media {
+        var missing: Set<String> = []
+        if media.webURL == nil, resolveMediaURL(for: media, workspaceRoot: workspace)?.isRegularFile != true {
+          missing.insert(media.source)
+        }
+        if let poster = media.poster {
+          let url: URL?
+          if let hash = media.posterAssetHash,
+             try Bool.fetchOne(db, sql: "SELECT EXISTS(SELECT 1 FROM asset WHERE sha256=? AND media_type LIKE 'image/%')",
+               arguments: [hash]) == true {
+            url = workspace.appendingPathComponent("assets/\(hash.prefix(2))/\(hash)")
+          } else {
+            url = BoardMediaDescriptor.resolveLocalFile(poster, workspaceRoot: workspace)
+          }
+          if url?.isRegularFile != true { missing.insert(poster) }
+        }
+        for file in missing.sorted() {
+          findings.append(.init(.missingMediaFile, title: card.title, target: target, file: file,
+            message: CoreL10n.Media.missingFile(file)))
+        }
       }
       if let widget = content.flatMap({ BoardWidgetDescriptor.extract(from: $0.body).descriptor }) {
         if !installed.contains(widget.pluginID) {

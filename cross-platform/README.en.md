@@ -1,0 +1,210 @@
+# Living Atlas Studio
+
+[简体中文](README.md)
+
+Living Atlas Studio opens the same workspace on Windows, in an Android app, or in a phone browser on your local network. Review boards, capture notes, search across canvases, and export a copy for offline reading.
+
+## Architecture and macOS compatibility
+
+| Component | Responsibility |
+| --- | --- |
+| `crates/atlas-core` | SQLite through its C interface, workspace queries and transactions, board history, archive and document export, and QR encoding |
+| `crates/atlas-cli` | The `atlas-rs` executable, named `atlas.exe` in the Windows build, with direct commands and a local stdio MCP server |
+| `crates/atlas-server` | Local HTTP server that embeds the Web assets and exposes board data and actions |
+| `web/` | Shared HTML, CSS, and JavaScript modules with Chinese and English interface copy |
+| `src-tauri/` | Tauri 2 shell for Windows and Android, with native commands, file picking, and archive import and export |
+
+Studio uses the macOS **SQLite schema version 1** directly. Opening a workspace requires no conversion or schema migration. Studio writes use the existing tables, revisions, and change history. The compatibility tests create real databases from the macOS app’s own `schema.sql`. Copy the workspace directory with its `assets/` tree or use `archive export` to take an SQLite snapshot with its attachments. Importing a `.latlas` or `.zip` creates a new directory and preserves the workspace ID.
+
+The three Rust workspace crates have zero external crate dependencies. Web assets require no npm install. Tauri has a separate Cargo manifest and lockfile. Its dependencies and platform SDKs must be available locally for a fully offline build.
+
+## Run from source
+
+Run these commands from this directory. macOS and Linux builds use a system SQLite with JSON support. On Windows and Android, the build scripts link SQLite from the official amalgamation.
+
+```sh
+cargo build --locked --offline -p atlas-cli
+./target/debug/atlas-rs info --workspace "/path/to/workspace"
+./target/debug/atlas-rs serve --workspace "/path/to/workspace"
+```
+
+Open `http://127.0.0.1:7788`. The workspace path points to a directory containing `workspace.sqlite`.
+
+## Open a board on your phone
+
+1. Connect your computer and phone to the same Wi-Fi.
+2. In the Tauri desktop app, open a workspace, choose **Open on Phone** in the top bar or find it with **⌘K** / **Ctrl+K**, and select **Start LAN sharing**. For the browser version, run the CLI command below and open the desktop page. `atlas.exe` takes the same arguments on Windows.
+3. Scan the QR code with your phone’s camera. You can scan the terminal QR code, or open **Open on Phone** in the desktop browser to scan the SVG or copy the link.
+
+```sh
+atlas-rs serve --workspace "/path/to/workspace" --qr
+```
+
+Without `--host`, `serve --qr` binds to the selected IPv4 interface. Standard `serve` defaults to loopback. If a VPN or multiple interfaces lead to the wrong address, pass the computer’s Wi-Fi IP explicitly as `--host`. Your firewall must allow the selected port on the local network. The Tauri app binds to the selected IPv4 interface on an available port. Sharing stays active after you dismiss the dialog. Choose **Stop sharing**, switch workspaces, or exit the app to close the listener. For CLI sharing, stop the command.
+
+LAN sharing uses plain HTTP. Devices that can reach the port can view and edit the selected workspace without signing in. Use it on a trusted network. The read-only `GET /api/lan-share` endpoint returns `listen_address`, `url`, and `svg`. If the listener is loopback-only or a usable interface could not be selected, `url` and `svg` are `null`. QR output uses Byte mode, versions 1–5, level L Reed–Solomon correction, and supports URLs up to 106 bytes.
+
+## Windows x64
+
+Install Rust with the MSVC toolchain, Visual Studio 2022 C++ build tools, the Windows SDK, WebView2, and Node.js. Enable the Windows VBScript optional feature for WiX/MSI builds. Extract the SQLite 3.38 or newer amalgamation into a local directory. Start PowerShell from the **x64 Native Tools Command Prompt for VS 2022**. [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/), [Tauri Windows installers](https://v2.tauri.app/distribute/windows-installer/), [SQLite amalgamation](https://www.sqlite.org/amalgamation.html)
+
+```powershell
+rustup target add x86_64-pc-windows-msvc
+cargo install tauri-cli --version 2.11.4 --locked
+.\scripts\build-windows.ps1 -SqliteSource C:\deps\sqlite\sqlite3.c
+.\native\windows-x64\atlas.exe info --workspace "C:\Atlas\Workspace"
+```
+
+Use `-CliOnly` to build and test only `native/windows-x64/atlas.exe`. The full build also produces an MSI and an NSIS `-setup.exe` under `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/`. Run either installer, then use **Settings** to open the absolute path to your workspace.
+
+## Android ARM64
+
+On macOS or Linux, install Android Studio, the Android SDK Platform and Build Tools, a side-by-side NDK, and the JDK required by the generated Gradle project. The paths below are for macOS. Set `NDK_HOME` to the installed NDK directory. The first build needs the Tauri, Cargo, and Gradle dependencies cached or available for download. [Tauri Android prerequisites](https://v2.tauri.app/start/prerequisites/#android)
+
+```sh
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export NDK_HOME="$ANDROID_HOME/ndk/<installed-version>"
+rustup target add aarch64-linux-android
+cargo install tauri-cli --version 2.11.4 --locked
+./scripts/build-android.sh /path/to/sqlite3.c aarch64 --debug
+find src-tauri/gen/android/app/build/outputs/apk -name '*.apk'
+adb install -r /path/to/app-debug.apk
+```
+
+For an x64 emulator, add the `x86_64-linux-android` Rust target and pass `x86_64` to the script. For a release build, set up signing and omit `--debug`. [Tauri Android signing](https://v2.tauri.app/distribute/sign/android/)
+
+Open **Settings** in the app and import a macOS `.latlas` export or a ZIP containing `workspace.sqlite` and `assets/`. Android opens the imported copy in its app-private storage. **Export Workspace** saves a ZIP to move back to the desktop. The [LAN QR flow](#open-a-board-on-your-phone) opens the live desktop workspace in the phone browser.
+
+## Connect an MCP client
+
+Build or install the CLI first. Use absolute paths for both the executable and workspace directory. The client launches the command over stdio and needs read and write access to that directory. MCP board creation and sync apply changes by default. Set `apply: false` to preview. Start with `get_workspace_info` to discover canvas and board IDs.
+
+### Claude Desktop
+
+In **Settings → Developer → Edit Config**, add the entry below under `mcpServers`. The file is `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS or `%APPDATA%\Claude\claude_desktop_config.json` on Windows. Restart Claude Desktop after saving. [MCP local server guide](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
+
+```json
+{
+  "mcpServers": {
+    "living-atlas": {
+      "command": "/absolute/path/to/atlas-rs",
+      "args": ["mcp", "--workspace", "/absolute/path/to/workspace"]
+    }
+  }
+}
+```
+
+### Cursor
+
+Add the server to `~/.cursor/mcp.json` for your account or to `.cursor/mcp.json` for a project. This example uses Windows paths. Use the Claude example’s paths for macOS or Linux. [Cursor MCP documentation](https://cursor.com/docs/context/mcp)
+
+```json
+{
+  "mcpServers": {
+    "living-atlas": {
+      "command": "C:\\Atlas\\bin\\atlas.exe",
+      "args": ["mcp", "--workspace", "C:\\Atlas\\Workspace"]
+    }
+  }
+}
+```
+
+### Codex CLI
+
+Register the same stdio command with the CLI, then run `codex mcp list` to verify the entry. [Codex MCP documentation](https://developers.openai.com/codex/mcp)
+
+```sh
+codex mcp add living-atlas -- /absolute/path/to/atlas-rs mcp --workspace "/absolute/path/to/workspace"
+codex mcp list
+```
+
+Alternatively, add this entry to `~/.codex/config.toml`.
+
+```toml
+[mcp_servers.living-atlas]
+command = "/absolute/path/to/atlas-rs"
+args = ["mcp", "--workspace", "/absolute/path/to/workspace"]
+```
+
+For an existing portable Codex plugin, this is the equivalent JSON entry in the plugin root’s `mcp.json`. [Codex plugin package format](https://developers.openai.com/plugins/build/plugins)
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "living-atlas": {
+      "type": "stdio",
+      "command": "/absolute/path/to/atlas-rs",
+      "args": ["mcp", "--workspace", "/absolute/path/to/workspace"]
+    }
+  }
+}
+```
+
+### MCP tool reference
+
+The server uses UTF-8 JSON-RPC 2.0 over stdio. It supports newline-delimited JSON and responds with Content-Length framing when the request uses it. Run `tools/list` for the full argument schemas.
+
+| Tool | Parameters and behavior |
+| --- | --- |
+| `get_workspace_info` | Returns workspace metadata, `canvases`, `board_index`, and review counts |
+| `search_workspace` | Searches cards, regions, open review marks, and text stickers by `query`, with optional `limit` |
+| `list_card_links` | Lists incoming and outgoing links for `card_id` |
+| `connect_cards` | Connects `from_id` to `to_id`, with optional `kind` and `explanation` |
+| `list_board_templates` | Returns template IDs with Chinese and English titles and descriptions |
+| `create_board` | Uses `title` and either inline `markdown` or `template` with optional `lang`. Pass `apply: false` for a preview |
+| `sync_board` | Updates `board_id` from inline `markdown`. Supports `apply` and `prune_protected` |
+| `diagnose_board_health` | Reads review and structural health for the active board or an optional `canvas_id` or `board_id` |
+| `list_review_marks` | Lists marks and sketch annotations. Supports `canvas_id`, `board_id`, and `unresolved` |
+| `add_review_mark` | Adds `kind` and `note` to `target_id`, with optional `anchor` |
+| `resolve_review_mark` | Records a `resolution` for `mark_id` |
+| `diff_board_changes` | Shows one `batch_id` or changes since `since_batch_id`, optionally for a `board_id` |
+| `rollback_batch` | Reverts `batch_id` if its changes can still be safely reversed |
+| `export_board` | Exports `markdown`, `action-brief`, or `html`. Supports `canvas_id` and optional local `output` |
+
+## CLI command reference
+
+Run with `atlas-rs` or `atlas.exe`. Pass `--workspace DIR` for every row except `board templates`, `archive import`, help, and version. Arguments in brackets are optional.
+
+| Command | Arguments and behavior |
+| --- | --- |
+| `info` | Workspace metadata and counts |
+| `search` | `--query QUERY [--limit N]` |
+| `marks` | `[--unresolved] [--canvas ID]` |
+| `sticker add` | `--text TEXT --x X --y Y [--canvas ID]` |
+| `board templates` | Lists available templates |
+| `board create` | `--title TITLE` with either `--markdown FILE_OR_DASH` or `--template ID [--lang zh or en]`. Add `--apply` to save |
+| `board sync` | `--board ID --markdown FILE_OR_DASH [--prune-protected] [--apply]` |
+| `board diff` | `--batch ID` or `--since ID [--board BOARD_ID]` |
+| `board doctor` | `[--board BOARD_ID]` |
+| `board link list` | `--card PLACEMENT_ID` |
+| `board link add` | `--from PLACEMENT_ID --to PLACEMENT_ID [--kind TYPE] [--explanation TEXT]` |
+| `board link remove` | `--link RELATION_ID` |
+| `archive export` | `--output ARCHIVE` with a `.latlas` or `.zip` suffix |
+| `archive import` | `--archive ARCHIVE --output NEW_DIR` |
+| `batch rollback` | `--batch ID` |
+| `mcp` | Starts the stdio MCP server |
+| `widget doctor` | Checks the workspace’s plugins |
+| `widget install` | `--source FOLDER_OR_ZIP [--sha256 HEX]` |
+| `export` | `[--format markdown or html] [--output FILE] [--action-items-only]`. Defaults to Markdown and writes to stdout if no output is given |
+| `export-markdown` | `--output FILE [--action-items-only]` |
+| `serve` | `[--host IP] [--port 7788] [--plugin-dir DIR] [--qr]` |
+| `help`, `--help`, `-h` | Shows the command summary |
+| `--version` | Prints the CLI version |
+
+For `--markdown`, pass a filename or `-` to read UTF-8 from stdin. `--action-items-only` applies to Markdown exports. CLI board creation and sync preview by default.
+
+## Verify
+
+```sh
+bash scripts/verify-all.sh
+```
+
+The script checks Rust formatting and Clippy, runs the locked offline Rust and Tauri tests, stages Web assets, and runs the Node tests. It needs Rust, Node.js, ripgrep, SQLite, and cached Tauri dependencies for the current host.
+
+The live HTTP test binds `127.0.0.1:0`, sends requests over TCP, and checks the resulting schema v1 database. Sandboxes that explicitly deny binding print a skip message. On a host with loopback access, require the live test with:
+
+```sh
+ATLAS_REQUIRE_LIVE_HTTP=1 cargo test --locked --offline -p atlas-server --test live_http -- --nocapture
+```

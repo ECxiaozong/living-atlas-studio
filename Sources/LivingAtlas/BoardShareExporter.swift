@@ -77,6 +77,9 @@ struct BoardSharePlan {
     }
     let height: CGFloat
     switch entry.board?.role {
+    case .media:
+      if let size = entry.board?.media?.preferredSize { return CGRect(origin: frame.origin, size: size) }
+      height = min(1300, frame.height)
     case .image, .diagram:
       let ratio = min(1, 1800 / frame.width, 1300 / frame.height)
       width = max(286, frame.width * ratio)

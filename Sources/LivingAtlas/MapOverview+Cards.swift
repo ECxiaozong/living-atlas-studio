@@ -1413,6 +1413,8 @@ extension MapOverview {
         manageDisabledWidget: disabled ? { s.openSettings(.plugins) } : nil,
         openWidget: { launch($0, $1, false) },
         playWidget: interactive && camera.zoom >= 0.45 ? { launch($0, $1, true) } : nil,
+        openImage: interactive ? { openBoardImage(e, title: content.title, preview: $0) } : nil,
+        previewBookmark: interactive ? { openBoardMedia(.init(kind: .web, source: $0.absoluteString), title: content.title) } : nil,
         changeStatus: interactive ? { current, replacement in
           update {
             if try store.replaceBoardStatusTag(for: e, named: current.name, with: replacement) {
@@ -1422,7 +1424,17 @@ extension MapOverview {
         } : nil)
     }
     return Group {
-      if let hash = meta.imageAsset {
+      if let media = meta.media {
+        if interactive {
+          BoardLiveMediaCard(store: store, entry: e, descriptor: media, title: content.title, selected: active,
+            coverRevision: mediaCoverRevision, activate: { openBoardMedia(media, title: content.title) },
+            titleDrag: media.kind == .audio ? AnyGesture(titleDrag(e).map { _ in () }) : nil,
+            showError: { s.error = AtlasL10n.Media.unavailable })
+        } else {
+          BoardMediaCardFace(descriptor: media, title: content.title,
+            preview: BoardMediaPreviewCache.shared.cached(.init(workspace: store.directory, descriptor: media)), selected: active)
+        }
+      } else if let hash = meta.imageAsset {
         BoardImageCard(hash: hash, store: store, cache: boardImages) { card($0, nil) }
       } else if meta.role == .diagram {
         BoardDiagramCard(markdown: widget.displayMarkdown) { card(nil, $0) }
@@ -1430,12 +1442,48 @@ extension MapOverview {
     }
   }
 
+  func openBoardMedia(_ media: BoardMediaDescriptor, title: String) {
+    guard let url = resolveMediaURL(for: media, workspaceRoot: store.directory),
+      !url.isFileURL || (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
+      s.error = AtlasL10n.Media.unavailable
+      return
+    }
+    BoardAudioPlayerHub.shared.stop()
+    activeMedia = .init(key: .init(workspace: store.directory, descriptor: media), title: title, url: url)
+  }
+
+  func stopBoardMedia() {
+    activeMedia = nil
+    BoardAudioPlayerHub.shared.stop(workspace: store.workspaceID, canvas: store.canvasID)
+  }
+
+  func openBoardImage(_ entry: MapEntry, title: String, preview: NSImage? = nil, editInDetail: (() -> Void)? = nil) {
+    guard let surface = coordinates.surface else { return }
+    let item = BoardLightboxItem(entry: entry, title: title, preview: preview)
+    let items = editInDetail == nil ? BoardLightboxItem.gallery(startingAt: item, entries: entries) {
+      boardCards[$0.target]?.title ?? ""
+    } : [item]
+    let lightbox = BoardImageLightbox(items: items, startID: item.id, readPreview: boardImages.cachedImage(hash:))
+    boardImageLightbox.show(lightbox, store: store, over: surface, fromDetail: editInDetail != nil) { entry in
+      if let editInDetail { editInDetail() }
+      else { boardDetail = .init(entry: entry, editing: true) }
+    }
+  }
+
   private func boardCard(_ e: MapEntry, meta: BoardPlacement, content: BoardCard) -> some View {
     let active = selection.contains(e.id)
     return boardFace(e, meta: meta, content: content)
-    .onTapGesture(count: 2) { boardDetail = .init(entry: e, editing: meta.presentation == .stickyNote) }
+    .onTapGesture(count: 2) {
+      if let media = meta.media, media.kind != .audio {
+        openBoardMedia(media, title: content.title)
+      } else if meta.presentation == .imageCard, meta.imageAsset != nil {
+        openBoardImage(e, title: content.title)
+      } else {
+        boardDetail = .init(entry: e, editing: meta.presentation == .stickyNote)
+      }
+    }
     .onTapGesture { select(e); focusedReader = e.id; focusLayout() }
-    .gesture(titleDrag(e))
+    .gesture(titleDrag(e), including: meta.media?.kind == .audio ? .subviews : .all)
     .onHover { trackHover(e.id, inside: $0) }
     .atlasArrivalHalo(active: arrivalPulseID == e.id, cornerRadius: 7)
     .overlay { if highlightedWidgetCardID == e.id { PluginWidgetFocusHalo() } }

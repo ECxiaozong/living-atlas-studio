@@ -26,7 +26,7 @@ public enum BoardDocumentParser {
   }
 
   static func topLevelTitles(in body: String) -> [String] {
-    body.split(separator: "\n").compactMap { line in
+    body.split(whereSeparator: \.isNewline).compactMap { line in
       guard let heading = line.wholeMatch(of: headings), heading.1.count == 1 else { return nil }
       return tagged(String(heading.2).replacing(explicit, with: "")).text
     }
@@ -39,7 +39,7 @@ public enum BoardDocumentParser {
 
   private struct Parser {
     let source: BoardSource
-    let lines: [String]
+    let lines: [Substring]
     let moduleHeadingLevel: Int
     var nodes: [BoardNode] = []
     var counts: [String: Int] = [:]
@@ -51,7 +51,7 @@ public enum BoardDocumentParser {
     init(_ source: BoardSource, moduleHeadingLevel: Int) {
       self.moduleHeadingLevel = moduleHeadingLevel
       self.source = source
-      self.lines = source.body.components(separatedBy: "\n")
+      self.lines = source.body.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
     }
 
     var current: Int? { bullets.last?.index ?? headings.last?.index ?? module }
@@ -107,13 +107,13 @@ public enum BoardDocumentParser {
       while next < lines.count && lines[next].trimmingCharacters(in: .whitespaces).isEmpty { next += 1 }
       guard next < lines.count else { return false }
       return lines[next].firstMatch(of: BoardDocumentParser.fence)?.2.lowercased() == "mermaid" ||
-        (next + 1 < lines.count && lines[next].contains("|") && Self.isTableSeparator(lines[next + 1]))
+        (next + 1 < lines.count && lines[next].contains("|") && Self.isTableSeparator(String(lines[next + 1])))
     }
 
     mutating func parse() throws -> BoardStructure {
       var i = 0
       while i < lines.count {
-        let raw = lines[i]
+        let raw = String(lines[i])
         let line = raw.trimmingCharacters(in: .whitespaces)
         defer { i += 1 }
         if line.isEmpty { continue }
@@ -126,6 +126,14 @@ public enum BoardDocumentParser {
             if next.hasPrefix(marker) && next.allSatisfy({ $0 == marker.first }) { break }
           }
           let root = ensureModule(at: start)
+          if match.2 == "atlas-media" {
+            let block = String(source.body[lines[start].startIndex..<lines[i].endIndex])
+            if let media = BoardMediaDescriptor.parse(block) {
+              add(.media, title: media.displayTitle, body: block, parent: current ?? root,
+                line: start, identity: media.kind.rawValue + "/" + media.source)
+              continue
+            }
+          }
           if match.2 == "atlas-widget" {
             let block = lines[start...i].joined(separator: "\n")
             if BoardWidgetDescriptor.extract(from: block).displayMarkdown.isEmpty {
@@ -165,7 +173,7 @@ public enum BoardDocumentParser {
           continue
         }
         let root = ensureModule(at: i)
-        if i + 1 < lines.count, line.contains("|"), Self.isTableSeparator(lines[i + 1]) {
+        if i + 1 < lines.count, line.contains("|"), Self.isTableSeparator(String(lines[i + 1])) {
           let start = i
           i += 1
           while i + 1 < lines.count, lines[i + 1].contains("|") { i += 1 }
@@ -178,6 +186,13 @@ public enum BoardDocumentParser {
         }
         if isFigureCaption(at: i) { continue }
         let found = Array(line.matches(of: BoardDocumentParser.image))
+        if found.count == 1, imageReference(found[0].2 ?? found[0].3) == nil,
+           let media = BoardMediaDescriptor.parse(raw) {
+          let key = line.firstMatch(of: BoardDocumentParser.explicit).map { String($0.0) } ?? ""
+          add(.media, title: media.displayTitle + key, body: raw, parent: current ?? root,
+            line: i, identity: media.kind.rawValue + "/" + media.source)
+          continue
+        }
         if !found.isEmpty {
           for match in found {
             guard let ref = imageReference(match.2 ?? match.3) else { continue }
@@ -202,7 +217,7 @@ public enum BoardDocumentParser {
           add(.note, title: parts.title, body: parts.body, parent: current ?? root, line: i)
         } else {
           let start = i
-          while i + 1 < lines.count, Self.continuesParagraph(lines[i + 1]), !isFigureCaption(at: i + 1) { i += 1 }
+          while i + 1 < lines.count, Self.continuesParagraph(String(lines[i + 1])), !isFigureCaption(at: i + 1) { i += 1 }
           let paragraph = lines[start...i].joined(separator: "\n")
           if current == root || bullets.isEmpty {
             let owner = current ?? root

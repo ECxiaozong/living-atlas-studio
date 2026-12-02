@@ -1,0 +1,56 @@
+pub mod archive;
+pub mod board_diff;
+pub mod board_doctor;
+mod board_history;
+
+mod board_markdown;
+pub mod board_sync;
+
+pub mod export;
+pub mod export_html;
+
+pub mod json;
+pub mod mutations;
+mod plugin_zip;
+pub mod plugins;
+pub mod qr;
+
+pub mod search;
+mod sha256;
+pub mod sqlite;
+pub mod store;
+pub mod templates;
+pub mod widget;
+
+use std::{error, fmt, io};
+
+#[derive(Debug)]
+pub enum Error {
+    Invalid(String),
+    Missing(String),
+    Conflict(String),
+    Io(io::Error),
+    Sqlite { code: i32, message: String },
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(message) | Self::Missing(message) | Self::Conflict(message) => {
+                f.write_str(message)
+            }
+            Self::Io(error) => error.fmt(f),
+            Self::Sqlite { code, message } => write!(f, "SQLite ({code}): {message}"),
+        }
+    }
+}
+
+impl error::Error for Error {}
+
+impl From<io::Error> for Error {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Error>;

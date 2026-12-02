@@ -1,0 +1,226 @@
+import AppKit
+import AtlasCore
+import SwiftUI
+
+extension BoardMediaDescriptor {
+  var typeLabel: String {
+    switch kind {
+    case .video: AtlasL10n.Media.video
+    case .audio: AtlasL10n.Media.audio
+    case .web: webURL == nil ? AtlasL10n.Media.localWeb : AtlasL10n.Media.web
+    }
+  }
+
+  var icon: String {
+    switch kind {
+    case .video: "film"
+    case .audio: "waveform"
+    case .web: webURL == nil ? "doc.richtext" : "globe"
+    }
+  }
+}
+
+func boardMediaTime(_ seconds: Double?) -> String {
+  guard let seconds, seconds.isFinite, seconds >= 0, seconds < Double(Int32.max) else { return "–:––" }
+  let value = Int(seconds.rounded(.down))
+  if value >= 3600 { return String(format: "%d:%02d:%02d", value / 3600, value / 60 % 60, value % 60) }
+  return String(format: "%02d:%02d", value / 60, value % 60)
+}
+
+struct BoardLiveMediaCard: View {
+  let store: AtlasStore
+  let entry: MapEntry
+  let descriptor: BoardMediaDescriptor
+  let title: String
+  let selected: Bool
+  let coverRevision: Int
+  let activate: () -> Void
+  let titleDrag: AnyGesture<Void>?
+  let showError: () -> Void
+  @ViewState private var preview: BoardMediaPreview?
+  private var audioTrack: BoardAudioPlayerHub.Track? {
+    guard descriptor.kind == .audio, let track = BoardAudioPlayerHub.shared.track, track.workspace == store.workspaceID,
+      track.canvas == store.canvasID, track.card == entry.id else { return nil }
+    return track
+  }
+
+  private var key: BoardMediaPreviewCache.Key { .init(workspace: store.directory, descriptor: descriptor) }
+
+  var body: some View {
+    let data = preview ?? BoardMediaPreviewCache.shared.cached(key)
+    BoardMediaCardFace(descriptor: descriptor, title: title, preview: data, selected: selected,
+      action: descriptor.kind == .audio ? playAudio : activate, audioTrack: audioTrack, titleDrag: titleDrag)
+      .task(id: LoadKey(media: key, revision: descriptor.kind == .web ? coverRevision : 0)) {
+        preview = BoardMediaPreviewCache.shared.cached(key)
+        let next = await BoardMediaPreviewCache.shared.preview(key, store: store)
+        if !Task.isCancelled { preview = next }
+      }
+  }
+
+  private func playAudio() {
+    guard let url = resolveMediaURL(for: descriptor, workspaceRoot: store.directory),
+      !url.isFileURL || (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+    else { showError(); return }
+    let track = BoardAudioPlayerHub.Track(workspace: store.workspaceID, canvas: store.canvasID, card: entry.id, url: url, source: descriptor.source)
+    BoardAudioPlayerHub.shared.toggle(track, duration: preview?.duration ?? descriptor.durationSeconds)
+  }
+
+  private struct LoadKey: Hashable {
+    let media: BoardMediaPreviewCache.Key
+    let revision: Int
+  }
+}
+
+struct BoardMediaCardFace: View {
+  let descriptor: BoardMediaDescriptor
+  let title: String
+  let preview: BoardMediaPreview?
+  var selected = false
+  var action: (() -> Void)?
+  var audioTrack: BoardAudioPlayerHub.Track?
+  var titleDrag: AnyGesture<Void>?
+
+  private var duration: Double? { preview?.duration ?? descriptor.durationSeconds }
+  private let corner = RoundedRectangle(cornerRadius: 8, style: .continuous)
+
+  var body: some View {
+    Group {
+      switch descriptor.kind {
+      case .video: video
+      case .audio: audio
+      case .web: web
+      }
+    }
+    .foregroundStyle(AtlasPalette.ink)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(descriptor.kind == .audio ? AtlasPalette.stickyPaper : AtlasPalette.paper)
+    .clipShape(corner)
+    .overlay { corner.strokeBorder(selected ? AtlasPalette.linkGold : AtlasPalette.cardLine, lineWidth: selected ? 1.35 : 1) }
+    .atlasPaperShadow(lifted: selected)
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(title)
+  }
+
+  private func cover(_ image: NSImage, fit: Bool = false) -> some View {
+    GeometryReader { proxy in
+      Image(nsImage: image).resizable()
+        .aspectRatio(contentMode: fit ? .fit : .fill)
+        .frame(width: proxy.size.width, height: proxy.size.height)
+        .clipped()
+    }.accessibilityHidden(true)
+  }
+
+  private var video: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      ZStack {
+        LinearGradient(colors: [AtlasPalette.paperHeader, AtlasPalette.ochre.opacity(0.26)],
+          startPoint: .topLeading, endPoint: .bottomTrailing)
+        if let image = preview?.image { cover(image, fit: true).background(AtlasPalette.navy) }
+        roundControl(icon: "play.fill", title: AtlasL10n.Media.play, onImage: preview?.image != nil, action: action)
+      }
+      .overlay(alignment: .bottomTrailing) {
+        Text(boardMediaTime(duration)).font(.system(size: 11, weight: .semibold, design: .monospaced))
+          .padding(.horizontal, 7).padding(.vertical, 4)
+          .foregroundStyle(.white).background(.black.opacity(0.70), in: Capsule()).padding(9)
+      }
+      Text(title).font(AtlasTypeface.reading.font(16, weight: .semibold))
+        .lineLimit(1).padding(.horizontal, 13).padding(.vertical, 9)
+    }
+  }
+
+  private var audio: some View {
+    let hub = BoardAudioPlayerHub.shared
+    let active = audioTrack != nil && hub.track == audioTrack
+    let playing = active && hub.playing
+    let total = active && hub.duration > 0 ? hub.duration : duration
+    let progress = active && (total ?? 0) > 0 ? hub.elapsed / (total ?? 1) : 0
+    let samples = preview?.waveform ?? []
+    return HStack(spacing: 11) {
+      roundControl(icon: playing ? "pause.fill" : "play.fill",
+        title: playing ? AtlasL10n.Media.pause : AtlasL10n.Media.play, action: action)
+      VStack(alignment: .leading, spacing: 5) {
+        audioTitle
+        wave(samples.isEmpty ? BoardMediaPreviewCache.fallbackWaveform(descriptor.source) : samples, progress: progress)
+        if action != nil {
+          Slider(value: Binding(get: { progress }, set: { hub.seek($0 * (total ?? 0)) }), in: 0...1)
+            .controlSize(.mini).tint(AtlasPalette.ochre)
+            .disabled(!active || (total ?? 0) <= 0)
+            .accessibilityLabel(AtlasL10n.Media.seek)
+        }
+        if active && hub.failed {
+          Text(AtlasL10n.Media.playbackFailed).font(.caption).foregroundStyle(AtlasPalette.terracotta).lineLimit(1)
+        }
+      }
+      Text(action == nil ? boardMediaTime(total) : "\(boardMediaTime(active ? hub.elapsed : 0)) / \(boardMediaTime(total))")
+        .font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(AtlasPalette.umber)
+        .fixedSize()
+    }.padding(13)
+      .background(alignment: .bottomLeading) {
+        if active, let webView = hub.audioWebView {
+          BoardWebHost(webView: webView).frame(width: 1, height: 1).opacity(0.01)
+            .allowsHitTesting(false).accessibilityHidden(true)
+        }
+      }
+  }
+
+  @ViewBuilder private var audioTitle: some View {
+    let label = Text(title).font(AtlasTypeface.reading.font(16, weight: .semibold)).lineLimit(1)
+      .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+    if let titleDrag { label.gesture(titleDrag) } else { label }
+  }
+
+  private func wave(_ samples: [CGFloat], progress: Double) -> some View {
+    Canvas { context, size in
+      let step = size.width / CGFloat(samples.count)
+      let width = max(1, min(3, step * 0.54))
+      for (index, sample) in samples.enumerated() {
+        let height = max(2, sample * size.height)
+        let x = CGFloat(index) * step + (step - width) / 2
+        let bar = CGRect(x: x, y: (size.height - height) / 2, width: width, height: height)
+        context.fill(Path(roundedRect: bar, cornerRadius: width / 2),
+          with: .color(Double(index) / Double(samples.count) < progress ? AtlasPalette.ink : AtlasPalette.ochre.opacity(0.72)))
+      }
+    }.frame(height: 22).accessibilityHidden(true)
+  }
+
+  private var web: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Label(descriptor.typeLabel, systemImage: descriptor.icon)
+        .font(.system(size: 11, weight: .medium)).foregroundStyle(AtlasPalette.umber)
+      Text(title).font(AtlasTypeface.reading.font(19, weight: .semibold)).lineLimit(1)
+      Text(descriptor.displayPath).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
+        .foregroundStyle(AtlasPalette.umber)
+      ZStack {
+        LinearGradient(colors: [AtlasPalette.paperInset, AtlasPalette.paperHeader],
+          startPoint: .topLeading, endPoint: .bottomTrailing)
+        if let image = preview?.image {
+          cover(image)
+        } else {
+          Image(systemName: descriptor.icon).font(.system(size: 29, weight: .ultraLight))
+            .foregroundStyle(AtlasPalette.umber.opacity(0.65))
+        }
+      }.clipShape(RoundedRectangle(cornerRadius: 5))
+      if let action {
+        HStack {
+          Spacer()
+          Button(action: action) { Label(AtlasL10n.Media.preview, systemImage: "arrow.up.right") }
+            .buttonStyle(PaperButton(compact: true))
+        }
+      }
+    }.padding(13)
+  }
+
+  @ViewBuilder private func roundControl(icon: String, title: String, onImage: Bool = false, action: (() -> Void)?) -> some View {
+    let symbol = Image(systemName: icon).font(.system(size: 14, weight: .semibold))
+      .frame(width: 38, height: 38)
+      .foregroundStyle(onImage ? .white : AtlasPalette.ink)
+      .background(onImage ? .black.opacity(0.66) : AtlasPalette.paper, in: Circle())
+      .overlay { Circle().strokeBorder(onImage ? .white.opacity(0.65) : AtlasPalette.line.opacity(0.65)) }
+    if let action {
+      Button(action: action) { symbol }.buttonStyle(.plain).help(title).accessibilityLabel(title)
+    } else {
+      symbol.accessibilityHidden(true)
+    }
+  }
+}

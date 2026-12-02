@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Local Living Atlas board window",
+  "windows": ["main"],
+  "permissions": []
+}

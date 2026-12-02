@@ -1,0 +1,625 @@
+import AppKit
+import AtlasCore
+import ImageIO
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct BoardLightboxTransform: Equatable {
+  private(set) var scale: CGFloat
+  private(set) var offset: CGSize = .zero
+
+  init(scale: CGFloat = 1) { self.scale = scale }
+
+  static func fitScale(imageSize: CGSize, viewportSize: CGSize) -> CGFloat {
+    guard imageSize.width > 0, imageSize.height > 0, viewportSize.width > 0, viewportSize.height > 0 else { return 1 }
+    // Leave room for the page arrows and breathing space below the HUD.
+    let width = viewportSize.width - min(92, viewportSize.width / 4)
+    let height = viewportSize.height - min(44, viewportSize.height / 4)
+    return min(1, width / imageSize.width, height / imageSize.height)
+  }
+
+  mutating func zoom(to requested: CGFloat, anchor: CGPoint = .zero, imageSize: CGSize, viewportSize: CGSize) {
+    guard requested.isFinite else { return }
+    let fit = Self.fitScale(imageSize: imageSize, viewportSize: viewportSize)
+    let next = min(max(8, fit * 6), max(min(0.25, fit), requested))
+    let ratio = next / scale
+    offset = CGSize(width: anchor.x + (offset.width - anchor.x) * ratio,
+      height: anchor.y + (offset.height - anchor.y) * ratio)
+    scale = next
+    constrain(imageSize: imageSize, viewportSize: viewportSize)
+  }
+
+  mutating func toggleFit(anchor: CGPoint, imageSize: CGSize, viewportSize: CGSize) {
+    let fit = Self.fitScale(imageSize: imageSize, viewportSize: viewportSize)
+    let target: CGFloat = abs(scale - fit) < 0.0001 ? (fit == 1 ? 2 : 1) : fit
+    zoom(to: target, anchor: anchor, imageSize: imageSize, viewportSize: viewportSize)
+  }
+
+  mutating func pan(by delta: CGSize, imageSize: CGSize, viewportSize: CGSize) {
+    offset.width += delta.width
+    offset.height += delta.height
+    constrain(imageSize: imageSize, viewportSize: viewportSize)
+  }
+
+  mutating func constrain(imageSize: CGSize, viewportSize: CGSize) {
+    guard scale > Self.fitScale(imageSize: imageSize, viewportSize: viewportSize) + 0.0001 else {
+      offset = .zero
+      return
+    }
+    let limitX = max(0, (imageSize.width * scale - viewportSize.width) / 2)
+    let limitY = max(0, (imageSize.height * scale - viewportSize.height) / 2)
+    offset.width = min(limitX, max(-limitX, offset.width))
+    offset.height = min(limitY, max(-limitY, offset.height))
+  }
+}
+
+struct BoardLightboxItem: Identifiable {
+  let entry: MapEntry
+  let title: String
+  var preview: NSImage?
+  var id: String { entry.id }
+  var hash: String? { entry.board?.imageAsset }
+
+  static func gallery(startingAt item: Self, entries: [MapEntry], title: (MapEntry) -> String) -> [Self] {
+    guard item.entry.board?.presentation == .imageCard, item.hash != nil else { return [item] }
+    // Keep the board's stable placement order, including images outside the viewport.
+    let images = entries.compactMap { entry -> Self? in
+      guard entry.board?.presentation == .imageCard, entry.board?.imageAsset != nil,
+        entry.board?.boardID == item.entry.board?.boardID else { return nil }
+      return entry.id == item.id ? item : Self(entry: entry, title: title(entry))
+    }
+    return images.contains(where: { $0.id == item.id }) ? images : [item]
+  }
+}
+
+struct BoardLightboxOriginal {
+  let image: NSImage
+  let pixelSize: CGSize?
+  let bytes: Data
+  let type: NSPasteboard.PasteboardType
+
+  private enum Decoded: Sendable {
+    case bitmap(CGImage, Data, String)
+    case vector(Data)
+  }
+
+  @MainActor static func load(hash: String, store: AtlasStore) async -> Self? {
+    let work = Task.detached(priority: .userInitiated) { () -> Decoded? in
+      guard !Task.isCancelled, let asset = try? store.readBoardImage(hash: hash) else { return nil }
+      if asset.mime == "image/svg+xml" { return .vector(asset.bytes) }
+      guard !Task.isCancelled,
+        let source = CGImageSourceCreateWithData(asset.bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+        let type = CGImageSourceGetType(source),
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+        let width = properties[kCGImagePropertyPixelWidth] as? Int,
+        let height = properties[kCGImagePropertyPixelHeight] as? Int,
+        let bitmap = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+          kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceCreateThumbnailWithTransform: true,
+          kCGImageSourceShouldCacheImmediately: true,
+          kCGImageSourceThumbnailMaxPixelSize: max(width, height),
+        ] as CFDictionary) else { return nil }
+      return .bitmap(bitmap, asset.bytes, type as String)
+    }
+    let decoded = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+    guard !Task.isCancelled, let decoded else { return nil }
+    switch decoded {
+    case .bitmap(let bitmap, let bytes, let type):
+      let size = CGSize(width: bitmap.width, height: bitmap.height)
+      let image = NSImage(cgImage: bitmap, size: size)
+      image.cacheMode = .never
+      return Self(image: image, pixelSize: size,
+        bytes: bytes, type: NSPasteboard.PasteboardType(type))
+    case .vector(let bytes):
+      guard let image = NSImage(data: bytes) else { return nil }
+      image.cacheMode = .never
+      return Self(image: image, pixelSize: nil, bytes: bytes, type: NSPasteboard.PasteboardType(UTType.svg.identifier))
+    }
+  }
+
+  @MainActor static func diagram(_ preview: NSImage) -> Self? {
+    guard let rep = preview.representations.first(where: { $0 is NSPDFImageRep }) as? NSPDFImageRep,
+      let image = NSImage(data: rep.pdfRepresentation) else { return nil }
+    image.cacheMode = .never
+    return Self(image: image, pixelSize: nil, bytes: rep.pdfRepresentation, type: .pdf)
+  }
+
+  @MainActor func pasteboardItem() -> NSPasteboardItem {
+    let item = NSPasteboardItem()
+    item.setData(bytes, forType: type)
+    // Keep the original encoding and offer a compatible representation to other apps.
+    if ![NSPasteboard.PasteboardType.png, .tiff, .pdf, NSPasteboard.PasteboardType(UTType.jpeg.identifier)].contains(type),
+      let tiff = image.tiffRepresentation {
+      item.setData(tiff, forType: .tiff)
+    }
+    return item
+  }
+}
+
+@MainActor @Observable final class BoardImageLightbox {
+  let items: [BoardLightboxItem]
+  private let readPreview: (String) -> NSImage?
+  private(set) var index: Int?
+  private(set) var original: BoardLightboxOriginal?
+  private(set) var preview: NSImage?
+  private(set) var loadFailed = false
+  private(set) var transform = BoardLightboxTransform()
+  private var usesActualSize = false
+  private var viewport: CGSize = .zero
+  private var backingScale: CGFloat = 1
+
+  init(items: [BoardLightboxItem], startID: String, readPreview: @escaping (String) -> NSImage? = { _ in nil }) {
+    self.items = items
+    self.readPreview = readPreview
+    if let start = items.firstIndex(where: { $0.id == startID }) { show(start) }
+  }
+
+  var current: BoardLightboxItem? { index.map { items[$0] } }
+  var image: NSImage? { original?.image ?? preview }
+  var displaySize: CGSize { original?.pixelSize ?? original?.image.size ?? preview?.size ?? .zero }
+  private var imageSize: CGSize {
+    let bitmap = original?.pixelSize != nil || (original == nil && preview?.representations.first is NSBitmapImageRep)
+    let divisor = bitmap ? backingScale : 1
+    return CGSize(width: displaySize.width / divisor, height: displaySize.height / divisor)
+  }
+  private var fit: CGFloat { BoardLightboxTransform.fitScale(imageSize: imageSize, viewportSize: viewport) }
+
+  var imageRect: CGRect {
+    let size = CGSize(width: imageSize.width * transform.scale, height: imageSize.height * transform.scale)
+    return CGRect(x: (viewport.width - size.width) / 2 + transform.offset.width,
+      y: (viewport.height - size.height) / 2 + transform.offset.height, width: size.width, height: size.height)
+  }
+
+  func canStep(_ direction: Int) -> Bool {
+    guard let index else { return false }
+    return items.indices.contains(index + direction)
+  }
+
+  func step(_ direction: Int) {
+    guard let index, canStep(direction) else { return }
+    show(index + direction)
+  }
+
+  private func show(_ page: Int) {
+    let item = items[page]
+    index = page
+    preview = item.preview ?? item.hash.flatMap(readPreview)
+    loadFailed = false
+    original = item.hash == nil ? preview.flatMap(BoardLightboxOriginal.diagram) : nil
+    resetFit()
+  }
+
+  func close() {
+    index = nil
+    original = nil
+    preview = nil
+  }
+
+  func loadOriginal(for id: String, store: AtlasStore) async {
+    guard current?.id == id, let hash = current?.hash, original == nil else { return }
+    let loaded = await BoardLightboxOriginal.load(hash: hash, store: store)
+    guard !Task.isCancelled, current?.id == id else { return }
+    guard let loaded else { loadFailed = true; return }
+    let previousFit = fit
+    let previousWidth = imageSize.width
+    original = loaded
+    if usesActualSize {
+      actualSize()
+    } else if previousWidth == 0 || abs(transform.scale - previousFit) < 0.0001 {
+      resetFit()
+    } else {
+      // A preview may have fewer pixels. Keep the same displayed width and pan
+      // when switching to the original while the user is already inspecting it.
+      let offset = transform.offset
+      let scale = transform.scale * previousWidth / imageSize.width
+      transform = BoardLightboxTransform()
+      zoom(to: scale)
+      pan(by: offset)
+    }
+  }
+
+  func layout(viewport size: CGSize, backingScale scale: CGFloat) {
+    let wasFit = abs(transform.scale - fit) < 0.0001
+    viewport = size
+    backingScale = max(1, scale)
+    if wasFit && !usesActualSize { resetFit() }
+    else { transform.constrain(imageSize: imageSize, viewportSize: viewport) }
+  }
+
+  func resetFit() {
+    usesActualSize = false
+    transform = BoardLightboxTransform(scale: fit)
+  }
+
+  func actualSize() {
+    zoom(to: 1)
+    usesActualSize = true
+  }
+
+  func zoom(by factor: CGFloat, at point: CGPoint? = nil) {
+    zoom(to: transform.scale * factor, at: point)
+  }
+
+  func zoom(to scale: CGFloat, at point: CGPoint? = nil) {
+    guard image != nil else { return }
+    usesActualSize = false
+    transform.zoom(to: scale, anchor: anchor(point), imageSize: imageSize, viewportSize: viewport)
+  }
+
+  func toggleFit(at point: CGPoint) {
+    usesActualSize = false
+    transform.toggleFit(anchor: anchor(point), imageSize: imageSize, viewportSize: viewport)
+  }
+
+  func pan(by delta: CGSize) {
+    transform.pan(by: delta, imageSize: imageSize, viewportSize: viewport)
+  }
+
+  private func anchor(_ point: CGPoint?) -> CGPoint {
+    guard let point else { return .zero }
+    return CGPoint(x: point.x - viewport.width / 2, y: point.y - viewport.height / 2)
+  }
+
+  func copy() {
+    guard let item = original?.pasteboardItem() else { return }
+    let pasteboard = NSPasteboard.general
+    pasteboard.clearContents()
+    pasteboard.writeObjects([item])
+  }
+}
+
+struct BoardImageLightboxOverlay: View {
+  let lightbox: BoardImageLightbox
+  let store: AtlasStore
+  let close: () -> Void
+  let edit: () -> Void
+  @Environment(\.displayScale) private var displayScale
+
+  var body: some View {
+    if let item = lightbox.current, let index = lightbox.index {
+      VStack(spacing: 0) {
+        toolbar(item, index: index)
+        GeometryReader { proxy in
+          ZStack {
+            BoardLightboxStage(image: lightbox.image, frame: lightbox.imageRect,
+              paper: lightbox.original?.type == .pdf, lightbox: lightbox, close: close)
+              .accessibilityLabel(title(item))
+            if lightbox.image == nil {
+              if lightbox.loadFailed {
+                Text(AtlasL10n.Lightbox.loadFailed).font(.callout)
+              } else {
+                ProgressView().controlSize(.small).accessibilityLabel(AtlasL10n.Lightbox.loading)
+              }
+            }
+            if lightbox.items.count > 1 {
+              HStack {
+                pageButton(-1, icon: "chevron.left", label: AtlasL10n.Lightbox.previous)
+                Spacer()
+                pageButton(1, icon: "chevron.right", label: AtlasL10n.Lightbox.next)
+              }.padding(.horizontal, 14)
+            }
+          }
+          .frame(width: proxy.size.width, height: proxy.size.height)
+          .clipped()
+          .onChange(of: proxy.size, initial: true) { _, size in
+            lightbox.layout(viewport: size, backingScale: displayScale)
+          }
+          .onChange(of: displayScale) { _, next in
+            lightbox.layout(viewport: proxy.size, backingScale: next)
+          }
+        }
+      }
+      .foregroundStyle(Color.white)
+      .background(Color(red: 18 / 255, green: 21 / 255, blue: 25 / 255).opacity(0.88))
+      .preferredColorScheme(.dark)
+      .task(id: item.id) { await lightbox.loadOriginal(for: item.id, store: store) }
+    }
+  }
+
+  private func toolbar(_ item: BoardLightboxItem, index: Int) -> some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 12) {
+        caption(item, index: index)
+        Spacer(minLength: 4)
+        controls(compact: false)
+      }
+      HStack(spacing: 8) {
+        caption(item, index: index)
+        Spacer(minLength: 4)
+        controls(compact: true)
+      }
+      VStack(alignment: .leading, spacing: 6) {
+        caption(item, index: index)
+        controls(compact: true).frame(maxWidth: .infinity, alignment: .trailing)
+      }
+    }
+    .padding(.horizontal, 12).padding(.vertical, 7)
+    .background(.white.opacity(0.055))
+    .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.13)).frame(height: 1) }
+    .buttonStyle(.borderless)
+  }
+
+  private func title(_ item: BoardLightboxItem) -> String {
+    let clean = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
+    return clean.isEmpty ? AtlasL10n.Lightbox.untitled : clean
+  }
+
+  private func caption(_ item: BoardLightboxItem, index: Int) -> some View {
+    HStack(spacing: 8) {
+      Text(title(item)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+        .truncationMode(.middle).layoutPriority(-1)
+      if let size = lightbox.original?.pixelSize {
+        badge(AtlasL10n.Lightbox.dimensions(String(Int(size.width)), String(Int(size.height))))
+      }
+      if lightbox.items.count > 1 {
+        badge(AtlasL10n.Lightbox.page(index + 1, lightbox.items.count))
+      }
+    }
+  }
+
+  private func badge(_ label: String) -> some View {
+    Text(label).monospacedDigit().font(.system(size: 11)).foregroundStyle(.white.opacity(0.82))
+      .padding(.horizontal, 7).padding(.vertical, 4)
+      .background(.white.opacity(0.09), in: Capsule()).fixedSize()
+  }
+
+  private func controls(compact: Bool) -> some View {
+    HStack(spacing: 5) {
+      iconButton("minus", AtlasL10n.Lightbox.zoomOut) { lightbox.zoom(by: 1 / 1.2) }
+      Button(action: lightbox.resetFit) {
+        Text(AtlasL10n.Lightbox.percent(Int((lightbox.transform.scale * 100).rounded())))
+          .monospacedDigit().frame(minWidth: 40, minHeight: 28)
+      }
+      .help(AtlasL10n.Lightbox.fit).accessibilityHint(AtlasL10n.Lightbox.fit)
+      iconButton("plus", AtlasL10n.Lightbox.zoomIn) { lightbox.zoom(by: 1.2) }
+      Button(action: lightbox.actualSize) {
+        Text(AtlasL10n.Lightbox.actualRatio).monospacedDigit().frame(minWidth: 29, minHeight: 28)
+      }
+      .help(AtlasL10n.Lightbox.actual).accessibilityLabel(AtlasL10n.Lightbox.actual)
+      Divider().frame(height: 16).padding(.horizontal, 2)
+      actionButton("document.on.document", AtlasL10n.Lightbox.copy, compact: compact) { lightbox.copy() }
+        .disabled(lightbox.original == nil)
+      actionButton("square.and.pencil", AtlasL10n.Lightbox.edit, compact: compact, action: edit)
+      iconButton("xmark", AtlasL10n.Board.关闭, action: close)
+    }.font(.system(size: 12, weight: .medium)).fixedSize()
+  }
+
+  private func iconButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Image(systemName: icon).frame(width: 28, height: 28).contentShape(Rectangle())
+    }.accessibilityLabel(label).help(label)
+  }
+
+  private func actionButton(_ icon: String, _ label: String, compact: Bool, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Label(label, systemImage: icon).labelStyle(LightboxLabelStyle(compact: compact))
+        .padding(.horizontal, 5).frame(minHeight: 28).contentShape(Rectangle())
+    }.accessibilityLabel(label).help(label)
+  }
+
+  private func pageButton(_ direction: Int, icon: String, label: String) -> some View {
+    let available = lightbox.canStep(direction)
+    return Button { lightbox.step(direction) } label: {
+      Image(systemName: icon).font(.system(size: 15, weight: .medium))
+        .frame(width: 34, height: 46)
+        .background(.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 9))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).accessibilityLabel(label).help(label)
+    .opacity(available ? 1 : 0.32).disabled(!available)
+  }
+}
+
+private struct LightboxLabelStyle: LabelStyle {
+  let compact: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(spacing: 5) {
+      configuration.icon
+      if !compact { configuration.title }
+    }
+  }
+}
+
+private struct BoardLightboxStage: NSViewRepresentable {
+  let image: NSImage?
+  let frame: CGRect
+  let paper: Bool
+  let lightbox: BoardImageLightbox
+  let close: () -> Void
+
+  func makeNSView(context: Context) -> Stage { Stage() }
+
+  func updateNSView(_ view: Stage, context: Context) {
+    view.image = image
+    view.imageRect = frame
+    view.paper = paper
+    view.lightbox = lightbox
+    view.dismiss = close
+    view.needsDisplay = true
+  }
+
+  final class Stage: NSView {
+    override var isFlipped: Bool { true }
+    var image: NSImage?
+    var imageRect = CGRect.zero
+    var paper = false
+    weak var lightbox: BoardImageLightbox?
+    var dismiss: (() -> Void)?
+    private var mouseOrigin: CGPoint?
+    private var previousDrag: CGPoint?
+    private var startedOnImage = false
+
+    override func draw(_ dirtyRect: NSRect) {
+      if paper {
+        NSColor(srgbRed: 0.98, green: 0.965, blue: 0.93, alpha: 1).setFill()
+        NSBezierPath(rect: imageRect).fill()
+      }
+      NSGraphicsContext.current?.imageInterpolation = .high
+      image?.draw(in: imageRect, from: .zero, operation: .sourceOver, fraction: 1,
+        respectFlipped: true, hints: nil)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+      let point = convert(event.locationInWindow, from: nil)
+      mouseOrigin = point
+      previousDrag = nil
+      startedOnImage = image != nil && imageRect.contains(point)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+      guard startedOnImage, let mouseOrigin else { return }
+      let point = convert(event.locationInWindow, from: nil)
+      let last = previousDrag ?? mouseOrigin
+      let delta = CGSize(width: point.x - last.x, height: point.y - last.y)
+      guard previousDrag != nil || hypot(delta.width, delta.height) >= 3 else { return }
+      previousDrag = point
+      lightbox?.pan(by: delta)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+      defer { mouseOrigin = nil; previousDrag = nil }
+      guard let mouseOrigin, previousDrag == nil else { return }
+      let point = convert(event.locationInWindow, from: nil)
+      guard hypot(point.x - mouseOrigin.x, point.y - mouseOrigin.y) < 3 else { return }
+      if !startedOnImage { dismiss?() }
+      else if event.clickCount == 2 { lightbox?.toggleFit(at: point) }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+      guard event.momentumPhase.isEmpty else { return }
+      let flags = event.modifierFlags.union(.command)
+      if case .zoom(let factor) = CanvasWheelRouting.Motion(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+        precise: event.hasPreciseScrollingDeltas, flags: flags) {
+        lightbox?.zoom(by: factor, at: convert(event.locationInWindow, from: nil))
+      }
+    }
+
+    override func magnify(with event: NSEvent) {
+      lightbox?.zoom(by: 1 + event.magnification, at: convert(event.locationInWindow, from: nil))
+    }
+  }
+}
+
+@MainActor final class BoardImageLightboxPresenter {
+  private var panel: LightboxPanel?
+
+  func show(_ lightbox: BoardImageLightbox, store: AtlasStore, over surface: NSView, fromDetail: Bool = false,
+            edit: @escaping (MapEntry) -> Void) {
+    guard panel == nil, lightbox.current != nil, let window = surface.window else { return }
+    let source = fromDetail ? window.attachedSheet ?? window : window
+    let panel = LightboxPanel(surface: surface, source: source, lightbox: lightbox)
+    self.panel = panel
+
+    let close: () -> Void = { [weak self] in self?.dismiss() }
+    let editCurrent = { [weak self] in
+      guard let entry = lightbox.current?.entry else { return }
+      self?.dismiss()
+      edit(entry)
+    }
+    panel.dismiss = close
+    panel.sourceClosed = { [weak self] in self?.dismiss(restoreFocus: false) }
+    let hosting = NSHostingView(rootView: BoardImageLightboxOverlay(lightbox: lightbox, store: store,
+      close: close, edit: editCurrent))
+    hosting.sizingOptions = []
+    panel.contentView = hosting
+    panel.fitBoard()
+    source.addChildWindow(panel, ordered: .above)
+    panel.makeKeyAndOrderFront(nil)
+  }
+
+  func dismiss(restoreFocus: Bool = true) {
+    guard let panel else { return }
+    self.panel = nil
+    panel.restoreFocusOnClose = restoreFocus
+    panel.close()
+  }
+}
+
+@MainActor private final class LightboxPanel: NSPanel {
+  private weak var surface: NSView?
+  private weak var source: NSWindow?
+  private weak var previousResponder: NSResponder?
+  private let lightbox: BoardImageLightbox
+  var restoreFocusOnClose = true
+  var dismiss: (() -> Void)?
+  var sourceClosed: (() -> Void)?
+
+  init(surface: NSView, source: NSWindow, lightbox: BoardImageLightbox) {
+    self.surface = surface
+    self.source = source
+    previousResponder = source.firstResponder
+    self.lightbox = lightbox
+    super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+    isReleasedWhenClosed = false
+    isOpaque = false
+    backgroundColor = .clear
+    hasShadow = false
+    isMovable = false
+    worksWhenModal = true
+    hidesOnDeactivate = false
+    collectionBehavior.insert(.fullScreenAuxiliary)
+    let center = NotificationCenter.default
+    surface.postsFrameChangedNotifications = true
+    center.addObserver(self, selector: #selector(fitBoard), name: NSView.frameDidChangeNotification, object: surface)
+    center.addObserver(self, selector: #selector(fitBoard), name: NSWindow.didResizeNotification, object: surface.window)
+    center.addObserver(self, selector: #selector(parentClosed), name: NSWindow.willCloseNotification, object: source)
+  }
+
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { false }
+
+  @objc func fitBoard() {
+    guard let surface, let window = surface.window else { return }
+    let rect = window.convertToScreen(surface.convert(surface.visibleRect, to: nil))
+    if !rect.isEmpty { setFrame(rect, display: true) }
+  }
+
+  @objc private func parentClosed() { sourceClosed?() }
+
+  override func close() {
+    NotificationCenter.default.removeObserver(self)
+    lightbox.close()
+    parent?.removeChildWindow(self)
+    super.close()
+    guard restoreFocusOnClose, let source, source.isVisible else { return }
+    source.makeKey()
+    if let previousResponder { source.makeFirstResponder(previousResponder) }
+  }
+
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .keyDown, handleKey(event) { return }
+    super.sendEvent(event)
+  }
+
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    if event.modifierFlags.contains(.command), handleKey(event) { return true }
+    return super.performKeyEquivalent(with: event)
+  }
+
+  private func handleKey(_ event: NSEvent) -> Bool {
+    let flags = event.modifierFlags.intersection([.command, .option, .control])
+    let key = event.charactersIgnoringModifiers
+    if flags == .command, key == "c" { lightbox.copy(); return true }
+    if flags == .command || flags.isEmpty {
+      switch key {
+      case "+", "=": lightbox.zoom(by: 1.2); return true
+      case "-", "−": lightbox.zoom(by: 1 / 1.2); return true
+      default: break
+      }
+    }
+    guard flags.isEmpty else { return false }
+    switch event.keyCode {
+    case 53, 49: dismiss?()
+    case 123: lightbox.step(-1)
+    case 124: lightbox.step(1)
+    default:
+      switch key {
+      case "0": lightbox.resetFit()
+      case "1": lightbox.actualSize()
+      default: return false
+      }
+    }
+    return true
+  }
+}
