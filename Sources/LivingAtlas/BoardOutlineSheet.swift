@@ -112,7 +112,7 @@ private struct OutlineResults: View {
                   HStack(spacing: 8) {
                     Circle().fill(card.status?.color.ink ?? AtlasPalette.umber.opacity(0.5))
                       .frame(width: 6, height: 6).accessibilityHidden(true)
-                    Text(verbatim: card.title).font(AtlasTypeface.reading.font(13.5))
+                    Text(card.title, highlighting: filter.query).font(AtlasTypeface.reading.font(13.5))
                       .foregroundStyle(AtlasPalette.ink).lineLimit(1)
                     Spacer(minLength: 4)
                     reviews(card.openReviewCount)
@@ -172,7 +172,7 @@ private struct OutlineResults: View {
   private func heading(_ section: BoardOutlineSection) -> some View {
     HStack(spacing: 7) {
       Image(systemName: "square.dashed").foregroundStyle(AtlasPalette.gold)
-      Text(verbatim: section.title).font(AtlasTypeface.readingMedium.font(14.5))
+      Text(section.title, highlighting: filter.query).font(AtlasTypeface.readingMedium.font(14.5))
         .foregroundStyle(AtlasPalette.ink).lineLimit(1)
       Text(verbatim: String(section.cards.count))
         .font(.caption).monospacedDigit().foregroundStyle(AtlasPalette.umber)

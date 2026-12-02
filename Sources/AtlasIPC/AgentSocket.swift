@@ -64,8 +64,11 @@ public struct AgentPaths: Sendable {
 enum SocketIO {
   static let maximum = 1_048_576
   static func responseLimit(for method: String?) -> Int {
-    // These reports return a full board snapshot in a single reply.
-    method == "board.doctor" || method == AgentBoardOutline.method ? 32 * maximum : maximum
+    // Board reports and full Markdown notes can exceed the default one-frame limit.
+    switch method {
+    case "board.doctor", AgentBoardOutline.method, AgentObsidianCardExport.method: return 32 * maximum
+    default: return maximum
+    }
   }
   static func make() throws -> Int32 {
     let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
@@ -260,7 +263,7 @@ public enum AgentClient {
     }
     guard SocketIO.sameUser(fd) else { throw AgentFault.denied }
     let credentials = try paths.readCredential()
-    let isExport = method == "board.export" || method == AgentObsidianExport.method
+    let isExport = ["board.export", AgentObsidianExport.method, AgentObsidianCardExport.method].contains(method)
     if method == AgentCanvasSnapshot.method || isExport {
       var timeout = timeval(tv_sec: isExport ? 300 : 90, tv_usec: 0)
       setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout)))

@@ -1,17 +1,33 @@
+function textNode(text) {
+  return { nodeType: 3, textContent: String(text) };
+}
+
 export class Element extends EventTarget {
   constructor(tag) {
     super();
     this.tag = tag;
-    this.children = [];
+    this.nodeType = 1;
+    this.childNodes = [];
     this.attributes = new Map();
     this.style = {};
     this.value = '';
   }
+  get children() { return this.childNodes.filter(node => node.nodeType === 1); }
+  get textContent() { return this.childNodes.map(node => node.textContent).join(''); }
+  set textContent(value) { this.replaceChildren(...(value === '' ? [] : [String(value)])); }
   append(...nodes) {
-    for (const node of nodes) { node.parent = this; this.children.push(node); }
+    for (const child of nodes) {
+      if (child.nodeType === 11) {
+        this.append(...child.childNodes.splice(0));
+      } else {
+        const node = typeof child === 'string' ? textNode(child) : child;
+        node.parent = this;
+        this.childNodes.push(node);
+      }
+    }
   }
-  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
-  remove() { this.parent.children = this.parent.children.filter(node => node !== this); }
+  replaceChildren(...nodes) { this.childNodes = []; this.append(...nodes); }
+  remove() { this.parent.childNodes = this.parent.childNodes.filter(node => node !== this); }
   closest(tag) { return this.tag === tag ? this : this.parent?.closest(tag); }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   removeAttribute(name) { this.attributes.delete(name); }
@@ -34,7 +50,16 @@ export class Element extends EventTarget {
   }
 }
 
+export function makeDocument(ElementClass = Element) {
+  return Object.assign(new ElementClass('document'), {
+    body: new ElementClass('body'),
+    createElement: tag => new ElementClass(tag),
+    createTextNode: textNode,
+    createDocumentFragment: () => Object.assign(new ElementClass('#document-fragment'), { nodeType: 11 }),
+  });
+}
+
 export function setup() {
-  globalThis.document = { body: new Element('body'), createElement: tag => new Element(tag) };
+  globalThis.document = makeDocument();
   globalThis.window = Object.assign(new EventTarget(), { innerWidth: 320, innerHeight: 530 });
 }

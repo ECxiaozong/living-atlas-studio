@@ -9,6 +9,15 @@ use crate::{
 use std::{cmp::Ordering, collections::HashMap};
 
 pub fn board_outline(store: &Store, canvas_id: Option<&str>, query: Option<&str>) -> Result<Json> {
+    board_outline_filtered(store, canvas_id, query, false)
+}
+
+pub fn board_outline_filtered(
+    store: &Store,
+    canvas_id: Option<&str>,
+    query: Option<&str>,
+    only_open_reviews: bool,
+) -> Result<Json> {
     store.read_only()?.transaction(false, |db| {
         let canvas = match canvas_id {
             Some(id) => {
@@ -73,12 +82,15 @@ pub fn board_outline(store: &Store, canvas_id: Option<&str>, query: Option<&str>
             let mut reviews = region.and_then(|id| open.get(id)).copied().unwrap_or(0);
             for card in members {
                 let count = open.get(card["id"].text()).copied().unwrap_or(0);
+                if only_open_reviews && count == 0 {
+                    continue;
+                }
                 if let Some(row) = card_row(&card, count, if whole_section { "" } else { &term }) {
                     reviews += count;
                     rows.push(row);
                 }
             }
-            if whole_section || !rows.is_empty() {
+            if !rows.is_empty() || (whole_section && (!only_open_reviews || reviews > 0)) {
                 region_count += usize::from(region.is_some());
                 card_count += rows.len();
                 open_review_count += reviews;

@@ -31,7 +31,8 @@ extension AtlasAgentService {
       "content.create": ["kind", "body"],
       "proposal.submit": ["title", "placements", "regions", "edits"],
       "canvas.list": [], "canvas.create": ["title", "focus"],
-      "board.list": ["id"], AgentBoardOutline.method: ["query"],
+      "board.list": ["id"], AgentBoardOutline.method: ["query", "only-open-reviews"],
+      AgentObsidianCardExport.method: ["id", "no-reviews"],
       "board.templates": [],
       "board.link.list": ["card"], "board.link.add": ["from", "to", "relation", "note", "apply"],
       "board.link.remove": ["id", "apply"],
@@ -108,7 +109,18 @@ extension AtlasAgentService {
     if req.method == AgentBoardOutline.method {
       guard grant.objects == nil else { throw AgentFault.denied }
       let request = try AgentBoardOutline(params: params)
-      return try store.boardOutline().filtered(by: request.query).agentValue
+      return try store.boardOutline().filtered(by: request.query, onlyWithOpenReviews: request.onlyOpenReviews).agentValue
+    }
+    if req.method == AgentObsidianCardExport.method {
+      // A note can name its board, region and linked cards outside a single-object grant.
+      guard grant.objects == nil else { throw AgentFault.denied }
+      let request = try AgentObsidianCardExport(params: params)
+      do {
+        let note = try ObsidianVaultExporter.exportCardNote(store: store, cardID: request.id, includeReviews: request.includeReviews)
+        return .object(["id": .string(request.id), "markdown": .string(note)])
+      } catch AtlasStoreError.boardCardNotFound {
+        throw AgentFault("NOT_FOUND", CoreL10n.Errors.画布卡片不存在)
+      }
     }
     if req.method == "board.list" {
       return try store.canvasDatabase.read { db in

@@ -975,6 +975,15 @@ mod media_tests {
             .create_sticky_note("board", "Clips", &blocks, 0., 0.)
             .unwrap();
         let html = store.export_html(Some("board")).unwrap();
+        let style = html
+            .split_once("<style>")
+            .unwrap()
+            .1
+            .split_once("</style>")
+            .unwrap()
+            .0;
+        assert!(style.contains("@media print"));
+        assert!(style.contains("@media (prefers-reduced-motion: reduce)"));
         for kind in ["video", "audio", "web", "file"] {
             assert!(html.contains(&format!("class=\"media-card media-{kind}\"")));
         }

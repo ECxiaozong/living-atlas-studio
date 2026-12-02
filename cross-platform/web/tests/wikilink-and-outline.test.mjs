@@ -179,6 +179,8 @@ test('outline filters region and card titles in place and routes each action to 
   const filter = value => { input.value = value; input.fire('input'); };
   filter('EAST');
   assert.equal(find('outline-group').length, 1);
+  assert.deepEqual(find('outline-region')[0].descendants('search-hit').map(mark => mark.textContent), ['East']);
+  assert.equal(find('search-hit').length, 1);
   assert.equal(find('outline-card').length, 2);
   assert.equal(find('outline-card')[0].getAttribute('aria-current'), 'location');
   assert.deepEqual(find('outline-dot').map(node => node.className), [
@@ -188,6 +190,7 @@ test('outline filters region and card titles in place and routes each action to 
   find('outline-tour')[0].fire('click');
   filter('峰');
   assert.deepEqual(find('outline-title').map(node => node.textContent), ['Eastern ridge', '山峰']);
+  assert.deepEqual(find('outline-card')[0].descendants('search-hit').map(mark => [mark.tag, mark.textContent]), [['mark', '峰']]);
   find('outline-card')[0].fire('click');
   filter('FOOT');
   assert.deepEqual(find('outline-title').map(node => node.textContent), ['未分组', 'Footpath']);
@@ -198,6 +201,7 @@ test('outline filters region and card titles in place and routes each action to 
   assert.equal(find('empty')[0].textContent, words.zh.noOutlineMatches);
   filter('');
   assert.equal(find('outline-group').length, 4);
+  assert.equal(find('search-hit').length, 0);
 });
 
 test('review filtering keeps marked regions and direct card matches in reading order', () => {
@@ -222,7 +226,7 @@ test('review toggle shows the board total and combines with the current search i
   const [input, toggle] = controls.children;
   const titles = () => root.descendants('outline-title').map(node => node.textContent);
   assert.equal(toggle.type, 'button');
-  assert.equal(toggle.textContent, 'Open Reviews');
+  assert.equal(toggle.textContent, 'Open Reviews5');
   assert.equal(toggle.getAttribute('aria-pressed'), 'false');
   assert.equal(Number(toggle.descendants('outline-review-total')[0].textContent), 5);
   input.value = 'Eastern';
@@ -239,12 +243,40 @@ test('review toggle shows the board total and combines with the current search i
   assert.deepEqual(titles(), [words.en.ungrouped, 'Footpath']);
 });
 
+for (const [locale, counts, reviews, empty] of [
+  ['zh', '3 个区域 · 4 张卡片', '5 条待审阅', '0 个区域 · 0 张卡片'],
+  ['en', '3 regions · 4 cards', '5 open reviews', '0 regions · 0 cards'],
+]) {
+  test(`outline caption in ${locale} retains whole-board totals while filtering`, () => {
+    setup();
+    const options = { copy: words[locale] };
+    const root = renderBoardOutline(board, options);
+    const [caption, controls] = root.children;
+    assert.equal(caption.className, 'outline-totals');
+    assert.equal(controls.className, 'outline-controls');
+    const [input, toggle] = controls.children;
+    assert.equal(caption.textContent, counts + ' · ' + reviews);
+    input.value = 'absent';
+    input.fire('input');
+    toggle.fire('click');
+    assert.equal(root.descendants('outline-card').length, 0);
+    assert.equal(caption.textContent, counts + ' · ' + reviews);
+
+    const resolved = board.marks.map(mark => ({ ...mark, resolved: true }));
+    assert.equal(renderBoardOutline({ ...board, marks: resolved }, options).children[0].textContent, counts);
+    assert.equal(renderBoardOutline({}, options).children[0].textContent, empty);
+    const single = { regions: [board.regions[0]], cards: [board.cards[0]], marks: [board.marks[1]] };
+    assert.equal(renderBoardOutline(single, options).children[0].textContent, locale === 'en'
+      ? '1 region · 1 card · 1 open review' : '1 个区域 · 1 张卡片 · 1 条待审阅');
+  });
+}
+
 test('re-render restores the active toggle only while the board has open reviews', () => {
   setup();
   const options = { copy: words.zh, onlyOpenReviews: true, initialFilter: 'East' };
   const root = renderBoardOutline(board, options);
   const [toggle] = root.descendants('outline-review-toggle');
-  assert.equal(toggle.textContent, '有待审阅');
+  assert.equal(toggle.textContent, '有待审阅5');
   assert.equal(toggle.getAttribute('aria-pressed'), 'true');
   assert.equal(root.descendants('outline-card').length, 1);
   for (const marks of [[], [{ target_id: 'edge', resolved: true }]]) {

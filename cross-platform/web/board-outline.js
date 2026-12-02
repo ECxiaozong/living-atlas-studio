@@ -1,5 +1,5 @@
 import { cardsByRegion } from './atlas-jump.js';
-import { element } from './dom.js';
+import { element, highlightQueryText } from './dom.js';
 import { matchesFilter, words } from './logic.js';
 
 export function readingOrder(a, b) {
@@ -59,6 +59,13 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
   const outline = buildBoardOutline(board);
   const total = outline.groups.reduce((sum, group) => sum + group.openReviewCount, outline.loose.openReviewCount);
   const root = element('div', 'board-outline');
+  const countLabel = (n, one, many) => (n === 1 ? one : many).replace('{n}', n);
+  const caption = [
+    countLabel(outline.groups.length, copy.outlineRegion, copy.outlineRegions),
+    countLabel(board?.cards?.length ?? 0, copy.outlineCard, copy.outlineCards),
+  ];
+  if (total > 0) caption.push(countLabel(total, copy.outlineReview, copy.outlineReviews));
+  const totals = element('p', 'outline-totals', caption.join(' · '));
   const controls = element('div', 'outline-controls');
   const input = element('input', 'outline-filter');
   input.type = 'search';
@@ -79,7 +86,13 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
   } else {
     onlyOpenReviews = false;
   }
-  root.append(controls, list);
+  root.append(totals, controls, list);
+
+  function outlineTitle(title) {
+    const span = element('span', 'outline-title');
+    span.append(highlightQueryText(title, input.value));
+    return span;
+  }
 
   function render() {
     list.replaceChildren();
@@ -89,7 +102,7 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
       const header = element('div', 'outline-head');
       const heading = element('h3');
       const label = region ? action('', 'outline-region', () => onJumpRegion(region.id)) : element('span', 'outline-region');
-      label.append(element('span', 'outline-title', title));
+      label.append(outlineTitle(title));
       if (region && activeId === region.id) label.setAttribute('aria-current', 'location');
       const count = element('span', 'outline-count', cardCount);
       count.setAttribute('aria-label', copy.cardTotal.replace('{total}', cardCount));
@@ -118,7 +131,7 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
         dot.setAttribute('role', 'img');
         dot.setAttribute('aria-label', copy[status ?? 'noStatus']);
         dot.title = copy[status ?? 'noStatus'];
-        row.append(dot, element('span', 'outline-title', card.title || copy.untitled));
+        row.append(dot, outlineTitle(card.title || copy.untitled));
         if (card.id === activeId) row.setAttribute('aria-current', 'location');
         section.append(row);
       }

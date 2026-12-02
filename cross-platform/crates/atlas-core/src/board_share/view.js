@@ -66,6 +66,18 @@
   $('#show-resolved')?.addEventListener('change', e => {
     for (const mark of document.querySelectorAll('#review-marks [data-resolved="true"]')) mark.hidden = !e.target.checked;
   });
+  const annotations = $('#annotations');
+  let restoreCollapsed = false;
+  window.addEventListener('beforeprint', () => {
+    if (annotations && !annotations.open) {
+      annotations.open = true;
+      restoreCollapsed = true;
+    }
+  });
+  window.addEventListener('afterprint', () => {
+    if (restoreCollapsed) annotations.open = false;
+    restoreCollapsed = false;
+  });
   $('#theme-toggle').onclick = e => {
     const root = document.documentElement, button = e.currentTarget;
     const dark = root.dataset.theme !== 'dark';

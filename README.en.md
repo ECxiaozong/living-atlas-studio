@@ -4,7 +4,14 @@
 
 Living Atlas keeps questions, answers, and source material together on a board. Select a passage in a PDF, a Markdown note, or a previous answer to start a follow-up beside it. Each question keeps the quotation and document version you used, so you can return to the original passage after the document changes.
 
-## Recent updates (Waves 8–9)
+## Recent updates (Waves 10–11)
+
+- **Search highlights.** On Mac, the Command Palette (`⌘K`) marks query terms in result titles and subtitles with a soft brass tint. Board Outline (`⇧⌘O`) highlights matches in region and card titles.
+- **Single-card Obsidian notes.** Run `atlas board export-card-obsidian --id <card-id>` on Mac to get one card’s Markdown. The cross-platform MCP stdio tool `export_card_obsidian` takes a `card_id`.
+- **Open reviews.** Add `--only-open-reviews` to `atlas board outline` on Mac or `atlas-rs outline` in the cross-platform CLI to find cards and regions with outstanding marks. Pass `"only_open_reviews": true` to the cross-platform MCP stdio tool `board_outline` for the same filter.
+- **Offline HTML sharing.** Boards exported by either client support Warm Night dark mode. When you print or save to PDF, the browser uses the export’s `@media print` layout.
+
+## Earlier updates (Waves 8–9)
 
 - **Shortcuts & Gestures.** Press `⌘/` on Mac or `?` in the cross-platform client (including Android) to open the keyboard and gesture reference sheet.
 - **Board Outline.** The Mac outline shows totals for regions, cards, and open reviews. When reviews are open, select **Open Reviews** beside the search field and narrow the list by region name, card title, or tag. Reviews attached directly to a region also appear.

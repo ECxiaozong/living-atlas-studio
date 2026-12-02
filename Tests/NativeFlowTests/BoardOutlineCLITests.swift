@@ -38,9 +38,11 @@ import Testing
     defer { f.cleanUp() }
     var grant = AtlasAgentGrant()
     grant.objects = nil
-    try checkOutline(f) { query in
+    try checkOutline(f) { query, onlyOpen in
+      var params = query.map { ["query": AgentValue.string($0)] } ?? [:]
+      if onlyOpen { params["only-open-reviews"] = .bool(true) }
       let request = AgentRequest(method: AgentBoardOutline.method, workspace: f.store.workspaceID,
-        params: query.map { ["query": .string($0)] } ?? [:], capability: "")
+        params: params, capability: "")
       return try f.service.dispatch(request, store: f.store.canvas(f.store.activeCanvasID()), grant: grant)
     }
   }
@@ -49,22 +51,22 @@ import Testing
   func reportsActiveCanvasAndFiltersTitlesRegionsAndTags() throws {
     let f = try BoardOfficeTests.Fixture()
     defer { f.cleanUp() }
-    try checkOutline(f) { query in
-      let args = query.map { ["--query", $0] } ?? []
+    try checkOutline(f) { query, onlyOpen in
+      let args = (query.map { ["--query", $0] } ?? []) + (onlyOpen ? ["--only-open-reviews"] : [])
       return try f.call(command + ["--workspace", f.store.directory.path] + args)
     }
     let byDefault = try f.call(command)
     #expect(try f.call(command + ["--workspace", f.store.workspaceID]) == byDefault)
   }
 
-  private func checkOutline(_ f: BoardOfficeTests.Fixture, read: (String?) throws -> AgentValue) throws {
+  private func checkOutline(_ f: BoardOfficeTests.Fixture, read: (String?, Bool) throws -> AgentValue) throws {
     _ = try f.store.quickCaptureCard(title: "Other canvas", body: "", reviewKind: .todo, at: .zero)
     let current = try f.store.createCanvasView(title: "Reading")
     try f.store.activateCanvas(current.id)
     let store = f.store.canvas(current.id)
     let empty: AgentValue = .object(["regionCount": .number(0), "cardCount": .number(0),
       "openReviewCount": .number(0), "sections": .list([])])
-    #expect(try read(nil) == empty)
+    #expect(try read(nil, false) == empty)
 
     let region = try store.createMapRegion(title: "河床", frame: CGRect(x: 0, y: 0, width: 620, height: 480))
     let first = try store.quickCaptureCard(title: "**Sediment**", body: "Only in body", status: .init("风险", .terracotta),
@@ -95,14 +97,22 @@ import Testing
 
     let both = group([sediment, sample], reviews: 2)
     let full = result([both, looseGroup], cards: 3, reviews: 3)
-    #expect(try read(nil) == full)
-    #expect(try read(" ") == full)
-    #expect(try read("河床") == result([both], cards: 2, reviews: 2))
-    #expect(try read("粒度") == result([group([sample], reviews: 1)], cards: 1, reviews: 1))
+    #expect(try read(nil, false) == full)
+    #expect(try read(" ", false) == full)
+    #expect(try read("河床", false) == result([both], cards: 2, reviews: 2))
+    #expect(try read("粒度", false) == result([group([sample], reviews: 1)], cards: 1, reviews: 1))
     for query in [" sEDiM ", "风险"] {
-      #expect(try read(query) == result([group([sediment], reviews: 2)], cards: 1, reviews: 2))
+      #expect(try read(query, false) == result([group([sediment], reviews: 2)], cards: 1, reviews: 2))
     }
-    #expect(try read("Only in body") == empty)
+    #expect(try read("Only in body", false) == empty)
+    let open = group([sediment], reviews: 2)
+    #expect(try read(nil, true) == result([open, looseGroup], cards: 2, reviews: 3))
+    #expect(try read("河床", true) == result([open], cards: 1, reviews: 2))
+    #expect(try read("风险", true) == result([open], cards: 1, reviews: 2))
+    #expect(try read("粒度", true) == empty)
+    let mark = try #require(try store.boardReviewMarks().first { $0.targetID == first.id })
+    try store.resolveBoardReviewMark(mark)
+    #expect(try read("河床", true) == result([group([], reviews: 1)], cards: 0, reviews: 1))
   }
 
   @Test(.enabled(if: BoardDoctorTests.localSocketAvailable(), "Requires a local Unix socket"))

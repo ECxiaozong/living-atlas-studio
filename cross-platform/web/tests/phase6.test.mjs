@@ -1,19 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Element as TestElement, makeDocument } from './editor-dom.mjs';
 
-class Element {
-  children = [];
-  attributes = new Map();
+class Element extends TestElement {
   listeners = new Map();
-  textContent = '';
-  value = '';
   hidden = false;
   open = false;
-  constructor(tag) { this.tag = tag; }
-  append(...children) { this.children.push(...children); }
-  replaceChildren(...children) { this.children = children; }
-  setAttribute(name, value) { this.attributes.set(name, value); }
-  removeAttribute(name) { this.attributes.delete(name); }
   addEventListener(name, handler) {
     this.listeners.set(name, [...(this.listeners.get(name) ?? []), handler]);
   }
@@ -42,8 +34,7 @@ const { cardLinks, linkWords } = await import('../card-links.js');
 const { words } = await import('../logic.js');
 
 function setupDocument() {
-  globalThis.document = new Element('document');
-  document.createElement = tag => new Element(tag);
+  globalThis.document = makeDocument(Element);
 }
 
 const t = paletteWords.en;
@@ -57,8 +48,8 @@ const plugins = [
 const commands = [{ id: 'sticky', title: 'New sticky note' }, { id: 'theme', title: 'Switch to dark' }];
 const entries = () => paletteEntries({ canvases, plugins, commands, titles: labels });
 const remote = [
-  { kind: 'card', target_id: 'card', canvas_id: 'b', canvas_title: 'Quantum notes', title: 'Measure',
-    snippet: '🧪Quantum 量子 <em>', highlights: [[1, 8], [9, 11]], score: 402 },
+  { kind: 'card', target_id: 'card', canvas_id: 'b', canvas_title: 'Quantum notes', title: 'Measure QUANTUM',
+    snippet: '🧪Quantum 量子 <script> & quantum', score: 402 },
   { kind: 'review_mark', item_id: 'mark1', target_id: 'card', canvas_id: 'b', canvas_title: 'Quantum notes',
     title: 'Review measure', snippet: 'Quantum example', highlights: [[0, 7]], score: 101 },
 ];
@@ -114,8 +105,13 @@ test('palette captures both shortcuts, navigates with arrows and dispatches comm
   await key(opener, 'K', { ctrlKey: true });
   await query('quantum');
   assert.equal(chosen().children[0].textContent, 'Quantum notes');
-  assert.deepEqual(list.all('mark').map(node => node.textContent), ['Quantum', '量子', 'Quantum']);
-  assert.equal(list.all('em').length, 0);
+  const hits = node => node.all('mark').map(mark => [mark.className, mark.textContent]);
+  assert.deepEqual(list.all('strong').map(hits), [[['search-hit', 'Quantum']], [['search-hit', 'QUANTUM']], []]);
+  assert.deepEqual(hits(list.all('small')[1]), [['search-hit', 'Quantum']]);
+  const [snippet] = list.all('span').filter(node => node.className === 'search-snippet');
+  assert.equal(snippet.textContent, remote[0].snippet);
+  assert.deepEqual(hits(snippet), [['search-hit', 'Quantum'], ['search-hit', 'quantum']]);
+  assert.equal(list.all('script').length, 0);
   await key(input, 'Enter');
   assert.deepEqual(calls.shift(), ['canvas', 'b']);
 
@@ -168,7 +164,7 @@ test('a late search response cannot replace results for a newer query', async ()
   await tick();
   const selected = dialog.all('button').find(row => row.attributes.get('aria-selected') === 'true');
   assert.equal(selected.children[0].textContent, 'Timer workbench');
-  assert.equal(dialog.all('mark').length, 0);
+  assert.deepEqual(dialog.all('mark').map(mark => mark.textContent), ['Timer']);
 });
 
 test('card link sidebar renders outgoing and backlinks and uses real request shapes for jump, add and remove', async () => {
@@ -183,7 +179,7 @@ test('card link sidebar renders outgoing and backlinks and uses real request sha
     { id: 'in', from: c, to: a, kind: 'related_to' },
   ];
   const calls = [];
-  const find = (root, tag, label) => root.all(tag).find(node => node.textContent === label);
+  const find = (root, tag, label) => root.all(tag).find(node => node.childNodes[0]?.textContent === label);
   const panel = cardLinks({ cardId: a.id, text, labels: { ...words.zh, searchLoading: t.loading, searchFailed: t.failed },
     delay: 0, isCurrent: () => true,
     locate: (...args) => calls.push(['locate', ...args]),

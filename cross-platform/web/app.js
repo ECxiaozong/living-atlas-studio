@@ -9,7 +9,7 @@ import { field, formMessage } from './dom.js';
 import { applyCardSpotlight, renderSpotlightControls, spotlightCards } from './board-filter.js';
 import { renderBoardOutline } from './board-outline.js';
 import { cardLinks, linkWords } from './card-links.js';
-import { addTextSticker, deleteTextSticker, screenToWorld, submitCardBatch, toggleCardSelection } from './board-edits.js';
+import { addTextSticker, deleteTextSticker, editableStatuses, renderReaderStatusStrip, screenToWorld, submitCardBatch, toggleCardSelection } from './board-edits.js';
 import { createMinimap } from './minimap.js';
 import { createLanShare, lanShareWords } from './lan-share.js';
 import { applyTag, envelope, failureType, languageFor, lifecycle, markKinds, handleSystemBack, statuses, tagLabel, widgetMessage, words } from './logic.js';
@@ -86,7 +86,7 @@ captureDock.hidden = true;
 captureDock.append(captureButton, minimap.root);
 nodes.board.append(captureDock);
 nodes.viewport.append(batchBar, spotHint);
-const batchStatuses = [statuses[0], { name: '风险', color: 'terracotta' }, ...statuses.slice(1)];
+let readerStatusStrip;
 let selectedCards = new Set();
 let placingSticker = false;
 const cameras = new Map();
@@ -122,6 +122,7 @@ let plugins = [];
 let currentWidget = null;
 let workspaceReady = !native;
 let loadSequence = 0;
+let boardLoad;
 let noticeTimeout;
 let navPending = false;
 
@@ -212,6 +213,7 @@ function boardMessage(message) {
 
 async function load(id, { reset = false, fallback = false, animate = false } = {}) {
   const seq = ++loadSequence;
+  boardLoad = { id };
   if (!scene) boardMessage(t.loading);
   try {
     const fresh = await request(boardPath(id)).catch(error => {
@@ -263,12 +265,20 @@ async function load(id, { reset = false, fallback = false, animate = false } = {
     if (!scene) {
       nodes['board-message'].append(' ', button(t.retry, () => load(id)));
     } else hint(error.status === 404 ? t.noBoards : t.connectionError);
+  } finally {
+    if (seq === loadSequence) boardLoad = undefined;
   }
 }
 
 async function fetchPlugins() {
   plugins = await request('/api/plugins').catch(() => []);
   workbenches.reconcile(plugins);
+}
+
+function refreshCurrentBoard(canvas, epoch) {
+  if (epoch === workspaceEpoch && currentCanvas() === canvas && (!boardLoad || boardLoad.id === canvas)) {
+    return load(canvas);
+  }
 }
 
 function navButton(label, glyph, action, selected) {
@@ -393,6 +403,7 @@ document.addEventListener('keydown', event => {
 });
 
 function renderBoard() {
+  readerStatusStrip?.refresh();
   nodes.filters.replaceChildren();
   for (const audio of nodes.world.querySelectorAll('audio')) audio.pause();
   nodes.world.replaceChildren();
@@ -543,7 +554,7 @@ function renderBatchBar() {
   const placeholder = element('option', '', t.status);
   placeholder.value = '';
   placeholder.disabled = true;
-  status.append(placeholder, ...batchStatuses.map(tag => {
+  status.append(placeholder, ...editableStatuses.map(tag => {
     const option = element('option', '', tagLabel(tag, locale));
     option.value = tag.name;
     return option;
@@ -569,9 +580,20 @@ function clearCardSelection() {
 }
 
 async function saveCardBatch(cards, action) {
+  const originalScene = scene;
+  try {
+    const saved = await updateCardBatch(cards, action);
+    if (saved?.changed && scene === originalScene) hint(t.batchSaved);
+  } catch (error) {
+    if (scene === originalScene) hint(error.status === 409 ? t.conflict : t.saveError);
+  }
+}
+
+async function updateCardBatch(cards, action) {
   if (cards.some(card => pendingCards.has(card.id)) || !cards.every(card => scene?.cards.includes(card))) return;
   for (const card of cards) pendingCards.add(card.id);
   const originalScene = scene;
+  const epoch = workspaceEpoch;
   renderBatchBar();
   try {
     const saved = await submitCardBatch(request, cards, action);
@@ -579,12 +601,11 @@ async function saveCardBatch(cards, action) {
       const next = saved.cards.find(item => item.id === card.id);
       if (next) Object.assign(card, next);
     }
-    if (saved?.changed && scene === originalScene) hint(t.batchSaved);
-  } catch (error) {
-    if (scene === originalScene) hint(error.status === 409 ? t.conflict : t.saveError);
+    if (saved && scene !== originalScene) await refreshCurrentBoard(originalScene.canvas.id, epoch);
+    return saved;
   } finally {
     for (const card of cards) pendingCards.delete(card.id);
-    if (page === 'board' && scene === originalScene) {
+    if (page === 'board' && epoch === workspaceEpoch && currentCanvas() === originalScene.canvas.id) {
       renderBoard();
       if (drawer === 'outline') renderDrawer();
       if (drawer === 'reviews') { reviewScene = undefined; renderDrawer(); }
@@ -772,6 +793,7 @@ function reviewButton(count, fn) {
 
 let detachWikiLinks;
 function clearSheetEditor() {
+  readerStatusStrip = undefined;
   detachWikiLinks?.();
   detachWikiLinks = undefined;
 }
@@ -976,18 +998,25 @@ function openCardEditor(card) {
 function openReader(card) {
   const body = element('div', 'reader-content');
   const toolbar = element('div', 'reader-toolbar');
-  toolbar.append(button(t.status, () => openStatus(card)), button(t.add, () => openMarkForm(card)));
+  toolbar.append(button(t.add, () => openMarkForm(card)));
   if (card.content_id && card.draft == null) toolbar.append(button(t.editCard, () => openCardEditor(card)));
   const copyNote = button(t.copyObsidian);
   const feedback = element('div', 'note-copy-feedback');
   bindCardNoteCopy(copyNote, feedback, card.id, t, request);
   toolbar.append(copyNote);
   if (card.widget) toolbar.append(button(t.openPlugin, () => openWidgetForCard(card, plugins.find(p => p.id === card.widget.plugin_id))));
-  body.append(toolbar, feedback);
-  cardContents(body, card, true);
   const epoch = workspaceEpoch;
   const canvas = currentCanvas();
-  let readerLoad = loadSequence;
+  const refreshReaderBoard = () => refreshCurrentBoard(canvas, epoch);
+  const strip = renderReaderStatusStrip({
+    locale,
+    getCard: () => epoch === workspaceEpoch && currentCanvas() === canvas && scene?.cards.find(item => item.id === card.id),
+    isPending: id => pendingCards.has(id),
+    save: (current, action) => updateCardBatch([current], action),
+    reload: refreshReaderBoard,
+  });
+  body.append(strip.root, toolbar, feedback);
+  cardContents(body, card, true);
   const layout = element('div', 'sheet-body card-reader');
   const links = cardLinks({
     cardId: card.id, request, text: linkText,
@@ -998,12 +1027,7 @@ function openReader(card) {
       filter = {};
       return locate(id, canvasId, true);
     },
-    onChange: () => {
-      if (epoch !== workspaceEpoch || currentCanvas() !== canvas || loadSequence !== readerLoad) return;
-      const refresh = load(canvas);
-      readerLoad = loadSequence;
-      return refresh;
-    },
+    onChange: refreshReaderBoard,
     isCurrent: () => epoch === workspaceEpoch && nodes.sheet.open && nodes.sheet.contains(layout),
   });
   toolbar.append(button(linkText.title, () => {
@@ -1013,6 +1037,7 @@ function openReader(card) {
   layout.dataset.cardId = card.id;
   layout.append(body, links.root);
   openSheet(title(card), layout);
+  readerStatusStrip = strip;
   if ([...inlineJumps(title(card))].length) {
     const heading = nodes.sheet.querySelector('#sheet-label');
     heading.replaceChildren();
@@ -1045,23 +1070,6 @@ async function saveStatus(card, tag) {
       if (drawer === 'outline') renderDrawer();
     }
   }
-}
-
-function openStatus(card) {
-  const body = element('div', 'sheet-body');
-  const toolbar = element('div', 'reader-toolbar');
-  const active = card.tags.find(tag => Object.hasOwn(lifecycle, tag.name));
-  for (const tag of statuses) {
-    const selected = active && lifecycle[active.name] === lifecycle[tag.name];
-    const action = pressed(button(tagLabel(tag, locale), async () => {
-      action.disabled = true;
-      if (await saveStatus(card, tag)) closeSheet();
-      else action.disabled = false;
-    }), Boolean(selected));
-    toolbar.append(action);
-  }
-  body.append(toolbar);
-  openSheet(t.status + ' · ' + title(card), body);
 }
 
 function openReviewTarget(item, markId) {

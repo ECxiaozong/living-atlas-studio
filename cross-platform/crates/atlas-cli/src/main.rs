@@ -3,7 +3,7 @@ mod mcp;
 use atlas_core::{
     Error, Result, archive,
     board_diff::DiffQuery,
-    board_outline::board_outline,
+    board_outline::board_outline_filtered,
     plugins::{self, Plugins},
     search::parse_limit,
     store::Store,
@@ -18,7 +18,7 @@ use std::{
 };
 
 const HELP: &str = "atlas-rs info --workspace DIR
-atlas-rs outline --workspace DIR [--board ID] [--query FILTER]
+atlas-rs outline --workspace DIR [--board ID] [--query FILTER] [--only-open-reviews]
 atlas-rs search --workspace DIR --query QUERY [--limit N]
 atlas-rs marks --workspace DIR [--unresolved] [--canvas ID]
 atlas-rs sticker add --workspace DIR --text TEXT --x X --y Y [--canvas ID]
@@ -89,7 +89,7 @@ fn run() -> Result<()> {
     };
     let (values, flags): (&[&str], &[&str]) = match command.as_str() {
         "info" | "mcp" | "board templates" | "widget doctor" => (&[], &[]),
-        "outline" => (&["--board", "--query"], &[]),
+        "outline" => (&["--board", "--query"], &["--only-open-reviews"]),
         "search" => (&["--query", "--limit"], &[]),
         "board link list" => (&["--card"], &[]),
         "board link add" => (&["--from", "--to", "--kind", "--explanation"], &[]),
@@ -179,7 +179,13 @@ fn run() -> Result<()> {
         ),
         "outline" => println!(
             "{}",
-            board_outline(&store, text("--board")?, text("--query")?)?.encode()
+            board_outline_filtered(
+                &store,
+                text("--board")?,
+                text("--query")?,
+                switches.contains("--only-open-reviews"),
+            )?
+            .encode()
         ),
         "search" => println!(
             "{}",

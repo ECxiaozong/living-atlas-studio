@@ -403,7 +403,7 @@ extension BoardShareExporter {
       <input type="search" id="search" placeholder="\(AtlasL10n.Share.search)" aria-label="\(AtlasL10n.Share.search)">
       <div id="status-filters" role="group" aria-label="\(escape(AtlasL10n.Spotlight.title))">\(filters)</div><p id="status-count" role="status">\(escape(AtlasL10n.Spotlight.matches(visible.count)))</p>
       <nav>\(nav)</nav><div id="results" aria-live="polite"></div>\(annotations)</aside>
-      <div id="viewport"><div id="world" style="width:\(area.isNull ? 640 : area.width + 80)px;height:\(area.isNull ? 400 : area.height + 100)px">
+      <div id="viewport"><div id="world" style="--board-width:\(area.isNull ? 640 : area.width + 80)px;--board-height:\(area.isNull ? 400 : area.height + 100)px">
       \(content)<svg class="links">\(paths)</svg>\(sketchPaths.isEmpty ? "" : "<svg class=\"sketches\">\(sketchPaths)</svg>")</div><output></output></div></main>
       <dialog><button id="close" aria-label="\(AtlasL10n.Center.done)">×</button><div id="reader"></div></dialog>
       <script>\(try resource("BoardShare", "js"))</script></body></html>

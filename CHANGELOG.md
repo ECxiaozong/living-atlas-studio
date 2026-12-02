@@ -2,6 +2,15 @@
 
 ## 未发布 / Unreleased
 
+### Wave 10–11
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 搜索高亮 / Search highlights | Mac 命令面板（`⌘K`）在标题和副标题中用淡黄铜色标出搜索词，画板大纲（`⇧⌘O`）在区域和卡片标题中标出搜索词。 | Warm-brass highlights mark query terms in Mac Command Palette (`⌘K`) titles and subtitles and Board Outline (`⇧⌘O`) region and card titles. |
+| Obsidian | Mac 上运行 `atlas board export-card-obsidian --id <card-id>` 可导出单卡笔记。跨平台 MCP stdio 提供 `export_card_obsidian`。 | Export one card with `atlas board export-card-obsidian --id <card-id>` on Mac or the cross-platform MCP stdio tool `export_card_obsidian`. |
+| 待审阅大纲 / Open reviews | `atlas board outline` 和 `atlas-rs outline` 均支持 `--only-open-reviews`。跨平台 MCP stdio 工具 `board_outline` 接受 `"only_open_reviews": true`。 | Filter `atlas board outline` or `atlas-rs outline` with `--only-open-reviews`. The cross-platform MCP stdio tool `board_outline` accepts `"only_open_reviews": true`. |
+| 离线 HTML / Offline HTML | Mac 和跨平台客户端导出的画板均支持暖夜深色阅读和 `@media print` 打印版式。 | Offline HTML exports from both clients support Warm Night dark mode and a print layout via `@media print`. |
+
 ### Wave 8–9
 
 | 功能 / Feature | 简体中文 | English |

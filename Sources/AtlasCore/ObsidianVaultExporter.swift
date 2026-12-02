@@ -27,9 +27,9 @@ public enum ObsidianVaultExporter {
   public static func exportCardNote(store: AtlasStore, cardID: String, includeReviews: Bool = true) throws -> String {
     try store.database.read { db in
       guard let canvasID = try String.fetchOne(db, sql: "SELECT view_id FROM placement WHERE id=?", arguments: [cardID]),
-        canvasID != "reading" else { throw AtlasStoreError.invalid(CoreL10n.Errors.画布卡片不存在) }
+        canvasID != "reading" else { throw AtlasStoreError.boardCardNotFound }
       let vault = try VaultContents(db, canvasID: canvasID, options: .init(includeReviewCallouts: includeReviews), onlyCardID: cardID)
-      guard let note = vault.notes.values.first else { throw AtlasStoreError.invalid(CoreL10n.Errors.画布卡片不存在) }
+      guard let note = vault.notes.values.first else { throw AtlasStoreError.boardCardNotFound }
       return note
     }
   }

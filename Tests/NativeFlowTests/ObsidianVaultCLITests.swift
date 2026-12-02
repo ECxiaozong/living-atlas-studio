@@ -1,4 +1,4 @@
-import AtlasCore
+@testable import AtlasCore
 import AtlasIPC
 import Foundation
 import Testing
@@ -12,6 +12,63 @@ import Testing
     for args in [[], ["--output"], ["--output", ""], ["--output", "--no-cards"],
                  ["--output", "/tmp/Vault", "--scope", "region"], ["--output", "/tmp/Vault", "--format", "html"]] {
       _ = try BoardOfficeTests.runCLI(cli, paths: paths, command + args, error: "INVALID_REQUEST")
+    }
+    for args in [[], ["--id"], ["--id", ""], ["--id", "--no-reviews"], ["--id", "card", "--output", "/tmp/Vault"]] {
+      _ = try BoardOfficeTests.runCLI(cli, paths: paths, ["board", "export-card-obsidian"] + args, error: "INVALID_REQUEST")
+    }
+  }
+
+  @Test func rendersCardWithReadOnlyAccessAndRejectsObjectGrantsBeforeLookup() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = try AtlasStore(directory: root)
+    let card = try store.quickCaptureCard(title: "Field notes", body: "Sample text", at: .zero)
+    try store.addBoardReviewMark(targetID: card.id, kind: .risk, note: "Verify date")
+    let service = AtlasAgentService()
+    var grant = AtlasAgentGrant()
+    func read(_ id: String, noReviews: Bool = false) throws -> AgentValue {
+      var params = ["id": AgentValue.string(id)]
+      if noReviews { params["no-reviews"] = .bool(true) }
+      let request = AgentRequest(method: AgentObsidianCardExport.method, workspace: store.workspaceID,
+        params: params, capability: "")
+      return try service.dispatch(request, store: store, grant: grant)
+    }
+    grant.objects = nil
+    let expected = try ObsidianVaultExporter.exportCardNote(store: store, cardID: card.id)
+    #expect(try read(card.id) == .object(["id": .string(card.id), "markdown": .string(expected)]))
+    let withoutReviews = try #require(try read(card.id, noReviews: true).fields?["markdown"]?.text)
+    #expect(expected.contains("> Verify date"))
+    #expect(withoutReviews.contains("Sample text") && !withoutReviews.contains("Verify date"))
+    #expect(throws: AgentFault("NOT_FOUND", CoreL10n.Errors.画布卡片不存在)) { try read("missing") }
+    grant.objects = [card.target]
+    #expect(throws: AgentFault.denied) { try read(card.id) }
+    #expect(throws: AgentFault.denied) { try read("missing") }
+  }
+
+  @Test(.enabled(if: BoardDoctorTests.localSocketAvailable(), "Requires a local Unix socket"))
+  func exportsOneCompleteNoteWithOptionalReviewsAndChecksWorkspace() throws {
+    let f = try BoardOfficeTests.Fixture()
+    defer { f.cleanUp() }
+    var grant = AtlasAgentGrant()
+    grant.objects = nil
+    try f.service.authorize(grant, for: f.store)
+    let canvas = try f.store.createCanvasView(title: "Reading")
+    let store = f.store.canvas(canvas.id)
+    let card = try store.quickCaptureCard(title: "Field notes", body: "A **dated** sample", at: .zero)
+    try store.addBoardReviewMark(targetID: card.id, kind: .risk, note: "Verify date")
+    let command = ["board", "export-card-obsidian"]
+    for includeReviews in [true, false] {
+      let args = ["--workspace", f.store.directory.path, "--id", card.id] + (includeReviews ? [] : ["--no-reviews"])
+      let result = try f.call(command + args)
+      let note = try #require(result.fields?["markdown"]?.text)
+      #expect(note.contains("A **dated** sample") && note.contains("[[Boards/"))
+      #expect(note.contains("> Verify date") == includeReviews)
+      let expected = try ObsidianVaultExporter.exportCardNote(store: store, cardID: card.id, includeReviews: includeReviews)
+      #expect(result == .object(["id": .string(card.id), "markdown": .string(expected)]))
+    }
+    _ = try f.call(command + ["--id", "missing"], error: "NOT_FOUND")
+    for workspace in [f.root.path, UUID().uuidString] {
+      _ = try f.call(command + ["--workspace", workspace, "--id", card.id], error: "CAPABILITY_DENIED")
     }
   }
 

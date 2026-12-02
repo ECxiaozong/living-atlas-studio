@@ -1567,6 +1567,11 @@ fn mcp_stdio_round_trip_in_both_framings() {
                 .unwrap();
             assert_eq!(tool["inputSchema"]["type"].text(), "object");
             assert!(tool["inputSchema"]["properties"].fields().is_some());
+            if name == "board_outline" {
+                let filter = &tool["inputSchema"]["properties"]["only_open_reviews"];
+                assert_eq!(filter["type"].text(), "boolean");
+                assert_eq!(filter["default"].as_bool(), Some(false));
+            }
             if matches!(
                 name,
                 "search_workspace"
@@ -1635,6 +1640,36 @@ fn mcp_stdio_round_trip_in_both_framings() {
                 assert_eq!(expected["card_count"].i64(), Some(1));
             }
             assert_eq!(call(17, "board_outline", args, false), expected);
+        }
+        for (args, cli_args, cards) in [
+            (
+                r#"{"only_open_reviews":true}"#,
+                vec!["--only-open-reviews"],
+                1,
+            ),
+            (
+                r#"{"board_id":"board1","query":"draft","only_open_reviews":true}"#,
+                vec![
+                    "--board",
+                    "atlas",
+                    "--query",
+                    "draft",
+                    "--only-open-reviews",
+                ],
+                1,
+            ),
+            (
+                r#"{"canvas_id":"atlas","query":"Card Two","only_open_reviews":true}"#,
+                vec!["--query", "Card Two", "--only-open-reviews"],
+                0,
+            ),
+            (r#"{"only_open_reviews":false}"#, vec![], 2),
+        ] {
+            let outline = call(20, "board_outline", Json::parse(args).unwrap(), false);
+            assert_eq!(outline["card_count"].i64(), Some(cards));
+            let mut cli = vec!["outline"];
+            cli.extend(cli_args);
+            assert_eq!(outline, completed(fixture.cli(&cli)));
         }
         let note = atlas_core::export_single_card_obsidian(&store, "card1").unwrap();
         assert!(note.starts_with("---\nid: \"card1\"\n"));
@@ -1756,6 +1791,10 @@ fn mcp_stdio_round_trip_in_both_framings() {
         assert_eq!(malformed["error"]["code"].i64(), Some(-32700));
         send(
             r#"{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"create_board","arguments":{"title":"Invalid","template":"system-design","markdown":"Both sources"}}}"#,
+        );
+        assert_eq!(receive()["error"]["code"].i64(), Some(-32602));
+        send(
+            r#"{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"board_outline","arguments":{"only_open_reviews":"true"}}}"#,
         );
         assert_eq!(receive()["error"]["code"].i64(), Some(-32602));
         send(r#"{"jsonrpc":"2.0","id":16,"method":"ping"}"#);
@@ -2716,6 +2755,45 @@ fn phase7_batch_updates_are_atomic_and_rollback_restores_both_cards() {
 }
 
 #[test]
+fn reader_status_removal_preserves_other_tags_and_can_be_rolled_back() {
+    let f = Fixture::new();
+    let store = f.store();
+    let update = |fields: &str| {
+        store.batch_update_cards(&Json::parse(&format!(r#"[{{"id":"card1",{fields}}}]"#)).unwrap())
+    };
+    let risk = update(r#""status":"风险","layout_revision":1"#).unwrap();
+    let card = &risk["cards"].array()[0];
+    for invalid in [
+        r#""remove_status":"未定稿","layout_revision":1"#,
+        r#""remove_status":"核心","layout_revision":2"#,
+        r#""remove_status":"风险","status":"砍项","layout_revision":2"#,
+    ] {
+        assert!(update(invalid).is_err());
+    }
+    let cleared = update(r#""remove_status":"未定稿","layout_revision":2"#).unwrap();
+    let current = &cleared["cards"].array()[0];
+    assert_eq!(current["layout_revision"].i64(), Some(3));
+    assert_eq!(current["tags"].array(), &card["tags"].array()[1..]);
+    let no_change = update(r#""remove_status":"未定稿","layout_revision":3"#).unwrap();
+    assert_eq!(no_change["changed"].as_bool(), Some(false));
+    let clear_risk = update(r#""remove_status":"风险","layout_revision":3"#).unwrap();
+    assert_eq!(
+        clear_risk["cards"].array()[0]["tags"].array(),
+        &current["tags"].array()[..1]
+    );
+    for receipt in [&clear_risk, &cleared] {
+        completed(f.cli(&["batch", "rollback", "--batch", receipt["batch_id"].text()]));
+    }
+    let scene = store.scene(Some("atlas")).unwrap();
+    let restored = scene["cards"]
+        .array()
+        .iter()
+        .find(|row| row["id"] == card["id"])
+        .unwrap();
+    assert_eq!(restored["reader_state"], card["reader_state"]);
+}
+
+#[test]
 fn phase7_cli_sticker_round_trips_scene_marks_and_doctor() {
     let f = Fixture::new();
     let db = f.db();
@@ -3084,6 +3162,65 @@ fn outline_orders_direct_placements_and_aggregates_filtered_open_reviews_read_on
         "id":"card1", "title":"Card One · note_id_key", "status":"风险", "tags":["未定稿","核心","风险"], "open_review_count":2
     }"#).unwrap());
     assert_eq!(sections[4]["cards"].array()[0]["status"], Json::Null);
+
+    for (query, section_ids, card_ids, counts) in [
+        (
+            "",
+            vec!["region", "outline.loose."],
+            vec!["card1", "first"],
+            vec![3, 1],
+        ),
+        (
+            " ｆＩＥＬＤ ",
+            vec!["region", "outline.loose."],
+            vec!["card1", "first"],
+            vec![3, 1],
+        ),
+        ("记录", vec!["region"], vec!["card1"], vec![3]),
+        ("Card One", vec!["region"], vec!["card1"], vec![3]),
+        ("rIsK", vec!["region"], vec!["card1"], vec![3]),
+        ("未分组卡片", vec!["outline.loose."], vec!["first"], vec![1]),
+        ("河床", vec![], vec![], vec![]),
+    ] {
+        let result = completed(fixture.cli(&["outline", "--only-open-reviews", "--query", query]));
+        let sections = result["sections"].array();
+        assert_eq!(ids(sections), section_ids, "{query}");
+        assert_eq!(
+            sections
+                .iter()
+                .flat_map(|s| ids(s["cards"].array()))
+                .collect::<Vec<_>>(),
+            card_ids,
+            "{query}"
+        );
+        assert_eq!(
+            sections
+                .iter()
+                .map(|s| s["open_review_count"].i64().unwrap())
+                .collect::<Vec<_>>(),
+            counts,
+            "{query}"
+        );
+        assert_eq!(
+            result["region_count"].i64(),
+            Some(i64::from(section_ids.contains(&"region")))
+        );
+        assert_eq!(result["card_count"].i64(), Some(card_ids.len() as i64));
+        assert_eq!(result["open_review_count"].i64(), Some(counts.iter().sum()));
+    }
+    for query in ["", "Untitled"] {
+        let direct = completed(fixture.cli(&[
+            "outline",
+            "--board",
+            "second",
+            "--only-open-reviews",
+            "--query",
+            query,
+        ]));
+        assert_eq!(ids(direct["sections"].array()), ["other"]);
+        assert!(direct["sections"].array()[0]["cards"].array().is_empty());
+        assert_eq!(direct["open_review_count"].i64(), Some(1));
+    }
 
     for (query, regions, cards, reviews, matched_ids) in [
         ("记录", 1, 3, 3, vec!["upper", "left", "card1"]),

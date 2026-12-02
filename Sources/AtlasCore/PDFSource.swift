@@ -4,9 +4,11 @@ import PDFKit
 
 public enum AtlasStoreError: LocalizedError {
   case invalid(String)
+  case boardCardNotFound
   public var errorDescription: String? {
     switch self {
     case .invalid(let message): return message
+    case .boardCardNotFound: return CoreL10n.Errors.画布卡片不存在
     }
   }
 }

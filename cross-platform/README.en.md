@@ -30,6 +30,13 @@ cargo build --locked --offline -p atlas-cli
 
 Open `http://127.0.0.1:7788`. The workspace path points to a directory containing `workspace.sqlite`.
 
+## Capture and review on the board
+
+- Tap the **Quick Capture** floating button or press `N` / `Mod+Shift+N` to add a card. In Quick Capture or the card editor, type `[[` to autocomplete a WikiLink to a card or region on the current board. `Mod` is ⌘ on Mac and Ctrl on Windows. Press `?` for **Shortcuts & Gestures**.
+- Press `Shift+Mod+O` for **Board Outline** and filter by region or card title. When reviews are open, select **Open Reviews** to narrow the outline. On the canvas, the **Needs Review** spotlight dims other cards and shows the matching and total card counts.
+- Choose **Export → Offline HTML** to share a single file that supports Warm Parchment and Warm Night offline. Its `@media print` layout arranges cards and reviews on white pages for printing or saving as PDF. Studio bundles Excalifont and the Fira Code monospace font for offline use, both under SIL OFL-1.1.
+- Choose **Export → Export Obsidian Vault (.zip)** for linked notes and their attachments. For one card, open it and select **Copy as Obsidian Note**. The MCP tool and Tauri command `export_card_obsidian` return the same Markdown as `GET /api/cards/obsidian?id=PLACEMENT_ID`.
+
 ## Open a board on your phone
 
 1. Connect your computer and phone to the same Wi-Fi.
@@ -72,7 +79,9 @@ find src-tauri/gen/android/app/build/outputs/apk -name '*.apk'
 adb install -r /path/to/app-debug.apk
 ```
 
-For an x64 emulator, add the `x86_64-linux-android` Rust target and pass `x86_64` to the script. For a release build, set up signing and omit `--debug`. [Tauri Android signing](https://v2.tauri.app/distribute/sign/android/)
+The Android Release APK targets `arm64-v8a` devices. To build it, configure signing and run the `aarch64` command above without `--debug`. For an x64 emulator, add the `x86_64-linux-android` Rust target and pass `x86_64` to the script. [Tauri Android signing](https://v2.tauri.app/distribute/sign/android/)
+
+To continue editing with the Mac app, choose the same repository and branch under **Settings → GitHub cloud sync** in the native apps. When both copies have changed, the conflict summary shows local and cloud board counts side by side and lists titles unique to each copy. Choose which version to push or pull, or keep both.
 
 Open **Settings** in the app and import a macOS `.latlas` export or a ZIP containing `workspace.sqlite` and `assets/`. Android opens the imported copy in its app-private storage. **Export Workspace** saves a ZIP to move back to the desktop. The [LAN QR flow](#open-a-board-on-your-phone) opens the live desktop workspace in the phone browser.
 
@@ -149,7 +158,7 @@ The server uses UTF-8 JSON-RPC 2.0 over stdio. It supports newline-delimited JSO
 | Tool | Parameters and behavior |
 | --- | --- |
 | `get_workspace_info` | Returns workspace metadata, `canvases`, `board_index`, and review counts |
-| `board_outline` | Returns the active canvas outline as structured JSON. Pass `canvas_id` or a `board_id` on that canvas to select another canvas. Optional `query` matches titles and tags. |
+| `board_outline` | Returns the active canvas outline as structured JSON. Pass `canvas_id` or a `board_id` on that canvas to select another canvas. Combine `query` (title or tag) with `only_open_reviews` to show reviewed cards and regions with open marks. The CLI accepts `atlas-rs outline --workspace DIR [--board ID] [--query FILTER] [--only-open-reviews]`. |
 | `export_card_obsidian` | Returns the Obsidian Markdown note for a placement identified by `card_id`, including frontmatter, WikiLinks, and open review callouts. |
 | `search_workspace` | Searches cards, regions, open review marks, and text stickers by `query`, with optional `limit` |
 | `list_card_links` | Lists incoming and outgoing links for `card_id` |
@@ -173,6 +182,7 @@ Run with `atlas-rs` or `atlas.exe`. Pass `--workspace DIR` for every row except 
 | --- | --- |
 | `info` | Workspace metadata and counts |
 | `search` | `--query QUERY [--limit N]` |
+| `outline` | `--only-open-reviews` lists cards and regions with open reviews. Combine with `--query FILTER` or select a board with `--board ID`. |
 | `marks` | `[--unresolved] [--canvas ID]` |
 | `sticker add` | `--text TEXT --x X --y Y [--canvas ID]` |
 | `board templates` | Lists available templates |
@@ -191,6 +201,7 @@ Run with `atlas-rs` or `atlas.exe`. Pass `--workspace DIR` for every row except 
 | `widget install` | `--source FOLDER_OR_ZIP [--sha256 HEX]` |
 | `export` | `[--format markdown or html] [--output FILE] [--action-items-only]`. Defaults to Markdown and writes to stdout if no output is given |
 | `export-markdown` | `--output FILE [--action-items-only]` |
+| `export-obsidian` | `atlas-rs export-obsidian --workspace DIR --output notes.zip` writes a vault ZIP. Use a new directory name as the output to write the vault directly to a folder. |
 | `serve` | `[--host IP] [--port 7788] [--plugin-dir DIR] [--qr]` |
 | `help`, `--help`, `-h` | Shows the command summary |
 | `--version` | Prints the CLI version |

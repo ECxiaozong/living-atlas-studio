@@ -1,6 +1,6 @@
 //! JSON-RPC MCP over UTF-8 stdio. Reply in the same framing as the request.
 use atlas_core::{
-    Error, Result, board_diff::DiffQuery, board_outline::board_outline,
+    Error, Result, board_diff::DiffQuery, board_outline::board_outline_filtered,
     export_obsidian::export_single_card_obsidian, json::Json, plugins::Plugins,
     search::DEFAULT_LIMIT, sqlite::Connection, store::Store, templates::list_board_templates,
 };
@@ -15,8 +15,8 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 
 const TOOLS: &str = r#"[
     {"name":"get_workspace_info","description":"Read workspace metadata, canvas and board IDs, and review counts.","inputSchema":{"type":"object","properties":{}}},
-    {"name":"board_outline","description":"Read the active canvas outline, or select a canvas by its ID or a board it contains. Optionally filter by title or tag.","inputSchema":{"type":"object","properties":{
-        "board_id":{"type":"string","minLength":1},"canvas_id":{"type":"string","minLength":1},"query":{"type":"string"}
+    {"name":"board_outline","description":"Read the active canvas outline, or select a canvas by its ID or a board it contains. Optionally filter by title or tag and by open reviews.","inputSchema":{"type":"object","properties":{
+        "board_id":{"type":"string","minLength":1},"canvas_id":{"type":"string","minLength":1},"query":{"type":"string"},"only_open_reviews":{"type":"boolean","default":false}
     },"not":{"required":["board_id","canvas_id"]}}},
     {"name":"export_card_obsidian","description":"Read a card placement as inline Obsidian Markdown with frontmatter, WikiLinks and open review callouts.","inputSchema":{"type":"object","properties":{
         "card_id":{"type":"string","minLength":1}
@@ -370,6 +370,7 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
         "get_workspace_info" => store.info(),
         "board_outline" => {
             let query = args["query"].as_str();
+            let only_open_reviews = args["only_open_reviews"].as_bool().unwrap_or(false);
             if let Some(id) = args["board_id"].as_str() {
                 let boards = store.board_index()?;
                 let mut canvases = boards
@@ -382,9 +383,9 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
                         "Board spans multiple canvases. Specify canvas_id.".into(),
                     ));
                 }
-                board_outline(store, Some(canvas), query)
+                board_outline_filtered(store, Some(canvas), query, only_open_reviews)
             } else {
-                board_outline(store, args["canvas_id"].as_str(), query)
+                board_outline_filtered(store, args["canvas_id"].as_str(), query, only_open_reviews)
             }
         }
         "export_card_obsidian" => {

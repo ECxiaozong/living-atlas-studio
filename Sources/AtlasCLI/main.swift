@@ -27,7 +27,7 @@ do {
     let info: [String: [String]] = [
       "commands": [
         "mcp", "workspace list", "canvas list", "canvas create", "read", "search", "content create", "proposal submit", "batch diff",
-        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "board export-obsidian", "board outline", "canvas snapshot", "board list", "board doctor", "board templates", "board submit", "board create", "board sync", "board diff", "board marks", "board mark-resolve", "board link list", "board link add", "board link remove", "widget open", "widget spec", "widget doctor", "widget install",
+        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "board export-obsidian", "board export-card-obsidian", "board outline", "canvas snapshot", "board list", "board doctor", "board templates", "board submit", "board create", "board sync", "board diff", "board marks", "board mark-resolve", "board link list", "board link add", "board link remove", "widget open", "widget spec", "widget doctor", "widget install",
       ],
       "options": [
         "--workspace ID", "--request-id ID", "--id ID", "--version ID", "--query WORDS",
@@ -37,7 +37,7 @@ do {
       ],
       "board_usage": [
         "board list [--id BOARD_ID]",
-        "board outline [--workspace <path>] [--query <filter>]",
+        "board outline [--workspace <path>] [--query <filter>] [--only-open-reviews]",
         "board doctor [--board BOARD_ID]",
         "board templates",
         "canvas create --title TITLE [--focus]",
@@ -49,6 +49,7 @@ do {
         "board move --board BOARD_ID --key REGION_KEY_OR_ID --x X --y Y",
         "board delete-region --board BOARD_ID --key REGION_KEY_OR_ID [--workspace ID] [--canvas ID] [--force]",
         "board export [--canvas ID] --format atlas|pdf|html|markdown --output PATH",
+        "board export-card-obsidian [--workspace <path>] --id <card-id> [--no-reviews]",
         "board export-obsidian [--workspace <path>] --output <directory> [--scope workspace|current] [--no-cards] [--no-reviews]",
         "canvas snapshot [--canvas ID] --output FILE.png [--region QUERY | --card QUERY] [--width PX]",
         "board marks [--canvas ID] [--board BOARD_ID] [--unresolved] [--kind question|risk|todo|approved] [--offset N] [--limit N]",
@@ -166,20 +167,25 @@ do {
   var params: [String: AgentValue] = [:]
   let boardWrite = ["board.create", "board.sync"].contains(method)
   let switches: [String: Set<String>] = [
+    AgentBoardOutline.method: ["--only-open-reviews"],
+    AgentObsidianCardExport.method: ["--no-reviews"],
     AgentObsidianExport.method: ["--no-cards", "--no-reviews"],
     "canvas.create": ["--focus"], "board.sync": ["--apply", "--focus", "--prune-protected"], "board.delete-region": ["--force"],
     "board.create": ["--apply", "--focus", "--into-current", "--new-canvas"], "board.marks": ["--unresolved"],
     "board.link.add": ["--apply"], "board.link.remove": ["--apply"]
   ]
-  let acceptsWorkspacePath = [AgentBoardOutline.method, AgentObsidianExport.method].contains(method)
+  let acceptsWorkspacePath = [AgentBoardOutline.method, AgentObsidianExport.method, AgentObsidianCardExport.method].contains(method)
   while !args.isEmpty {
     let flag = args.removeFirst()
-    if method == AgentBoardOutline.method, !["--query", "--workspace", "--request-id"].contains(flag) {
-      throw AgentFault.invalid
-    }
     if switches[method]?.contains(flag) == true {
       params[String(flag.dropFirst(2))] = .bool(true)
       continue
+    }
+    if method == AgentBoardOutline.method, !["--query", "--workspace", "--request-id"].contains(flag) {
+      throw AgentFault.invalid
+    }
+    if method == AgentObsidianCardExport.method, !["--id", "--workspace", "--request-id"].contains(flag) {
+      throw AgentFault.invalid
     }
     if method == "board.create", flag == "--template", args.first?.hasPrefix("--") != false {
       _ = try BoardTemplateCatalog.require(id: nil)
@@ -253,6 +259,7 @@ do {
   }
   if method == AgentBoardOutline.method { _ = try AgentBoardOutline(params: params) }
   if method == AgentWidgetOpen.method { _ = try AgentWidgetOpen(params: params) }
+  if method == AgentObsidianCardExport.method { _ = try AgentObsidianCardExport(params: params) }
   if method == AgentObsidianExport.method { _ = try AgentObsidianExport(params: params) }
   if method == AgentCanvasSnapshot.method { _ = try AgentCanvasSnapshot(params: params) }
   let paths =

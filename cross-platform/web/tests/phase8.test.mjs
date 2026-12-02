@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Element as TestElement, makeDocument } from './editor-dom.mjs';
 
 globalThis.window = {};
 globalThis.location = { protocol: 'http:' };
@@ -8,19 +9,10 @@ Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Studio tes
 const { createLanShare, lanShareWords } = await import('../lan-share.js');
 const { createPalette, paletteEntries, paletteWords } = await import('../palette.js');
 
-class Element {
-  children = [];
-  attributes = new Map();
+class Element extends TestElement {
   listeners = new Map();
   open = false;
-  value = '';
-  textContent = '';
 
-  constructor(tag) { this.tag = tag; }
-  append(...children) { this.children.push(...children); }
-  replaceChildren(...children) { this.children = children; }
-  setAttribute(name, value) { this.attributes.set(name, value); }
-  removeAttribute(name) { this.attributes.delete(name); }
   addEventListener(name, handler) { this.listeners.set(name, handler); }
   fire(name, options = {}) {
     return this.listeners.get(name)?.({
@@ -45,8 +37,7 @@ const share = {
 };
 
 function setup(text, options = {}) {
-  globalThis.document = new Element('document');
-  document.createElement = tag => new Element(tag);
+  globalThis.document = makeDocument(Element);
   Object.defineProperty(globalThis, 'navigator', { value: options.navigator ?? {}, configurable: true });
   const dialog = new Element('dialog');
   const open = createLanShare({
@@ -148,7 +139,9 @@ for (const [lang, query, modifier] of [['zh', '扫码', 'metaKey'], ['en', 'phon
     const [input] = paletteDialog.all('input');
     input.value = query;
     input.fire('input');
-    assert.equal(paletteDialog.all('strong')[0].textContent, text.title);
+    const [title] = paletteDialog.all('strong');
+    assert.equal(title.textContent, text.title);
+    assert.deepEqual(title.all('mark').map(mark => [mark.className, mark.textContent.toLowerCase()]), [['search-hit', query]]);
     await document.fire('keydown', { key: 'Enter', target: input });
     assert.equal(palette.isOpen, false);
     assert.equal(dialog.open, true);

@@ -5,6 +5,30 @@ export function element(tag, className, text) {
   return node;
 }
 
+export function highlightQueryText(text, query) {
+  const terms = [...new Set(query.match(/\S+/gu) ?? [])]
+    .filter(term => term.length <= text.length)
+    .sort((a, b) => b.length - a.length);
+  if (!terms.length) return document.createTextNode(text);
+
+  // Only literal alternatives enter the pattern. Match the original string to keep Unicode offsets intact.
+  const literals = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const pattern = new RegExp(literals.join('|'), 'giu');
+  let match = pattern.exec(text);
+  if (!match) return document.createTextNode(text);
+
+  const fragment = document.createDocumentFragment();
+  let end = 0;
+  do {
+    if (end < match.index) fragment.append(text.slice(end, match.index));
+    fragment.append(element('mark', 'search-hit', match[0]));
+    end = pattern.lastIndex;
+    match = pattern.exec(text);
+  } while (match);
+  if (end < text.length) fragment.append(text.slice(end));
+  return fragment;
+}
+
 export function field(label, input) {
   const wrapper = element('label', '', label);
   wrapper.append(input);

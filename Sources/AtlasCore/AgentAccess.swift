@@ -161,7 +161,7 @@ public final class AtlasAgentService: @unchecked Sendable {
       throw AgentFault("PROTOCOL_UNSUPPORTED", CoreL10n.Errors.本机接口支持版本1)
     }
     guard let store, let current,
-      req.workspace == store.workspaceID || ([AgentObsidianExport.method, AgentBoardOutline.method].contains(req.method)
+      req.workspace == store.workspaceID || ([AgentObsidianExport.method, AgentObsidianCardExport.method, AgentBoardOutline.method].contains(req.method)
         && req.workspace == store.directory.resolvingSymlinksInPath().standardizedFileURL.path),
       current.workspace == store.workspaceID,
       FileManager.default.fileExists(atPath: store.directory.path),

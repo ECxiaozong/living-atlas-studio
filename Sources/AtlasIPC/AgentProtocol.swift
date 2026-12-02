@@ -153,11 +153,28 @@ public struct AgentWidgetOpen: Sendable {
 public struct AgentBoardOutline: Sendable {
   public static let method = "board.outline"
   public let query: String
+  public let onlyOpenReviews: Bool
 
   public init(params: [String: AgentValue]) throws {
-    guard Set(params.keys).isSubset(of: ["query"]),
+    guard Set(params.keys).isSubset(of: ["query", "only-open-reviews"]),
+      case .bool(let onlyOpenReviews) = params["only-open-reviews"] ?? .bool(false),
       let query = (params["query"] ?? .string("")).text else { throw AgentFault.invalid }
     self.query = query
+    self.onlyOpenReviews = onlyOpenReviews
+  }
+}
+
+public struct AgentObsidianCardExport: Sendable {
+  public static let method = "board.export-card-obsidian"
+  public let id: String
+  public let includeReviews: Bool
+
+  public init(params: [String: AgentValue]) throws {
+    guard Set(params.keys).isSubset(of: ["id", "no-reviews"]),
+      let id = params["id"]?.text, !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+      case .bool(let noReviews) = params["no-reviews"] ?? .bool(false) else { throw AgentFault.invalid }
+    self.id = id
+    includeReviews = !noReviews
   }
 }
 

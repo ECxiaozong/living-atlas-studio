@@ -2,7 +2,14 @@
 
 [English](README.en.md)
 
-## 近期更新（Wave 8–9）
+## 近期更新（Wave 10–11）
+
+- **搜索高亮。** Mac 命令面板（`⌘K`）在结果标题和副标题中用淡黄铜色标出搜索词。画板大纲（`⇧⌘O`）也会在区域和卡片标题中标出匹配文字。
+- **单卡 Obsidian 笔记。** Mac 上运行 `atlas board export-card-obsidian --id <card-id>` 可获取一张卡片的 Markdown。跨平台客户端的 MCP stdio 工具 `export_card_obsidian` 接受 `card_id`。
+- **待审阅大纲。** 为 Mac 的 `atlas board outline` 或跨平台的 `atlas-rs outline` 加上 `--only-open-reviews`，可查看仍有待审阅标记的卡片和区域。跨平台 MCP stdio 工具 `board_outline` 的对应参数为 `"only_open_reviews": true`。
+- **离线 HTML 分享。** Mac 和跨平台客户端导出的画板都支持暖夜深色阅读。打印或另存为 PDF 时，浏览器通过 `@media print` 切换为适合纸面的版式。
+
+## 此前更新（Wave 8–9）
 
 - **快捷键与手势。** 在 Mac 上按 `⌘/`，在跨平台客户端（含 Android）按 `?`，即可打开快捷键与手势速查表。
 - **画板大纲。** Mac 大纲显示分组、卡片和待审阅标记的总数。有待处理标记时，选择搜索框旁的「有待审阅」，可按分组名、卡片标题或标签进一步筛选。直接标在分组上的审阅也会保留。

@@ -1,4 +1,4 @@
-import { element } from './dom.js';
+import { element, highlightQueryText } from './dom.js';
 import { sidebarPlugins } from './workbench.js';
 
 export const paletteWords = {
@@ -42,7 +42,7 @@ export function highlighted(text, ranges = []) {
   const chars = Array.from(text);
   let previous = 0;
   for (const [start, end] of ranges) {
-    line.append(chars.slice(previous, start).join(''), element('mark', '', chars.slice(start, end).join('')));
+    line.append(chars.slice(previous, start).join(''), element('mark', 'search-hit', chars.slice(start, end).join('')));
     previous = end;
   }
   line.append(chars.slice(previous).join(''));
@@ -143,8 +143,16 @@ export function createPalette({ dialog, text, labels, entries, request, actions,
       row.id = 'palette-option-' + i;
       row.tabIndex = -1;
       row.setAttribute('role', 'option');
-      row.append(element('strong', '', entry.title), element('small', '', entry.label));
-      if (entry.hit?.snippet) row.append(highlighted(entry.hit.snippet, entry.hit.highlights));
+      const title = element('strong');
+      title.append(highlightQueryText(entry.title, input.value));
+      const label = element('small');
+      label.append(highlightQueryText(entry.label ?? '', input.value));
+      row.append(title, label);
+      if (entry.hit?.snippet) {
+        const snippet = element('span', 'search-snippet');
+        snippet.append(highlightQueryText(entry.hit.snippet, input.value));
+        row.append(snippet);
+      }
       row.addEventListener('click', () => execute(entry));
       return row;
     });

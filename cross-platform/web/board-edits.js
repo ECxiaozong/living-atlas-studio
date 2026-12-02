@@ -1,4 +1,68 @@
 import { widthOf } from './canvas.js';
+import { element } from './dom.js';
+import { lifecycle, statuses, tagLabel, words } from './logic.js';
+
+export const editableStatuses = [statuses[0], { name: '风险', color: 'terracotta' }, ...statuses.slice(1)];
+
+function activeStatus(card, name) {
+  return card.tags.find(tag => tag.name === name ||
+    (Object.hasOwn(lifecycle, name) && lifecycle[tag.name] === lifecycle[name]));
+}
+
+export function readerStatusAction(card, name) {
+  const active = activeStatus(card, name);
+  return active ? { remove_status: active.name } : { status: name };
+}
+
+export function renderReaderStatusStrip({ locale, getCard, isPending, save, reload }) {
+  const copy = words[locale];
+  const root = element('div', 'reader-status-strip');
+  root.setAttribute('role', 'group');
+  root.setAttribute('aria-label', copy.status);
+  const message = element('span', 'reader-status-message');
+  message.setAttribute('role', 'status');
+  let timer;
+  let saving = false;
+  const chips = editableStatuses.map(tag => {
+    const key = lifecycle[tag.name] ?? 'risk';
+    const chip = element('button', 'status-chip ' + key);
+    chip.type = 'button';
+    const dot = element('span', 'status-dot');
+    dot.setAttribute('aria-hidden', 'true');
+    chip.append(dot, tagLabel(tag, locale));
+    chip.addEventListener('click', async () => {
+      const card = getCard();
+      if (!card || saving || isPending(card.id)) return;
+      saving = true;
+      clearTimeout(timer);
+      message.textContent = '';
+      refresh();
+      try {
+        await save(card, readerStatusAction(card, tag.name));
+      } catch (error) {
+        const conflict = error?.status === 409;
+        message.textContent = conflict ? copy.readerStatusConflict : copy.saveError;
+        timer = setTimeout(() => { message.textContent = ''; }, 4200);
+        if (conflict) await reload();
+      } finally {
+        saving = false;
+        refresh();
+      }
+    });
+    return chip;
+  });
+  function refresh() {
+    const card = getCard();
+    const disabled = !card || saving || isPending(card.id);
+    chips.forEach((chip, index) => {
+      chip.setAttribute('aria-pressed', String(Boolean(card && activeStatus(card, editableStatuses[index].name))));
+      chip.setAttribute('aria-disabled', String(disabled));
+    });
+  }
+  root.append(...chips, message);
+  refresh();
+  return { root, refresh };
+}
 
 export function toggleCardSelection(selection, id) {
   const next = new Set(selection);
@@ -9,6 +73,7 @@ export function toggleCardSelection(selection, id) {
 export function cardBatchUpdates(cards, action) {
   const update = (card, fields) => ({ id: card.id, layout_revision: card.layout_revision, ...fields });
   if (action.status) return cards.map(card => update(card, { status: action.status }));
+  if (action.remove_status) return cards.map(card => update(card, { remove_status: action.remove_status }));
   if (cards.length < 2) return [];
   if (action.layout === 'left' || action.layout === 'top') {
     const axis = action.layout === 'left' ? 'x' : 'y';

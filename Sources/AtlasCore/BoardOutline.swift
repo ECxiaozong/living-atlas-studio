@@ -72,7 +72,7 @@ public struct BoardOutline: Equatable, Sendable {
     let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !term.isEmpty || onlyWithOpenReviews else { return self }
     func matches(_ value: String) -> Bool {
-      value.range(of: term, options: [.caseInsensitive, .widthInsensitive]) != nil
+      value.range(of: term, options: AtlasQueryHighlight.matchOptions) != nil
     }
     return Self(sections: sections.compactMap { section in
       let sectionMatches = term.isEmpty || matches(section.title)

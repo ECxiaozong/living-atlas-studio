@@ -188,12 +188,12 @@ struct CanvasCommandPalette: View {
                         in: RoundedRectangle(cornerRadius: 5.5, style: .continuous)
                       )
                     VStack(alignment: .leading, spacing: 1.5) {
-                      Text(item.title)
+                      Text(item.title, highlighting: query)
                         .font(AtlasTypeface.reading.font(14).weight(active ? .medium : .regular))
                         .foregroundStyle(AtlasPalette.ink)
                         .lineLimit(1)
                       if let subtitle = item.subtitle, !subtitle.isEmpty {
-                        Text(subtitle)
+                        Text(subtitle, highlighting: query)
                           .font(.system(size: 11.5))
                           .foregroundStyle(AtlasPalette.umber.opacity(0.82))
                           .lineLimit(1)

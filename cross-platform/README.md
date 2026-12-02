@@ -22,7 +22,9 @@ cargo run --locked --offline -p atlas-cli -- serve --workspace "/path/to/workspa
 
 `info` 输出画板、分组、卡片、未解决批注和文字贴纸计数。`marks` 输出 `marks`、`total`、`sketch_annotations` 和 `next_offset`。可用 `--canvas ID` 指定画板。Markdown 按画板和分组保留正文、表格、插件块、草稿、附件引用、批注和贴纸坐标，并明确标记 `[砍项]`。迁移附件二进制时携带图谱目录或图谱 ZIP。
 
-「导出 → 离线 HTML」生成当前画板的单文件快照，含正文、完整表格、评审批注和文字贴纸。浏览器可离线切换暖羊皮纸和暖夜深色、按状态聚焦，以及从批注跳回画板。Web 使用 `GET /api/export?format=html&canvas=ID`，CLI 默认导出图谱当前画板。
+「导出 → 离线 HTML」生成当前画板的单文件快照，含正文、完整表格、评审批注和文字贴纸。浏览器可离线切换暖羊皮纸和暖夜深色、按状态聚焦，以及从批注跳回画板。打印或存为 PDF 时，`@media print` 将卡片和批注排成白底分页文稿。Web 使用 `GET /api/export?format=html&canvas=ID`，CLI 默认导出图谱当前画板。
+
+「导出 → 导出 Obsidian 知识库 (.zip)」将各画板的笔记、WikiLink 和引用的附件打包。CLI 可用 `atlas-rs export-obsidian --workspace DIR --output notes.zip`，将输出改为新目录名即可直接生成知识库目录。只需一张卡片时，打开卡片并选择「复制为 Obsidian 笔记」。同一份 Markdown 可通过 MCP 工具或 Tauri 命令 `export_card_obsidian` 获取，HTTP 使用 `GET /api/cards/obsidian?id=PLACEMENT_ID`。
 
 「导出 → 会议行动清单」保留待定、风险、砍项、有未解决批注或关联手绘贴纸的卡片，以及相关分组、未解决批注和文字贴纸。Web 路由为 `GET /api/export?action_items_only=1`。CLI 的 `export` 省略 `--output` 时输出到 stdout，原有的 `export-markdown --output` 仍可使用。
 
@@ -64,7 +66,7 @@ atlas-rs export --workspace DIR --format html --output review.html
 
 `--markdown -` 从标准输入读取 UTF-8。省略 `--apply` 会预览变更。用 `##` 划分大区，用 `###` 或列表建立卡片。在大区或卡片标题末尾加 `<!-- atlas:key=review -->`，改名后仍能匹配同一条目。建板结果的 `board_id` 用于同步，`batch_id` 用于回滚。同步保留受保护卡片的坐标和正文。`--prune-protected` 清理源文已删除的内容，保留未解决批注、人工卡片和仍在使用的连线所依赖的条目。
 
-顶部「外观」可选暖羊皮纸、暖夜深色或跟随系统。首次打开使用暖羊皮纸。已加载的插件会收到新的 `hostTheme`。
+顶部「外观」可选暖羊皮纸、暖夜深色或跟随系统。首次打开使用暖羊皮纸。Studio 随包提供 Excalifont 和等宽字体 Fira Code，离线可用，两者均采用 SIL OFL-1.1 许可。已加载的插件会收到新的 `hostTheme`。
 
 用卡片标题旁的手柄拖动卡片。聚焦手柄后可用方向键微调，按住 Shift 每次移动 10 个画板单位。「新建便利贴」把新卡片放在视口中心。移动与创建将内容、坐标及变更历史写入图谱。手机支持单指平移和双指缩放。
 
@@ -90,6 +92,10 @@ atlas-rs board doctor --workspace DIR --board CANVAS_ID
 ### 搜索与语义连线
 
 在顶部打开「搜索」，或按 `⌘K` / `Ctrl+K`。面板可以切换画板和已启用的插件工作台，也可定位卡片、大区、评审批注与手绘文字贴纸。用上下方向键选择，Enter 打开，Esc 关闭。新建便利贴、从模板新建画板、巡演、评审、历史、噗噗和切换外观也可从面板进入。
+
+点击「速记卡片」悬浮按钮，或按 `N` / `Mod+Shift+N`。速记和卡片编辑器中输入 `[[`，即可按标题补全当前画板的卡片或区域链接。`Mod` 在 Mac 上是 ⌘，在 Windows 上是 Ctrl。按 `?` 查看「快捷键与手势」。
+
+按 `Shift+Mod+O` 打开「画板大纲」，按区域或卡片标题筛选。有未解决批注时，可开启「有待审阅」，CLI 对应 `atlas-rs outline --workspace DIR --only-open-reviews`。在画布上开启「有待审阅」聚焦筛选，会淡化其余卡片，并显示匹配数和卡片总数。
 
 打开卡片后可查看出向连线和入向反链。选择连线中的卡片可跨画板定位。「添加连线」可以搜索另一张卡片，再选连线类型和填写说明。移除连线会留下一条可回滚的变更记录。
 
@@ -220,7 +226,9 @@ find src-tauri/gen/android/app/build/outputs/apk -name '*.apk'
 adb install -r /path/to/app-debug.apk
 ```
 
-真机通常使用 `aarch64`，x64 模拟器使用 `x86_64`。脚本在首次构建时运行 `cargo tauri android init`，把 Kotlin 文件选择器桥接装入生成工程，并针对所选 ABI 编译 SQLite。发布包按 [Tauri Android 签名指南](https://v2.tauri.app/distribute/sign/android/) 配置签名后省去 `--debug`。
+Android 实机的 Release APK 面向 `arm64-v8a`。配置签名后，用上例的 `aarch64` 目标构建并省去 `--debug`。x64 模拟器使用 `x86_64`。脚本在首次构建时运行 `cargo tauri android init`，装入 Kotlin 文件选择器桥接，并针对所选 ABI 编译 SQLite。[Tauri Android 签名指南](https://v2.tauri.app/distribute/sign/android/)
+
+要与 Mac 继续编辑同一图谱，在原生应用的「设置 → GitHub 云同步」中选择相同的仓库和分支。两端都有修改时，冲突摘要会并排列出本机与云端的画板数量和各自独有的标题，供你选择推送本机版本、采用云端版本或保留两份。
 
 在「设置」用系统文件选择器导入 macOS 导出的 `.latlas` 或包含 `workspace.sqlite` 与 `assets/` 的 ZIP。Android 在应用私有目录打开解包后的 SQLite。用「导出图谱」把修改后的目录保存为 ZIP，解压后可在桌面继续使用。这个流程适用于手动往返。若需在 Android 浏览器操作桌面当前打开的同一份数据库，可使用 CLI 局域网预览。
 

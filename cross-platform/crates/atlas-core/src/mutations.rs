@@ -392,7 +392,7 @@ impl Store {
             let revision = card["layout_revision"].i64().unwrap_or(0);
             let raw = card["reader_state_json"].text();
             let mut state = Json::parse(raw)?;
-            let changed = update_status(&mut state, &tag)?;
+            let changed = update_status(&mut state, &tag, false)?;
             let tags = state["tags"].array().to_vec();
             if !changed { return Ok(tag_result(id, tags, revision)); }
             check_revision(id, revision, expected)?;
@@ -463,15 +463,22 @@ impl Store {
                     }
                 }
                 let status = fields.get("status");
-                if status.is_none() && !fields.contains_key("x") && !fields.contains_key("y") {
+                let remove = fields.get("remove_status");
+                if status.is_some() && remove.is_some() {
+                    return Err(Error::Invalid("Choose one status change per card".into()));
+                }
+                if status.or(remove).is_none()
+                    && !fields.contains_key("x")
+                    && !fields.contains_key("y")
+                {
                     return Err(Error::Invalid(
                         "A card update needs a status or coordinates".into(),
                     ));
                 }
                 let original = Json::parse(card["reader_state_json"].text())?;
                 let mut state = original.clone();
-                if let Some(status) = status {
-                    update_status(&mut state, &status_tag(status.text())?)?;
+                if let Some(name) = status.or(remove) {
+                    update_status(&mut state, &status_tag(name.text())?, remove.is_some())?;
                 }
                 if !patch.fields_mut()?.is_empty() {
                     pin_layout(&mut state)?;
@@ -715,10 +722,14 @@ fn status_tag(status: &str) -> Result<Json> {
     ]))
 }
 
-fn update_status(state: &mut Json, tag: &Json) -> Result<bool> {
+fn update_status(state: &mut Json, tag: &Json, remove: bool) -> Result<bool> {
     let original = state["tags"].array();
     let mut tags = normalize_tags(original);
-    apply_tag(&mut tags, tag.clone());
+    if remove {
+        tags.retain(|item| item["name"] != tag["name"]);
+    } else {
+        apply_tag(&mut tags, tag.clone());
+    }
     if tags == original {
         return Ok(false);
     }
