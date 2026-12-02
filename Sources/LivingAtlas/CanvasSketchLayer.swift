@@ -152,6 +152,11 @@ struct CanvasSketchStaticLayer: View, Equatable {
 /// Isolated controller for live in-flight stroke drawing and ephemeral 2.5s laser pointer trails.
 /// Mutating this never re-evaluates `MapOverview`'s card/region scene tree.
 @MainActor final class CanvasSketchController: ObservableObject {
+  struct HoverCursor: Equatable {
+    let worldPoint: CGPoint
+    let screenPoint: CGPoint
+    let tool: CanvasSketchTool
+  }
   struct LaserSample {
     let point: CGPoint // world coordinates
     let timestamp: TimeInterval
@@ -162,7 +167,8 @@ struct CanvasSketchStaticLayer: View, Equatable {
   @Published var draft: CanvasSketchElement?
   var editingOriginal: CanvasSketchElement?
   @Published var activeStroke: CanvasSketchElement?
-  @Published var eraserCursor: CGPoint?
+  @Published var hoverCursor: HoverCursor?
+  var contactTool: CanvasSketchTool?
   @Published private(set) var laserTrail: [LaserSample] = []
   @Published private(set) var laserClock: TimeInterval = 0
 
@@ -176,12 +182,13 @@ struct CanvasSketchStaticLayer: View, Equatable {
     ink: CanvasEdgeStyle.Ink,
     fill: CanvasSketchElement.FillStyle,
     width: Double,
+    pressure: Double? = nil,
     onEraseProbe: (CGPoint) -> String?
   ) {
     switch tool {
     case .pen, .rectangle, .ellipse, .arrow:
       guard let kind = tool.sketchKind else { return }
-      let pt = CanvasSketchPoint(worldPoint)
+      let pt = CanvasSketchPoint(worldPoint, p: tool == .pen ? pressure : nil)
       activeStroke = CanvasSketchElement(
         kind: kind,
         points: [pt, pt],
@@ -191,7 +198,6 @@ struct CanvasSketchStaticLayer: View, Equatable {
       )
     case .eraser:
       erasedDuringDrag.removeAll()
-      eraserCursor = worldPoint
       if let hit = onEraseProbe(worldPoint) { erasedDuringDrag.insert(hit) }
     case .laser:
       appendLaser(worldPoint: worldPoint)
@@ -200,17 +206,20 @@ struct CanvasSketchStaticLayer: View, Equatable {
     }
   }
 
-  func updateStroke(
+  func dragStroke(
     tool: CanvasSketchTool,
     shift: Bool,
     worldPoint: CGPoint,
+    pressure: Double?,
+    zoom: CGFloat,
     onEraseProbe: (CGPoint) -> String?
   ) {
     switch tool {
     case .pen:
       guard var stroke = activeStroke else { return }
-      if let last = stroke.points.last, hypot(worldPoint.x - last.x, worldPoint.y - last.y) < 1.8 { return }
-      stroke.points.append(CanvasSketchPoint(worldPoint))
+      let minStep = pressure == nil ? 1.8 : Self.stylusStep(at: zoom)
+      if let last = stroke.points.last, hypot(worldPoint.x - last.x, worldPoint.y - last.y) < minStep { return }
+      stroke.points.append(CanvasSketchPoint(worldPoint, p: pressure))
       stroke.revision += 1
       activeStroke = stroke
     case .rectangle, .ellipse, .arrow:
@@ -220,7 +229,6 @@ struct CanvasSketchStaticLayer: View, Equatable {
       stroke.revision += 1
       activeStroke = stroke
     case .eraser:
-      eraserCursor = worldPoint
       if let hit = onEraseProbe(worldPoint) { erasedDuringDrag.insert(hit) }
     case .laser:
       appendLaser(worldPoint: worldPoint)
@@ -231,6 +239,7 @@ struct CanvasSketchStaticLayer: View, Equatable {
 
   func endStroke(
     tool: CanvasSketchTool,
+    zoom: CGFloat,
     onCommit: (CanvasSketchElement) -> Void,
     onCommitErased: (Set<String>) -> Void
   ) {
@@ -238,7 +247,8 @@ struct CanvasSketchStaticLayer: View, Equatable {
     case .pen, .rectangle, .ellipse, .arrow:
       if var stroke = activeStroke {
         if stroke.kind == .freehand {
-          stroke.points = CanvasSketchGeometry.simplifyFreehand(stroke.points)
+          let step = stroke.points.contains { $0.p != nil } ? Self.stylusStep(at: zoom) : 2.6
+          stroke.points = CanvasSketchGeometry.simplifyFreehand(stroke.points, minStep: step)
         }
         activeStroke = nil
         if stroke.isValid {
@@ -246,7 +256,6 @@ struct CanvasSketchStaticLayer: View, Equatable {
         }
       }
     case .eraser:
-      eraserCursor = nil
       let removed = erasedDuringDrag
       erasedDuringDrag.removeAll()
       if !removed.isEmpty { onCommitErased(removed) }
@@ -255,13 +264,18 @@ struct CanvasSketchStaticLayer: View, Equatable {
     }
   }
 
+  private static func stylusStep(at zoom: CGFloat) -> Double {
+    max(1.2, 2.0 / zoom)
+  }
+
   func cancelActive() {
+    contactTool = nil
     gesture = nil
     draft = nil
     editingOriginal = nil
     selection.reset()
     activeStroke = nil
-    eraserCursor = nil
+    hoverCursor = nil
     erasedDuringDrag.removeAll()
   }
 
@@ -318,6 +332,7 @@ struct CanvasSketchLiveOverlay: View {
   let sketches: [CanvasSketchElement]
   let onReplace: (CanvasSketchElement, CanvasSketchElement) -> Void
   let holdingSpace: Bool
+  let allowsStylusEraser: Bool
   let flight: CanvasGestureCamera
   let base: MapCamera
   private var pose: MapCamera { flight.target ?? base }
@@ -332,7 +347,7 @@ struct CanvasSketchLiveOverlay: View {
 
   var body: some View {
     ZStack(alignment: .topLeading) {
-      if controller.activeStroke != nil || !controller.laserTrail.isEmpty || controller.eraserCursor != nil {
+      if controller.activeStroke != nil || !controller.laserTrail.isEmpty || controller.hoverCursor != nil {
         Canvas { context, _ in
           // Active in-flight stroke in world space
           if let active = controller.activeStroke {
@@ -342,12 +357,17 @@ struct CanvasSketchLiveOverlay: View {
             CanvasSketchPathCache.draw(active, in: &worldCtx, cached: false)
           }
 
-          // Subtle eraser ring cursor
-          if let cursor = controller.eraserCursor {
-            let screen = CGPoint(x: cursor.x * cameraZoom + cameraOrigin.x, y: cursor.y * cameraZoom + cameraOrigin.y)
-            let ring = Path(ellipseIn: CGRect(x: screen.x - 11, y: screen.y - 11, width: 22, height: 22))
-            context.fill(ring, with: .color(AtlasPalette.terracotta.opacity(0.10)))
-            context.stroke(ring, with: .color(AtlasPalette.terracotta.opacity(0.72)), style: StrokeStyle(lineWidth: 1.2, dash: [3, 2]))
+          if !holdingSpace, let cursor = controller.hoverCursor {
+            let screen = cursor.screenPoint
+            let erasing = cursor.tool == .eraser
+            let diameter = erasing ? 22 : style.width * cameraZoom
+            let ring = Path(ellipseIn: CGRect(x: screen.x - diameter / 2, y: screen.y - diameter / 2,
+              width: diameter, height: diameter))
+            let color = erasing ? AtlasPalette.terracotta : style.ink.color
+            context.fill(ring, with: .color(color.opacity(erasing ? 0.10 : 0.42)))
+            let outline = erasing ? color : AtlasPalette.ink
+            context.stroke(ring, with: .color(outline.opacity(0.76)),
+              style: StrokeStyle(lineWidth: erasing ? 1.2 : 0.7, dash: erasing ? [3, 2] : []))
           }
 
           // Ephemeral 2.5s glowing vermilion laser pointer trail (continuous tapered ribbon, zero segment joints)
@@ -400,15 +420,25 @@ struct CanvasSketchLiveOverlay: View {
         .accessibilityHidden(true)
       }
 
-      if !holdingSpace {
-        CanvasSketchEditor(controller: controller, selection: controller.selection, tool: tool, style: style,
-          sketches: sketches, cameraOrigin: cameraOrigin, cameraZoom: cameraZoom, worldPoint: onWorldPoint,
-          erase: onEraseProbe, append: onCommit, replace: onReplace, commitErased: onCommitErased,
-          passScroll: passScroll, passMagnify: passMagnify)
-      }
+      CanvasSketchEditor(controller: controller, selection: controller.selection, tool: tool, style: style,
+        holdingSpace: holdingSpace, allowsStylusEraser: allowsStylusEraser,
+        sketches: sketches, cameraOrigin: cameraOrigin, cameraZoom: cameraZoom, worldPoint: onWorldPoint,
+        erase: onEraseProbe, append: onCommit, replace: onReplace, commitErased: onCommitErased,
+        passScroll: passScroll, passMagnify: passMagnify)
+        .allowsHitTesting(!holdingSpace)
     }
     .onChange(of: tool) { controller.cancelActive() }
+    .onChange(of: cameraOrigin) { reprojectHover() }
+    .onChange(of: cameraZoom) { reprojectHover() }
     .onDisappear { controller.cancelActive() }
+  }
+
+  private func reprojectHover() {
+    guard let cursor = controller.hoverCursor else { return }
+    let world = onWorldPoint(cursor.screenPoint)
+    if cursor.worldPoint != world {
+      controller.hoverCursor = .init(worldPoint: world, screenPoint: cursor.screenPoint, tool: cursor.tool)
+    }
   }
 
   private static func taperedRibbon(_ run: [(pt: CGPoint, life: Double)], maxRadius: CGFloat) -> Path {
@@ -445,11 +475,39 @@ struct CanvasSketchLiveOverlay: View {
   }
 }
 
+struct CanvasStylusState {
+  private(set) var inProximity = false
+  private(set) var pointingDevice: NSEvent.PointingDeviceType = .unknown
+  private(set) var lastPressure: Double?
+
+  mutating func proximity(entering: Bool, device: NSEvent.PointingDeviceType) {
+    inProximity = entering
+    pointingDevice = entering ? device : .unknown
+    lastPressure = nil
+  }
+
+  mutating func sample(_ pressure: Double, tabletPoint: Bool) -> Double? {
+    guard (tabletPoint || inProximity), pointingDevice != .cursor, pressure.isFinite else {
+      lastPressure = nil
+      return nil
+    }
+    lastPressure = min(1, max(0.05, pressure))
+    return lastPressure
+  }
+
+  func effectiveTool(selected: CanvasSketchTool) -> CanvasSketchTool {
+    inProximity && pointingDevice == .eraser ? .eraser : selected
+  }
+}
+
 struct CanvasSketchInputCapture: NSViewRepresentable {
   let tool: CanvasSketchTool
-  let onDown: (CGPoint, Int) -> Void
-  let onDrag: (CGPoint, Bool) -> Void
+  let suspended: Bool
+  let allowsStylusEraser: Bool
+  let onDown: (CGPoint, Int, Double?, CanvasSketchTool) -> Void
+  let onDrag: (CGPoint, Bool, Double?) -> Void
   let onUp: () -> Void
+  let onHover: (CGPoint?, CanvasSketchTool) -> Void
   let passScroll: (NSEvent) -> Void
   let passMagnify: (NSEvent) -> Void
 
@@ -465,9 +523,12 @@ struct CanvasSketchInputCapture: NSViewRepresentable {
 
   private func configure(_ view: SketchInputView) {
     view.tool = tool
+    view.suspended = suspended
+    view.allowsStylusEraser = allowsStylusEraser
     view.onDown = onDown
     view.onDrag = onDrag
     view.onUp = onUp
+    view.onHover = onHover
     view.passScroll = passScroll
     view.passMagnify = passMagnify
   }
@@ -476,33 +537,151 @@ struct CanvasSketchInputCapture: NSViewRepresentable {
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     var tool: CanvasSketchTool = .pen {
-      didSet { if oldValue != tool { window?.invalidateCursorRects(for: self) } }
+      didSet {
+        if oldValue != tool {
+          contact = false
+          window?.invalidateCursorRects(for: self)
+        }
+      }
     }
-    var onDown: ((CGPoint, Int) -> Void)?
-    var onDrag: ((CGPoint, Bool) -> Void)?
+    var suspended = false {
+      didSet {
+        if suspended && !oldValue { contact = false }
+        if oldValue != suspended { window?.invalidateCursorRects(for: self) }
+      }
+    }
+    var allowsStylusEraser = true
+    private var stylus = CanvasStylusState()
+    private var contact = false
+    private var tracking: NSTrackingArea?
+    private var tabletMonitor: Any?
+    private var effectiveTool: CanvasSketchTool {
+      allowsStylusEraser ? stylus.effectiveTool(selected: tool) : tool
+    }
+    var onDown: ((CGPoint, Int, Double?, CanvasSketchTool) -> Void)?
+    var onDrag: ((CGPoint, Bool, Double?) -> Void)?
     var onUp: (() -> Void)?
+    var onHover: ((CGPoint?, CanvasSketchTool) -> Void)?
     var passScroll: ((NSEvent) -> Void)?
     var passMagnify: ((NSEvent) -> Void)?
 
     override func resetCursorRects() {
       super.resetCursorRects()
-      addCursorRect(visibleRect, cursor: tool == .select ? .arrow : tool == .text ? .iBeam : .crosshair)
+      guard !suspended else { return }
+      addCursorRect(visibleRect, cursor: effectiveTool == .select ? .arrow : effectiveTool == .text ? .iBeam : .crosshair)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+      suspended ? nil : super.hitTest(point)
+    }
+
+    override func updateTrackingAreas() {
+      super.updateTrackingAreas()
+      if let tracking { removeTrackingArea(tracking) }
+      let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+        owner: self, userInfo: nil)
+      addTrackingArea(area)
+      tracking = area
+    }
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      if let tabletMonitor { NSEvent.removeMonitor(tabletMonitor); self.tabletMonitor = nil }
+      NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+      stylus = CanvasStylusState()
+      guard let window else { return }
+      // Keyboard focus stays on MapSurface for board commands. Native tablet
+      // packets can follow that responder chain instead of the mouse drag.
+      tabletMonitor = NSEvent.addLocalMonitorForEvents(matching: [.tabletProximity, .tabletPoint]) { [weak self] event in
+        guard let self else { return event }
+        if event.type == .tabletProximity {
+          self.tabletProximity(with: event)
+        } else if self.contact && !self.suspended && event.window === self.window {
+          self.tabletPoint(with: event)
+          return nil
+        }
+        return event
+      }
+      NotificationCenter.default.addObserver(self, selector: #selector(windowResignedKey(_:)),
+        name: NSWindow.didResignKeyNotification, object: window)
+    }
+
+    @objc private func windowResignedKey(_ notification: Notification) { hideHover() }
+
+    private func hideHover() { onHover?(nil, effectiveTool) }
+
+    private func hover(at location: CGPoint, tool: CanvasSketchTool) {
+      let pt = convert(location, from: nil)
+      let visible = !suspended && window?.isKeyWindow == true && visibleRect.contains(pt)
+      let showsRing = tool == .eraser || (tool == .pen && !contact)
+      onHover?(visible && showsRing ? pt : nil, tool)
+    }
+
+    private func updateProximity(_ event: NSEvent) {
+      let oldTool = effectiveTool
+      stylus.proximity(entering: event.isEnteringProximity, device: event.pointingDeviceType)
+      if oldTool != effectiveTool { window?.invalidateCursorRects(for: self) }
+    }
+
+    override func tabletProximity(with event: NSEvent) {
+      updateProximity(event)
+      if event.isEnteringProximity, let window { hover(at: window.mouseLocationOutsideOfEventStream, tool: effectiveTool) }
+      else { hideHover() }
+    }
+
+    private func pressure(_ event: NSEvent) -> Double? {
+      let nativePoint = event.type == .tabletPoint
+      if !nativePoint && event.subtype == .tabletProximity { updateProximity(event) }
+      let tabletPoint = nativePoint || event.subtype == .tabletPoint
+      guard tabletPoint || (stylus.inProximity && event.subtype != .touch) else { return nil }
+      // Untagged mouse-moved events carry a position but no pressure field.
+      if event.type == .mouseMoved && !tabletPoint { return stylus.lastPressure }
+      return stylus.sample(Double(event.pressure), tabletPoint: tabletPoint)
+    }
+
+    override func tabletPoint(with event: NSEvent) {
+      let p = pressure(event)
+      if contact && !suspended {
+        onDrag?(convert(event.locationInWindow, from: nil), event.modifierFlags.contains(.shift), p)
+      }
+      hover(at: event.locationInWindow, tool: effectiveTool)
+    }
+
+    override func mouseEntered(with event: NSEvent) { hover(at: event.locationInWindow, tool: effectiveTool) }
+    override func mouseExited(with event: NSEvent) { hideHover() }
+    override func mouseMoved(with event: NSEvent) {
+      _ = pressure(event)
+      if event.subtype == .tabletProximity && !event.isEnteringProximity { hideHover(); return }
+      hover(at: event.locationInWindow, tool: mouseTool(for: event))
+    }
+
+    private func mouseTool(for event: NSEvent) -> CanvasSketchTool {
+      event.subtype == .touch ? tool : effectiveTool
     }
 
     override func mouseDown(with event: NSEvent) {
+      guard !suspended else { return }
       let pt = convert(event.locationInWindow, from: nil)
+      let p = pressure(event)
+      contact = true
+      let tool = mouseTool(for: event)
+      hover(at: event.locationInWindow, tool: tool)
       if let surface = CanvasHistoryRoute.canvas(in: window) { window?.makeFirstResponder(surface) }
-      onDown?(pt, event.clickCount)
+      onDown?(pt, event.clickCount, p, tool)
     }
 
     override func mouseDragged(with event: NSEvent) {
-      let pt = convert(event.locationInWindow, from: nil)
-      onDrag?(pt, event.modifierFlags.contains(.shift))
+      guard contact && !suspended else { return }
+      onDrag?(convert(event.locationInWindow, from: nil), event.modifierFlags.contains(.shift), pressure(event))
+      if mouseTool(for: event) == .eraser { hover(at: event.locationInWindow, tool: .eraser) }
     }
 
     override func mouseUp(with event: NSEvent) {
-      onDrag?(convert(event.locationInWindow, from: nil), event.modifierFlags.contains(.shift))
+      guard contact && !suspended else { return }
+      onDrag?(convert(event.locationInWindow, from: nil), event.modifierFlags.contains(.shift), pressure(event))
+      contact = false
       onUp?()
+      hover(at: event.locationInWindow, tool: mouseTool(for: event))
     }
 
     override func scrollWheel(with event: NSEvent) {

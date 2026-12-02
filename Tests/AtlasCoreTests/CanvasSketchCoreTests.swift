@@ -1,9 +1,57 @@
 @testable import AtlasCore
 import CoreGraphics
 import Foundation
+import GRDB
 import Testing
 
 @Suite struct CanvasSketchCoreTests {
+  @Test func pressureControlsRibbonThicknessAlongBothAxes() {
+    for vertical in [false, true] {
+      func thickness(_ pressure: Double) -> CGFloat {
+        let points = (0..<9).map { i in
+          CanvasSketchPoint(x: vertical ? 0 : Double(i * 9), y: vertical ? Double(i * 9) : 0, p: pressure)
+        }
+        let mark = CanvasSketchElement(kind: .freehand, points: points, strokeWidth: 8)
+        let bounds = CanvasSketchGeometry.compile(mark).stroke.boundingBoxOfPath
+        #expect(mark.bounds.contains(bounds))
+        return vertical ? bounds.width : bounds.height
+      }
+      #expect(thickness(0.96) > thickness(0.12) * 2.5)
+    }
+  }
+
+  @Test func oldFreehandJSONRetainsVelocityTaper() throws {
+    let json = """
+      {"id":"old","kind":"freehand","points":[{"x":0,"y":0},{"x":6,"y":0},{"x":24,"y":0}],"ink":"red","strokeWidth":2.4,"filled":false,"revision":1,"seed":1}
+      """
+    let stroke = try JSONDecoder().decode(CanvasSketchElement.self, from: Data(json.utf8))
+    #expect(stroke.points.allSatisfy { $0.p == nil })
+    let d = CanvasSketchGeometry.svgPathData(from: CanvasSketchGeometry.compile(stroke).stroke)
+    #expect(d == "M0.0 0.0 Q0.0 1.0 3.0 1.2 Q6.0 1.4 15.0 1.2 Q24.0 0.9 24.0 0.0 Q24.0 -0.9 15.0 -1.2 Q6.0 -1.4 3.0 -1.2 Q0.0 -1.0 0.0 0.0 Z")
+  }
+
+  @Test func decimatedPressureSurvivesDatabaseReopen() throws {
+    let samples = [0.12, 0.13, 0.96, 0.14, 0.15, 0.72].enumerated().map { i, p in
+      CanvasSketchPoint(x: Double(i) * 0.3, y: 0, p: p)
+    }
+    let points = CanvasSketchGeometry.simplifyFreehand(samples)
+    #expect(points == [samples[0], samples[2], samples[3], samples[5]])
+    let ramp = [0.12, 0.31, 0.39, 0.31, 0.10].enumerated().map { i, p in
+      CanvasSketchPoint(x: Double(i) * 0.3, y: 0, p: p)
+    }
+    #expect(CanvasSketchGeometry.simplifyFreehand(ramp).contains(ramp[2]))
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let stroke = CanvasSketchElement(kind: .freehand, points: points)
+    try AtlasStore(directory: root).appendCanvasSketch(stroke)
+    let reopened = try AtlasStore(directory: root)
+    #expect(try reopened.canvasSketches() == [stroke])
+    let version = try reopened.canvasDatabase.read { db in
+      try Int.fetchOne(db, sql: "SELECT schema_version FROM schema_meta WHERE singleton=1")
+    }
+    #expect(version == 1)
+  }
+
   @Test func geometryIsDeterministicAndProducesValidPathsAndSVG() {
     let rect = CanvasSketchElement(
       kind: .rectangle,

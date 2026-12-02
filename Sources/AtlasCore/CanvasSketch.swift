@@ -201,17 +201,29 @@ public enum CanvasSketchGeometry {
     for idx in 1..<(raw.count - 1) {
       let prev = out[out.count - 1]
       let curr = raw[idx]
-      if hypot(curr.x - prev.x, curr.y - prev.y) >= minStep {
+      if hypot(curr.x - prev.x, curr.y - prev.y) >= minStep ||
+        pressureChanged(from: prev, to: curr) || isPressureTurn(raw, at: idx, lastKept: prev) {
         out.append(curr)
       }
     }
     if let last = raw.last {
       let prev = out[out.count - 1]
-      if hypot(last.x - prev.x, last.y - prev.y) >= 0.5 {
+      if hypot(last.x - prev.x, last.y - prev.y) >= 0.5 || pressureChanged(from: prev, to: last) {
         out.append(last)
       }
     }
     return out
+  }
+
+  private static func pressureChanged(from a: CanvasSketchPoint, to b: CanvasSketchPoint) -> Bool {
+    guard let p = a.p, let q = b.p else { return a.p != b.p }
+    return abs(p - q) >= 0.10
+  }
+
+  private static func isPressureTurn(_ points: [CanvasSketchPoint], at i: Int, lastKept: CanvasSketchPoint) -> Bool {
+    guard let p = points[i].p, let last = lastKept.p, abs(p - last) >= 0.04,
+          let before = points[i - 1].p, let after = points[i + 1].p else { return false }
+    return (p - before) * (after - p) < 0
   }
 
   public static func compile(_ element: CanvasSketchElement) -> CompiledCG {
@@ -277,7 +289,7 @@ public enum CanvasSketchGeometry {
     return result
   }
 
-  // MARK: - Velocity-tapered freehand ribbon (perfect-freehand inspired)
+  // MARK: - Freehand ribbon
 
   private static func compileFreehand(_ element: CanvasSketchElement) -> CompiledCG {
     let pts = element.points.map(\.cgPoint)
@@ -286,6 +298,17 @@ public enum CanvasSketchGeometry {
     }
     let baseRadius = max(0.9, CGFloat(element.strokeWidth) * 0.68)
     let count = pts.count
+    // Some drivers omit individual samples. Extend the nearest preceding
+    // reading across a gap and use the first reading for a missing onset.
+    let pressures: [Double]?
+    if var last = element.points.lazy.compactMap(\.p).first {
+      pressures = element.points.map { point in
+        last = min(1, max(0.05, point.p ?? last))
+        return last
+      }
+    } else {
+      pressures = nil
+    }
     var smoothed = pts
     // Gentle 1-pass Laplacian smoothing for silky curves while preserving endpoints
     if count >= 4 {
@@ -318,18 +341,23 @@ public enum CanvasSketchGeometry {
       }
       let nx = -ty, ny = tx
 
-      let stepDist = i == 0 ? 4.0 : hypot(curr.x - prev.x, curr.y - prev.y)
-      // Slower strokes are slightly fuller; fast flicks taper cleanly
-      let velocityFactor = max(0.56, min(1.22, 1.24 - CGFloat(stepDist) / 42.0))
       var taper: CGFloat = 1.0
       if i == 0 { taper = 0.48 }
       else if i == 1 && count > 4 { taper = 0.78 }
       else if i == count - 1 { taper = 0.36 }
       else if i == count - 2 && count > 4 { taper = 0.72 }
 
-      let targetRadius = baseRadius * velocityFactor * taper
-      let r = prevRadius * 0.45 + targetRadius * 0.55
-      prevRadius = r
+      let r: CGFloat
+      if let pressures {
+        let p = 0.2 * pressures[max(0, i - 1)] + 0.6 * pressures[i] + 0.2 * pressures[min(count - 1, i + 1)]
+        r = baseRadius * (0.26 + 1.42 * pow(p, 0.72)) * (0.75 + 0.25 * taper)
+      } else {
+        let stepDist = i == 0 ? 4.0 : hypot(curr.x - prev.x, curr.y - prev.y)
+        let velocityFactor = max(0.56, min(1.22, 1.24 - CGFloat(stepDist) / 42.0))
+        let targetRadius = baseRadius * velocityFactor * taper
+        r = prevRadius * 0.45 + targetRadius * 0.55
+        prevRadius = r
+      }
 
       leftSide.append(CGPoint(x: curr.x + nx * r, y: curr.y + ny * r))
       rightSide.append(CGPoint(x: curr.x - nx * r, y: curr.y - ny * r))

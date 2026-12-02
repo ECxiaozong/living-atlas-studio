@@ -10,6 +10,121 @@ import Testing
 @MainActor @Suite(.serialized) struct CanvasSketchTests {
   private let harness = BoardOfficeTests()
 
+  @Test func stylusPressureAndToolFollowProximity() {
+    var stylus = CanvasStylusState()
+    #expect(stylus.sample(1, tabletPoint: false) == nil)
+    #expect(stylus.sample(0.37, tabletPoint: true) == 0.37)
+    #expect(stylus.sample(0, tabletPoint: false) == nil)
+    stylus.proximity(entering: true, device: .pen)
+    #expect(stylus.inProximity && stylus.pointingDevice == .pen)
+    #expect(stylus.sample(0, tabletPoint: false) == 0.05)
+    #expect(stylus.sample(1.3, tabletPoint: true) == 1)
+    #expect(stylus.lastPressure == 1)
+    stylus.proximity(entering: true, device: .eraser)
+    #expect(stylus.effectiveTool(selected: .pen) == .eraser)
+    stylus.proximity(entering: true, device: .pen)
+    #expect(stylus.effectiveTool(selected: .pen) == .pen)
+    #expect(stylus.effectiveTool(selected: .arrow) == .arrow)
+    stylus.proximity(entering: true, device: .eraser)
+    stylus.proximity(entering: false, device: .eraser)
+    #expect(!stylus.inProximity && stylus.lastPressure == nil)
+    #expect(stylus.effectiveTool(selected: .pen) == .pen)
+    #expect(stylus.sample(1, tabletPoint: false) == nil)
+  }
+
+  @Test func stylusSamplesUseWorldZoomAndTailEraseIsOneUndo() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = try AtlasStore(directory: root)
+    let controller = CanvasSketchController()
+    var marks: [CanvasSketchElement] = []
+    let editor = CanvasSketchEditor(controller: controller, selection: controller.selection, tool: .pen, style: .init(),
+      sketches: [], cameraOrigin: .zero, cameraZoom: 2, worldPoint: { CGPoint(x: $0.x / 2, y: $0.y / 2) },
+      erase: { point in marks.last { $0.hitTest(worldPoint: point) }?.id },
+      append: { marks.append($0) }, replace: { _, _ in }, commitErased: { ids in
+        do { _ = try store.removeCanvasSketches(ids: ids) } catch { Issue.record(error) }
+      }, passScroll: { _ in }, passMagnify: { _ in })
+    for y in [0, 100] {
+      editor.down(CGPoint(x: 0, y: y), 1, pressure: 0.12)
+      editor.drag(CGPoint(x: 1, y: y), false, pressure: 0.22)
+      editor.drag(CGPoint(x: 3, y: y), false, pressure: 0.96)
+      editor.drag(CGPoint(x: 6, y: y), false, pressure: 0.14)
+      editor.up()
+    }
+    #expect(marks.count == 2)
+    #expect(marks.first?.points.map(\.p) == [0.12, 0.96, 0.14])
+    try store.saveCanvasSketches(marks, title: "Sketch")
+    editor.down(.zero, 1, effectiveTool: .eraser)
+    editor.drag(CGPoint(x: 0, y: 100), false)
+    editor.up()
+    #expect(editor.tool == .pen)
+    #expect(try store.canvasSketches().isEmpty)
+    #expect(try store.replayMapEdit(redo: false))
+    #expect(try store.canvasSketches() == marks)
+  }
+
+  @Test func appKitRoutesHoverPressureAndTemporaryEraser() throws {
+    // Supply key status without stealing focus from the user's window.
+    final class KeyWindow: NSWindow { override var isKeyWindow: Bool { true } }
+    let window = KeyWindow(contentRect: CGRect(x: 0, y: 0, width: 160, height: 120),
+      styleMask: .borderless, backing: .buffered, defer: true)
+    let view = CanvasSketchInputCapture.SketchInputView(frame: CGRect(x: 0, y: 0, width: 160, height: 120))
+    window.contentView = view
+    defer { window.contentView = nil }
+    var hover: CanvasSketchTool?, downTool: CanvasSketchTool?, pressure: Double?
+    view.onHover = { point, tool in hover = point == nil ? nil : tool }
+    view.onDown = { _, _, p, tool in pressure = p; downTool = tool }
+    let point = CGPoint(x: 60, y: 60)
+    let move = try mouseEvent(.mouseMoved, point, in: window)
+    view.mouseMoved(with: move)
+    #expect(hover == .pen)
+    view.mouseExited(with: move)
+    #expect(hover == nil)
+
+    let proximity = try #require(CGEvent(source: nil))
+    proximity.type = .tabletProximity
+    proximity.setIntegerValueField(.tabletProximityEventPointerType, value: Int64(NSEvent.PointingDeviceType.eraser.rawValue))
+    proximity.setIntegerValueField(.tabletProximityEventEnterProximity, value: 1)
+    view.tabletProximity(with: try #require(NSEvent(cgEvent: proximity)))
+    view.mouseMoved(with: move)
+    #expect(hover == .eraser)
+    let down = try mouseEvent(.leftMouseDown, point, in: window)
+    let up = try mouseEvent(.leftMouseUp, point, in: window)
+    view.mouseDown(with: down)
+    #expect(downTool == .eraser && pressure == 1)
+    view.mouseUp(with: up)
+    proximity.setIntegerValueField(.tabletProximityEventEnterProximity, value: 0)
+    view.tabletProximity(with: try #require(NSEvent(cgEvent: proximity)))
+    #expect(hover == nil && view.tool == .pen)
+    view.mouseDown(with: down)
+    #expect(downTool == .pen && pressure == nil)
+    view.mouseUp(with: up)
+
+    let tagged = try #require(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
+      mouseCursorPosition: point, mouseButton: .left))
+    tagged.setIntegerValueField(.mouseEventSubtype, value: Int64(NSEvent.EventSubtype.tabletPoint.rawValue))
+    tagged.setDoubleValueField(.mouseEventPressure, value: 0.82)
+    view.mouseDown(with: try #require(NSEvent(cgEvent: tagged)))
+    #expect(abs((pressure ?? 0) - 0.82) < 0.01)
+    var dragPressure: Double?
+    view.onDrag = { _, _, p in dragPressure = p }
+    let packet = try #require(CGEvent(source: nil))
+    packet.type = .tabletPointer
+    packet.setDoubleValueField(.tabletEventPointPressure, value: 0.34)
+    view.tabletPoint(with: try #require(NSEvent(cgEvent: packet)))
+    #expect(abs((dragPressure ?? 0) - 0.34) < 0.01)
+    view.mouseUp(with: up)
+    for tool in [CanvasSketchTool.select, .text] {
+      view.tool = tool
+      view.mouseMoved(with: move)
+      #expect(hover == nil)
+    }
+    view.tool = .pen
+    view.suspended = true
+    view.mouseMoved(with: move)
+    #expect(hover == nil && view.hitTest(point) == nil)
+  }
+
   private func seedBoard(_ store: AtlasStore, title: String, markdown: String) throws {
     let source = try store.canvasDatabase.write { db in
       try AtlasStore.createAgentBoardSource(markdown, title: title, db: db)
@@ -168,6 +283,7 @@ import Testing
 
     // Update inks to showcase all 4 mineral pigments harmoniously in review shot 2
     var styled = try boardStore.canvasSketches()
+    #expect(styled[3].points.allSatisfy { $0.p == nil })
     styled[0].ink = .red; styled[0].fillStyle = .hachure
     styled[1].ink = .brass; styled[1].fillStyle = .solid
     styled[2].ink = .ocean
@@ -335,6 +451,10 @@ import Testing
     #expect(try store.canvasSketches()[0].handles[2] == CGPoint(x: 250, y: 175))
     #expect(try store.replayMapEdit(redo: false))
     #expect(try store.canvasSketches()[0] == moved)
+    let pressureStroke = CanvasSketchElement(kind: .freehand, points: (0..<10).map { i in
+      CanvasSketchPoint(x: Double(300 + 12 * i), y: 196, p: i < 5 ? 0.12 : 0.96)
+    }, strokeWidth: 6)
+    try store.appendCanvasSketch(pressureStroke)
     let write = try editor(.text)
     write.down(CGPoint(x: 50, y: 194), 1)
     controller.draft?.text = "潮汐观测  <A&B>\n沿海岸线记录水位"
@@ -353,6 +473,10 @@ import Testing
     try await export.html(to: htmlURL, selected: [])
     let html = try String(contentsOf: htmlURL, encoding: .utf8)
     #expect(html.contains("<svg class=\"sketches\">") && html.contains("class=\"hachure\""))
+    let extent = marks.reduce(CGRect.null) { $0.union($1.bounds) }
+    let path = CanvasSketchGeometry.svgPathData(from: CanvasSketchGeometry.compile(pressureStroke).stroke,
+      offset: CGPoint(x: 40 - extent.minX, y: 50 - extent.minY))
+    #expect(html.contains("d=\"\(path)\""))
     let annotationSVG = try #require(html.components(separatedBy: "<text xml:space=").dropFirst().first?.components(separatedBy: "</text>").first)
     #expect(annotationSVG.contains("&lt;A&amp;B&gt;"))
     #expect(annotationSVG.contains("沿海岸线记录水位</tspan>"))
@@ -369,6 +493,11 @@ import Testing
     try store.clearCanvasSketches()
     let empty = try await BoardShareExporter(store).single(selected: [], viewport: viewport, zoom: 1)
     let background = try #require(NSBitmapImageRep(data: empty))
+    func inkHeight(at worldX: Int) -> Int {
+      (370..<414).filter { y in bitmap.colorAt(x: worldX * 2, y: y) != background.colorAt(x: worldX * 2, y: y) }.count
+    }
+    #expect(inkHeight(at: 324) > 0)
+    #expect(inkHeight(at: 384) > 2 * inkHeight(at: 324))
     for box in [CGRect(x: 70, y: 65, width: 100, height: 50), note.geometryBounds] {
       let changed = (Int(box.minY * 2)..<Int(box.maxY * 2)).contains { y in
         (Int(box.minX * 2)..<Int(box.maxX * 2)).contains { x in bitmap.colorAt(x: x, y: y) != background.colorAt(x: x, y: y) }

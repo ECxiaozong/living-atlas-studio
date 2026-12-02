@@ -527,13 +527,15 @@ struct MapOverview: View {
           tool: sketchTool,
           style: sketchStyle, sketches: sketches, onReplace: replaceSketch,
           holdingSpace: holdingSpace,
+          allowsStylusEraser: !presentationMode.wrappedValue,
           flight: gestureCamera, base: camera,
           onWorldPoint: { screen in
             let active = gestureCamera.target ?? camera
             return CGPoint(x: (screen.x - active.x) / active.zoom, y: (screen.y - active.y) / active.zoom)
           },
           onEraseProbe: { world in
-            sketches.last(where: { $0.hitTest(worldPoint: world, tolerance: 12 / max(0.35, camera.zoom)) })?.id
+            let zoom = (gestureCamera.target ?? camera).zoom
+            return sketches.last(where: { $0.hitTest(worldPoint: world, tolerance: 12 / max(0.35, zoom)) })?.id
           },
           onCommit: { element in
             update { try store.appendCanvasSketch(element) }

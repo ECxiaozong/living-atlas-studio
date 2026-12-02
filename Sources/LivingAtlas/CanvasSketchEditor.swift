@@ -108,6 +108,8 @@ struct CanvasSketchEditor: View {
   @ObservedObject var selection: CanvasSketchSelection
   let tool: CanvasSketchTool
   let style: CanvasSketchStyle
+  var holdingSpace = false
+  var allowsStylusEraser = true
   let sketches: [CanvasSketchElement]
   let cameraOrigin: CGPoint
   let cameraZoom: CGFloat
@@ -126,7 +128,8 @@ struct CanvasSketchEditor: View {
       if tool == .select, controller.draft == nil, let mark = controller.activeStroke ?? selected {
         CanvasSketchSelectionChrome(mark: mark, cameraOrigin: cameraOrigin, cameraZoom: cameraZoom)
       }
-      CanvasSketchInputCapture(tool: tool, onDown: down, onDrag: drag, onUp: up,
+      CanvasSketchInputCapture(tool: tool, suspended: holdingSpace, allowsStylusEraser: allowsStylusEraser,
+        onDown: { down($0, $1, pressure: $2, effectiveTool: $3) }, onDrag: drag, onUp: up, onHover: hover,
         passScroll: passScroll, passMagnify: passMagnify)
         .accessibilityIdentifier("canvas.sketch.surface")
 
@@ -144,10 +147,23 @@ struct CanvasSketchEditor: View {
           .offset(x: cameraOrigin.x + point.x * cameraZoom - 4, y: cameraOrigin.y + point.y * cameraZoom - 3)
       }
     }
+    .onChange(of: holdingSpace) { _, held in
+      if held {
+        controller.hoverCursor = nil
+        up()
+      }
+    }
   }
 
-  func down(_ screen: CGPoint, _ clicks: Int) {
+  func hover(_ screen: CGPoint?, _ tool: CanvasSketchTool) {
+    let cursor = screen.map { CanvasSketchController.HoverCursor(worldPoint: worldPoint($0), screenPoint: $0, tool: tool) }
+    if controller.hoverCursor != cursor { controller.hoverCursor = cursor }
+  }
+
+  func down(_ screen: CGPoint, _ clicks: Int, pressure: Double? = nil, effectiveTool: CanvasSketchTool? = nil) {
     if controller.draft != nil { finishText(true); return }
+    let tool = effectiveTool ?? self.tool
+    controller.contactTool = tool
     let point = worldPoint(screen)
     if tool == .text {
       edit(CanvasSketchElement(kind: .text, points: [.init(point)], ink: style.ink,
@@ -169,23 +185,25 @@ struct CanvasSketchEditor: View {
       controller.gesture = CanvasSketchGesture(original: target, down: point, handle: handle)
     } else {
       controller.beginStroke(tool: tool, worldPoint: point, ink: style.ink, fill: style.fill,
-        width: style.width, onEraseProbe: erase)
+        width: style.width, pressure: pressure, onEraseProbe: erase)
     }
   }
 
-  func drag(_ screen: CGPoint, _ shift: Bool) {
-    guard controller.draft == nil else { return }
+  func drag(_ screen: CGPoint, _ shift: Bool, pressure: Double? = nil) {
+    guard controller.draft == nil, let tool = controller.contactTool else { return }
     let point = worldPoint(screen)
     if let gesture = controller.gesture {
       if point == gesture.down && controller.activeStroke == nil { return }
       if selection.hiddenID == nil { selection.hiddenID = gesture.original.id }
       controller.activeStroke = gesture.preview(at: point, shift: shift)
     } else {
-      controller.updateStroke(tool: tool, shift: shift, worldPoint: point, onEraseProbe: erase)
+      controller.dragStroke(tool: tool, shift: shift, worldPoint: point, pressure: pressure, zoom: cameraZoom, onEraseProbe: erase)
     }
   }
 
   func up() {
+    guard let tool = controller.contactTool else { return }
+    controller.contactTool = nil
     if let gesture = controller.gesture {
       if let preview = controller.activeStroke, preview.isValid, preview != gesture.original {
         replace(gesture.original, preview)
@@ -194,7 +212,7 @@ struct CanvasSketchEditor: View {
       controller.activeStroke = nil
       selection.hiddenID = nil
     } else {
-      controller.endStroke(tool: tool, onCommit: append, onCommitErased: commitErased)
+      controller.endStroke(tool: tool, zoom: cameraZoom, onCommit: append, onCommitErased: commitErased)
     }
   }
 
