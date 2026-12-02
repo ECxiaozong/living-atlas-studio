@@ -147,8 +147,8 @@ extension AtlasStore {
     }
   }
 
-  private static func addBoardReviewMark(_ db: Database, targetID: String, kind: BoardReviewMark.Kind,
-                                        note: String, anchor: [String: String]?) throws -> BoardReviewMark {
+  static func addBoardReviewMark(_ db: Database, targetID: String, kind: BoardReviewMark.Kind,
+                                 note: String, anchor: [String: String]?, appendingTo batch: String? = nil) throws -> BoardReviewMark {
     guard let target = try boardReviewTarget(db, targetID) else {
       throw AtlasStoreError.invalid(CoreL10n.Errors.疑问对应的卡片或分组已移除)
     }
@@ -156,7 +156,7 @@ extension AtlasStore {
       regionTitle: target.regionTitle, kind: kind, note: try reviewText(note), resolution: nil,
       resolved: false, createdAt: reviewStamp(), resolvedAt: nil, anchor: anchor,
       canvasID: target.canvasID, boardID: target.boardID)
-    try writeReviewMark(db, before: nil, after: mark, title: CoreL10n.Status.记疑问)
+    try writeReviewMark(db, before: nil, after: mark, title: CoreL10n.Status.记疑问, appendingTo: batch)
     return mark
   }
 
@@ -206,7 +206,7 @@ extension AtlasStore {
 
   @discardableResult
   private static func writeReviewMark(_ db: Database, before: BoardReviewMark?, after: BoardReviewMark?,
-                                      title: String, actor: String = "user") throws -> Bool {
+                                      title: String, actor: String = "user", appendingTo batch: String? = nil) throws -> Bool {
     guard before != after, let id = (before ?? after)?.id else { return false }
     let key = BoardReviewMark.prefix + id
     let old = try RegionTable.workspace_settings.image(db, id: key, keys: RegionTable.workspace_settings.columns)
@@ -223,7 +223,8 @@ extension AtlasStore {
     } else {
       edit = .init(.workspace_settings, key, old, fields)
     }
-    try saveRegionBatch(db, [edit], title: title, actor: actor)
+    if let batch { try appendCanvasOperations(db, [edit], to: batch) }
+    else { try saveRegionBatch(db, [edit], title: title, actor: actor) }
     return true
   }
 }

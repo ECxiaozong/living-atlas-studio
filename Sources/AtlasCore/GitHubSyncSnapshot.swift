@@ -43,6 +43,14 @@ public struct GitHubSyncManifest: Codable, Equatable, Sendable {
   }
 }
 
+extension GitHubSyncManifest.Board {
+  init(_ board: BoardSummary, index: Int) {
+    let words = board.title.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: "-")
+    let slug = words.isEmpty ? "board" : String(words.prefix(60))
+    self.init(id: board.id, title: board.title, file: "boards/" + String(format: "%02d", index + 1) + "-" + slug + ".md")
+  }
+}
+
 enum GitHubGzip {
   static func compress(_ data: Data) throws -> Data {
     var result = Data()
@@ -102,6 +110,19 @@ struct GitHubLocalSnapshot {
   let title: String
   let assets: [GitHubSyncManifest.Asset]
   let changeCount: Int
+
+  /// The immutable backup can be inspected after the remote comparison without borrowing the live queue.
+  func boardInventory() throws -> [GitHubSyncManifest.Board] {
+    var config = Configuration()
+    config.readonly = true
+    config.prepareDatabase { db in
+      db.add(function: DatabaseFunction("atlas_canvas_id", argumentCount: 0) { _ in CanvasScope.id })
+    }
+    let snapshot = try DatabaseQueue(path: url.path, configuration: config)
+    return try snapshot.read { db in
+      try AtlasStore.allBoardSummaries(db).enumerated().map { .init($0.element, index: $0.offset) }
+    }
+  }
 
   init(store: AtlasStore, folder: URL) throws {
     url = folder.appendingPathComponent("workspace.sqlite")

@@ -846,3 +846,25 @@
 "githubSync.commit" = "Sync atlas: %@";
 "githubSync.busy" = "Another sync is in progress for this atlas.";
 "githubSync.localChanged" = "The local atlas changed during the download. Sync again to compare versions.";
+
+"vault.destination" = "Choose a new or empty folder outside this atlas.";
+"vault.links" = "Links";
+"vault.counts" = "%ld boards · %ld card notes · %ld attachments";
+
+"lan.preview" = "Phone LAN Preview";
+"lan.tailscale" = "Tailscale";
+"lan.running" = "Phone sharing is already running.";
+"lan.startFailed" = "Could not start phone sharing.";
+"lan.noAddress" = "Connect to Wi-Fi, Ethernet, or Tailscale and try again.";
+"lan.capture" = "＋ Quick note";
+"lan.refresh" = "↻ Refresh board";
+"lan.title" = "Title";
+"lan.body" = "Note";
+"lan.review" = "Review mark";
+"lan.none" = "No mark";
+"lan.save" = "Add to board";
+"lan.cancel" = "Cancel";
+"lan.empty" = "Enter a title or note.";
+"lan.saved" = "Added to the board.";
+"lan.refreshFailed" = "Could not refresh. Check that sharing is still on.";
+"lan.saveFailed" = "Could not confirm receipt. Refresh the board before trying again.";

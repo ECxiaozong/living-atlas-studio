@@ -4,12 +4,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct BoardShareSheet: View {
+  @EnvironmentObject private var session: Session
   let store: AtlasStore
   let selectedRegions: Set<String>
   var initialFormat: String? = nil
   let viewport: CGRect
   let zoom: CGFloat
   @Environment(\.dismiss) private var dismiss
+  @ViewState private var phoneShare = false
   @ViewState private var exporter: BoardShareExporter?
   @ViewState private var mode = Mode.album
   @ViewState private var packageAsZip = false
@@ -71,6 +73,10 @@ struct BoardShareSheet: View {
           modeButton(.html, badge: nil)
           modeButton(.all, badge: nil)
         }
+        HStack {
+          Button(AtlasL10n.Share.vault) { exportVault() }
+          Button { phoneShare = true } label: { Label(AtlasL10n.LAN.entry, systemImage: "qrcode") }
+        }.buttonStyle(PaperButton(compact: true))
         Text(AtlasL10n.Share.albums).font(.headline).padding(.top, 3)
         LazyVGrid(columns: [.init(.flexible()), .init(.flexible()), .init(.flexible())], spacing: 9) {
           ForEach([Mode.album, .pdf, .single], id: \.self) { option in modeButton(option, badge: nil) }
@@ -211,6 +217,9 @@ struct BoardShareSheet: View {
       }
     }.padding(22).frame(width: 566).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.cream)
       .disabled(busy).interactiveDismissDisabled(busy)
+      .sheet(isPresented: $phoneShare) {
+        BoardLANShareSheet(session: session, store: store, center: CGPoint(x: viewport.midX, y: viewport.midY))
+      }
       .task {
         do {
           if let initialFormat, let initial = Mode(rawValue: initialFormat) { mode = initial }
@@ -260,6 +269,23 @@ struct BoardShareSheet: View {
         exportedURL = url
         status = copiedMessage ?? url.map { AtlasL10n.Share.exported($0.lastPathComponent) } ?? AtlasL10n.Share.saved
       } catch { failed = true; status = error.localizedDescription }
+    }
+  }
+
+  private func exportVault() {
+    busy = true
+    Task { @MainActor in
+      defer { busy = false }
+      do {
+        guard let report = try await ObsidianVaultPanel.export(store: store) else { return }
+        failed = false
+        exportedURL = report.indexFile
+        status = AtlasL10n.Share.vaultDone(report.boardCount, report.cardNoteCount, report.assetCount)
+      } catch {
+        failed = true
+        exportedURL = nil
+        status = error.localizedDescription
+      }
     }
   }
 
@@ -319,5 +345,34 @@ struct BoardShareSheet: View {
         }
       }
     }
+  }
+}
+
+@MainActor enum ObsidianVaultPanel {
+  static func export(store: AtlasStore) async throws -> ObsidianVaultExportReport? {
+    let panel = NSSavePanel()
+    panel.title = AtlasL10n.Share.vault
+    panel.canCreateDirectories = true
+    let title = (try? store.projectArchiveSummary().title) ?? store.directory.lastPathComponent
+    panel.nameFieldStringValue = AtlasL10n.Share.vaultName(BoardSharePlan.filename(title))
+    let scope = NSPopUpButton()
+    scope.addItems(withTitles: [AtlasL10n.Share.vaultWorkspace, AtlasL10n.Share.vaultCurrent])
+    let notes = NSButton(checkboxWithTitle: AtlasL10n.Share.vaultNotes, target: nil, action: nil)
+    let reviews = NSButton(checkboxWithTitle: AtlasL10n.Share.vaultReviews, target: nil, action: nil)
+    notes.state = .on
+    reviews.state = .on
+    let options = NSStackView(views: [scope, notes, reviews])
+    options.orientation = .vertical
+    options.alignment = .leading
+    options.frame.size = options.fittingSize
+    panel.accessoryView = options
+    guard panel.runModal() == .OK, let url = panel.url else { return nil }
+    let selection = ObsidianVaultExportOptions(scope: scope.indexOfSelectedItem == 0 ? .entireWorkspace : .currentBoard,
+      splitCardNotes: notes.state == .on, includeReviewCallouts: reviews.state == .on)
+    let report = try await Task.detached(priority: .userInitiated) {
+      try ObsidianVaultExporter.export(store: store, to: url, options: selection)
+    }.value
+    NSWorkspace.shared.activateFileViewerSelecting([report.indexFile])
+    return report
   }
 }

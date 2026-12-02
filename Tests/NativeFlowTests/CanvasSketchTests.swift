@@ -203,14 +203,14 @@ import Testing
       # 核心定位与主角标尺
 
       ## 核心方向
-      - 玩法定位：二维横版鲸鱼体内探索解谜，难度来自**观察与思考而非考手速**。
+      - 玩法定位：二维横版深海迷宫探索解谜，难度来自**观察与思考而非考手速**。
       - 设计总逻辑：首版能力收敛至 **手枪虾 + 河豚 + 章鱼**，让多解与知识锁自然涌现。
 
       ## 移动与标尺
-      - 主角形象：极简可爱像素小河马（基准占格 `1x1`），三层高度标尺：**本体低台（~3 格）→ 虾反冲（~6 格）→ 河豚乘气流**。
-      - 美术反差：**「可爱来自主角小河马，不安来自环境对它的反应」**。
+      - 主角形象：极简可爱像素小水獭（基准占格 `1x1`），三层高度标尺：**本体低台（~3 格）→ 虾反冲（~6 格）→ 河豚乘气流**。
+      - 美术反差：**「可爱来自主角小水獭，不安来自环境对它的反应」**。
       """
-    try seedBoard(f.store, title: "鲸鱼体内探索", markdown: markdown)
+    try seedBoard(f.store, title: "深海迷宫探索", markdown: markdown)
     let boardID = try f.store.activeCanvasID()
     let boardStore = f.store.canvas(boardID)
     try f.session.switchCanvas(boardID)

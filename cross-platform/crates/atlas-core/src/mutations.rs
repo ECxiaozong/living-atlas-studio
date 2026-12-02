@@ -189,6 +189,61 @@ impl Store {
         })
     }
 
+    pub fn update_card_content(
+        &self,
+        placement_id: &str,
+        title: &str,
+        body_markdown: &str,
+        expected_revision: Option<i64>,
+    ) -> Result<Json> {
+        let title = title.trim();
+        validate_card_content(title, body_markdown)?;
+        self.connect()?.transaction(true, |db| {
+            let card = find_card(db, placement_id)?;
+            let id = card["content_id"]
+                .as_str()
+                .ok_or_else(|| Error::Invalid("Expected a content card".into()))?;
+            check_revision(
+                id,
+                card["content_revision"].i64().unwrap_or_default(),
+                expected_revision,
+            )?;
+            if card["draft"] != Json::Null {
+                return Err(Error::Conflict("Content has an active draft".into()));
+            }
+            let mut version = card["version_id"].clone();
+            if body_markdown != card["saved_markdown"].text() || version == Json::Null {
+                let now = stamp(db)?;
+                let state = Json::parse(card["reader_state_json"].text())?;
+                let image = store::setting(db, &format!("board.image-version.{}", version.text()))?;
+                let image = image.as_str().or_else(|| state["image_asset"].as_str());
+                let mut plain = body_markdown.to_owned();
+                if let Some(ocr) = card["ocr"].as_str() {
+                    plain.push('\n');
+                    plain.push_str(ocr);
+                }
+                version =
+                    append_content_version(db, id, &version, body_markdown, &plain, &now, image)?
+                        .into();
+            }
+            let mut journal = Journal::default();
+            journal.patch(
+                db,
+                Table::Content,
+                id,
+                Json::object([
+                    ("title", title.into()),
+                    ("current_version_id", version),
+                    ("deleted_at", Json::Null),
+                ]),
+            )?;
+            let batch = journal.record(db, card["view_id"].text(), "编辑卡片", None)?;
+            let mut result = store::card(db, find_card(db, placement_id)?)?;
+            result.set("batch_id", batch)?;
+            Ok(result)
+        })
+    }
+
     pub fn create_sticky_note(
         &self,
         canvas_id: &str,
@@ -199,11 +254,7 @@ impl Store {
     ) -> Result<Json> {
         check_coordinates(x, y)?;
         let title = title.trim();
-        if title.is_empty() || title.chars().count() > 240 || body.len() > 1_048_576 {
-            return Err(Error::Invalid(
-                "A note needs a title of 1–240 characters and a body of at most 1 MiB".into(),
-            ));
-        }
+        validate_card_content(title, body)?;
         self.connect()?.transaction(true, |db| {
             store::require_canvas(db, canvas_id)?;
             let content = uuid(db)?.to_ascii_lowercase();
@@ -567,6 +618,49 @@ impl Store {
         self.connect()?
             .transaction(true, |db| resolve_mark(db, id, resolution))
     }
+}
+
+pub(crate) fn append_content_version(
+    db: &Connection,
+    id: &str,
+    previous: &Json,
+    body: &str,
+    plain: &str,
+    now: &str,
+    image: Option<&str>,
+) -> Result<String> {
+    let version = uuid(db)?;
+    db.query("INSERT INTO content_version(id,node_id,ordinal,body_markdown,plain_text,body_sha256,origin_kind,actor_kind,created_at,supersedes_version_id)
+        VALUES(?,?,1+coalesce((SELECT max(ordinal) FROM content_version WHERE node_id=?),0),?,?,?,'user','user',?,?)",
+        &[version.as_str().into(),id.into(),id.into(),body.into(),plain.into(),crate::sha256::hex(body.as_bytes()).into(),now.into(),previous.clone()])?;
+    db.query(
+        "INSERT INTO node_origin(content_version_id,reference_id,origin_role)
+        SELECT ?,reference_id,origin_role FROM node_origin WHERE content_version_id=?",
+        &[version.as_str().into(), previous.clone()],
+    )?;
+    if let Some(image) = image {
+        put_setting(
+            db,
+            &format!("board.image-version.{version}"),
+            &Json::from(image).encode(),
+            now,
+        )?;
+    }
+    Ok(version)
+}
+
+fn validate_card_content(title: &str, body: &str) -> Result<()> {
+    if title.contains('\0')
+        || body.contains('\0')
+        || title.is_empty()
+        || title.chars().count() > 240
+        || body.len() > 1_048_576
+    {
+        return Err(Error::Invalid(
+            "A note needs a title of 1–240 characters and a body of at most 1 MiB".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn find_card(db: &Connection, id: &str) -> Result<Json> {
@@ -1139,6 +1233,87 @@ mod sketch_tests {
         assert_eq!(
             store.scene(Some("atlas")).unwrap()["sketches"].array(),
             &[expected]
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod content_tests {
+    use super::*;
+
+    #[test]
+    fn content_edit_checks_shared_revision_and_undo_restores_immutable_version() {
+        let root = std::env::temp_dir().join(Store::new_id().unwrap());
+        let store = Store::create(&root, "Notes").unwrap();
+        let db = store.connect().unwrap();
+        db.batch("INSERT INTO canvas_view(id,title) VALUES('board','Board')")
+            .unwrap();
+        let original = store
+            .create_sticky_note("board", "First", "Before", 0., 0.)
+            .unwrap();
+        let id = original["id"].text();
+        let revision = original["content_revision"].i64().unwrap();
+        db.query(
+            "INSERT INTO placement(id,view_id,target_kind,content_id,x,y,width,height,display_mode)
+            VALUES('alias','board','content',?,0,0,200,100,'overview')",
+            &[original["content_id"].clone()],
+        )
+        .unwrap();
+        let edited = store
+            .update_card_content(id, "Second", "**After**", Some(revision))
+            .unwrap();
+        let reopened = Store::open(&root).unwrap();
+        assert_eq!(reopened.info().unwrap()["schema_version"].i64(), Some(1));
+        let check_cards = |title: &str, body: &str, version: &Json, expected: i64| {
+            let scene = reopened.scene(Some("board")).unwrap();
+            assert_eq!(scene["cards"].array().len(), 2);
+            for card in scene["cards"].array() {
+                assert_eq!(card["title"].text(), title);
+                assert_eq!(card["display_markdown"].text(), body);
+                assert_eq!(&card["version_id"], version);
+                assert_eq!(card["content_revision"].i64(), Some(expected));
+            }
+        };
+        check_cards("Second", "**After**", &edited["version_id"], revision + 1);
+        assert!(matches!(
+            reopened.update_card_content("alias", "Stale", "Lost", Some(revision)),
+            Err(Error::Conflict(_))
+        ));
+        let noop = reopened
+            .update_card_content("alias", "Second", "**After**", Some(revision + 1))
+            .unwrap();
+        assert_eq!(noop["batch_id"], Json::Null);
+        let version = db
+            .one(
+                "SELECT * FROM content_version WHERE id=?",
+                &[edited["version_id"].clone()],
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(version["supersedes_version_id"], original["version_id"]);
+        assert_eq!(
+            version["body_sha256"].text(),
+            crate::sha256::hex(b"**After**")
+        );
+        reopened.rollback_batch(edited["batch_id"].text()).unwrap();
+        check_cards("First", "Before", &original["version_id"], revision + 2);
+        let cleared = reopened
+            .update_card_content(id, "First", "", Some(revision + 2))
+            .unwrap();
+        assert_eq!(cleared["markdown"].text(), "");
+        db.query("INSERT INTO reference_snapshot(id,source_kind,content_version_id,created_at) VALUES('ref','content',?,'now')",
+            &[cleared["version_id"].clone()]).unwrap();
+        let renamed = reopened
+            .update_card_content(id, "Renamed", "", cleared["content_revision"].i64())
+            .unwrap();
+        assert_eq!(renamed["version_id"], cleared["version_id"]);
+        reopened.rollback_batch(renamed["batch_id"].text()).unwrap();
+        check_cards("First", "", &cleared["version_id"], revision + 5);
+        assert!(
+            db.query("PRAGMA foreign_key_check", &[])
+                .unwrap()
+                .is_empty()
         );
         std::fs::remove_dir_all(root).unwrap();
     }

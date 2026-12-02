@@ -769,7 +769,6 @@ fn version_content<'a>(
         LEFT JOIN content_version v ON v.id=n.current_version_id WHERE n.id=?", &[id.into()])?
         .ok_or_else(||Error::Missing("Content not found".into()))?;
     let previous = &prior["current_version_id"];
-    let version = mutations::uuid(db)?;
     let old_body = link.card["saved_markdown"].text();
     let suffix = if image_changed {
         ""
@@ -780,22 +779,15 @@ fn version_content<'a>(
             .unwrap_or("")
     };
     let plain = format!("{body}{suffix}");
-    db.query("INSERT INTO content_version(id,node_id,ordinal,body_markdown,plain_text,body_sha256,origin_kind,actor_kind,created_at,supersedes_version_id)
-        VALUES(?,?,1+coalesce((SELECT max(ordinal) FROM content_version WHERE node_id=?),0),?,?,?,'user','user',?,?)",
-        &[version.as_str().into(),id.into(),id.into(),body.into(),plain.into(),sha256::hex(body.as_bytes()).into(),now.into(),previous.clone()])?;
-    db.query(
-        "INSERT INTO node_origin(content_version_id,reference_id,origin_role)
-        SELECT ?,reference_id,origin_role FROM node_origin WHERE content_version_id=?",
-        &[version.as_str().into(), previous.clone()],
+    let version = mutations::append_content_version(
+        db,
+        id,
+        previous,
+        body,
+        &plain,
+        now,
+        state["image_asset"].as_str(),
     )?;
-    if let Some(image) = state["image_asset"].as_str() {
-        mutations::put_setting(
-            db,
-            &format!("board.image-version.{version}"),
-            &Json::from(image).encode(),
-            now,
-        )?;
-    }
     db.query("UPDATE content_node SET current_version_id=?,content_revision=content_revision+1 WHERE id=?", &[version.as_str().into(),id.into()])?;
     db.query("INSERT INTO index_outbox(entity_kind,entity_id,version_id,operation,created_at) VALUES('content',?,?,'upsert',?)",
         &[id.into(),version.as_str().into(),now.into()])?;

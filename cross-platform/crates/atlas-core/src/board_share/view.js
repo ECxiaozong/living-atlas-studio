@@ -90,7 +90,7 @@
     zoom(e.scale/gestureScale, e.clientX-b.left, e.clientY-b.top); gestureScale=e.scale;
   });
   viewport.onpointerdown = e => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.target.closest('a, video, audio')) return;
     pointer = {x:e.clientX,y:e.clientY,originX:x,originY:y}; dragged = false;
   };
   viewport.onpointermove = e => {
@@ -107,9 +107,15 @@
     $('#reader').replaceChildren(...Array.from(card.children, el=>el.cloneNode(true))); $('dialog').showModal();
   }
   cards.forEach(card=>{
-    card.onclick=e=>{ if (!dragged && !e.target.closest('a')) read(card); };
+    card.onclick=e=>{ if (!dragged && !e.target.closest('a, video, audio')) read(card); };
     card.onkeydown=e=>{ if (e.key==='Enter' && e.target === card) read(card); };
   });
+  $('dialog').addEventListener('close', () => $('#reader').replaceChildren());
+  document.addEventListener('play', e => {
+    if (e.target.matches('audio, video')) document.querySelectorAll('audio, video').forEach(player => {
+      if (player !== e.target && !player.paused) player.pause();
+    });
+  }, true);
   $('#close').onclick = () => $('dialog').close();
   $('dialog').onclick = e => { if (e.target === $('dialog')) $('dialog').close(); };
   $('#search').oninput = e => {

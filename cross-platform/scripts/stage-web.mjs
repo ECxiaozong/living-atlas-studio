@@ -1,8 +1,10 @@
-import { copyFile, mkdir } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { copyFile, mkdir, readdir } from 'node:fs/promises';
 
 const root = new URL('../web/', import.meta.url);
 const dist = new URL('dist/', root);
-await mkdir(fileURLToPath(dist), { recursive: true });
-await Promise.all(['index.html', 'studio.css', 'app.js', 'canvas.js', 'atlas-jump.js', 'freehand.js', 'transport.js', 'logic.js', 'markdown.js', 'lightbox.js', 'theme.js', 'pupu.js', 'workbench.js', 'export-menu.js', 'history.js', 'templates.js', 'review-hub.js', 'palette.js', 'card-links.js', 'minimap.js', 'board-edits.js', 'lan-share.js', 'github-sync.js']
-  .map(name => copyFile(new URL(name, root), new URL(name, dist))));
+await mkdir(new URL('fonts/', dist), { recursive: true });
+const modules = (await readdir(root)).filter(name => name.endsWith('.js'));
+const files = ['index.html', 'studio.css', ...modules,
+  'fonts/Excalifont-Regular.ttf', 'fonts/Excalifont-OFL.txt',
+  'fonts/FiraCode-Regular.ttf', 'fonts/FiraCode-OFL.txt'];
+await Promise.all(files.map(name => copyFile(new URL(name, root), new URL(name, dist))));

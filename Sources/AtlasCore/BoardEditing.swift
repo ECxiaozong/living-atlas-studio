@@ -112,7 +112,7 @@ extension AtlasStore {
 
   @discardableResult
   public func quickCaptureCard(title: String, body: String, status: BoardTag? = nil,
-                               regionID: String? = nil, at viewportCenter: CGPoint) throws -> MapEntry {
+                               regionID: String? = nil, reviewKind: BoardReviewMark.Kind? = nil, at viewportCenter: CGPoint) throws -> MapEntry {
     let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !title.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Errors.请输入有效的标题) }
     guard viewportCenter.x.isFinite, viewportCenter.y.isFinite else {
@@ -124,6 +124,8 @@ extension AtlasStore {
       meta.pinnedByUser = true
       meta.tags = status.flatMap { status in Self.quickCaptureStatuses.first { $0.name == status.name } }.map { [$0] } ?? []
       let size = BoardReadingText(title: title, body: body).size(for: .note, tags: meta.tags)
+      let batch = UUID().uuidString
+      let entry: MapEntry
       if let regionID {
         let regions = try Self.canvasRegions(db, viewID: CanvasScope.id)
         let tree = CanvasRegionTree(regions)
@@ -133,13 +135,32 @@ extension AtlasStore {
         let origin = CGPoint(x: region.frame.minX + BoardLayoutEngine.padding,
           y: region.frame.minY + BoardLayoutEngine.header)
         let frame = CanvasFootprint.belowObstacles(CGRect(origin: origin, size: size), obstacles: members + children)
-        return try Self.addManualBoardEntry(db, meta: meta, title: title, body: body, at: frame.origin, size: size,
-          label: CoreL10n.CardLinks.capture, region: regionID, insertion: .arranged)
+        entry = try Self.addManualBoardEntry(db, meta: meta, title: title, body: body, at: frame.origin, size: size,
+          label: CoreL10n.CardLinks.capture, region: regionID, insertion: .arranged, batch: batch)
+      } else {
+        let origin = CGPoint(x: viewportCenter.x - size.width / 2, y: viewportCenter.y - size.height / 2)
+        entry = try Self.addManualBoardEntry(db, meta: meta, title: title, body: body, at: origin, size: size,
+          label: CoreL10n.CardLinks.capture, batch: batch)
       }
-      let origin = CGPoint(x: viewportCenter.x - size.width / 2, y: viewportCenter.y - size.height / 2)
-      return try Self.addManualBoardEntry(db, meta: meta, title: title, body: body, at: origin, size: size,
-        label: CoreL10n.CardLinks.capture)
+      if let reviewKind {
+        _ = try Self.addBoardReviewMark(db, targetID: entry.id, kind: reviewKind,
+          note: title.utf8.count <= 8192 ? title : reviewKind.label, anchor: nil, appendingTo: batch)
+      }
+      return entry
     }
+  }
+
+  public func capturePhoneNote(_ input: QuickNoteInput, at center: CGPoint) throws -> MapEntry {
+    let status = QuickNoteInput.tags.first { $0.name == input.tag }
+    let kind: BoardReviewMark.Kind?
+    switch input.tag {
+    case "待定": kind = .question
+    case "风险": kind = .risk
+    case "已定稿": kind = .approved
+    default: kind = nil
+    }
+    let title = input.title.isEmpty ? String(input.body.prefix(80)) : input.title
+    return try quickCaptureCard(title: title, body: input.body, status: status, reviewKind: kind, at: center)
   }
 
   public static var quickCaptureStatuses: [BoardTag] {

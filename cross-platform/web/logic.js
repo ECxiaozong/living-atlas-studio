@@ -50,12 +50,13 @@ export function matchesFilter(card, filter, marks, stickers) {
 
 /** @param {{ page: string } & Record<string, unknown>} state */
 export function backLayer(state) {
-  return ['lightbox', 'palette', 'sheet', 'drawer', 'more', 'sketch', 'tour'].find(key => state[key])
+  return ['theater', 'lightbox', 'palette', 'sheet', 'drawer', 'more', 'sketch', 'tour'].find(key => state[key])
     || (state.page !== 'board' ? 'page' : null);
 }
 
 export const STRINGS = {
   zh: {
+    editCard: '编辑卡片', saveCard: '保存', mediaPlay: '播放', mediaPause: '暂停', mediaOpen: '打开', desktopFile: '桌面本地文件', mediaAsset: '工作区附件', mediaUnavailable: '媒体来源不可用', playbackError: '媒体未能播放。',
     jumpBack: '返回', jumpMissing: '画板上没有找到唯一匹配的目标。', regionTour: '导览此区域',
     sketch: '手绘', pen: '画笔', eraser: '橡皮擦', ink_ink: '墨色', ink_red: '陶红', ink_ocean: '海蓝', ink_brass: '黄铜',
     reviewSyncConflict: '处理同步冲突', addedStroke: '添加手绘笔迹', erasedSketch: '擦除手绘',
@@ -191,6 +192,7 @@ export const STRINGS = {
     selectCard: '选择卡片', done: '完成', citation: '引用',
   },
   en: {
+    editCard: 'Edit Card', saveCard: 'Save', mediaPlay: 'Play', mediaPause: 'Pause', mediaOpen: 'Open', desktopFile: 'Desktop file', mediaAsset: 'Workspace asset', mediaUnavailable: 'Media source unavailable', playbackError: 'Could not play this media.',
     jumpBack: 'Back', jumpMissing: 'No unique destination on this board.', regionTour: 'Tour this region',
     sketch: 'Draw', pen: 'Pen', eraser: 'Eraser', ink_ink: 'Ink', ink_red: 'Terracotta', ink_ocean: 'Ocean', ink_brass: 'Brass',
     reviewSyncConflict: 'Resolve sync conflict', addedStroke: 'Added a freehand stroke', erasedSketch: 'Erased a sketch',

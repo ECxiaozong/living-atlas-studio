@@ -322,7 +322,7 @@ fn render(store: &Store, scene: &Json) -> String {
     format!(
         r#"<!doctype html>
 <html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https: http:; media-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>{title}</title><style>{STYLE}
 .bar{{background-image:var(--bar-gradient),url(data:image/png;base64,{ridge});background-size:auto,auto 100%;background-position:right;background-repeat:no-repeat}}
 </style></head><body>
@@ -384,6 +384,178 @@ impl Media<'_> {
             })
             .as_deref()
     }
+}
+
+#[derive(Default)]
+struct MediaBlock<'a> {
+    kind: &'a str,
+    src: &'a str,
+    title: &'a str,
+    poster: &'a str,
+    caption: &'a str,
+    duration: &'a str,
+}
+
+impl<'a> MediaBlock<'a> {
+    fn parse(lines: &[&'a str]) -> Option<Self> {
+        let mut block = Self::default();
+        let mut sources = [""; 3];
+        for line in lines {
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
+            let value = value.trim();
+            if value.is_empty() {
+                continue;
+            }
+            match key.trim() {
+                "kind" => block.kind = value,
+                "src" => sources[0] = value,
+                "file" => sources[1] = value,
+                "url" => sources[2] = value,
+                "title" => block.title = value,
+                "poster" => block.poster = value,
+                "caption" => block.caption = value,
+                "duration" => block.duration = value,
+                _ => {}
+            }
+        }
+        let mut provided = sources.into_iter().filter(|s| !s.is_empty());
+        block.src = provided.next()?;
+        (matches!(block.kind, "video" | "audio" | "web" | "file") && provided.next().is_none())
+            .then_some(block)
+    }
+
+    fn render(&self, out: &mut String, media: &mut Media<'_>) {
+        let kind = self.kind;
+        let remote = web_host(self.src)
+            .filter(|_| kind != "file" || self.src.to_ascii_lowercase().starts_with("https://"));
+        let key = media_key(self.src, media.refs);
+        let desktop = !self.src.starts_with("//")
+            && (self.src.starts_with('/')
+                || self.src.starts_with("file:///")
+                || self.src.starts_with("file://localhost/")
+                || self.src.as_bytes().get(1..3) == Some(b":\\")
+                || self.src.as_bytes().get(1..3) == Some(b":/")
+                || store::safe_relative(self.src));
+        if remote.is_none() && key.is_none() && !desktop {
+            out.push_str(r#"<span class="media-card">媒体来源不可用</span>"#);
+            return;
+        }
+        let path = self.src.split(['?', '#']).next().unwrap_or("");
+        let leaf = path.rsplit(['/', '\\']).next().unwrap_or("");
+        let title = if !self.title.is_empty() {
+            self.title
+        } else if kind == "web" {
+            remote.unwrap_or(leaf)
+        } else {
+            leaf
+        };
+        write!(out, r#"<span class="media-card media-{kind}">"#).unwrap();
+        if kind == "video" {
+            let poster = media_key(self.poster, media.refs)
+                .and_then(|key| media.asset(key))
+                .or_else(|| web_host(self.poster).map(|_| self.poster));
+            if let Some(url) = poster {
+                write!(out, r#"<img loading="lazy" alt="" src="{}">"#, h(url)).unwrap();
+            }
+        }
+        let badge = match kind {
+            "web" => remote.unwrap_or("网页"),
+            "video" => "▶",
+            "audio" => "♫",
+            _ => leaf
+                .rfind('.')
+                .map(|pos| &leaf[pos..])
+                .filter(|ext| ext.len() <= 10)
+                .unwrap_or("文件"),
+        };
+        write!(
+            out,
+            r#"<small class="media-badge">{}</small> <strong>{}</strong>"#,
+            h(&if kind == "file" {
+                badge.to_uppercase()
+            } else {
+                badge.to_owned()
+            }),
+            h(title)
+        )
+        .unwrap();
+        if !self.duration.is_empty() {
+            write!(out, " <small>{}</small>", h(self.duration)).unwrap();
+        }
+        if remote.is_some() {
+            let action = if matches!(kind, "video" | "audio") {
+                "播放"
+            } else {
+                "打开"
+            };
+            write!(
+                out,
+                r#" <a href="{}" target="_blank" rel="noreferrer noopener">{action} ↗</a>"#,
+                h(self.src)
+            )
+            .unwrap();
+        } else if let Some(file) = key.and_then(|key| media.store.asset(key).ok()) {
+            let bytes = base64(&file.bytes);
+            if matches!(kind, "video" | "audio") && file.mime.starts_with(&format!("{kind}/")) {
+                write!(out,r#"<{kind} controls playsinline preload="none" src="data:{};base64,{bytes}"></{kind}>"#,h(&file.mime)).unwrap();
+            } else {
+                write!(out,r#" <a download="{}" href="data:application/octet-stream;base64,{bytes}">下载</a>"#,h(leaf)).unwrap();
+            }
+        } else {
+            let label = if key.is_none() {
+                "桌面本地文件"
+            } else {
+                "媒体来源不可用"
+            };
+            write!(out, " <small>{label}</small>").unwrap();
+        }
+        if !self.caption.is_empty() {
+            write!(
+                out,
+                "<span class=\"media-caption\">{}</span>",
+                h(self.caption)
+            )
+            .unwrap();
+        }
+        out.push_str("</span>");
+    }
+}
+
+fn web_host(url: &str) -> Option<&str> {
+    let (scheme, rest) = url.split_once("://")?;
+    if !(scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
+        || url.contains(['\\', '<', '>', '"'])
+        || url.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return None;
+    }
+    let host = rest.split(['/', '?', '#']).next()?.rsplit('@').next()?;
+    (!host.is_empty()).then_some(host)
+}
+
+fn media_key<'a>(src: &'a str, refs: &'a Json) -> Option<&'a str> {
+    let key = if let Some(raw) = src
+        .strip_prefix("atlas-asset:")
+        .or_else(|| src.strip_prefix("atlas-image:"))
+    {
+        raw.trim_start_matches("//")
+            .split('.')
+            .next()
+            .filter(|key| store::is_hash(key))?
+    } else if src.starts_with("assets/") {
+        src
+    } else if src.contains(':') || src.starts_with("//") {
+        return None;
+    } else if let Some(alias) = refs[src].as_str() {
+        alias
+    } else if !src.contains('/') && (src.contains('.') || store::is_hash(src)) {
+        src
+    } else {
+        return None;
+    };
+    store::safe_relative(key).then_some(key)
 }
 
 fn base64(bytes: &[u8]) -> String {
@@ -520,7 +692,27 @@ fn inline(mut text: &str, media: &mut Media<'_>, depth: usize) -> String {
         {
             if image {
                 let reference = reference.trim().trim_matches(['<', '>']);
-                if let Some(key) = media.refs[reference].as_str().or_else(|| {
+                let ext = reference
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                let kind = match ext.as_str() {
+                    "mp4" | "m4v" | "webm" | "mov" => Some("video"),
+                    "mp3" | "wav" | "m4a" | "aac" | "ogg" | "flac" => Some("audio"),
+                    _ => None,
+                };
+                if let Some(kind) = kind
+                    && media_key(reference, media.refs).is_some()
+                {
+                    MediaBlock {
+                        kind,
+                        src: reference,
+                        title: label,
+                        ..Default::default()
+                    }
+                    .render(&mut out, media);
+                } else if let Some(key) = media.refs[reference].as_str().or_else(|| {
                     reference
                         .strip_prefix("/api/assets/")
                         .or_else(|| reference.strip_prefix("assets/"))
@@ -579,11 +771,20 @@ fn blocks(out: &mut String, lines: &[&str], media: &mut Media<'_>, width: f64, d
             i += 1;
             continue;
         }
-        if let Some((marker, _)) = md::fence(line) {
+        if let Some((marker, language)) = md::fence(line) {
             let start = i + 1;
             i = start;
             while i < lines.len() && !md::closes(lines[i], marker) {
                 i += 1;
+            }
+            if language == "atlas-media" && i < lines.len() {
+                if let Some(block) = MediaBlock::parse(&lines[start..i]) {
+                    block.render(out, media);
+                } else {
+                    out.push_str(r#"<span class="media-card">媒体来源不可用</span>"#);
+                }
+                i += 1;
+                continue;
             }
             write!(
                 out,
@@ -706,5 +907,63 @@ fn blocks(out: &mut String, lines: &[&str], media: &mut Media<'_>, width: f64, d
             )
             .unwrap();
         }
+    }
+}
+
+#[cfg(test)]
+mod media_tests {
+    use super::*;
+
+    #[test]
+    fn offline_media_embeds_workspace_bytes_and_only_emits_safe_actions() {
+        let root = std::env::temp_dir().join(Store::new_id().unwrap());
+        let store = Store::create(&root, "Media").unwrap();
+        store
+            .connect()
+            .unwrap()
+            .batch("INSERT INTO canvas_view(id,title) VALUES ('board','Board')")
+            .unwrap();
+        std::fs::create_dir_all(root.join("assets")).unwrap();
+        for name in ["clip.mp4", "poster.png", "sheet.pdf"] {
+            std::fs::write(root.join("assets").join(name), b"sample").unwrap();
+        }
+        let blocks = [
+            "kind: video\nfile: assets/clip.mp4\nposter: assets/poster.png\nduration: 12",
+            "kind: audio\nsrc: https://example.org/clip.mp3",
+            "kind: web\nurl: https://example.org/a?q=1&x=2\ntitle: <unsafe>\ncaption: <script>bad()</script>",
+            "kind: file\nsrc: assets/sheet.pdf",
+            "kind: file\nfile: /desktop/notes.md",
+            "kind: web\nsrc: javascript:alert(1)",
+            "kind: audio\nsrc: data:text/html,bad",
+        ].map(|s| format!("~~~atlas-media\n{s}\n~~~")).join("\n\n");
+        store
+            .create_sticky_note("board", "Clips", &blocks, 0., 0.)
+            .unwrap();
+        let html = store.export_html(Some("board")).unwrap();
+        for kind in ["video", "audio", "web", "file"] {
+            assert!(html.contains(&format!("class=\"media-card media-{kind}\"")));
+        }
+        for value in [
+            "data:video/mp4;base64,c2FtcGxl",
+            "data:image/png;base64,c2FtcGxl",
+            "data:application/octet-stream;base64,c2FtcGxl",
+            ".PDF",
+            "桌面本地文件",
+            "&lt;unsafe&gt;",
+            "&lt;script&gt;bad()&lt;/script&gt;",
+            "https://example.org/a?q=1&amp;x=2",
+            "rel=\"noreferrer noopener\"",
+        ] {
+            assert!(html.contains(value), "{value}");
+        }
+        for value in [
+            "~~~atlas-media",
+            "javascript:alert",
+            "data:text/html,bad",
+            "<script>bad()",
+        ] {
+            assert!(!html.contains(value), "{value}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

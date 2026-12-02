@@ -24,6 +24,18 @@ extension MapOverview {
       ),
       .init(id: "cmd.share", group: .command, title: AtlasL10n.Share.title, subtitle: nil,
         icon: "square.and.arrow.up", shortcut: "⇧⌘E", keywords: "share export PNG PDF HTML Markdown", run: { s.openBoardShare() }),
+      .init(id: "cmd.phone-preview", group: .command, title: AtlasL10n.LAN.entry, subtitle: nil,
+        icon: "qrcode", shortcut: nil, keywords: "phone LAN QR Wi-Fi Tailscale 手机 扫码 速记", run: { phoneShare = true }),
+      .init(id: "cmd.obsidian-vault", group: .command, title: AtlasL10n.Share.vault, subtitle: nil,
+        icon: "folder", shortcut: nil, keywords: "Obsidian Markdown vault export", run: {
+          Task { @MainActor in
+            do {
+              if let report = try await ObsidianVaultPanel.export(store: store) {
+                pasteNotice = AtlasL10n.Share.vaultDone(report.boardCount, report.cardNoteCount, report.assetCount)
+              }
+            } catch { s.error = error.localizedDescription }
+          }
+        }),
       .init(id: "cmd.assistant", group: .command, title: s.assistantShown ? AtlasL10n.Collaborator.close : AtlasL10n.Collaborator.open, subtitle: nil,
         icon: "sparkles", shortcut: "⌘L", keywords: "AI 助手 自然语言 噗噗 画板", run: { s.toggleAssistant() }),
       .init(

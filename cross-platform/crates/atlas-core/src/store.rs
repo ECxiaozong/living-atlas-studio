@@ -16,6 +16,7 @@ const PLACEMENT_JOINS: &str = "
 ";
 const CARD_TITLE: &str = "coalesce(nullif(n.title,''),nullif(d.title,''),nullif(q.title,''),substr(qv.plain_text,1,160))";
 const CARD_FIELDS: &str = "
+      n.content_revision,
       coalesce(n.current_version_id,dv.id,a.current_version_id) AS version_id,
       coalesce(v.body_markdown,dv.markdown_text,dv.plain_text,av.body_markdown,qv.body_markdown,'') AS saved_markdown,
       coalesce(cd.body_text,dd.body_text,gd.body_text) AS draft,
@@ -927,7 +928,12 @@ pub fn mime_for(path: &Path) -> &'static str {
         "mp3" => "audio/mpeg",
         "wav" => "audio/wav",
         "ogg" => "audio/ogg",
-        "mp4" => "video/mp4",
+        "m4a" => "audio/mp4",
+        "aac" => "audio/aac",
+        "flac" => "audio/flac",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        "mp4" | "m4v" => "video/mp4",
         _ => "application/octet-stream",
     }
 }
@@ -936,7 +942,9 @@ fn safe_asset_mime(raw: &str) -> &str {
     match raw {
         "image/svg+xml" | "image/png" | "image/jpeg" | "image/gif" | "image/webp"
         | "image/avif" | "image/heic" | "image/tiff" | "image/bmp" | "image/x-icon"
-        | "application/pdf" => raw,
+        | "application/pdf" | "audio/mpeg" | "audio/wav" | "audio/x-wav" | "audio/ogg"
+        | "audio/mp4" | "audio/aac" | "audio/flac" | "video/mp4" | "video/webm"
+        | "video/quicktime" => raw,
         _ => "application/octet-stream",
     }
 }

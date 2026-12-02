@@ -25,7 +25,7 @@ use std::{
 
 const MAX_BODY: usize = 144 * 1024 * 1024;
 const MAX_HEADERS: usize = 16384;
-pub const APP_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-src 'self' blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+pub const APP_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self' https: http:; img-src 'self' blob: data: https: http:; frame-src 'self' blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 pub const PLUGIN_CSP: &str = "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; form-action 'none'";
 
 #[derive(Clone)]
@@ -195,6 +195,20 @@ impl App {
                     coordinate(body, "y")?,
                     body["layout_revision"].i64(),
                 )?,
+                "/api/cards/content" => {
+                    self.store.update_card_content(
+                        required_text(body, "id")?,
+                        required_text(body, "title")?,
+                        optional_text(body, "body_markdown")?
+                            .ok_or_else(|| Error::Invalid("body_markdown is required".into()))?,
+                        match &body["expected_revision"] {
+                            Json::Null => None,
+                            value => Some(value.i64().ok_or_else(|| {
+                                Error::Invalid("Invalid expected_revision".into())
+                            })?),
+                        },
+                    )?
+                }
                 "/api/cards/create" => self.store.create_sticky_note(
                     body["canvas_id"].text(),
                     body["title"].text(),
@@ -323,7 +337,10 @@ impl Reply {
         reply
             .headers
             .push(("Content-Security-Policy", "default-src 'none'; sandbox"));
-        if !reply.mime.starts_with("image/") {
+        if !["image/", "video/", "audio/"]
+            .iter()
+            .any(|prefix| reply.mime.starts_with(prefix))
+        {
             reply.headers.push(("Content-Disposition", "attachment"));
         }
         reply
@@ -408,6 +425,34 @@ pub fn plugin_resource(plugins: &Plugins, id: &str, path: &str) -> Result<Reply>
 
 fn static_file(path: &str) -> Option<Reply> {
     let (kind, source) = match path {
+        "/fonts/FiraCode-Regular.ttf" => {
+            return Some(Reply::new(
+                "font/ttf",
+                include_bytes!("../../../web/fonts/FiraCode-Regular.ttf").to_vec(),
+            ));
+        }
+        "/fonts/Excalifont-Regular.ttf" => {
+            return Some(Reply::new(
+                "font/ttf",
+                include_bytes!("../../../web/fonts/Excalifont-Regular.ttf").to_vec(),
+            ));
+        }
+        "/fonts/FiraCode-OFL.txt" => (
+            "text/plain; charset=utf-8",
+            include_str!("../../../web/fonts/FiraCode-OFL.txt"),
+        ),
+        "/fonts/Excalifont-OFL.txt" => (
+            "text/plain; charset=utf-8",
+            include_str!("../../../web/fonts/Excalifont-OFL.txt"),
+        ),
+        "/dom.js" => (
+            "application/javascript; charset=utf-8",
+            include_str!("../../../web/dom.js"),
+        ),
+        "/media-cards.js" => (
+            "application/javascript; charset=utf-8",
+            include_str!("../../../web/media-cards.js"),
+        ),
         "/" | "/index.html" => (
             "text/html; charset=utf-8",
             include_str!("../../../web/index.html"),
@@ -895,6 +940,57 @@ mod tests {
                 assert_eq!(reply.status, 200);
                 Json::parse(std::str::from_utf8(&reply.bytes).unwrap()).unwrap()
             };
+            std::fs::create_dir_all(root.join("assets")).unwrap();
+            for (name, mime) in [("clip.mp4", "video/mp4"), ("music.mp3", "audio/mpeg")] {
+                std::fs::write(root.join("assets").join(name), b"sample").unwrap();
+                let media = get(&format!("/api/assets/assets%2F{name}"));
+                assert_eq!(media.status, 200);
+                assert_eq!(media.mime, mime);
+                assert!(
+                    !media
+                        .headers
+                        .contains(&("Content-Disposition", "attachment"))
+                );
+            }
+            for (path, bytes) in [
+                (
+                    "/fonts/Excalifont-Regular.ttf",
+                    include_bytes!("../../../web/fonts/Excalifont-Regular.ttf").as_slice(),
+                ),
+                (
+                    "/fonts/FiraCode-Regular.ttf",
+                    include_bytes!("../../../web/fonts/FiraCode-Regular.ttf").as_slice(),
+                ),
+            ] {
+                let font = get(path);
+                assert_eq!(font.status, 200);
+                assert_eq!(font.mime, "font/ttf");
+                assert_eq!(font.bytes, bytes);
+            }
+            assert!(APP_CSP.contains("font-src 'self'"));
+            assert_eq!(get("/media-cards.js").status, 200);
+            let edit = Json::object([
+                ("id", card["id"].clone()),
+                ("title", "Revised".into()),
+                ("body_markdown", "".into()),
+                ("expected_revision", card["content_revision"].clone()),
+            ])
+            .encode();
+            let edited = parse(mutate("POST", "/api/cards/content", origin, &edit));
+            assert_eq!(edited["markdown"].text(), "");
+            assert_eq!(
+                mutate("POST", "/api/cards/content", origin, &edit).status,
+                409
+            );
+            let rollback = Json::object([("batch_id", edited["batch_id"].clone())]);
+            assert_eq!(
+                mutate("POST", "/api/batches/rollback", origin, &rollback.encode()).status,
+                200
+            );
+            assert_eq!(
+                parse(get("/api/board"))["cards"].array()[0]["title"],
+                card["title"]
+            );
             assert_eq!(parse(get("/api/templates"))["templates"].array().len(), 5);
             assert_eq!(get("/history.js").status, 200);
             assert_eq!(get("/templates.js").status, 200);

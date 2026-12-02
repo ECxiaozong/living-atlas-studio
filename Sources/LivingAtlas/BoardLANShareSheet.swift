@@ -1,0 +1,199 @@
+import AppKit
+import AtlasCore
+import CoreImage.CIFilterBuiltins
+import SwiftUI
+
+@MainActor
+private final class PhoneShareSession: ObservableObject {
+  @Published private(set) var info: BoardLANBridge.RunningInfo?
+  @Published private(set) var received = 0
+  @Published private(set) var starting = false
+  @Published private(set) var error: String?
+  private var bridge: BoardLANBridge?
+  private var generation: UUID?
+  private var startTask: Task<Void, Never>?
+
+  func start(session: Session, store: AtlasStore, center: CGPoint) {
+    stop()
+    let id = UUID()
+    generation = id
+    received = 0
+    error = nil
+    starting = true
+
+    let server = BoardLANBridge(onFailure: { [weak self] error in
+      Task { @MainActor in
+        guard let self, self.generation == id else { return }
+        self.stop()
+        self.error = error.localizedDescription
+      }
+    }, htmlProvider: { @MainActor [weak self] in
+      guard self?.generation == id, session.store === store else { throw CancellationError() }
+      try Task.checkCancellation()
+      let exporter = try BoardShareExporter(store)
+      return try await exporter.htmlDocument(selected: Set(exporter.plan.sections.map(\.id)), phonePreview: true)
+    }, onQuickNote: { @MainActor [weak self] input in
+      guard let self, self.generation == id, session.store === store else { throw CancellationError() }
+      try Task.checkCancellation()
+      let card = try store.capturePhoneNote(input, at: center)
+      self.received += 1
+      // The card has committed even if refreshing a different piece of session state fails.
+      do { try session.refreshAfterLifecycle(store) }
+      catch {
+        session.error = error.localizedDescription
+        NotificationCenter.default.post(name: .atlasLifecycleChanged, object: store)
+      }
+      return card.id
+    })
+    bridge = server
+    startTask = Task {
+      guard generation == id, !Task.isCancelled else { return }
+      do {
+        let running = try await server.start()
+        guard generation == id else { server.stop(); return }
+        info = running
+        starting = false
+      } catch {
+        guard generation == id else { return }
+        stop()
+        self.error = error.localizedDescription
+      }
+    }
+  }
+
+  func stop() {
+    generation = nil
+    startTask?.cancel()
+    bridge?.stop()
+    startTask = nil
+    bridge = nil
+    info = nil
+    starting = false
+  }
+}
+
+enum BoardLANQRCode {
+  static func image(_ url: String) -> NSImage? {
+    let filter = CIFilter.qrCodeGenerator()
+    filter.message = Data(url.utf8)
+    filter.correctionLevel = "M"
+    guard let code = filter.outputImage,
+          let modules = code.cgImage ?? CIContext().createCGImage(code, from: code.extent) else { return nil }
+    let quietZone = 4, scale = 5
+    let side = (modules.width + quietZone * 2) * scale
+    guard let bitmap = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8,
+                                 bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+                                 bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+    bitmap.setFillColor(gray: 1, alpha: 1)
+    bitmap.fill(CGRect(x: 0, y: 0, width: side, height: side))
+    bitmap.interpolationQuality = .none
+    bitmap.draw(modules, in: CGRect(x: quietZone * scale, y: quietZone * scale,
+      width: modules.width * scale, height: modules.height * scale))
+    guard let result = bitmap.makeImage() else { return nil }
+    return NSImage(cgImage: result, size: NSSize(width: side, height: side))
+  }
+}
+
+struct BoardLANShareSheet: View {
+  @ObservedObject var session: Session
+  let store: AtlasStore
+  let center: CGPoint
+  @StateObject private var sharing = PhoneShareSession()
+  @ViewState private var address: BoardLANAddress.Candidate?
+  @ViewState private var qr: NSImage?
+  @ViewState private var copied = false
+  @ViewState private var feedbackTask: Task<Void, Never>?
+  @Environment(\.dismiss) private var dismiss
+
+  private var url: String? {
+    guard let info = sharing.info, let address else { return nil }
+    return info.url(for: address)
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      HStack {
+        Text(CoreL10n.LAN.preview).font(AtlasTypeface.reading.font(23).weight(.semibold))
+        Spacer()
+        if sharing.info != nil { AtlasStamp(title: AtlasL10n.LAN.received(sharing.received), ink: AtlasPalette.sage) }
+      }
+      PaperRule()
+      AtlasSectionCard {
+        VStack(spacing: 10) {
+          if let info = sharing.info {
+            pairingDetails(info)
+          } else if sharing.starting {
+            ProgressView(AtlasL10n.LAN.starting).controlSize(.small)
+          } else if let error = sharing.error {
+            Text(error).foregroundStyle(AtlasPalette.terracotta).textSelection(.enabled)
+          } else {
+            Button(AtlasL10n.LAN.retry, action: start).buttonStyle(PaperButton(primary: true, compact: true))
+          }
+        }
+        .frame(maxWidth: .infinity, minHeight: 340)
+      }
+      Text(AtlasL10n.LAN.notice).font(.callout).foregroundStyle(AtlasPalette.umber)
+      PaperRule()
+      HStack {
+        Button(AtlasL10n.Center.done) { sharing.stop(); dismiss() }
+          .keyboardShortcut(.cancelAction).buttonStyle(PaperButton(compact: true))
+        Spacer()
+        if sharing.info != nil || sharing.starting {
+          Button(AtlasL10n.LAN.stop) { sharing.stop() }.buttonStyle(PaperButton(compact: true))
+        } else if sharing.error != nil {
+          Button(AtlasL10n.LAN.retry, action: start).buttonStyle(PaperButton(primary: true, compact: true))
+        }
+      }
+    }
+    .padding(22).frame(width: 458).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.cream)
+    .onAppear(perform: start)
+    .onChange(of: sharing.info?.token) { _, _ in address = sharing.info?.addresses.first }
+    .onChange(of: url) { _, value in
+      feedbackTask?.cancel()
+      copied = false
+      qr = value.flatMap(BoardLANQRCode.image)
+    }
+    .onChange(of: session.store.map(ObjectIdentifier.init)) { _, _ in sharing.stop(); dismiss() }
+    .onDisappear { sharing.stop(); feedbackTask?.cancel() }
+  }
+
+  @ViewBuilder private func pairingDetails(_ info: BoardLANBridge.RunningInfo) -> some View {
+    Text(AtlasL10n.LAN.scan).font(.caption.weight(.semibold)).foregroundStyle(AtlasPalette.umber)
+      .accessibilityAddTraits(.isHeader)
+    if let qr {
+      let plaque = RoundedRectangle(cornerRadius: 14, style: .continuous)
+      Image(nsImage: qr).resizable().interpolation(.none).aspectRatio(1, contentMode: .fit)
+        .frame(width: 200, height: 200).padding(14)
+        .background(Color.white, in: plaque)
+        .overlay { plaque.strokeBorder(AtlasPalette.line) }
+        .shadow(color: Color.black.opacity(0.08), radius: 10, y: 4)
+        .frame(maxWidth: .infinity).accessibilityLabel(AtlasL10n.LAN.scan)
+    }
+    if info.addresses.count > 1 {
+      Picker(AtlasL10n.LAN.network, selection: $address) {
+        ForEach(info.addresses, id: \.self) { Text($0.label).tag(Optional($0)) }
+      }
+    } else if let address { Text(address.label).font(.caption).foregroundStyle(AtlasPalette.umber) }
+    if let url {
+      HStack(spacing: 8) {
+        Text(url).font(AtlasTypeface.code.font(11.5)).lineLimit(1).truncationMode(.middle)
+          .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+        Button(copied ? AtlasL10n.LAN.copied : AtlasL10n.LAN.copy) { copy(url) }
+          .buttonStyle(PaperButton(compact: true)).fixedSize()
+      }
+      .padding(.leading, 9).padding(.trailing, 4).padding(.vertical, 4).modifier(AtlasInputWell())
+    }
+  }
+
+  private func start() { sharing.start(session: session, store: store, center: center) }
+
+  private func copy(_ url: String) {
+    NSPasteboard.general.clearContents()
+    copied = NSPasteboard.general.setString(url, forType: .string)
+    feedbackTask?.cancel()
+    feedbackTask = Task { @MainActor in
+      try? await Task.sleep(for: .seconds(2))
+      if !Task.isCancelled { copied = false }
+    }
+  }
+}

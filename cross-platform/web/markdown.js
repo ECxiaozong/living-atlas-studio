@@ -1,22 +1,9 @@
 import { codeSpanEnd, inlineTokens } from './atlas-jump.js';
 import { tableWidths } from './logic.js';
 import { assetUrl } from './transport.js';
-
-export function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = text;
-  return node;
-}
-
-function localAsset(target) {
-  const value = target.trim().replace(/^<|>$/g, '');
-  if (/^assets\//.test(value)) return value;
-  const writing = value.match(/^(?:atlas-image|atlas-asset):(?:\/\/)?([0-9a-f]{64})(?:\.[a-z0-9]+)?$/i);
-  if (writing) return writing[1];
-  if (/^[a-f0-9]{64}(?:\.[a-z0-9]+)?$/i.test(value)) return value;
-  return null;
-}
+import { element } from './dom.js';
+import { inlineMedia, localAsset, parseMediaBlock, renderMediaCard } from './media-cards.js';
+export { element } from './dom.js';
 
 export function inline(node, text, fallback, refs = {}) {
   for (const { kind, value, target } of inlineTokens(text)) {
@@ -28,7 +15,9 @@ export function inline(node, text, fallback, refs = {}) {
       node.append(pill);
     } else if (kind === 'image' || kind === 'link') {
       const asset = Object.hasOwn(refs, target.trim()) ? refs[target.trim()] : localAsset(target);
-      if (kind === 'image' && asset) node.append(imageElement(asset, value, fallback));
+      const media = kind === 'image' && inlineMedia(target, value, refs);
+      if (media) node.append(renderMediaCard(media));
+      else if (kind === 'image' && asset) node.append(imageElement(asset, value, fallback));
       else if (kind === 'link' && (asset || /^https?:\/\//i.test(target))) {
         const link = element('a', '', value);
         link.href = asset ? assetUrl(asset) : target;
@@ -123,11 +112,16 @@ export function markdown(source, fallback, refs = {}) {
     if (code) {
       const delimiter = code[1];
       const contents = [];
+      let closed = false;
       index++;
       while (index < lines.length) {
         const candidate = lines[index++].trim();
-        if (candidate.startsWith(delimiter) && [...candidate].every(char => char === delimiter[0])) break;
+        if (candidate.startsWith(delimiter) && [...candidate].every(char => char === delimiter[0])) { closed = true; break; }
         contents.push(lines[index - 1]);
+      }
+      if (closed && line.slice(code[0].length).trim() === 'atlas-media') {
+        node.append(renderMediaCard(parseMediaBlock(contents, refs)));
+        continue;
       }
       const pre = element('pre');
       pre.append(element('code', '', contents.join('\n')));

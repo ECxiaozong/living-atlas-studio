@@ -2,6 +2,32 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  public enum LAN {
+    public static let preview = tr("lan.preview")
+    public static let tailscale = tr("lan.tailscale")
+    public static let running = tr("lan.running")
+    public static let startFailed = tr("lan.startFailed")
+    public static let noAddress = tr("lan.noAddress")
+    public static let capture = tr("lan.capture")
+    public static let refresh = tr("lan.refresh")
+    public static let title = tr("lan.title")
+    public static let body = tr("lan.body")
+    public static let review = tr("lan.review")
+    public static let none = tr("lan.none")
+    public static let save = tr("lan.save")
+    public static let cancel = tr("lan.cancel")
+    public static let empty = tr("lan.empty")
+    public static let saved = tr("lan.saved")
+    public static let refreshFailed = tr("lan.refreshFailed")
+    public static let saveFailed = tr("lan.saveFailed")
+  }
+
+  public enum Vault {
+    static let destination = tr("vault.destination")
+    static let links = tr("vault.links")
+    static func counts(_ boards: Int, _ cards: Int, _ assets: Int) -> String { tr("vault.counts", boards, cards, assets) }
+  }
+
   public enum CardLinks {
     static let contradicts = tr("cardLinks.contradicts")
     static let sameCard = tr("cardLinks.sameCard")

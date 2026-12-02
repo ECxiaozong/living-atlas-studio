@@ -307,16 +307,30 @@ struct GitHubSyncTests {
 
   @Test func divergenceAndExplicitResolution() async throws {
     let f = try Fixture()
+    let template = try #require(BoardTemplateCatalog.templates.first)
+    let shared = try f.store.createBoard(from: template, title: "Shared", inCurrentCanvas: false)
     _ = try await f.sync()
     let replica = try await f.pullNew("other")
     let before = try #require(GitHubWorkspaceSyncCursor.load(workspaceID: f.store.workspaceID, from: f.defaults))
+    _ = try replica.createBoard(from: template, title: "Remote board", inCurrentCanvas: false)
     let remoteNote = try replica.addBoardNote(at: .zero, body: "Remote")
     _ = try await f.engine.sync(store: replica, config: f.config, token: f.server.token, mode: .forcePush)
     before.save(workspaceID: f.store.workspaceID, to: f.defaults)
+    _ = try f.store.createBoard(from: template, title: "Local board", inCurrentCanvas: false)
+    _ = try f.asset()
     let localNote = try f.store.addBoardNote(at: .zero, body: "Local")
     let head = f.server.head
     let localBytes = try Data(contentsOf: f.store.directory.appendingPathComponent("workspace.sqlite"))
-    guard case .conflict = try await f.sync() else { Issue.record("Expected conflict"); return }
+    let snapshotDir = f.root.appendingPathComponent("expected-snapshot")
+    try FileManager.default.createDirectory(at: snapshotDir, withIntermediateDirectories: false)
+    let expected = try GitHubLocalSnapshot(store: f.store, folder: snapshotDir)
+    guard case .conflict(let conflict) = try await f.sync() else { Issue.record("Expected conflict"); return }
+    #expect(conflict.local.title == "Notebook" && conflict.local.deviceName == "Test Mac")
+    #expect(conflict.local.databaseBytes == expected.bytes && conflict.localDBSHA256 == expected.digest)
+    #expect(conflict.local.assetCount == 1 && conflict.local.boards.count == 2)
+    #expect(conflict.local.boards.contains { $0.id == shared.boardID && $0.title == "Shared" })
+    #expect(conflict.localOnlyBoards == ["Local board"] && conflict.remoteOnlyBoards == ["Remote board"])
+    #expect(conflict.sharedBoardCount == 1)
     #expect(f.server.head == head && f.server.updates == 2)
     #expect(try Data(contentsOf: f.store.directory.appendingPathComponent("workspace.sqlite")) == localBytes)
     #expect(GitHubWorkspaceSyncCursor.load(workspaceID: f.store.workspaceID, from: f.defaults) == before)

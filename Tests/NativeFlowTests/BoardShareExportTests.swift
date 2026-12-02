@@ -455,7 +455,7 @@ import WebKit
       ![近岸地形草图](<\(coast.path)>)
       """.replacingOccurrences(of: "~~~", with: String(repeating: "\u{60}", count: 3))
     try f.authorize()
-    _ = try f.call(["board","create","--title","鲸鱼体内探索 · 开发规格","--markdown","-","--apply"], input: md)
+    _ = try f.call(["board","create","--title","深海迷宫探索 · 开发规格","--markdown","-","--apply"], input: md)
     let store = f.store.canvas(try f.store.activeCanvasID())
     let map = try store.atlasMap()
     let floatEntry = try #require(map.entries.first { $0.board?.sourceKey == "id/float" })

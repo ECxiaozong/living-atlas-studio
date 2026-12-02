@@ -219,12 +219,29 @@ export function regionTourButton(label, start) {
   return control;
 }
 
-export function cameraController(view, world, onZoom, sketch = {}) {
+export function cameraController(view, world, onZoom, sketch = {}, gestures = {}) {
   let camera = { x: 24, y: 28, zoom: 0.85 };
   let frame = 0;
   let glide = 0;
   let dragged = false;
   const pointers = new Map();
+
+  let fitted = false;
+  let contact;
+  let lastTap;
+  function clearContact() {
+    clearTimeout(contact?.timer);
+    contact = null;
+  }
+  function cancelTouch() {
+    clearContact();
+    lastTap = null;
+  }
+  // A second finger may land on a drag handle that stops event propagation.
+  window.addEventListener('pointerdown', event => {
+    if (contact && event.pointerId !== contact.id) cancelTouch();
+  }, true);
+  window.addEventListener('blur', cancelTouch);
 
   let stroke;
   let previewFrame = 0;
@@ -272,6 +289,7 @@ export function cameraController(view, world, onZoom, sketch = {}) {
     onZoom(camera.zoom);
   }
   function set(next) {
+    fitted = false;
     cancelAnimationFrame(glide);
     glide = 0;
     camera = next;
@@ -282,17 +300,30 @@ export function cameraController(view, world, onZoom, sketch = {}) {
     return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   };
   function zoom(factor, x = view.clientWidth / 2, y = view.clientHeight / 2) { set(zoomAt(camera, factor, x, y)); }
-  function fit(items, animate = false) {
-    if (!items.length) { set({ x: 24, y: 28, zoom: 0.85 }); return; }
+  function fit(items, animate = false, sketches = []) {
     const bounds = items.reduce((box, item) => ({
       left: Math.min(box.left, item.x), top: Math.min(box.top, item.y),
       right: Math.max(box.right, item.x + widthOf(item)), bottom: Math.max(box.bottom, item.y + heightOf(item)),
     }), { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
+    for (const sketch of sketches) {
+      for (const p of sketch.points ?? []) {
+        bounds.left = Math.min(bounds.left, p.x);
+        bounds.right = Math.max(bounds.right, p.x + 1);
+        bounds.top = Math.min(bounds.top, p.y);
+        bounds.bottom = Math.max(bounds.bottom, p.y + 1);
+      }
+    }
+    if (!Number.isFinite(bounds.left)) {
+      moveTo({ x: 24, y: 28, zoom: 0.85 }, animate);
+      fitted = true;
+      return;
+    }
     const width = bounds.right - bounds.left;
     const height = bounds.bottom - bounds.top;
     const zoom = Math.max(0.02, Math.min(1, (view.clientWidth - 70) / width, (view.clientHeight - 90) / height));
     moveTo({ x: (view.clientWidth - width * zoom) / 2 - bounds.left * zoom,
       y: Math.max(26, (view.clientHeight - height * zoom) / 2) - bounds.top * zoom, zoom }, animate);
+    fitted = true;
   }
   function focus(item, animate = false) {
     const scale = Math.max(animate ? 0.02 : 0.18, Math.min(1.15, Math.min(view.clientWidth / (widthOf(item) + 78),
@@ -302,6 +333,7 @@ export function cameraController(view, world, onZoom, sketch = {}) {
     moveTo(next, animate);
   }
   function moveTo(next, animate) {
+    fitted = false;
     if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { set(next); return; }
     cancelAnimationFrame(glide);
     cancelAnimationFrame(frame);
@@ -332,13 +364,35 @@ export function cameraController(view, world, onZoom, sketch = {}) {
   view.addEventListener('pointerdown', event => {
     if (!pointers.size) dragged = false;
     const mode = sketch.mode?.();
+    const emptyTouch = event.pointerType === 'touch' && event.isPrimary !== false && !mode &&
+      !pointers.size && gestures.enabled?.() && !event.target.closest(
+        '.region, .card, .sketch-text, .batch-bar, button, a, audio, input, select, textarea, iframe');
+    if (!emptyTouch) cancelTouch();
     if (event.target.closest('#jump-return-pill, .batch-bar')) return;
-    if (event.button !== 0 || (!mode && event.target.closest('.card-move, iframe')) ||
+    if (event.button !== 0 || (!mode && event.target.closest('.card-move, iframe, .media-card button, .media-card a, audio')) ||
         (!mode && event.pointerType === 'mouse' && event.target.closest('button, a, input, select, textarea'))) return;
     if (pointers.size && (event.pointerType !== 'touch' ||
         [...pointers.values()].some(pointer => pointer.type !== 'touch') || pointers.size >= 2)) return;
     const p = point(event);
     pointers.set(event.pointerId, { ...p, initialX: p.x, initialY: p.y, type: event.pointerType });
+    if (emptyTouch) {
+      cancelAnimationFrame(glide);
+      const location = { x: (p.x - camera.x) / camera.zoom, y: (p.y - camera.y) / camera.zoom };
+      contact = { id: event.pointerId, p, location, time: event.timeStamp,
+        timer: setTimeout(() => {
+          cancelTouch();
+          if (!gestures.enabled() || sketch.mode?.()) return;
+          dragged = true;
+          pointers.delete(event.pointerId);
+          const ring = element('span', 'sticky-pulse');
+          ring.style.left = p.x + 'px';
+          ring.style.top = p.y + 'px';
+          view.append(ring);
+          setTimeout(() => ring.remove(), 500);
+          gestures.sticky(location);
+        }, 520),
+      };
+    }
     if (pointers.size === 1 && mode) {
       cancelAnimationFrame(glide);
       dragged = true;
@@ -363,6 +417,10 @@ export function cameraController(view, world, onZoom, sketch = {}) {
     const old = pointers.get(event.pointerId);
     if (!old) return;
     const next = { ...old, ...point(event) };
+    if (contact?.id === event.pointerId) {
+      if (Math.hypot(next.x - contact.p.x, next.y - contact.p.y) < 10) return;
+      cancelTouch();
+    }
     if (stroke?.pointer === event.pointerId) {
       for (const e of event.getCoalescedEvents?.() || []) collect(e);
       collect(event);
@@ -382,6 +440,20 @@ export function cameraController(view, world, onZoom, sketch = {}) {
     pointers.set(event.pointerId, next);
   });
   function release(event) {
+    if (contact && contact.id === event.pointerId) {
+      const { p, time, location } = contact;
+      clearContact();
+      const end = point(event);
+      if (event.type !== 'pointerup' || !gestures.enabled() || sketch.mode?.() ||
+          event.timeStamp - time > 320 || Math.hypot(end.x - p.x, end.y - p.y) >= 10) lastTap = null;
+      else if (lastTap && event.timeStamp - lastTap.time <= 320 &&
+          Math.hypot(p.x - lastTap.x, p.y - lastTap.y) <= 24) {
+        lastTap = null;
+        dragged = true;
+        if (fitted) moveTo({ zoom: 1, x: view.clientWidth / 2 - location.x, y: view.clientHeight / 2 - location.y }, true);
+        else gestures.fit();
+      } else lastTap = { ...p, time: event.timeStamp };
+    }
     if (stroke?.pointer === event.pointerId) {
       if (event.type === 'pointerup' && sketch.mode?.() === stroke.mode) {
         collect(event);
@@ -419,5 +491,5 @@ export function cameraController(view, world, onZoom, sketch = {}) {
   function restorePreview() {
     if (stroke?.plane && !stroke.plane.isConnected) world.append(stroke.plane);
   }
-  return { fit, focus, zoom, set, moveTo, cancelStroke, restorePreview, get: () => camera };
+  return { fit, focus, zoom, set, moveTo, cancelStroke, cancelTouch, restorePreview, get: () => camera };
 }

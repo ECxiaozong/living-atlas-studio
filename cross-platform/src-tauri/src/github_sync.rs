@@ -793,6 +793,45 @@ mod tests {
     }
 
     #[test]
+    fn edited_card_and_undo_history_travel_in_the_portable_snapshot() {
+        let f = Fixture::new();
+        let scene = f.store.scene(None).unwrap();
+        let canvas = scene["canvas"]["id"].text();
+        let original = f
+            .store
+            .create_sticky_note(canvas, "Log", "Original", 4., 6.)
+            .unwrap();
+        let edited = f
+            .store
+            .update_card_content(
+                original["id"].text(),
+                "Logbook",
+                "Updated",
+                original["content_revision"].i64(),
+            )
+            .unwrap();
+        let snapshot = prepare(&f.base, &f.store, true).unwrap();
+        let stage = f
+            .base
+            .join("staging")
+            .join(snapshot["stage_id"].as_str().unwrap());
+        let copy = Store::open(stage).unwrap();
+        let card = || {
+            copy.scene(Some(canvas)).unwrap()["cards"]
+                .array()
+                .iter()
+                .find(|c| c["id"] == original["id"])
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(card()["title"].text(), "Logbook");
+        assert_eq!(card()["markdown"].text(), "Updated");
+        copy.rollback_batch(edited["batch_id"].text()).unwrap();
+        assert_eq!(card()["version_id"], original["version_id"]);
+        assert_eq!(copy.info().unwrap()["schema_version"].i64(), Some(1));
+    }
+
+    #[test]
     fn snapshot_is_scrubbed_and_matches_both_digests() {
         let f = Fixture::new();
         let bytes = fs::read(f.stage.join(GZIP)).unwrap();

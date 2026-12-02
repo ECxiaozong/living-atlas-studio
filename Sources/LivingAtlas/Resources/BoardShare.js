@@ -34,6 +34,11 @@
     scale = next; paint();
   }
   $('#fit').onclick = fit;
+  const phonePreview = document.documentElement.classList.contains('phone-preview');
+  if (phonePreview && matchMedia('(max-width: 640px)').matches) {
+    sidebar.hidden = true;
+    $('#menu').setAttribute('aria-expanded', 'false');
+  }
   $('#menu').onclick = () => {
     sidebar.hidden = !sidebar.hidden;
     $('#menu').setAttribute('aria-expanded', String(!sidebar.hidden));
@@ -81,6 +86,26 @@
     const b = viewport.getBoundingClientRect();
     zoom(e.scale/gestureScale, e.clientX-b.left, e.clientY-b.top); gestureScale=e.scale;
   });
+  // Safari provides gesturechange. Other phone browsers expose the two touch positions.
+  if (phonePreview && !('GestureEvent' in window)) {
+    let lastDistance = 0;
+    function distance(touches) {
+      return Math.hypot(touches[1].clientX - touches[0].clientX, touches[1].clientY - touches[0].clientY);
+    }
+    viewport.addEventListener('touchstart', e => {
+      if (e.touches.length !== 2) return;
+      pointer = null;
+      dragged = true;
+      lastDistance = distance(e.touches);
+    }, {passive:true});
+    viewport.addEventListener('touchmove', e => {
+      if (e.touches.length !== 2 || !lastDistance) return;
+      const [a, b] = e.touches, box = viewport.getBoundingClientRect(), next = distance(e.touches);
+      if (!next) return;
+      zoom(next / lastDistance, (a.clientX + b.clientX) / 2 - box.left, (a.clientY + b.clientY) / 2 - box.top);
+      lastDistance = next;
+    }, {passive:true});
+  }
   viewport.onpointerdown = e => {
     if (e.button !== 0) return;
     pointer = {x:e.clientX,y:e.clientY,originX:x,originY:y}; dragged = false;

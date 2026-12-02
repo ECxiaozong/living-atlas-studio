@@ -10,6 +10,7 @@ const mutations = {
   'DELETE /api/sketches': 'atlas_delete_sketch',
   'POST /api/sketches/sticker': 'atlas_add_sticker',
   'DELETE /api/sketches/sticker': 'atlas_delete_sticker',
+  'POST /api/cards/content': 'atlas_update_card_content',
   'POST /api/cards/create': 'atlas_create_sticky_note',
   'POST /api/thread': 'atlas_save_pupu_thread',
   'DELETE /api/thread': 'atlas_delete_pupu_thread',

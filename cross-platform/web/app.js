@@ -8,6 +8,7 @@ import { createLanShare, lanShareWords } from './lan-share.js';
 import { applyTag, envelope, failureType, filters, languageFor, lifecycle, markKinds, matchesFilter, backLayer, statuses, tagLabel, widgetMessage, words } from './logic.js';
 import { element, imageElement, inline, markdown } from './markdown.js';
 import { cameraController, edgeLayer, enableCardDrag, regionTourButton, setBounds, sketchLayer, tourIndex, tourStops } from './canvas.js';
+import { closeTheater, stopOtherAudio, theaterOpen } from './media-cards.js';
 import { bindBoardLightbox, createLightbox } from './lightbox.js';
 import { appearanceKey, appearances, hostTheme, postWidget, pushWidgetTheme } from './theme.js';
 import { appendExchange, askPupu, chatEndpoint, modelMessages, providerKey, readProvider } from './pupu.js';
@@ -52,6 +53,10 @@ const camera = cameraController(nodes.viewport, nodes.world, value => {
   mode: () => sketchMode, ink: () => sketchInk,
   add: (points, ink, strokeWidth) => editSketches([{ points, ink, strokeWidth }], 'POST'),
   erase: ids => editSketches(ids.map(id => ({ id })), 'DELETE'),
+}, {
+  enabled: () => Boolean(currentCanvas() && page === 'board' && !tour && !placingSticker && !nodes.sheet.open),
+  fit: () => fit(true),
+  sticky: point => openSticky(point),
 });
 minimap = createMinimap({ view: nodes.viewport, camera, text: t.minimap });
 const batchBar = element('div', 'batch-bar');
@@ -134,7 +139,7 @@ function applyAppearance() {
   root.dataset.appearance = theme.appearance;
   for (const [property, value] of Object.entries({
     '--paper': theme.canvasBg, '--surface': theme.surfaceBg, '--ink': theme.ink,
-    '--accent': theme.accent, '--brass': theme.brass, '--serif': theme.fontFamily,
+    '--accent': theme.accent, '--brass': theme.brass,
   })) root.style.setProperty(property, value);
   for (const select of document.querySelectorAll('.appearance-select')) select.value = appearance;
   pushWidgetTheme(currentWidget?.mount.contentWindow, currentWidget?.binding, theme, currentWidget?.context);
@@ -177,7 +182,9 @@ function rememberCamera() {
 }
 
 function fit(animate = false) {
-  if (scene) camera.fit([...(scene.regions ?? []), ...(scene.cards ?? []), ...(scene.sketch_annotations ?? [])], animate === true);
+  if (!scene) return;
+  const items = [...(scene.regions ?? []), ...(scene.cards ?? []), ...(scene.sketch_annotations ?? [])];
+  camera.fit(items, animate === true, scene.sketches);
 }
 
 function boardMessage(message) {
@@ -196,6 +203,8 @@ async function load(id, { reset = false, fallback = false, animate = false } = {
     if (seq !== loadSequence) return;
     const previous = currentCanvas();
     if (previous !== fresh.canvas?.id || reset) {
+      camera.cancelTouch();
+      closeTheater();
       if (tour) exitTour();
       if (!reset) rememberCamera();
       else {
@@ -337,6 +346,7 @@ function render() {
     control.setAttribute('aria-selected', String(tab.id === currentCanvas()));
     return control;
   }));
+  if (page !== 'board') stopOtherAudio(null);
   nodes.board.hidden = page !== 'board';
   nodes.drawer.hidden = page !== 'board' || !drawer;
   const showWidget = page === 'workbench';
@@ -363,6 +373,7 @@ document.addEventListener('keydown', event => {
 
 function renderBoard() {
   nodes.filters.replaceChildren();
+  for (const audio of nodes.world.querySelectorAll('audio')) audio.pause();
   nodes.world.replaceChildren();
   tools.hidden = !scene?.canvas;
   updateReturn();
@@ -377,7 +388,7 @@ function renderBoard() {
   if (sketchMode) {
     nodes.filters.append(pressed(button(t.pen, () => chooseSketchTool('pen')), sketchMode === 'pen'));
     for (const ink of ['ink', 'red', 'ocean', 'brass']) {
-      const dot = pressed(icon('●', t['ink_' + ink], () => {
+      const dot = pressed(icon('', t['ink_' + ink], () => {
         sketchInk = ink;
         chooseSketchTool('pen');
       }), sketchMode === 'pen' && sketchInk === ink);
@@ -387,7 +398,7 @@ function renderBoard() {
     }
     nodes.filters.append(pressed(button(t.eraser, () => chooseSketchTool('eraser')), sketchMode === 'eraser'),
       button(t.done, () => chooseSketchTool('')));
-  } else nodes.filters.append(button(t.newSticky, openSticky), sticker,
+  } else nodes.filters.append(button(t.newSticky, () => openSticky()), sticker,
     button(t.sketch, () => chooseSketchTool('pen'), 'button sketch-toggle'));
   for (const key of sketchMode ? [] : filters) {
     nodes.filters.append(pressed(button(t[key], () => { filter = key; renderBoard(); }, 'pill'), key === filter));
@@ -537,6 +548,7 @@ async function saveCardBatch(cards, action) {
 }
 
 function setSketchMode(mode) {
+  camera.cancelTouch();
   camera.cancelStroke();
   sketchMode = mode;
   nodes.viewport.dataset.sketchMode = mode;
@@ -591,7 +603,7 @@ document.addEventListener('click', event => {
   nodes.viewport.focus({ preventScroll: true });
 });
 document.addEventListener('keydown', event => {
-  if (page !== 'board' || returnPill.hidden || lightbox.isOpen || palette.isOpen || nodes.sheet.open ||
+  if (page !== 'board' || returnPill.hidden || theaterOpen() || lightbox.isOpen || palette.isOpen || nodes.sheet.open ||
       event.target.closest('input,textarea,[contenteditable]')) return;
   if ((event.metaKey && event.key === '[') || (event.altKey && event.key === 'ArrowLeft')) {
     event.preventDefault();
@@ -686,7 +698,7 @@ nodes.viewport.addEventListener('click', event => {
 nodes.viewport.addEventListener('contextmenu', event => {
   if (!currentCanvas() || tour || sketchMode || event.target.closest('.sketch-text, .card, .batch-bar, button, a')) return;
   event.preventDefault();
-  openTextSticker(stickerPoint(event));
+  if (event.pointerType !== 'touch' && !event.sourceCapabilities?.firesTouchEvents) openTextSticker(stickerPoint(event));
 });
 
 function cardContents(container, card, full) {
@@ -716,6 +728,8 @@ function reviewButton(count, fn) {
 function openSheet(label, body, widget = false) {
   if (currentWidget?.presentation === 'sheet') closeWidget();
   camera.cancelStroke();
+  camera.cancelTouch();
+  stopOtherAudio(null);
   const heading = element('header', 'sheet-head');
   const name = element('h2', '', label);
   name.id = 'sheet-label';
@@ -733,6 +747,7 @@ function closeSheet() { if (nodes.sheet.open) nodes.sheet.close(); }
 nodes.sheet.addEventListener('close', () => {
   if (nodes.sheet.open) return;
   if (currentWidget?.presentation === 'sheet') closeWidget();
+  for (const audio of nodes.sheet.querySelectorAll('audio')) audio.pause();
   nodes.sheet.replaceChildren();
 });
 
@@ -764,7 +779,7 @@ function focusMoveHandle(card) {
   nodes.world.querySelector(`[data-placement-id="${CSS.escape(card.id)}"]`)?.focus({ preventScroll: true });
 }
 
-function openSticky() {
+function openSticky(point) {
   const canvasId = currentCanvas();
   if (!canvasId) return;
   const form = element('form', 'sheet-body form');
@@ -784,7 +799,8 @@ function openSticky() {
     const { x, y, zoom } = camera.get();
     try {
       const card = await request('/api/cards/create', { canvas_id: canvasId, title: name.value, body: body.value,
-        x: (nodes.viewport.clientWidth / 2 - x) / zoom - 127, y: (nodes.viewport.clientHeight / 2 - y) / zoom - 68 });
+        x: point?.x ?? (nodes.viewport.clientWidth / 2 - x) / zoom - 127,
+        y: point?.y ?? (nodes.viewport.clientHeight / 2 - y) / zoom - 68 });
       if (nodes.sheet.contains(form)) closeSheet();
       if (canvasId === currentCanvas()) {
         filter = 'all';
@@ -837,10 +853,47 @@ function stepTour(change) {
   showTourStop();
 }
 
+function openCardEditor(card) {
+  const revision = card.content_revision;
+  const epoch = workspaceEpoch;
+  const canvas = currentCanvas();
+  const form = element('form', 'sheet-body form');
+  const name = element('input');
+  name.value = card.title ?? '';
+  name.required = true;
+  name.maxLength = 240;
+  const body = element('textarea');
+  body.rows = 10;
+  body.value = card.saved_markdown;
+  const save = button(t.saveCard, null, 'button primary');
+  save.type = 'submit';
+  form.append(field(t.title, name), field(t.body, body), save);
+  const status = formMessage(form, '');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (save.disabled) return;
+    if (!name.value.trim()) { name.focus(); return; }
+    save.disabled = name.readOnly = body.readOnly = true;
+    try {
+      const saved = await request('/api/cards/content', { id: card.id, title: name.value,
+        body_markdown: body.value, expected_revision: revision });
+      if (epoch !== workspaceEpoch || currentCanvas() !== canvas) return;
+      await load(canvas);
+      if (epoch === workspaceEpoch && nodes.sheet.open && nodes.sheet.contains(form)) openReader(saved);
+    } catch (error) {
+      status.textContent = error.status === 409 ? t.conflict : t.saveError;
+      save.disabled = name.readOnly = body.readOnly = false;
+      if (error.status === 409 && epoch === workspaceEpoch && currentCanvas() === canvas) await load(canvas);
+    }
+  });
+  openSheet(t.editCard, form);
+}
+
 function openReader(card) {
   const body = element('div', 'reader-content');
   const toolbar = element('div', 'reader-toolbar');
   toolbar.append(button(t.status, () => openStatus(card)), button(t.add, () => openMarkForm(card)));
+  if (card.content_id && card.draft == null) toolbar.append(button(t.editCard, () => openCardEditor(card)));
   if (card.widget) toolbar.append(button(t.openPlugin, () => openWidgetForCard(card, plugins.find(p => p.id === card.widget.plugin_id))));
   body.append(toolbar);
   cardContents(body, card, true);
@@ -1627,7 +1680,13 @@ function cloudSettings() {
     conflict.replaceChildren();
     const remote = syncConflict?.remote;
     if (!syncConflict) return;
-    conflict.append(element('p','',t.syncConflict), pushButton(t.preferLocal));
+    const message = element('p', '', t.syncConflict);
+    if (syncConflict.commitSHA) {
+      const sha = element('code', 'commit-sha', syncConflict.commitSHA.slice(0, 7));
+      sha.title = syncConflict.commitSHA;
+      message.append(' ', sha);
+    }
+    conflict.append(message, pushButton(t.preferLocal));
     if (remote) conflict.append(pullButton(t.preferRemote), button(t.keepBoth, run(async (cfg,pat) => {
       await finishPull(await github.pullRemoteWorkspace(remote.workspace_id,cfg,pat,true,progress));
     })));
@@ -1855,7 +1914,7 @@ const palette = createPalette({
   labels: { ...t, card: searchText.card, region: t.group, review_mark: t.reviews, sticker: t.stickers },
   entries: () => paletteEntries({ canvases: scene?.canvases, plugins, commands: paletteCommands(),
     titles: { ...t, command: searchText.command } }),
-  enabled: () => Boolean(workspaceReady && scene && !lightbox.isOpen),
+  enabled: () => Boolean(workspaceReady && scene && !lightbox.isOpen && !theaterOpen()),
   actions: {
     canvas: id => { closeSheet(); return switchCanvas(id); },
     plugin: id => {
@@ -1885,12 +1944,12 @@ const palette = createPalette({
 
 window.addEventListener('atlas-system-back', event => {
   const more = nodes['header-actions'].querySelector('.header-more[open]');
-  const layer = backLayer({ lightbox: lightbox.isOpen, palette: palette.isOpen, sheet: nodes.sheet.open,
+  const layer = backLayer({ theater: theaterOpen(), lightbox: lightbox.isOpen, palette: palette.isOpen, sheet: nodes.sheet.open,
     drawer: page === 'board' && drawer, more, sketch: sketchMode, tour, page });
   if (!layer) return;
   event.preventDefault();
   const dismiss = {
-    lightbox: lightbox.close, palette: palette.dismiss, sheet: closeSheet,
+    theater: closeTheater, lightbox: lightbox.close, palette: palette.dismiss, sheet: closeSheet,
     drawer: () => { drawer = ''; render(); }, more: () => { more.open = false; },
     sketch: () => chooseSketchTool(''), tour: exitTour, page: () => nav('board'),
   };
@@ -1909,14 +1968,14 @@ tourControls.append(tourPrevious, tourText, tourNext, tourExit);
 tourControls.hidden = true;
 nodes.board.append(tourControls);
 document.addEventListener('keydown', event => {
-  if (!tour || nodes.sheet.open || palette.isOpen || lightbox.isOpen || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || !['ArrowLeft', 'ArrowRight', 'Escape'].includes(event.key)) return;
+  if (!tour || nodes.sheet.open || palette.isOpen || theaterOpen() || lightbox.isOpen || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || !['ArrowLeft', 'ArrowRight', 'Escape'].includes(event.key)) return;
   event.preventDefault();
   event.stopPropagation();
   if (event.key === 'Escape') exitTour();
   else stepTour(event.key === 'ArrowRight' ? 1 : -1);
 }, true);
 document.addEventListener('keydown', event => {
-  if (!currentCanvas() || page !== 'board' || tour || nodes.sheet.open || palette.isOpen || lightbox.isOpen ||
+  if (!currentCanvas() || page !== 'board' || tour || nodes.sheet.open || palette.isOpen || theaterOpen() || lightbox.isOpen ||
       event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
       event.target.closest?.('input, select, textarea, [contenteditable]')) return;
   if (event.key.toLowerCase() === 'm' && !event.repeat) {

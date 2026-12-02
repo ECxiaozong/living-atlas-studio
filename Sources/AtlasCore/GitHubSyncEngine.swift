@@ -5,8 +5,29 @@ import GRDB
 public enum GitHubSyncMode: Sendable { case smart, forcePush, forcePull }
 
 public struct GitHubSyncConflict: Equatable, Sendable {
+  public struct LocalSummary: Equatable, Sendable {
+    public let title, deviceName: String
+    public let databaseBytes, assetCount: Int
+    public let boards: [GitHubSyncManifest.Board]
+  }
+
+  public let local: LocalSummary
   public let workspaceID, localDBSHA256, commitSHA: String
   public let remote: GitHubSyncManifest
+
+  public var localOnlyBoards: [String] {
+    let remoteIDs = Set(remote.boards.map(\.id))
+    return local.boards.filter { !remoteIDs.contains($0.id) }.map(\.title)
+  }
+
+  public var remoteOnlyBoards: [String] {
+    let localIDs = Set(local.boards.map(\.id))
+    return remote.boards.filter { !localIDs.contains($0.id) }.map(\.title)
+  }
+
+  public var sharedBoardCount: Int {
+    Set(local.boards.map(\.id)).intersection(remote.boards.map(\.id)).count
+  }
 }
 
 public enum GitHubSyncOutcome: Equatable, Sendable {
@@ -117,7 +138,9 @@ public final class GitHubSyncEngine: Sendable {
             return .upToDate(commitSHA: head.commit)
           }
           if localChanged && remoteChanged {
-            return .conflict(.init(workspaceID: id, localDBSHA256: local.digest, commitSHA: head.commit, remote: remote))
+            let summary = GitHubSyncConflict.LocalSummary(title: local.title, deviceName: self.deviceName,
+              databaseBytes: local.bytes, assetCount: local.assets.count, boards: try local.boardInventory())
+            return .conflict(.init(local: summary, workspaceID: id, localDBSHA256: local.digest, commitSHA: head.commit, remote: remote))
           }
         }
         if mode == .forcePull || (mode == .smart && remoteChanged) {
@@ -170,13 +193,11 @@ public final class GitHubSyncEngine: Sendable {
       // Render from the exact revision already compressed, independently of ongoing edits.
       let snapshot = try AtlasStore(directory: local.url.deletingLastPathComponent())
       for (index, board) in try snapshot.allBoardSummaries().enumerated() {
-        let words = board.title.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: "-")
-        let slug = words.isEmpty ? "board" : String(words.prefix(60))
-        let path = "boards/" + String(format: "%02d", index + 1) + "-" + slug + ".md"
+        let item = GitHubSyncManifest.Board(board, index: index)
         let canvas = snapshot.canvas(board.canvas_id ?? snapshot.canvasID)
         let rendered = try BoardMarkdownSpecExporter.render(store: canvas, board: board)
-        add(prefix + path, sha: try await api.upload(Data(rendered.markdown.utf8)))
-        boards.append(.init(id: board.id, title: board.title, file: path))
+        add(prefix + item.file, sha: try await api.upload(Data(rendered.markdown.utf8)))
+        boards.append(item)
       }
     }
     let exported = Set(boards.map { prefix + $0.file })

@@ -221,14 +221,15 @@ struct GitHubSyncWorkbenchView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      HStack {
+      HStack(spacing: 9) {
         Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(AtlasPalette.blueInk)
-        Text(CoreL10n.Plugins.githubSyncName).font(AtlasTypeface.readingMedium.font(15))
+        Text(CoreL10n.Plugins.githubSyncName).font(AtlasTypeface.reading.font(17, weight: .semibold))
+          .foregroundStyle(AtlasPalette.ink).lineLimit(1)
         AtlasStamp(title: model.status)
         Spacer()
         Button(AtlasL10n.Plugins.returnToBoard, action: close).buttonStyle(PaperButton(primary: true, compact: true))
-      }.padding(.horizontal, 12).frame(height: 36)
-      PaperRule()
+      }.padding(.horizontal, 16).frame(height: 40)
+      Rectangle().fill(AtlasPalette.gold.opacity(0.55)).frame(height: 1)
       ScrollView {
         VStack(alignment: .leading, spacing: 12) {
           current
@@ -250,23 +251,27 @@ struct GitHubSyncWorkbenchView: View {
   private var current: some View {
     AtlasSectionCard(title: Copy.current) {
       HStack {
-        Text(model.summary?.title ?? "").font(AtlasTypeface.readingMedium.font(18))
+        Text(model.summary?.title ?? "").font(AtlasTypeface.readingMedium.font(18)).foregroundStyle(AtlasPalette.ink)
         Spacer()
         AtlasStamp(title: model.status, ink: model.problem == nil ? AtlasPalette.blueInk : AtlasPalette.terracotta)
       }
       if let summary = model.summary {
         Text(Copy.attachments(summary.assets, ByteCountFormatter.string(fromByteCount: Int64(summary.bytes), countStyle: .file)))
+          .font(.caption).foregroundStyle(AtlasPalette.umber)
       }
       if let cursor = model.cursor, let repo = model.repoURL {
         HStack {
           Text(Copy.lastSync(gitHubDisplayDate(cursor.lastSyncedAt)))
+            .font(.caption).foregroundStyle(AtlasPalette.umber)
           Link(String(cursor.lastCommitSHA.prefix(8)), destination: repo.appendingPathComponent("commit/" + cursor.lastCommitSHA))
         }
       }
       HStack {
         Button(Copy.syncNow) { sync(.smart) }.buttonStyle(PaperButton(primary: true, compact: true))
-        Button(Copy.push) { sync(.forcePush) }
-        Button(Copy.pull) { sync(.forcePull) }
+        if model.conflict == nil {
+          Button(Copy.push) { sync(.forcePush) }
+          Button(Copy.pull) { sync(.forcePull) }
+        }
         if let repo = model.repoURL { Link(Copy.view, destination: repo) }
       }.disabled(model.busy || !model.ready)
       if model.busy {
@@ -275,14 +280,68 @@ struct GitHubSyncWorkbenchView: View {
       if let result = model.result { Text(result).foregroundStyle(AtlasPalette.sage).textSelection(.enabled) }
       if let problem = model.problem { Text(problem).foregroundStyle(AtlasPalette.terracotta).textSelection(.enabled) }
       if let conflict = model.conflict {
-        PaperRule()
-        Text(Copy.conflict)
-        ViewThatFits(in: .horizontal) {
-          HStack { conflictActions(conflict) }
-          VStack(alignment: .leading) { conflictActions(conflict) }
-        }.disabled(model.busy)
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        VStack(alignment: .leading, spacing: 12) {
+          Text(Copy.conflict).font(AtlasTypeface.reading.font(14)).foregroundStyle(AtlasPalette.ink)
+          HStack(alignment: .top, spacing: 10) {
+            comparisonColumn(heading: Copy.localVersion, title: conflict.local.title, device: conflict.local.deviceName,
+              boardCount: conflict.local.boards.count, assetCount: conflict.local.assetCount, bytes: conflict.local.databaseBytes,
+              deltaHeading: Copy.localBoards, boards: conflict.localOnlyBoards)
+            comparisonColumn(heading: Copy.cloudVersion, title: conflict.remote.title, device: conflict.remote.device_name,
+              boardCount: conflict.remote.boards.count, assetCount: conflict.remote.assets.count, bytes: conflict.remote.database.bytes,
+              deltaHeading: Copy.cloudBoards, boards: conflict.remoteOnlyBoards, syncedAt: conflict.remote.synced_at)
+          }
+          ViewThatFits(in: .horizontal) {
+            HStack { conflictActions(conflict) }
+            VStack(alignment: .leading) { conflictActions(conflict) }
+          }.disabled(model.busy)
+        }
+        .padding(14)
+        .background(AtlasPalette.terracotta.opacity(0.06), in: shape)
+        .overlay { shape.strokeBorder(AtlasPalette.terracotta.opacity(0.28)).allowsHitTesting(false) }
       }
     }
+  }
+
+  private func comparisonColumn(heading: String, title: String, device: String, boardCount: Int, assetCount: Int,
+                                bytes: Int, deltaHeading: String, boards: [String], syncedAt: String? = nil) -> some View {
+    let accent = syncedAt == nil ? AtlasPalette.blueInk : AtlasPalette.sage
+    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    return VStack(alignment: .leading, spacing: 7) {
+      HStack {
+        AtlasStamp(title: heading, ink: accent)
+        Spacer()
+        Image(systemName: syncedAt == nil ? "desktopcomputer" : "cloud")
+          .foregroundStyle(accent).accessibilityHidden(true)
+      }
+      Text(title).font(AtlasTypeface.readingMedium.font(16)).foregroundStyle(AtlasPalette.ink)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(device)
+        Text(Copy.counts(assetCount, boardCount))
+        LabeledContent(Copy.snapshotSize, value: ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
+        if let syncedAt {
+          Text(Copy.lastSync(gitHubDisplayDate(syncedAt)))
+          if boardCount == 0 { Text(Copy.noBoardList) }
+        }
+      }
+      .font(.caption).monospacedDigit().foregroundStyle(AtlasPalette.umber)
+      if !boards.isEmpty {
+        PaperRule()
+        Text(deltaHeading).font(.caption.weight(.semibold))
+        AtlasFlowLayout {
+          ForEach(Array(boards.enumerated()), id: \.offset) { _, board in
+            Text(board).padding(.horizontal, 8).padding(.vertical, 3)
+              .background(AtlasPalette.gold.opacity(0.14), in: Capsule())
+              .overlay { Capsule().strokeBorder(AtlasPalette.gold.opacity(0.35)).allowsHitTesting(false) }
+          }
+        }
+      }
+    }
+    .font(.caption).foregroundStyle(AtlasPalette.ink).padding(12)
+    .frame(maxWidth: .infinity, alignment: .topLeading)
+    .background(AtlasPalette.paperInset, in: shape)
+    .overlay { shape.strokeBorder(AtlasPalette.line).allowsHitTesting(false) }
+    .textSelection(.enabled)
   }
 
   private func sync(_ mode: GitHubSyncMode) { Task { await model.sync(mode, session: session) } }
@@ -295,16 +354,22 @@ struct GitHubSyncWorkbenchView: View {
 
   private var connection: some View {
     AtlasSectionCard(title: Copy.connection) {
-      LabeledContent(Copy.token) {
+      field(Copy.token) {
         let token = Binding(get: { model.token }, set: model.editToken)
         if reveal { AtlasTextField(Copy.token, text: token) }
-        else { SecureField(Copy.token, text: token).textFieldStyle(.roundedBorder) }
-        Button(reveal ? Copy.hide : Copy.show) { reveal.toggle() }
-        Button(Copy.clear) { model.editToken("") }.disabled(model.token.isEmpty)
-        Link(Copy.getToken, destination: URL(string: "https://github.com/settings/personal-access-tokens/new")!)
+        else {
+          SecureField(Copy.token, text: token).textFieldStyle(.plain)
+            .font(.system(size: 12.5)).padding(.horizontal, 9).frame(minHeight: 29)
+            .modifier(AtlasInputWell())
+        }
+        HStack {
+          Button(reveal ? Copy.hide : Copy.show) { reveal.toggle() }
+          Button(Copy.clear) { model.editToken("") }.disabled(model.token.isEmpty)
+          Link(Copy.getToken, destination: URL(string: "https://github.com/settings/personal-access-tokens/new")!)
+        }
       }
-      LabeledContent(Copy.repository) { AtlasTextField(Copy.repoExample, text: $model.config.repository) }
-      LabeledContent(Copy.branch) { AtlasTextField(Copy.branch, text: $model.config.branch) }
+      field(Copy.repository) { AtlasTextField(Copy.repoExample, text: $model.config.repository) }
+      field(Copy.branch) { AtlasTextField(Copy.branch, text: $model.config.branch) }
       HStack {
         Button(Copy.verify) { Task { await model.verify() } }.disabled(!model.ready)
         Button(Copy.create) { creating.toggle() }.disabled(model.token.isEmpty)
@@ -313,7 +378,7 @@ struct GitHubSyncWorkbenchView: View {
         }
       }
       if creating {
-        LabeledContent(Copy.name) {
+        field(Copy.name) {
           AtlasTextField(Copy.name, text: $name)
           Button(Copy.confirmCreate) {
             Task { await model.create(name: name); if model.info != nil && model.problem == nil { creating = false } }
@@ -335,17 +400,28 @@ struct GitHubSyncWorkbenchView: View {
     }.toggleStyle(AtlasSwitchStyle()).disabled(model.busy)
   }
 
+  private func field<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    VStack(alignment: .leading, spacing: 5) {
+      Text(title).font(.caption.weight(.medium)).foregroundStyle(AtlasPalette.umber)
+      content()
+    }
+  }
+
   private var remoteList: some View {
     AtlasSectionCard(title: Copy.remote) {
       Button(Copy.refresh) { Task { await model.refresh() } }.disabled(model.busy || !model.ready)
-      if model.listed && model.workspaces.isEmpty { Text(Copy.noRemote) }
+      if model.listed && model.workspaces.isEmpty {
+        Text(Copy.noRemote).font(.caption).foregroundStyle(AtlasPalette.umber)
+      }
       ForEach(model.workspaces) { item in
         PaperRule()
         HStack {
           VStack(alignment: .leading) {
-            Text(item.title).font(.headline)
+            Text(item.title).font(AtlasTypeface.readingMedium.font(16)).foregroundStyle(AtlasPalette.ink)
             Text("\(item.deviceName) · \(gitHubDisplayDate(item.syncedAt))")
+              .font(.caption).foregroundStyle(AtlasPalette.umber)
             Text(Copy.counts(item.assetCount, item.boardCount))
+              .font(.caption).monospacedDigit().foregroundStyle(AtlasPalette.umber)
           }
           Spacer()
           if item.id == session.store?.workspaceID { AtlasStamp(title: Copy.opened) }
@@ -360,13 +436,20 @@ struct GitHubSyncWorkbenchView: View {
 
   private var history: some View {
     AtlasSectionCard(title: Copy.commits) {
-      if model.listed && model.commits.isEmpty { Text(Copy.noCommits) }
+      if model.listed && model.commits.isEmpty {
+        Text(Copy.noCommits).font(.caption).foregroundStyle(AtlasPalette.umber)
+      }
       ForEach(model.commits) { item in
-        HStack(alignment: .firstTextBaseline) {
+        if item.id != model.commits.first?.id { PaperRule() }
+        HStack(alignment: .top, spacing: 8) {
+          Circle().fill(AtlasPalette.gold).frame(width: 6, height: 6)
+            .padding(.top, 6).accessibilityHidden(true)
           Link(String(item.sha.prefix(8)), destination: item.htmlURL).font(AtlasTypeface.code.font(11))
-          VStack(alignment: .leading) {
-            Text(item.message).lineLimit(2)
-            Text("\(item.author) · \(gitHubDisplayDate(item.date))").font(.caption)
+            .foregroundStyle(AtlasPalette.blueInk).padding(.horizontal, 7).padding(.vertical, 2)
+            .background(AtlasPalette.paperInset, in: Capsule())
+          VStack(alignment: .leading, spacing: 3) {
+            Text(item.message).font(AtlasTypeface.reading.font(13)).foregroundStyle(AtlasPalette.ink).lineLimit(2)
+            Text("\(item.author) · \(gitHubDisplayDate(item.date))").font(.caption).foregroundStyle(AtlasPalette.umber)
           }
         }
       }

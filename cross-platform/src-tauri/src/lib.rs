@@ -262,6 +262,14 @@ async fn atlas_move_card(session: State<'_, Session>, body: String) -> Result<Ip
 }
 
 #[tauri::command]
+async fn atlas_update_card_content(
+    session: State<'_, Session>,
+    body: String,
+) -> Result<IpcReply, String> {
+    atlas_request(session, "POST".into(), "/api/cards/content".into(), body).await
+}
+
+#[tauri::command]
 async fn atlas_create_sticky_note(
     session: State<'_, Session>,
     body: String,
@@ -695,6 +703,7 @@ pub fn run() {
                 atlas_list_templates,
                 atlas_create_board_from_template,
                 atlas_create_sticky_note,
+                atlas_update_card_content,
                 atlas_save_pupu_thread,
                 atlas_delete_pupu_thread,
                 atlas_import_begin,

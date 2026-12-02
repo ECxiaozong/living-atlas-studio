@@ -1937,3 +1937,30 @@
 "githubSync.neverSynced" = "Sync to GitHub · No previous sync";
 "githubSync.finished" = "GitHub sync complete";
 "boardJump.region" = "Region";
+
+"share.vault" = "Export as Obsidian Vault…";
+"share.vaultName" = "%@ Obsidian Vault";
+"share.vaultWorkspace" = "Entire atlas";
+"share.vaultCurrent" = "Current board";
+"share.vaultNotes" = "Create individual card notes";
+"share.vaultReviews" = "Include open review comments";
+"share.vaultDone" = "Exported %ld boards, %ld card notes, and %ld attachments.";
+
+"gitHubSync.localVersion" = "Current local version";
+"gitHubSync.cloudVersion" = "GitHub cloud version";
+"gitHubSync.localBoards" = "Boards only on this Mac";
+"gitHubSync.cloudBoards" = "Boards only on GitHub";
+"gitHubSync.snapshotSize" = "Snapshot size";
+"gitHubSync.noBoardList" = "The cloud manifest lists no exported boards.";
+
+"lan.entry" = "Phone LAN Preview…";
+"lan.scan" = "Scan to open the entire board";
+"lan.network" = "Network address";
+"lan.copy" = "Copy link";
+"lan.copied" = "Link copied";
+"lan.stop" = "Stop sharing";
+"lan.retry" = "Start sharing";
+"lan.starting" = "Starting sharing…";
+"lan.received" = "Phone notes received: %ld";
+"lan.notice" = "Use only on a trusted LAN or Tailscale. Closing this window disconnects your phone immediately.";
+"lan.networkUsage" = "Share the open board and receive phone notes on your local network.";

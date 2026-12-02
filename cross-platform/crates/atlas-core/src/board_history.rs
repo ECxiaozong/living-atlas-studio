@@ -419,10 +419,11 @@ impl Store {
                 if table == Table::Content && next.as_ref().is_some_and(|n| n.fields().is_some_and(|f| f.contains_key("current_version_id"))) {
                     let version = previous.as_ref().and_then(|p| p["current_version_id"].as_str()).unwrap_or("");
                     let hiding = next.as_ref().is_some_and(|p| p["deleted_at"] != Json::Null);
+                    let moving_version = next.as_ref().and_then(|row| row["current_version_id"].as_str()) != Some(version);
                     if db.one("SELECT 1 FROM draft WHERE content_id=? UNION ALL
-                        SELECT 1 FROM reference_snapshot WHERE content_version_id=? UNION ALL
+                        SELECT 1 FROM reference_snapshot WHERE content_version_id=? AND ? UNION ALL
                         SELECT 1 FROM placement WHERE content_id=? AND ? LIMIT 1",
-                        &[target.into(), version.into(), target.into(), i64::from(hiding).into()])?.is_some() {
+                        &[target.into(), version.into(), i64::from(moving_version || hiding).into(), target.into(), i64::from(hiding).into()])?.is_some() {
                         return Err(Error::Conflict(format!("Content {target} has newer dependencies")));
                     }
                 }

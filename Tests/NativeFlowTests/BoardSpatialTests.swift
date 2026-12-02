@@ -262,7 +262,7 @@ extension BoardOfficeTests {
     defer { f.cleanUp() }
     try f.authorize()
     let plan = spatialPlan(expanded: true) + "\n- [待定] 能力获取演出与深层叙事：待补全镜头节奏。 <!-- atlas:todo-story -->\n"
-    let create = try f.call(["board","create","--title","鲸鱼体内探索","--apply","--markdown","-"], input: plan)
+    let create = try f.call(["board","create","--title","深海迷宫探索","--apply","--markdown","-"], input: plan)
     let id = try #require(create.fields?["board_id"]?.text)
     let card = try f.card("todo-story")
     let originalRegion = try #require(card.regionID)

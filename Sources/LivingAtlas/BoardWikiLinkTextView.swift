@@ -105,7 +105,7 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
       panel = popup
       popup.isOpaque = false
       popup.backgroundColor = .clear
-      popup.hasShadow = true
+      popup.hasShadow = false
       popup.becomesKeyOnlyIfNeeded = true
       popup.isReleasedWhenClosed = false
       window.addChildWindow(popup, ordered: .above)
@@ -121,9 +121,10 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
     let size = host.fittingSize
     let caret = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
     let screen = window.screen?.visibleFrame ?? window.frame
-    let x = max(screen.minX, min(caret.minX, screen.maxX - size.width))
-    let below = caret.minY - size.height - 4
-    let y = below >= screen.minY ? below : min(screen.maxY - size.height, caret.maxY + 4)
+    let inset = WikiLinkRows.shadowInset
+    let x = max(screen.minX - inset, min(caret.minX - inset, screen.maxX - size.width + inset))
+    let below = caret.minY - size.height + inset - 4
+    let y = below + inset >= screen.minY ? below : min(screen.maxY - size.height + inset, caret.maxY + 4 - inset)
     popup.setFrame(.init(origin: .init(x: x, y: y), size: size), display: true)
     popup.orderFront(nil)
   }
@@ -176,30 +177,48 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
 }
 
 private struct WikiLinkRows: View {
+  // The borderless panel needs room to draw the shadow around the paper.
+  static let shadowInset: CGFloat = 24
   let options: [BoardWikiLinkSuggestion]
   let selection: Int
   let choose: (Int) -> Void
 
   var body: some View {
+    let surface = RoundedRectangle(cornerRadius: 10, style: .continuous)
+    let highlight = RoundedRectangle(cornerRadius: 6, style: .continuous)
     VStack(alignment: .leading, spacing: 2) {
       ForEach(options.indices, id: \.self) { index in
         let item = options[index]
+        let ink = item.kind == .region ? AtlasPalette.blueInk : AtlasPalette.umber
         Button { choose(index) } label: {
           HStack(spacing: 8) {
-            AtlasStamp(title: item.subtitle)
-            Text(item.title).lineLimit(1).foregroundStyle(AtlasPalette.ink)
+            Image(systemName: item.kind == .region ? "square.dashed" : "doc.text")
+              .font(.system(size: 11.5, weight: .medium)).foregroundStyle(ink).accessibilityHidden(true)
+            Text(item.title).font(AtlasTypeface.reading.font(13)).foregroundStyle(AtlasPalette.ink).lineLimit(1)
             Spacer(minLength: 0)
+            AtlasStamp(title: item.subtitle, ink: ink).fixedSize()
           }
-          .padding(.horizontal, 6).frame(height: 25)
-          .background(index == selection ? AtlasPalette.paperInset : .clear, in: RoundedRectangle(cornerRadius: 4))
+          .padding(.horizontal, 8).frame(height: 30)
+          .background(index == selection ? AtlasPalette.gold.opacity(0.16) : .clear, in: highlight)
+          .overlay {
+            if index == selection { highlight.strokeBorder(AtlasPalette.gold.opacity(0.35)).allowsHitTesting(false) }
+          }
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .focusable(false)
+        .accessibilityLabel(item.subtitle + ", " + item.title)
+        .accessibilityAddTraits(index == selection ? .isSelected : [])
       }
+      PaperRule()
+      Text(verbatim: "↑↓ · ↵ · Esc")
+        .font(.system(size: 10)).foregroundStyle(AtlasPalette.umber.opacity(0.8))
+        .lineLimit(1).padding(.horizontal, 8).padding(.vertical, 3)
     }
-    .padding(5).frame(width: 250)
-    .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 7))
-    .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(AtlasPalette.line) }
+    .padding(6).frame(width: 286)
+    .background(AtlasPalette.paper, in: surface)
+    .overlay { surface.strokeBorder(AtlasPalette.line).allowsHitTesting(false) }
+    .shadow(color: Color.black.opacity(0.14), radius: 14, y: 6)
+    .padding(Self.shadowInset)
   }
 }

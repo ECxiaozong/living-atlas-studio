@@ -3,6 +3,20 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum LAN {
+    static let entry = tr("lan.entry")
+    static let scan = tr("lan.scan")
+    static let network = tr("lan.network")
+    static let copy = tr("lan.copy")
+    static let copied = tr("lan.copied")
+    static let stop = tr("lan.stop")
+    static let retry = tr("lan.retry")
+    static let starting = tr("lan.starting")
+    static func received(_ count: Int) -> String { tr("lan.received", count) }
+    static let notice = tr("lan.notice")
+    static let networkUsage = tr("lan.networkUsage")
+  }
+
   enum Lightbox {
     static let open = tr("lightbox.open")
     static let editDetail = tr("lightbox.editDetail")
@@ -245,6 +259,13 @@ enum AtlasL10n {
   }
 
   enum Share {
+    static let vault = tr("share.vault")
+    static func vaultName(_ title: String) -> String { tr("share.vaultName", title) }
+    static let vaultWorkspace = tr("share.vaultWorkspace")
+    static let vaultCurrent = tr("share.vaultCurrent")
+    static let vaultNotes = tr("share.vaultNotes")
+    static let vaultReviews = tr("share.vaultReviews")
+    static func vaultDone(_ boards: Int, _ cards: Int, _ assets: Int) -> String { tr("share.vaultDone", boards, cards, assets) }
     static let documents = tr("share.documents")
     static let albums = tr("share.albums")
     static let selectAll = tr("share.selectAll")
@@ -381,6 +402,12 @@ enum AtlasL10n {
     static let v0260Integrations = tr("changelog.0.26.0.integrations")
   }
   enum GitHubSync {
+    static let localVersion = tr("gitHubSync.localVersion")
+    static let cloudVersion = tr("gitHubSync.cloudVersion")
+    static let localBoards = tr("gitHubSync.localBoards")
+    static let cloudBoards = tr("gitHubSync.cloudBoards")
+    static let snapshotSize = tr("gitHubSync.snapshotSize")
+    static let noBoardList = tr("gitHubSync.noBoardList")
     static let finished = tr("githubSync.finished")
     static let neverSynced = tr("githubSync.neverSynced")
     static let openWorkbench = tr("githubSync.openWorkbench")

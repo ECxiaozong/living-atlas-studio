@@ -1034,7 +1034,7 @@ fn markdown_board_cli_preserves_protected_cards_prunes_empty_ancestors_and_rolls
         let snapshot = |scene: &Json| {
             let mut rows = scene[field].array().to_vec();
             for row in &mut rows {
-                for field in ["revision", "layout_revision"] {
+                for field in ["revision", "layout_revision", "content_revision"] {
                     row.fields_mut().unwrap().remove(field);
                 }
             }

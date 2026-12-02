@@ -1905,8 +1905,8 @@
 "githubSync.view" = "在 GitHub 查看";
 "githubSync.attachments" = "%ld 个附件 · %@";
 "githubSync.conflict" = "本地和云端图谱都有更改。请选择要保留的版本，或将云端版本另存为新图谱。";
-"githubSync.resolvePull" = "拉取云端（自动备份本地）";
-"githubSync.resolvePush" = "以本地覆盖云端";
+"githubSync.resolvePull" = "拉取云端（先备份本地）";
+"githubSync.resolvePush" = "覆盖云端";
 "githubSync.copy" = "云端另存为新图谱";
 "githubSync.token" = "个人访问 Token";
 "githubSync.show" = "显示";
@@ -1946,3 +1946,30 @@
 "githubSync.neverSynced" = "同步到 GitHub · 尚未同步";
 "githubSync.finished" = "GitHub 同步完成";
 "boardJump.region" = "区域";
+
+"share.vault" = "导出为 Obsidian 知识库…";
+"share.vaultName" = "%@ Obsidian 知识库";
+"share.vaultWorkspace" = "整个图谱";
+"share.vaultCurrent" = "当前画板";
+"share.vaultNotes" = "为每张卡片创建独立笔记";
+"share.vaultReviews" = "包含未解决的评审意见";
+"share.vaultDone" = "已导出 %ld 个画板、%ld 篇卡片笔记和 %ld 个附件。";
+
+"gitHubSync.localVersion" = "本机当前版本";
+"gitHubSync.cloudVersion" = "GitHub 云端版本";
+"gitHubSync.localBoards" = "仅本机新增画板";
+"gitHubSync.cloudBoards" = "仅云端新增画板";
+"gitHubSync.snapshotSize" = "快照大小";
+"gitHubSync.noBoardList" = "云端清单中没有已导出的画板。";
+
+"lan.entry" = "手机扫码直连…";
+"lan.scan" = "扫码打开整张画板";
+"lan.network" = "网络地址";
+"lan.copy" = "复制链接";
+"lan.copied" = "链接已复制";
+"lan.stop" = "停止分享";
+"lan.retry" = "开始分享";
+"lan.starting" = "正在开启分享…";
+"lan.received" = "已收到 %ld 条手机速记";
+"lan.notice" = "仅在可信局域网或 Tailscale 下使用，关闭本窗口后立即断开连接。";
+"lan.networkUsage" = "在本地网络分享当前画板并接收手机速记。";

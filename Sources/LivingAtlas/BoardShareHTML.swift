@@ -250,6 +250,11 @@ extension BoardShareExporter {
   }
 
   func html(to file: URL, selected: Set<String>) async throws {
+    let document = try await htmlDocument(selected: selected)
+    try Data(document.utf8).write(to: file, options: .atomic)
+  }
+
+  func htmlDocument(selected: Set<String>, phonePreview: Bool = false) async throws -> String {
     func resource(_ name: String, _ ext: String) throws -> String {
       guard let url = Bundle.module.url(forResource: name, withExtension: ext) else {
         throw AtlasStoreError.invalid(AtlasL10n.Share.failed)
@@ -387,8 +392,8 @@ extension BoardShareExporter {
     let title = escape(plan.title)
     let ridge = Bundle.module.url(forResource: "top-mountains", withExtension: "png", subdirectory: "Art")
     let art = try ridge.map { try Data(contentsOf: $0).base64EncodedString() } ?? ""
-    let document = """
-      <!doctype html><html lang="\(AtlasL10n.language)"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    return """
+      <!doctype html><html class="\(phonePreview ? "phone-preview" : "")" lang="\(AtlasL10n.language)"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
       <title>\(title)</title><style>\(try resource("BoardShare", "css"))
       .bar{background-image:var(--bar-gradient),url(data:image/png;base64,\(art));background-size:auto,auto 100%;background-position:right;background-repeat:no-repeat}</style></head><body>
@@ -403,7 +408,6 @@ extension BoardShareExporter {
       <dialog><button id="close" aria-label="\(AtlasL10n.Center.done)">×</button><div id="reader"></div></dialog>
       <script>\(try resource("BoardShare", "js"))</script></body></html>
       """
-    try Data(document.utf8).write(to: file, options: .atomic)
   }
 
   private func annotationDrawer(marks: [BoardReviewMark], targets: [String: String],

@@ -207,3 +207,8 @@ blockquote{border-left:3px solid var(--line);margin:6px 0;padding:1px 10px}
 .freehand-layer{position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:3;--stroke-red:#a6463a}
 [data-theme="dark"] .freehand-layer{--stroke-red:#ed9c88}
 .atlas-jump{display:inline-block;padding:0 .45em;border:1px solid var(--accent);border-radius:999px;color:var(--link);background:var(--card);text-decoration:none;font-weight:600}
+.media-card{display:block;margin:.5em 0;padding:.55em .75em;border:1px solid var(--line);border-inline-start:3px solid var(--accent);border-radius:5px;background:var(--bookmark);overflow-wrap:anywhere}
+.media-card img,.media-card video,.media-card audio{display:block;width:100%;max-height:14em;object-fit:contain}
+.media-card a{color:var(--link)}
+.media-badge{padding:.1em .45em;border-radius:1em;background:var(--badge)}
+.media-caption{display:block;color:var(--muted)}

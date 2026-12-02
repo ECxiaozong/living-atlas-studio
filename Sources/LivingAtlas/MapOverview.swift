@@ -182,6 +182,7 @@ struct MapOverview: View {
   @ViewState var documentVisits: [String] = []
   @ViewState var versionChoice: VersionChoice?
   @ViewState var cardRelationsEntry: MapEntry?
+  @ViewState var phoneShare = false
   @ViewState var quickCaptureID: UUID?
   @ViewState var paletteItems: [CanvasCommandPalette.Item] = []
   @ViewState var fullSearchSeed = ""
@@ -954,10 +955,15 @@ struct MapOverview: View {
       BoardTemplatePickerSheet(canFillCurrent: entries.isEmpty && regions.isEmpty, availableHeight: canvasSize.height,
         create: createTemplateBoard)
     }
+    .sheet(isPresented: $phoneShare) {
+      BoardLANShareSheet(session: s, store: store,
+        center: worldPoint(CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)))
+    }
     .sheet(isPresented: $s.shareBoard) {
       BoardShareSheet(store: store, selectedRegions: selectedRegions, initialFormat: s.shareFormat,
         viewport: CGRect(x: -camera.x / camera.zoom, y: -camera.y / camera.zoom,
           width: canvasSize.width / camera.zoom, height: canvasSize.height / camera.zoom), zoom: camera.zoom)
+        .environmentObject(s)
     }
     .sheet(item: $boardDetail, onDismiss: {
       boardImageLightbox.dismiss(restoreFocus: false)

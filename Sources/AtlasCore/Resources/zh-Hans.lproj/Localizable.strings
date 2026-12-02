@@ -852,3 +852,25 @@
 "githubSync.commit" = "同步图谱：%@";
 "githubSync.busy" = "此图谱正在同步。";
 "githubSync.localChanged" = "下载期间本地图谱已更改。请重新同步以比较版本。";
+
+"vault.destination" = "请选择图谱文件夹之外的新文件夹或空文件夹。";
+"vault.links" = "链接";
+"vault.counts" = "%ld 个画板 · %ld 篇卡片笔记 · %ld 个附件";
+
+"lan.preview" = "手机扫码直连";
+"lan.tailscale" = "Tailscale";
+"lan.running" = "手机直连已开启。";
+"lan.startFailed" = "无法开启手机直连。";
+"lan.noAddress" = "请连接无线网络、以太网或 Tailscale 后重试。";
+"lan.capture" = "＋ 速记卡片";
+"lan.refresh" = "↻ 刷新画板";
+"lan.title" = "标题";
+"lan.body" = "正文";
+"lan.review" = "评审标记";
+"lan.none" = "无标记";
+"lan.save" = "添加到画板";
+"lan.cancel" = "取消";
+"lan.empty" = "请输入标题或正文。";
+"lan.saved" = "已添加到画板。";
+"lan.refreshFailed" = "刷新失败，请检查 Mac 是否仍在分享。";
+"lan.saveFailed" = "未能确认收件，请先刷新画板再重试。";
