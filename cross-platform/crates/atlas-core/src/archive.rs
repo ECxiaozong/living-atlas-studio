@@ -380,22 +380,8 @@ fn export_package(store: &Store, output: &Path, studio_zip: bool) -> Result<()> 
     }
     let stage = stage(output.parent().unwrap())?;
     let snapshot = stage.0.join(DATABASE);
-    let snapshot_name = snapshot.to_str().ok_or_else(invalid)?;
-    store
-        .read_only()?
-        .query("VACUUM INTO ?", &[snapshot_name.into()])?;
+    store.scrubbed_snapshot(&snapshot)?;
     let db = Connection::open(&snapshot, false)?;
-    db.batch(
-        "DELETE FROM workspace_settings WHERE lower(key) GLOB 'credential.*' OR lower(key) GLOB 'secret.*'
-        OR lower(key) GLOB 'cli.auth.*' OR lower(key) GLOB 'automation.permission.*'
-        OR lower(key) GLOB 'device.authorization.*';",
-    )?;
-    if db
-        .one("SELECT changes() AS removed", &[])?
-        .is_some_and(|row| row["removed"].i64().unwrap_or(0) > 0)
-    {
-        db.batch("VACUUM")?;
-    }
     let strict = !studio_zip && is_latlas(&output);
     let assets = catalog(&db, store.root(), strict)?;
     let mut files = vec![(DATABASE.into(), snapshot.clone())];

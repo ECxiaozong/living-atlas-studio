@@ -16,7 +16,7 @@ pub mod plugins;
 pub mod qr;
 
 pub mod search;
-mod sha256;
+pub mod sha256;
 pub mod sqlite;
 pub mod store;
 pub mod templates;

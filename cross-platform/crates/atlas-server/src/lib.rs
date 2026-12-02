@@ -25,7 +25,7 @@ use std::{
 
 const MAX_BODY: usize = 144 * 1024 * 1024;
 const MAX_HEADERS: usize = 16384;
-pub const APP_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-src 'self' blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:* http://[::1]:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+pub const APP_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-src 'self' blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 pub const PLUGIN_CSP: &str = "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; form-action 'none'";
 
 #[derive(Clone)]
@@ -467,6 +467,10 @@ fn static_file(path: &str) -> Option<Reply> {
             "application/javascript; charset=utf-8",
             include_str!("../../../web/minimap.js"),
         ),
+        "/github-sync.js" => (
+            "text/javascript; charset=utf-8",
+            include_str!("../../../web/github-sync.js"),
+        ),
         "/lan-share.js" => (
             "text/javascript; charset=utf-8",
             include_str!("../../../web/lan-share.js"),
@@ -895,7 +899,7 @@ mod tests {
             assert_eq!(get("/api/search?q=review&limit=501").status, 400);
 
             let peer = parse(mutate("POST", "/api/cards/create", origin, create));
-            for path in ["/minimap.js", "/board-edits.js"] {
+            for path in ["/minimap.js", "/board-edits.js", "/github-sync.js"] {
                 assert_eq!(get(path).status, 200);
             }
             let updates = Json::object([(

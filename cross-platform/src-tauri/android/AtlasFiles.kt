@@ -2,6 +2,7 @@ package studio.livingatlas.crossplatform
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.result.ActivityResult
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -21,6 +22,17 @@ class AtlasExportArgs {
 
 @TauriPlugin
 class AtlasFiles(private val activity: Activity) : Plugin(activity) {
+    @Command
+    fun openTokenPage(invoke: Invoke) {
+        try {
+            val page = Uri.parse("https://github.com/settings/personal-access-tokens/new")
+            activity.startActivity(Intent(Intent.ACTION_VIEW, page))
+            invoke.resolve()
+        } catch (e: android.content.ActivityNotFoundException) {
+            invoke.reject("No browser available")
+        }
+    }
+
     @Command
     fun export(invoke: Invoke) {
         val args = invoke.parseArgs(AtlasExportArgs::class.java)

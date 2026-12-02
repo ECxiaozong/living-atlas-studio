@@ -1,3 +1,4 @@
+import * as github from './github-sync.js';
 import { createPalette, paletteEntries, paletteWords } from './palette.js';
 import { cardLinks, linkWords } from './card-links.js';
 import { addTextSticker, deleteTextSticker, screenToWorld, submitCardBatch, toggleCardSelection } from './board-edits.js';
@@ -16,12 +17,12 @@ import { reviewHub } from './review-hub.js';
 import { templatePicker } from './templates.js';
 import { android, assetUrl, boardPath, download, native, nativeCommand, request, widgetUrl } from './transport.js';
 
-const locale = languageFor(navigator.language);
+const locale = languageFor(localStorage.getItem('atlas-language') || navigator.language);
 const t = words[locale];
 const searchText = paletteWords[locale];
 const linkText = linkWords[locale];
-const shareText = lanShareWords[locale];
-const canShareOnLan = !/Android|iPhone|iPad/i.test(navigator.userAgent);
+const shareText = android ? { ...lanShareWords[locale], title: t.lanMobile, wifi: t.lanNetwork, startFailed: t.lanStartFailed } : lanShareWords[locale];
+const canShareOnLan = !native || android || !/iPhone|iPad/i.test(navigator.userAgent);
 const setLanShare = async enabled => JSON.parse(await nativeCommand('atlas_lan_share', { enabled }));
 const openLanShare = createLanShare({
   text: shareText, openSheet,
@@ -77,6 +78,8 @@ let pupuWaiting = false;
 const pupuSaves = new Map();
 let workspaceEpoch = 0;
 let tour = null;
+const narrowHeader = matchMedia('(max-width: 839px)');
+narrowHeader.addEventListener('change', () => render());
 const systemAppearance = matchMedia('(prefers-color-scheme: dark)');
 let appearance = localStorage.getItem(appearanceKey) || 'light';
 if (!appearances.includes(appearance)) appearance = 'light';
@@ -272,29 +275,45 @@ function render() {
   nodes.viewport.setAttribute('aria-label', t.board);
   nodes.boards.setAttribute('aria-label', t.board);
   nodes.filters.setAttribute('aria-label', t.status);
-  nodes['header-actions'].replaceChildren(appearanceSelect());
+  const header = nodes['header-actions'];
+  header.replaceChildren();
+  const compact = narrowHeader.matches;
+  const more = element('details', 'header-more');
+  const trigger = element('summary', 'button', '···');
+  trigger.setAttribute('aria-label', t.more);
+  trigger.title = t.more;
+  const options = element('div', 'header-options');
+  more.append(trigger, options);
+  const secondary = compact ? options : header;
+  secondary.append(appearanceSelect());
   if (workspaceReady && scene) {
-    nodes['header-actions'].append(icon('↻', t.refresh, async () => { await fetchPlugins(); await load(currentCanvas()); }));
-    const search = button(searchText.search, () => palette.open());
+    const search = compact ? icon('⌕', searchText.search, () => palette.open()) : button(searchText.search, () => palette.open());
     search.setAttribute('aria-haspopup', 'dialog');
     search.setAttribute('aria-keyshortcuts', 'Meta+K Control+K');
     search.title = searchText.search + ' · ' + (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K');
-    nodes['header-actions'].prepend(search);
+    header.prepend(search);
+    header.append(icon('↻', t.refresh, async () => { await fetchPlugins(); await load(currentCanvas()); }));
     const pupu = pressed(button(t.pupu, () => openPupu(true)), drawer === 'pupu');
     const history = pressed(button(t.history, openHistory), drawer === 'history');
     history.setAttribute('aria-controls', 'drawer');
     const review = pressed(button(t.reviewHealth, toggleReviews), drawer === 'reviews');
     review.setAttribute('aria-controls', 'drawer');
     review.dataset.reviewToggle = '';
-    nodes['header-actions'].append(review, history, pupu, exportMenu());
+    secondary.append(review, history);
+    header.append(pupu);
+    secondary.append(exportMenu());
     if (canShareOnLan) {
       const share = button(shareText.title, openLanShare);
       share.setAttribute('aria-haspopup', 'dialog');
-      nodes['header-actions'].append(share);
+      secondary.append(share);
     }
     const create = button(t.fromTemplate, openTemplates);
     create.setAttribute('aria-haspopup', 'dialog');
-    nodes['header-actions'].append(create);
+    secondary.append(create);
+  }
+  if (compact) {
+    header.append(more);
+    options.addEventListener('click', event => { if (event.target.closest('button')) more.open = false; });
   }
   nodes.boards.replaceChildren(...(scene?.canvases ?? []).map(tab => {
     const control = button(title(tab), () => switchCanvas(tab.id), 'tab');
@@ -316,6 +335,15 @@ function render() {
   }
   if (!nodes.page.hidden) renderPage();
 }
+
+document.addEventListener('click', event => {
+  const more = document.querySelector('.header-more[open]');
+  if (more && !more.contains(event.target)) more.open = false;
+});
+document.addEventListener('keydown', event => {
+  const more = document.querySelector('.header-more[open]');
+  if (more && event.key === 'Escape') { more.open = false; more.querySelector('summary').focus(); }
+});
 
 function renderBoard() {
   nodes.filters.replaceChildren();
@@ -1342,8 +1370,191 @@ function exportMenu() {
   return menu;
 }
 
+function settingsCard(title) {
+  const card = element('section', 'settings-card');
+  card.append(element('h3', '', title));
+  return card;
+}
+
+function confirmSetting(label, action, accept) {
+  const body = element('div', 'sheet-body settings-actions');
+  body.append(button(t.cancel, closeSheet), button(accept, () => { closeSheet(); action(); }, 'button primary'));
+  openSheet(label, body);
+}
+
+function settingsAction(status, task, fallback) {
+  return async () => {
+    if (navPending || pupuBusy) return;
+    navPending = true;
+    status.textContent = t.working;
+    try { status.textContent = await task() || ''; }
+    catch (err) {
+      status.textContent = err?.status ? t.githubHttp.replace('{status}', err.status) :
+        Object.hasOwn(t, err?.message ?? err) ? t[err.message ?? err] : fallback;
+    } finally { navPending = false; }
+  };
+}
+
+function cloudSettings() {
+  const card = settingsCard(t.cloudSync);
+  const config = github.readConfig(localStorage);
+  const token = element('input');
+  token.type = 'password';
+  token.autocomplete = 'off';
+  token.spellcheck = false;
+  token.disabled = true;
+  const status = element('p', 'form-message');
+  status.setAttribute('role', 'status');
+  nativeCommand('atlas_github_token_get').then(value => { token.value = value; token.disabled = false; })
+    .catch(() => { status.textContent = t.syncFailure; });
+  let savingToken = Promise.resolve();
+  const persistToken = () => {
+    const value = token.value.trim();
+    savingToken = savingToken.catch(() => {}).then(() => nativeCommand('atlas_github_token_set', { token: value }));
+    return savingToken;
+  };
+  token.addEventListener('change', () => persistToken().then(() => { status.textContent = t.tokenSaved; })
+    .catch(() => { status.textContent = t.syncFailure; }));
+  const reveal = button(t.showToken, () => {
+    token.type = token.type === 'password' ? 'text' : 'password';
+    reveal.textContent = token.type === 'text' ? t.hideToken : t.showToken;
+  });
+  const clear = button(t.clearToken, settingsAction(status, async () => {
+    if (token.disabled) return '';
+    token.value = ''; token.type = 'password'; reveal.textContent = t.showToken;
+    await persistToken(); return t.tokenCleared;
+  }, t.syncFailure));
+  const link = element('a', '', t.getToken);
+  link.href = 'https://github.com/settings/personal-access-tokens/new';
+  link.target = '_blank'; link.rel = 'noopener noreferrer';
+  if (android) link.addEventListener('click', event => {
+    event.preventDefault();
+    nativeCommand('atlas_github_open_token_page').catch(() => { status.textContent = t.openTokenError; });
+  });
+  const credentials = element('div','settings-actions');
+  credentials.append(reveal, clear, link);
+  const repository = element('input'); repository.value = config.repository; repository.placeholder = 'owner/repo';
+  const branch = element('input'); branch.value = config.branch;
+  const markdown = element('input'); markdown.type = 'checkbox'; markdown.checked = config.exportMarkdownBoards;
+  const checkbox = element('label','settings-check');
+  checkbox.append(markdown, t.includeMd);
+  const conflict = element('div','settings-conflict');
+  const remoteList = element('div','settings-list');
+  function settings() {
+    return { repository:repository.value.trim(), branch:branch.value.trim() || 'main', exportMarkdownBoards:markdown.checked };
+  }
+  for (const input of [repository,branch,markdown]) input.addEventListener('input', () => {
+    github.saveConfig(localStorage,settings()); conflict.replaceChildren(); remoteList.replaceChildren();
+  });
+  const progress = (phase,path) => { status.textContent = t[phase] + ' · ' + path; };
+  const run = task => settingsAction(status, async () => {
+    if (!token.value.trim()) throw new Error('tokenRequired');
+    await savingToken;
+    return task(settings(),token.value.trim());
+  }, t.syncFailure);
+  async function finishPull(result) {
+    if (result.dir?.startsWith('workspaces/')) await openManagedWorkspace();
+    else { ++workspaceEpoch; await openedWorkspace(); }
+    hint(result.backup_path ? t.backupSaved.replace('{path}',result.backup_path) : t.pulled);
+  }
+  const sync = mode => run(async (cfg,pat) => {
+    const result = await github.syncActiveWorkspace(cfg,pat,mode,progress);
+    conflict.replaceChildren();
+    if (result.status === 'conflict') {
+      conflict.append(element('p','',t.syncConflict), pushButton(t.preferLocal));
+      if (result.remote) conflict.append(pullButton(t.preferRemote), button(t.keepBoth, run(async () => {
+        await finishPull(await github.pullRemoteWorkspace(result.remote.workspace_id,cfg,pat,true,progress));
+      })));
+    }
+    if (result.status === 'pulled') await finishPull(result);
+    return result.status === 'conflict' ? '' : t[result.status];
+  });
+  const pushButton = label => button(label, () => confirmSetting(t.confirmPush,sync('forcePush'),label));
+  const pullButton = label => button(label, () => confirmSetting(t.confirmPull,sync('forcePull'),label));
+  const actions = element('div','settings-actions');
+  actions.append(button(t.verifyGitHub,run(async (cfg,pat) => { await github.verifyConnection(cfg,pat); return t.connected; })),
+    button(t.createPrivate,run(async (cfg,pat) => {
+      const name = cfg.repository.includes('/') ? github.normalizeRepository(cfg.repository).split('/')[1] : cfg.repository;
+      const repo = await github.createPrivateRepository(name,pat);
+      repository.value = repo.full_name; branch.value = repo.default_branch || 'main';
+      github.saveConfig(localStorage,settings()); conflict.replaceChildren(); remoteList.replaceChildren();
+      return t.repoCreated;
+    })));
+  if (workspaceReady) actions.append(button(t.syncNow,sync('smart'),'button primary'),pushButton(t.push),pullButton(t.pull));
+  const listButton = button(t.loadRemote,run(async (cfg,pat) => {
+    const rows = await github.listRemoteWorkspaces(cfg,pat);
+    remoteList.replaceChildren();
+    for (const row of rows) {
+      const item = element('div','settings-item');
+      item.append(element('strong','',row.title), button(t.pullOpen,run(async () => {
+        const local = JSON.parse(await nativeCommand('atlas_list_workspaces'));
+        const copy = local.some(w => w.workspace_id === row.workspace_id);
+        await finishPull(await github.pullRemoteWorkspace(row.workspace_id,cfg,pat,copy,progress));
+      })));
+      remoteList.append(item);
+    }
+    if (!rows.length) remoteList.append(element('p','',t.noRemote));
+  }));
+  card.append(field(t.ghToken,token),credentials,field(t.ghRepo,repository),field(t.ghBranch,branch),
+    checkbox,actions,conflict,status,element('h4','',t.remoteList),listButton,remoteList);
+  return card;
+}
+
+function localSettings(panel) {
+  const list = element('div','settings-list');
+  const status = element('p','form-message');
+  status.setAttribute('role','status');
+  const run = task => settingsAction(status,task,t.localFailure);
+  async function refreshList() {
+    const rows = JSON.parse(await nativeCommand('atlas_list_workspaces'));
+    list.replaceChildren();
+    for (const row of rows) {
+      const item = element('div','settings-item');
+      item.append(element('strong','',row.title));
+      if (row.active) item.append(element('span','',t.currentWorkspace));
+      else item.append(button(t.switchWorkspace,run(async () => {
+        await nativeCommand('atlas_switch_workspace',{dir:row.dir}); await openManagedWorkspace();
+      })));
+      item.append(button(t.deleteWorkspace,() => confirmSetting(t.deletePrompt.replace('{title}',row.title),run(async () => {
+        await nativeCommand('atlas_delete_workspace',{dir:row.dir});
+        if (row.active) {
+          localStorage.removeItem('workspace-dir'); ++workspaceEpoch; ++loadSequence;
+          workspaceReady = false; scene = null; plugins = []; drawer = ''; resetPupu(); workbenches.clear(); render();
+        } else await refreshList();
+      }), t.deleteWorkspace)));
+      list.append(item);
+    }
+    if (!rows.length) list.append(element('p','',t.noLocal));
+  }
+  refreshList().catch(() => { status.textContent = t.localFailure; });
+  const form = element('form','form');
+  const title = element('input'); title.required = true; title.maxLength = 240;
+  const template = element('select');
+  for (const [value,label] of [['',t.blankBoard],['meeting-review',t.meetingTemplate]]) {
+    const option = element('option','',label); option.value = value; template.append(option);
+  }
+  const submit = button(t.newWorkspace,null,'button primary'); submit.type = 'submit';
+  form.append(field(t.localTitle,title),field(t.template,template),submit);
+  form.addEventListener('submit',event => {
+    event.preventDefault();
+    run(async () => {
+      await nativeCommand('atlas_create_workspace',{title:title.value.trim(),template:template.value,lang:locale});
+      await openManagedWorkspace();
+    })();
+  });
+  panel.append(list,form,status);
+}
+
+async function openManagedWorkspace() {
+  ++workspaceEpoch;
+  localStorage.removeItem('workspace-dir');
+  await openedWorkspace();
+}
+
 function renderSettings() {
-  const panel = element('div', 'settings-panel');
+  if (native) nodes.page.append(cloudSettings());
+  const panel = settingsCard(t.localWorkspaces);
+  if (native) localSettings(panel);
   if (native && !android) {
     const form = element('form', 'form');
     const path = element('input');
@@ -1358,7 +1569,7 @@ function renderSettings() {
       event.preventDefault();
       submit.disabled = true;
       try {
-        if (pupuBusy) return;
+        if (pupuBusy || navPending) return;
         ++workspaceEpoch;
         await nativeCommand('atlas_open', { directory: path.value });
         localStorage.setItem('workspace-dir', path.value);
@@ -1384,7 +1595,15 @@ function renderSettings() {
       finally { navPending = control.disabled = false; }
     }));
   }
-  nodes.page.append(panel);
+  const display = settingsCard(t.displayLanguage);
+  const language = element('select');
+  for (const [value,label] of [['zh',t.chineseLanguage],['en',t.englishLanguage]]) {
+    const option = element('option','',label); option.value = value; language.append(option);
+  }
+  language.value = locale;
+  language.addEventListener('change', () => { localStorage.setItem('atlas-language',language.value); location.reload(); });
+  display.append(field(t.appearance,appearanceSelect()),field(t.interfaceLanguage,language));
+  nodes.page.append(panel,display);
 }
 
 async function openedWorkspace() {
@@ -1393,6 +1612,7 @@ async function openedWorkspace() {
   closeSheet();
   closeWidget();
   workbenches.clear();
+  scene = null; drawer = ''; ++loadSequence;
   await fetchPlugins();
   page = 'board';
   await load(undefined, { reset: true });

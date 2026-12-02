@@ -24,6 +24,15 @@ unsafe extern "C" {
         flags: c_int,
         vfs: *const c_char,
     ) -> c_int;
+    fn sqlite3_backup_init(
+        dest: *mut Db,
+        dest_name: *const c_char,
+        src: *mut Db,
+        src_name: *const c_char,
+    ) -> *mut c_void;
+    fn sqlite3_backup_step(backup: *mut c_void, pages: c_int) -> c_int;
+    fn sqlite3_backup_finish(backup: *mut c_void) -> c_int;
+    fn sqlite3_errcode(db: *mut Db) -> c_int;
     fn sqlite3_close(db: *mut Db) -> c_int;
     fn sqlite3_errmsg(db: *mut Db) -> *const c_char;
     fn sqlite3_busy_timeout(db: *mut Db, ms: c_int) -> c_int;
@@ -120,6 +129,27 @@ impl Connection {
             .to_string_lossy()
             .into_owned();
         Err(Error::Sqlite { code, message })
+    }
+
+    /// Replace the main database in one SQLite transaction, including WAL-mode destinations.
+    pub fn restore_from(&self, source: &Connection) -> Result<()> {
+        unsafe {
+            let backup = sqlite3_backup_init(
+                self.0.as_ptr(),
+                c"main".as_ptr(),
+                source.0.as_ptr(),
+                c"main".as_ptr(),
+            );
+            if backup.is_null() {
+                return self.check(sqlite3_errcode(self.0.as_ptr()));
+            }
+            let result = sqlite3_backup_step(backup, -1);
+            let finished = sqlite3_backup_finish(backup);
+            if result != DONE {
+                self.check(result)?;
+            }
+            self.check(finished)
+        }
     }
 
     pub fn batch(&self, sql: &str) -> Result<()> {

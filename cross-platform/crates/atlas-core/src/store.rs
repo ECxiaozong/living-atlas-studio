@@ -49,6 +49,75 @@ pub struct File {
 }
 
 impl Store {
+    pub fn create(root: impl AsRef<Path>, title: &str) -> Result<Self> {
+        let root = root.as_ref();
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(Error::Invalid("Enter a workspace title".into()));
+        }
+        fs::create_dir_all(root.join("assets"))?;
+        let path = root.join("workspace.sqlite");
+        fs::File::create_new(&path)?;
+        let result = (|| {
+            let db = Connection::open(&path, false)?;
+            db.batch(include_str!("schema.sql"))?;
+            let now = crate::mutations::stamp(&db)?;
+            db.query(
+                "INSERT INTO workspace(id,singleton,title,created_at,updated_at) VALUES(?,1,?,?,?)",
+                &[
+                    Self::new_id()?.into(),
+                    title.into(),
+                    now.as_str().into(),
+                    now.into(),
+                ],
+            )?;
+            Self::open(root)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(path);
+        }
+        result
+    }
+
+    pub fn new_id() -> Result<String> {
+        let db = Connection::open(Path::new(":memory:"), true)?;
+        let row = db
+            .one("SELECT lower(hex(randomblob(16))) AS bits", &[])?
+            .unwrap();
+        let bits = row["bits"].text();
+        let variant =
+            b"89ab"[(u8::from_str_radix(&bits[16..17], 16).unwrap() & 3) as usize] as char;
+        Ok(format!(
+            "{}-{}-4{}-{variant}{}-{}",
+            &bits[..8],
+            &bits[8..12],
+            &bits[13..16],
+            &bits[17..20],
+            &bits[20..]
+        ))
+    }
+
+    pub fn workspace_meta(&self) -> Result<(String, String)> {
+        let row = workspace(&self.read_only()?)?;
+        Ok((row["id"].text().to_owned(), row["title"].text().to_owned()))
+    }
+
+    pub fn scrubbed_snapshot(&self, path: &Path) -> Result<()> {
+        let filename = path
+            .to_str()
+            .ok_or_else(|| Error::Invalid("Invalid snapshot path".into()))?;
+        self.read_only()?
+            .query("VACUUM INTO ?", &[filename.into()])?;
+        Self::scrub_settings(&Connection::open(path, false)?)
+    }
+
+    pub fn scrub_settings(db: &Connection) -> Result<()> {
+        db.batch("DELETE FROM workspace_settings WHERE lower(key) GLOB 'credential.*'
+            OR lower(key) GLOB 'secret.*' OR lower(key) GLOB 'cli.auth.*'
+            OR lower(key) GLOB 'automation.permission.*' OR lower(key) GLOB 'device.authorization.*';
+            VACUUM")
+    }
+
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
         let root = root.as_ref().canonicalize()?;
         let store = Self { root };
@@ -80,6 +149,24 @@ impl Store {
         Connection::open_read_only(&self.root.join("workspace.sqlite"))
     }
 
+    pub fn board_index(&self) -> Result<Vec<Json>> {
+        board_index(&self.read_only()?)
+    }
+
+    /// The macOS recovery path compares the complete schema before admitting a snapshot.
+    pub fn verify_schema_v1(db: &Connection) -> Result<()> {
+        let expected = Connection::open(Path::new(":memory:"), true)?;
+        expected.batch(include_str!("schema.sql"))?;
+        let definitions = "SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'
+            AND sql IS NOT NULL ORDER BY type,name";
+        if db.query(definitions, &[])? != expected.query(definitions, &[])? {
+            return Err(Error::Invalid(
+                "Unsupported workspace schema definitions".into(),
+            ));
+        }
+        Ok(())
+    }
+
     pub fn canvases(&self) -> Result<Vec<Json>> {
         canvases(&self.connect()?)
     }
@@ -91,18 +178,7 @@ impl Store {
     pub fn info(&self) -> Result<Json> {
         self.read_only()?.transaction(false, |db| {
             let tabs = canvases(db)?;
-            let board_index = db.query("
-                WITH destinations(board_id,canvas_id) AS (
-                    SELECT json_extract(reader_state_json,'$.board_id'),view_id
-                    FROM placement WHERE view_id<>'reading' AND json_type(reader_state_json,'$.board_id')='text'
-                    UNION
-                    SELECT substr(key,length('board.canvas.')+1),json_extract(value_json,'$')
-                    FROM workspace_settings WHERE key GLOB 'board.canvas.*'
-                )
-                SELECT d.board_id,d.canvas_id,coalesce(json_extract(s.value_json,'$'),c.title) AS title
-                FROM destinations d JOIN canvas_view c ON c.id=d.canvas_id
-                LEFT JOIN workspace_settings s ON s.key='board.title.'||d.board_id
-                WHERE d.board_id<>'' ORDER BY d.canvas_id,d.board_id", &[])?;
+            let board_index = board_index(db)?;
             let marks = enriched_marks(db)?;
             let mut stickers = HashSet::new();
             for tab in &tabs {
@@ -279,6 +355,21 @@ impl Store {
         }
         confined_file(&root, relative.trim_start_matches("assets/"))
     }
+}
+
+pub(crate) fn board_index(db: &Connection) -> Result<Vec<Json>> {
+    db.query("
+                WITH destinations(board_id,canvas_id) AS (
+                    SELECT json_extract(reader_state_json,'$.board_id'),view_id
+                    FROM placement WHERE view_id<>'reading' AND json_type(reader_state_json,'$.board_id')='text'
+                    UNION
+                    SELECT substr(key,length('board.canvas.')+1),json_extract(value_json,'$')
+                    FROM workspace_settings WHERE key GLOB 'board.canvas.*'
+                )
+                SELECT d.board_id,d.canvas_id,coalesce(json_extract(s.value_json,'$'),c.title) AS title
+                FROM destinations d JOIN canvas_view c ON c.id=d.canvas_id
+                LEFT JOIN workspace_settings s ON s.key='board.title.'||d.board_id
+                WHERE d.board_id<>'' ORDER BY d.canvas_id,d.board_id", &[])
 }
 
 pub(crate) fn workspace(db: &Connection) -> Result<Json> {
@@ -847,5 +938,39 @@ fn safe_asset_mime(raw: &str) -> &str {
         | "image/avif" | "image/heic" | "image/tiff" | "image/bmp" | "image/x-icon"
         | "application/pdf" => raw,
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod creation_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_schema_one_workspace_reopens_and_accepts_a_template() {
+        let root = std::env::temp_dir().join(Store::new_id().unwrap());
+        let store = Store::create(&root, "Field notes").unwrap();
+        assert!(root.join("assets").is_dir());
+        let (id, title) = store.workspace_meta().unwrap();
+        assert_eq!(title, "Field notes");
+        assert_eq!(id.len(), 36);
+        assert_eq!(&id[14..15], "4");
+        assert!(matches!(id.as_bytes()[19], b'8' | b'9' | b'a' | b'b'));
+        assert_eq!(id, id.to_lowercase());
+        let db = store.read_only().unwrap();
+        let row = db
+            .one(
+                "SELECT schema_version, workspace.created_at AS stamp FROM schema_meta,workspace",
+                &[],
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(row["schema_version"].i64(), Some(1));
+        assert!(row["stamp"].text().ends_with('Z'));
+        store
+            .create_board_from_template("Review", "meeting-review", "en", true)
+            .unwrap();
+        assert!(Store::create(&root, "Other").is_err());
+        assert_eq!(Store::open(&root).unwrap().canvases().unwrap().len(), 1);
+        fs::remove_dir_all(root).unwrap();
     }
 }

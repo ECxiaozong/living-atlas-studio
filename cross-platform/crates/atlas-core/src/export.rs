@@ -140,7 +140,18 @@ impl Store {
             let tabs = store::canvases(db)?;
             if let Some(id) = canvas
                 && !tabs.iter().any(|tab| tab["id"].text() == id) {
-                return Err(crate::Error::Missing("Board not found".into()));
+                // Named boards can share a canvas. Export only this board's placements.
+                let board = store::board_index(db)?.into_iter().find(|row| row["board_id"].text() == id)
+                    .ok_or_else(|| crate::Error::Missing("Board not found".into()))?;
+                if action_items_only {
+                    return Err(crate::Error::Missing("Select a canvas for the action brief".into()));
+                }
+                let scene = store::scene(db, Some(board["canvas_id"].text()))?;
+                let mut out = format!("# {}\n\n", heading(board["title"].text()));
+                for card in scene["cards"].array().iter().filter(|c| c["reader_state"]["board_id"].text() == id) {
+                    emit_card(&mut out, card);
+                }
+                return Ok(out);
             }
             let mut out = if action_items_only {
                 format!("# 会议行动清单 · {}\n\n", heading(workspace["title"].text()))

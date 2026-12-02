@@ -1755,7 +1755,10 @@ version = "0.1.0"
 dependencies = [
  "atlas-core",
  "atlas-server",
+ "base64 0.22.1",
+ "flate2",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
 ]

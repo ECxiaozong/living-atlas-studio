@@ -1,6 +1,8 @@
 #[cfg(test)]
 #[path = "archive.rs"]
 mod archive_tests;
+mod github_sync;
+mod workspaces;
 
 use atlas_core::{
     archive,
@@ -15,20 +17,31 @@ use std::{
     fs::{self, File},
     io::Write,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 use tauri::{Manager, State};
 
 #[derive(Default)]
 struct Session {
-    project: Mutex<Option<Workspace>>,
+    project: Arc<Mutex<Option<Workspace>>>,
     upload: Mutex<Option<PathBuf>>,
 }
 
 struct Workspace {
-    app: App,
-    #[cfg(desktop)]
+    app: Arc<App>,
+    #[cfg(any(desktop, target_os = "android"))]
     lan: Option<atlas_server::RunningServer>,
+}
+
+impl Workspace {
+    fn new(store: Store) -> Self {
+        let plugins = Plugins::for_workspace(store.root());
+        Self {
+            app: Arc::new(App::new(store, plugins)),
+            #[cfg(any(desktop, target_os = "android"))]
+            lan: None,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -47,14 +60,10 @@ fn root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+#[cfg(not(target_os = "android"))]
 fn open(session: &Session, directory: &Path) -> Result<bool, String> {
     let store = Store::open(directory).map_err(message)?;
-    let plugins = Plugins::for_workspace(store.root());
-    *session.project.lock().map_err(message)? = Some(Workspace {
-        app: App::new(store, plugins),
-        #[cfg(desktop)]
-        lan: None,
-    });
+    *session.project.lock().map_err(message)? = Some(Workspace::new(store));
     Ok(true)
 }
 
@@ -79,13 +88,12 @@ fn atlas_open_recent(app: tauri::AppHandle, session: State<'_, Session>) -> Resu
         return Ok(false);
     }
     let relative = fs::read_to_string(recent).map_err(message)?;
-    if !safe_relative(&relative) {
-        return Err("Invalid recent workspace".into());
-    }
-    open(&session, &dir.join(relative))
+    let mut active = session.project.lock().map_err(message)?;
+    *active = Some(Workspace::new(workspaces::managed_store(&dir, &relative)?));
+    Ok(true)
 }
 
-fn project(session: &Session) -> Result<App, String> {
+fn project(session: &Session) -> Result<Arc<App>, String> {
     session
         .project
         .lock()
@@ -97,16 +105,21 @@ fn project(session: &Session) -> Result<App, String> {
 
 #[tauri::command]
 fn atlas_lan_share(session: State<'_, Session>, enabled: Option<bool>) -> Result<String, String> {
-    #[cfg(desktop)]
+    #[cfg(any(desktop, target_os = "android"))]
     {
         let mut project = session.project.lock().map_err(message)?;
         let workspace = project.as_mut().ok_or("Open a workspace")?;
         match enabled {
             Some(true) if workspace.lan.is_none() => {
                 let ip = atlas_server::desktop_lan_ip().map_err(message)?;
+                #[cfg(target_os = "android")]
+                if !matches!(ip, std::net::IpAddr::V4(addr) if addr.is_private() || addr.is_link_local())
+                {
+                    return Err("Connect to a local network before sharing".into());
+                }
                 let listener = std::net::TcpListener::bind((ip, 0)).map_err(message)?;
-                let server =
-                    atlas_server::Server::new(listener, workspace.app.clone()).map_err(message)?;
+                let server = atlas_server::Server::new(listener, (*workspace.app).clone())
+                    .map_err(message)?;
                 workspace.lan = Some(server.spawn().map_err(message)?);
             }
             Some(false) => workspace.lan = None,
@@ -118,7 +131,7 @@ fn atlas_lan_share(session: State<'_, Session>, enabled: Option<bool>) -> Result
             .map_or(Json::Null, |server| server.lan_share().information());
         Ok(info.encode())
     }
-    #[cfg(not(desktop))]
+    #[cfg(not(any(desktop, target_os = "android")))]
     {
         let _ = (session, enabled);
         Err("Start LAN sharing from a desktop".into())
@@ -133,6 +146,7 @@ async fn atlas_request(
     body: String,
 ) -> Result<IpcReply, String> {
     let project = project(&session)?;
+    let active = session.project.clone();
     if path.starts_with("/api/assets/")
         || path.contains("/files/")
         || body.len() > 144 * 1024 * 1024
@@ -140,6 +154,14 @@ async fn atlas_request(
         return Err("Use the resource protocol for files".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        // Keep an edit on its original workspace throughout validation and execution.
+        let guard = active.lock().map_err(message)?;
+        if !guard
+            .as_ref()
+            .is_some_and(|w| Arc::ptr_eq(&project, &w.app))
+        {
+            return Err("Workspace changed".into());
+        }
         let json = Json::parse(&body).map_err(message)?;
         let result = project
             .api(&method, &path, &json)
@@ -390,9 +412,11 @@ async fn atlas_import_commit(
         let contents = stage.join("contents");
         let result = (|| {
             if plugin {
-                let project = project(&session)?;
-                plugins::install(&project.store, &source, None).map_err(message)?;
-                open(&session, project.store.root())
+                let mut active = session.project.lock().map_err(message)?;
+                let store = active.as_ref().ok_or("Open a workspace")?.app.store.clone();
+                plugins::install(&store, &source, None).map_err(message)?;
+                *active = Some(Workspace::new(store));
+                Ok(true)
             } else {
                 fs::create_dir(&contents).map_err(message)?;
                 archive::extract(&source, &contents).map_err(message)?;
@@ -409,10 +433,12 @@ async fn atlas_import_commit(
                     .map_err(message)?
                     .to_string_lossy()
                     .replace('\\', "/");
-                let recent = stage.join("recent");
-                fs::write(&recent, &relative).map_err(message)?;
-                fs::rename(&recent, directory.join("recent-workspace")).map_err(message)?;
-                open(&session, &path)
+                let mut active = session.project.lock().map_err(message)?;
+                if let Err(error) = workspaces::activate(&directory, &mut active, &relative) {
+                    let _ = fs::remove_dir_all(path);
+                    return Err(error);
+                }
+                Ok(true)
             }
         })();
         let _ = fs::remove_dir_all(stage);
@@ -505,7 +531,7 @@ async fn atlas_export_archive(
     app: tauri::AppHandle,
     session: State<'_, Session>,
 ) -> Result<String, String> {
-    let store = project(&session)?.store;
+    let store = project(&session)?.store.clone();
     let folder = unique_dir(&root(&app)?.join("staging"), "export")?;
     let path = folder.join("living-atlas.zip");
     let result = {
@@ -621,6 +647,20 @@ pub fn run() {
         .invoke_handler(window_handler(
             ipc_key,
             tauri::generate_handler![
+                workspaces::atlas_create_workspace,
+                workspaces::atlas_list_workspaces,
+                workspaces::atlas_switch_workspace,
+                workspaces::atlas_delete_workspace,
+                github_sync::atlas_github_open_token_page,
+                github_sync::atlas_github_token_set,
+                github_sync::atlas_github_token_get,
+                github_sync::atlas_github_prepare_push,
+                github_sync::atlas_github_read_staged,
+                github_sync::atlas_github_pull_begin,
+                github_sync::atlas_github_pull_write,
+                github_sync::atlas_github_pull_apply,
+                github_sync::atlas_github_stage_cleanup,
+                github_sync::atlas_github_has_asset,
                 atlas_open,
                 atlas_open_recent,
                 atlas_request,
@@ -651,7 +691,7 @@ pub fn run() {
         ));
     #[cfg(target_os = "android")]
     let builder = builder.plugin(
-        tauri::plugin::Builder::new("atlas-files")
+        tauri::plugin::Builder::<tauri::Wry, ()>::new("atlas-files")
             .setup(|app, api| {
                 let plugin =
                     api.register_android_plugin("studio.livingatlas.crossplatform", "AtlasFiles")?;
