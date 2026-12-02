@@ -16,8 +16,14 @@ struct PluginWorkbenchHost: View {
     ZStack {
       ForEach(session.workbenches) { bench in
         let active = session.area == .workbench && session.activeWorkbenchID == bench.id
-        PluginWidgetStage(card: bench.card, store: bench.store, presentation: .workspace, isActive: active,
-          focusTarget: { if active { session.workbenchHighlight = $0 } }, close: { session.area = .overview })
+        Group {
+          if bench.card.plugin.id == GitHubSyncPlugin.pluginID {
+            GitHubSyncWorkbenchView(session: session, close: { session.area = .overview })
+          } else {
+            PluginWidgetStage(card: bench.card, store: bench.store, presentation: .workspace, isActive: active,
+              focusTarget: { if active { session.workbenchHighlight = $0 } }, close: { session.area = .overview })
+          }
+        }
           .opacity(active ? 1 : 0)
           .allowsHitTesting(active)
           .accessibilityHidden(!active)

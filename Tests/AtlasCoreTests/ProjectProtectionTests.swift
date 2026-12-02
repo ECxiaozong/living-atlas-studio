@@ -42,7 +42,7 @@ import Testing
     }
     var later: String?
     let exported = try s.exportProject(to: out) { stage in
-      if stage.hasPrefix("校验附件"), later == nil {
+      if stage == CoreL10n.Status.校验附件("1", String(assets.assets)), later == nil {
         later = try s.start(question: "快照之后才有的问题").id
         _ = try s.append("后续段", to: active.id)
       }
@@ -247,7 +247,7 @@ import Testing
     let dest = root.appendingPathComponent("late")
     #expect(throws: POSIXError.self) {
       _ = try AtlasStore.restoreProject(from: archive, to: dest) { stage in
-        if stage == "登记恢复副本" { throw POSIXError(.ENOSPC) }
+        if stage == CoreL10n.Status.登记恢复副本 { throw POSIXError(.ENOSPC) }
       }
     }
     #expect(!FileManager.default.fileExists(atPath: dest.path))
@@ -263,7 +263,7 @@ import Testing
     let md = root.appendingPathComponent("阅读.md")
     try s.exportContent(v1, to: md)
     let text = try String(contentsOf: md, encoding: .utf8)
-    #expect(text.contains("进程结束后") && text.contains("版本 1") && !text.contains("二、回到依据"))
+    #expect(text.contains("进程结束后") && text.contains(CoreL10n.Status.版本("1")) && !text.contains("二、回到依据"))
     let pdf = try #require(files.first(where: { $0.isPDF }))
     let chosen = try s.pdf(versionID: pdf.id)
     let original = try Data(contentsOf: chosen.url)
@@ -301,7 +301,7 @@ import Testing
     try s.saveDraft("需要保存的修改")
     #expect(throws: POSIXError.self) {
       _ = try s.saveRecoveryPoint(at: backup, force: true) { stage in
-        if stage == "正在保存已核验的备份" { throw POSIXError(.ENOSPC) }
+        if stage == CoreL10n.Status.正在保存已核验的备份 { throw POSIXError(.ENOSPC) }
       }
     }
     #expect(try Data(contentsOf: first) == firstBytes)

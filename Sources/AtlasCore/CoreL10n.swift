@@ -151,7 +151,38 @@ public enum CoreL10n {
     static let priority = tr("tag.priority")
   }
 
+  public enum GitHubSync {
+    public static let invalidConfig = tr("githubSync.invalidConfig")
+    public static let permission = tr("githubSync.permission")
+    public static let notFound = tr("githubSync.notFound")
+    public static let refConflict = tr("githubSync.refConflict")
+    public static let rejected = tr("githubSync.rejected")
+    public static let offline = tr("githubSync.offline")
+    public static let invalidData = tr("githubSync.invalidData")
+    public static let remoteMissing = tr("githubSync.remoteMissing")
+    public static func largeAsset(_ path: String) -> String { tr("githubSync.largeAsset", path) }
+    public static func missingAsset(_ path: String) -> String { tr("githubSync.missingAsset", path) }
+    public static func http(_ code: Int) -> String { tr("githubSync.http", code) }
+    public static let incompleteTree = tr("githubSync.incompleteTree")
+    public static let snapshot = tr("githubSync.snapshot")
+    public static let compare = tr("githubSync.compare")
+    public static let upload = tr("githubSync.upload")
+    public static let download = tr("githubSync.download")
+    public static let backup = tr("githubSync.backup")
+    public static let readme = tr("githubSync.readme")
+    public static func commit(_ title: String) -> String { tr("githubSync.commit", title) }
+    public static let busy = tr("githubSync.busy")
+    public static let localChanged = tr("githubSync.localChanged")
+  }
+
   public enum Plugins {
+    public static let githubSyncName = githubSyncText(language: nil).name
+    public static let githubSyncShort = tr("plugins.githubSyncShort")
+    public static let githubSyncSummary = githubSyncText(language: nil).summary
+    static func githubSyncText(language: String?) -> (name: String, summary: String) {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return (tr("plugins.githubSyncName"), tr("plugins.githubSyncSummary"))
+    }
     public static let packageFile = tr("plugins.packageFile")
     public static let packageLimit = tr("plugins.packageLimit")
     public static let packageDigest = tr("plugins.packageDigest")

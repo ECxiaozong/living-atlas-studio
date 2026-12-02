@@ -11,7 +11,7 @@ public struct ProjectArchiveSummary: Sendable {
   public let originalArchives: Int
 }
 
-private struct PackageFile: Codable, Equatable {
+struct PackageFile: Codable, Equatable {
   let path: String, sha256: String
   let bytes: Int
   var media_type: String?
@@ -28,16 +28,16 @@ private struct PackageManifest: Codable {
   let required_features: [String]?
 }
 
-private func validPackageDate(_ text: String) -> Bool {
+func packageDate(_ text: String) -> Date? {
   let f = ISO8601DateFormatter()
-  if f.date(from: text) != nil { return true }
+  if let date = f.date(from: text) { return date }
   f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-  return f.date(from: text) != nil
+  return f.date(from: text)
 }
-private func safeDigest(_ s: String) -> Bool {
+func safeDigest(_ s: String) -> Bool {
   s.utf8.count == 64 && s.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
 }
-private func verifiedFile(_ url: URL, expected: PackageFile? = nil) throws -> PackageFile {
+func verifiedFile(_ url: URL, expected: PackageFile? = nil) throws -> PackageFile {
   let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
   guard values.isRegularFile == true, values.isSymbolicLink != true else {
     throw AtlasStoreError.invalid(CoreL10n.Errors.不是普通文件(url.lastPathComponent))
@@ -58,7 +58,7 @@ private func verifiedFile(_ url: URL, expected: PackageFile? = nil) throws -> Pa
     path: expected?.path ?? url.lastPathComponent, sha256: digest, bytes: size,
     media_type: expected?.media_type)
 }
-private func validFile(_ f: PackageFile, isDatabase: Bool) throws {
+func validFile(_ f: PackageFile, isDatabase: Bool) throws {
   guard safeDigest(f.sha256), f.bytes >= (isDatabase ? 1 : 0),
     isDatabase
       ? f.path == "workspace.sqlite" && f.media_type == nil
@@ -66,7 +66,7 @@ private func validFile(_ f: PackageFile, isDatabase: Bool) throws {
         && (f.media_type?.count ?? 0) <= 128
   else { throw AtlasStoreError.invalid(CoreL10n.Errors.清单中的文件记录无效(f.path)) }
 }
-private func assetsInDatabase(_ db: Database) throws -> [PackageFile] {
+func assetsInDatabase(_ db: Database) throws -> [PackageFile] {
   try Row.fetchAll(
     db, sql: "SELECT sha256,relative_path,byte_count,media_type,status FROM asset ORDER BY sha256"
   ).map { r in
@@ -82,13 +82,53 @@ private func assetsInDatabase(_ db: Database) throws -> [PackageFile] {
 }
 private let packageExtensionsKey = "package.extensions"
 // Local authentication is held in Keychain. These namespaces also exclude future device-specific authorizations.
-private func removeLocalAuthorizations(_ db: Database) throws {
+func removeLocalAuthorizations(_ db: Database) throws {
   try db.execute(
     sql: """
       DELETE FROM workspace_settings WHERE lower(key) GLOB 'credential.*' OR lower(key) GLOB 'secret.*' OR
         lower(key) GLOB 'cli.auth.*' OR lower(key) GLOB 'automation.permission.*' OR lower(key) GLOB 'device.authorization.*'
       """)
 }
+/// The caller owns the workspace recovery lock while copying a live database.
+func cleanDatabaseSnapshot(of source: DatabaseQueue, at url: URL) throws -> DatabaseQueue {
+  let snapshot = try DatabaseQueue(path: url.path)
+  try source.backup(to: snapshot)
+  try snapshot.write(removeLocalAuthorizations)
+  // Remove freed pages containing device credentials before hashing or exporting.
+  try snapshot.writeWithoutTransaction { try $0.execute(sql: "VACUUM") }
+  return snapshot
+}
+
+func assignRecoveredIdentity(_ db: Database, id: String, originID: String) throws {
+  try db.execute(
+    sql: "UPDATE workspace SET id=?,origin_workspace_id=?,updated_at=? WHERE singleton=1",
+    arguments: [id, originID, writingDate()])
+  try db.execute(
+    sql:
+      "INSERT INTO workspace_settings(key,value_json,revision,updated_at) VALUES ('view.restore.needs-model-confirmation','true',1,?) ON CONFLICT(key) DO UPDATE SET value_json='true',revision=revision+1,updated_at=excluded.updated_at",
+    arguments: [writingDate()])
+
+  try db.execute(
+    sql:
+      "INSERT INTO index_outbox(entity_kind,entity_id,operation,created_at) VALUES ('workspace',?,'rebuild',?)",
+    arguments: [id, writingDate()])
+}
+
+func checkRecoverySpace(in directory: URL, databaseBytes: Int, assetBytes: [Int]) throws {
+  var required = databaseBytes
+  for bytes in assetBytes {
+    let value = required.addingReportingOverflow(bytes)
+    guard !value.overflow else { throw AtlasStoreError.invalid(CoreL10n.Errors.恢复内容总量超出支持范围) }
+    required = value.partialValue
+  }
+  let capacity = try directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+  // Some volumes report zero for the purgeable-space estimate while ordinary free space is available.
+  let available = max(capacity.volumeAvailableCapacityForImportantUsage ?? 0, Int64(capacity.volumeAvailableCapacity ?? 0))
+  if capacity.volumeAvailableCapacity != nil || capacity.volumeAvailableCapacityForImportantUsage != nil {
+    guard required <= available else { throw POSIXError(.ENOSPC) }
+  }
+}
+
 func withTemporarySibling<T>(_ dest: URL, _ body: (URL) throws -> T) throws -> T {
   let parent = dest.deletingLastPathComponent()
   let fm = FileManager.default
@@ -98,7 +138,7 @@ func withTemporarySibling<T>(_ dest: URL, _ body: (URL) throws -> T) throws -> T
   defer { try? fm.removeItem(at: tmp) }
   return try body(tmp)
 }
-private func syncFile(_ url: URL) throws {
+func syncFile(_ url: URL) throws {
   let h = try FileHandle(forWritingTo: url)
   defer { try? h.close() }
   try h.synchronize()
@@ -158,9 +198,7 @@ extension AtlasStore {
       try fm.createDirectory(at: folder, withIntermediateDirectories: false)
       let databaseURL = folder.appendingPathComponent("workspace.sqlite")
       try progress(CoreL10n.Status.正在创建数据库一致快照)
-      let snap = try DatabaseQueue(path: databaseURL.path)
-      try database.backup(to: snap)
-      try snap.write { db in try removeLocalAuthorizations(db) }
+      let snap = try cleanDatabaseSnapshot(of: database, at: databaseURL)
       let info = try snap.read { db in
         let row = try Row.fetchOne(
           db, sql: "SELECT id,title,origin_workspace_id FROM workspace WHERE singleton=1")!
@@ -173,8 +211,6 @@ extension AtlasStore {
           try Int.fetchOne(db, sql: "SELECT count(*) FROM import_archive") ?? 0
         )
       }
-      // VACUUM removes freed pages left by scrubbed local state before sealing the snapshot.
-      try snap.writeWithoutTransaction { db in try db.execute(sql: "VACUUM") }
       try snap.close()
       for (index, file) in info.3.enumerated() {
         try progress(CoreL10n.Status.校验附件("\(index+1)", "\(info.3.count)"))
@@ -225,19 +261,8 @@ extension AtlasStore {
     }
     try progress(CoreL10n.Status.检查图谱备份与清单)
     let parsed = try ValidatedPackage(url: source)
-    var required = parsed.manifest.database.bytes
-    for asset in parsed.manifest.assets {
-      let value = required.addingReportingOverflow(asset.bytes)
-      guard !value.overflow else { throw AtlasStoreError.invalid(CoreL10n.Errors.恢复内容总量超出支持范围) }
-      required = value.partialValue
-    }
-    if let available = try destination.deletingLastPathComponent().resourceValues(forKeys: [
-      .volumeAvailableCapacityForImportantUsageKey
-    ]).volumeAvailableCapacityForImportantUsage,
-      required > available
-    {
-      throw POSIXError(.ENOSPC)
-    }
+    try checkRecoverySpace(in: destination.deletingLastPathComponent(), databaseBytes: parsed.manifest.database.bytes,
+      assetBytes: parsed.manifest.assets.map(\.bytes))
     return try withTemporarySibling(destination) { tmp in
       let result = tmp.appendingPathComponent("Atlas")
       try fm.createDirectory(at: result, withIntermediateDirectories: false)
@@ -251,27 +276,17 @@ extension AtlasStore {
       let id = UUID().uuidString.lowercased()
       let databaseURL = result.appendingPathComponent("workspace.sqlite")
       try progress(CoreL10n.Status.正在检查图谱数据和附件)
-      try validateRecoveredDatabase(url: databaseURL, manifest: parsed.manifest)
+      try validateRecoveredDatabase(url: databaseURL, workspaceID: parsed.manifest.workspace_id, assets: parsed.manifest.assets)
       let copy = try DatabaseQueue(path: databaseURL.path)
       try copy.write { db in
         try removeLocalAuthorizations(db)
-        try db.execute(
-          sql: "UPDATE workspace SET id=?,origin_workspace_id=?,updated_at=? WHERE singleton=1",
-          arguments: [id, parsed.manifest.workspace_id, writingDate()])
-        try db.execute(
-          sql:
-            "INSERT INTO workspace_settings(key,value_json,revision,updated_at) VALUES ('view.restore.needs-model-confirmation','true',1,?) ON CONFLICT(key) DO UPDATE SET value_json='true',revision=revision+1,updated_at=excluded.updated_at",
-          arguments: [writingDate()])
+        try assignRecoveredIdentity(db, id: id, originID: parsed.manifest.workspace_id)
         if let ext = parsed.extensions {
           try db.execute(
             sql:
               "INSERT INTO workspace_settings(key,value_json,revision,updated_at) VALUES (?,?,1,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,revision=revision+1,updated_at=excluded.updated_at",
             arguments: [packageExtensionsKey, ext, writingDate()])
         }
-        try db.execute(
-          sql:
-            "INSERT INTO index_outbox(entity_kind,entity_id,operation,created_at) VALUES ('workspace',?,'rebuild',?)",
-          arguments: [id, writingDate()])
       }
       try copy.close()
       // Run the same interrupted-generation reconciliation as a normal open, in staging.
@@ -339,7 +354,7 @@ private struct ValidatedPackage {
       manifest.workspace_id == manifest.workspace_id.lowercased(),
       manifest.origin_workspace_id.map({ UUID(uuidString: $0) != nil }) ?? true,
       !manifest.producer_app_version.isEmpty, manifest.producer_app_version.count <= 64,
-      manifest.created_at.hasSuffix("Z"), validPackageDate(manifest.created_at)
+      manifest.created_at.hasSuffix("Z"), packageDate(manifest.created_at) != nil
     else { throw AtlasStoreError.invalid(CoreL10n.Errors.不支持的图谱备份格式) }
     guard (manifest.required_features ?? []).isEmpty else {
       throw AtlasStoreError.invalid(
@@ -411,7 +426,7 @@ private struct ValidatedPackage {
   }
 }
 
-private func validateRecoveredDatabase(url: URL, manifest: PackageManifest) throws {
+func validateRecoveredDatabase(url: URL, workspaceID: String, assets: [PackageFile]) throws {
   var config = Configuration()
   config.readonly = true
   config.prepareDatabase { db in try db.execute(sql: "PRAGMA trusted_schema=OFF") }
@@ -443,10 +458,10 @@ private func validateRecoveredDatabase(url: URL, manifest: PackageManifest) thro
         db,
         sql:
           "SELECT schema_version FROM schema_meta WHERE singleton=1 AND application_id='living-atlas'"
-      ) == manifest.schema_version,
+      ) == 1,
       try String.fetchOne(db, sql: "SELECT id FROM workspace WHERE singleton=1")
-        == manifest.workspace_id,
-      try assetsInDatabase(db) == manifest.assets.sorted(by: { $0.sha256 < $1.sha256 })
+        == workspaceID,
+      try assetsInDatabase(db) == assets.sorted(by: { $0.sha256 < $1.sha256 })
     else { throw AtlasStoreError.invalid(CoreL10n.Errors.数据库与清单中的图谱) }
   }
   try input.close()

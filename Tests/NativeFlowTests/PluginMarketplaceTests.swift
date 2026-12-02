@@ -1,4 +1,7 @@
+import AppKit
 import Foundation
+import SwiftUI
+@testable import LivingAtlas
 import Testing
 @testable import AtlasCore
 
@@ -175,16 +178,43 @@ struct PluginMarketplaceTests {
 
   @Test func featuredWidgetsInstallOfflineAndPassDoctor() async throws {
     let f = try Fixture()
+    #expect(PluginMarketplaceRegistry.featured.first?.id == GitHubSyncPlugin.pluginID)
     for item in PluginMarketplaceRegistry.featured {
       let plugin = try await item.install(into: f.plugins)
       let report = WidgetPluginDoctor.inspect(pluginID: item.id, in: f.plugins)
       #expect(report.ok && report.checks.allSatisfy { $0.status == .pass })
+      if item.id == GitHubSyncPlugin.pluginID {
+        #expect(plugin.isWidgetPlugin && plugin.isSidebarWorkbenchPlugin && plugin.sidebarKeepAlive)
+        #expect(plugin.widget?.inline == nil && plugin.sidebarIcon == "arrow.triangle.2.circlepath")
+      }
       if item.id == "atlas-meeting-timer" {
         #expect(plugin.isWidgetPlugin && plugin.isSidebarWorkbenchPlugin && plugin.sidebarKeepAlive)
         #expect(plugin.widget?.inline?.supported == true && plugin.sidebarIcon == "timer")
       }
     }
-    #expect(LocalPluginRegistry.discoverWidgets(in: f.plugins).count == 2)
+    #expect(LocalPluginRegistry.discoverWidgets(in: f.plugins).count == 3)
+  }
+
+  @MainActor @Test func gitHubWorkbenchMountsOffline() throws {
+    struct EmptyVault: GitHubTokenStore {
+      func readToken() throws -> String? { nil }
+      func writeToken(_ token: String?) throws {}
+    }
+    let f = try Fixture()
+    let domain = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: domain))
+    defer { defaults.removePersistentDomain(forName: domain) }
+    defaults.set(false, forKey: "updater.autoCheck")
+    let session = Session(defaults: defaults)
+    session.store = try AtlasStore(directory: f.root.appendingPathComponent("atlas"))
+    let plugin = try LocalPluginRegistry.installGitHubSyncPlugin(in: f.plugins)
+    session.refreshSidebarPlugins(in: f.plugins)
+    session.openSidebarPlugin(plugin)
+    #expect(session.area == .workbench && session.workbenches.first?.card.plugin.id == GitHubSyncPlugin.pluginID)
+    let host = NSHostingView(rootView: GitHubSyncWorkbenchView(session: session, close: {}, vault: EmptyVault()))
+    host.setFrameSize(NSSize(width: 860, height: 640))
+    host.layoutSubtreeIfNeeded()
+    #expect(host.fittingSize.height > 36)
   }
 
   @Test func cliInstallsZipAndFolderOffline() throws {

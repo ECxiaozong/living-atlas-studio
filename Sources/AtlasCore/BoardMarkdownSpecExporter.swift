@@ -98,24 +98,26 @@ public enum BoardMarkdownSpecExporter {
 
   public static func render(
     store: AtlasStore,
+    board: BoardSummary? = nil,
     selectedRegionIDs: Set<String>? = nil,
     assetsRelativeDir: String? = nil,
     writeAssetsTo assetsDirURL: URL? = nil,
     actionItemsOnly: Bool = false
   ) throws -> BoardMarkdownSpecResult {
-    let canvasTitle = try store.canvasViews().first { $0.id == store.canvasID }?.title ?? CoreL10n.Titles.未命名内容
+    let canvasTitle = try board?.title ?? store.canvasViews().first { $0.id == store.canvasID }?.title ?? CoreL10n.Titles.未命名内容
     let (map, regions, cards) = try store.boardSnapshotScene(fullText: true)
     let marks = try store.boardReviewMarks(viewID: store.canvasID)
-    let summaries = try store.boardSummaries()
-    let boardID = summaries.first?.id
+    let boardID = try board?.id ?? store.boardSummaries().first?.id
+    let entries = map.entries.filter { board == nil || $0.board?.boardID == boardID }
 
+    let boardRegions = board.map { Set($0.regions.map(\.id)).union(entries.compactMap(\.regionID)) }
     let regionIDs = Set(regions.map(\.id))
-    let orderedRegions = regions
+    let orderedRegions = regions.filter { boardRegions?.contains($0.id) ?? true }
       .sorted { ($0.frame.minY, $0.frame.minX, $0.id) < ($1.frame.minY, $1.frame.minX, $1.id) }
       .filter { selectedRegionIDs == nil || selectedRegionIDs!.contains($0.id) }
     let keptRegionIDs = Set(orderedRegions.map(\.id))
 
-    let membersByRegion = Dictionary(grouping: map.entries) { entry -> String in
+    let membersByRegion = Dictionary(grouping: entries) { entry -> String in
       if let rid = entry.regionID, regionIDs.contains(rid) { return rid }
       return ungroupedID
     }
@@ -180,7 +182,7 @@ public enum BoardMarkdownSpecExporter {
     let includesAllReviews = selectedRegionIDs == nil
       || (actionItemsOnly && Set(membersByRegion.keys).isSubset(of: selectedRegionIDs ?? []))
     let relevantMarks = marks.filter { mark in
-      includesAllReviews || includedEntryIDs.contains(mark.targetID) || keptRegionIDs.contains(mark.targetID)
+      (board == nil && includesAllReviews) || includedEntryIDs.contains(mark.targetID) || keptRegionIDs.contains(mark.targetID)
     }
     let openMarks = relevantMarks.filter { !$0.resolved }
     let resolvedMarks = relevantMarks.filter(\.resolved)
@@ -303,6 +305,7 @@ public enum BoardMarkdownSpecExporter {
           }
         }
       }
+      if board != nil, safeDigest(hash) { return "../assets/\(hash.prefix(2))/\(hash)" }
       return "atlas-image://\(hash)"
     }
 
@@ -422,7 +425,10 @@ public enum BoardMarkdownSpecExporter {
     }
 
     let sketchNotes = Self.sketchAnnotations(
-      sketches: (try? store.canvasSketches()) ?? [],
+      sketches: ((try? store.canvasSketches()) ?? []).filter { sketch in
+        board == nil || orderedRegions.contains { $0.frame.intersects(sketch.bounds) }
+          || includedEntries.contains { CanvasFootprint.displayed($0).intersects(sketch.bounds) }
+      },
       entries: includedEntries,
       regions: orderedRegions,
       cards: cards

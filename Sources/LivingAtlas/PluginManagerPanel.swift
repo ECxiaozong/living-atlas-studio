@@ -312,6 +312,7 @@ struct PluginManagerPanel: View {
 
   private func capabilityLabel(_ capability: String) -> String {
     switch capability {
+    case "sync": AtlasL10n.Plugins.capSync
     case "inline": AtlasL10n.Plugins.capInline
     case "sheet": AtlasL10n.Plugins.capSheet
     case "workspace": AtlasL10n.Plugins.workbench

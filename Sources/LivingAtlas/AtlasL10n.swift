@@ -379,7 +379,57 @@ enum AtlasL10n {
     static let v0260Updater = tr("changelog.0.26.0.updater")
     static let v0260Integrations = tr("changelog.0.26.0.integrations")
   }
+  enum GitHubSync {
+    static let current = tr("githubSync.current")
+    static let connection = tr("githubSync.connection")
+    static let remote = tr("githubSync.remote")
+    static let commits = tr("githubSync.commits")
+    static let syncNow = tr("githubSync.syncNow")
+    static let push = tr("githubSync.push")
+    static let pull = tr("githubSync.pull")
+    static let view = tr("githubSync.view")
+    static func attachments(_ count: Int, _ size: String) -> String { tr("githubSync.attachments", count, size) }
+    static let conflict = tr("githubSync.conflict")
+    static let resolvePull = tr("githubSync.resolvePull")
+    static let resolvePush = tr("githubSync.resolvePush")
+    static let copy = tr("githubSync.copy")
+    static let token = tr("githubSync.token")
+    static let show = tr("githubSync.show")
+    static let hide = tr("githubSync.hide")
+    static let clear = tr("githubSync.clear")
+    static let getToken = tr("githubSync.getToken")
+    static let repository = tr("githubSync.repository")
+    static let branch = tr("githubSync.branch")
+    static let verify = tr("githubSync.verify")
+    static let create = tr("githubSync.create")
+    static let name = tr("githubSync.name")
+    static let confirmCreate = tr("githubSync.confirmCreate")
+    static let privateRepo = tr("githubSync.privateRepo")
+    static let publicRepo = tr("githubSync.publicRepo")
+    static let markdown = tr("githubSync.markdown")
+    static let auto = tr("githubSync.auto")
+    static let interval = tr("githubSync.interval")
+    static func minutes(_ value: Int) -> String { tr("githubSync.minutes", value) }
+    static let refresh = tr("githubSync.refresh")
+    static let opened = tr("githubSync.opened")
+    static let openLocal = tr("githubSync.openLocal")
+    static func counts(_ assets: Int, _ boards: Int) -> String { tr("githubSync.counts", assets, boards) }
+    static let ready = tr("githubSync.ready")
+    static let setup = tr("githubSync.setup")
+    static let synced = tr("githubSync.synced")
+    static let working = tr("githubSync.working")
+    static let diverged = tr("githubSync.diverged")
+    static let failed = tr("githubSync.failed")
+    static func pushed(_ uploaded: Int, _ skipped: Int, _ boards: Int) -> String { tr("githubSync.pushed", uploaded, skipped, boards) }
+    static func pulled(_ count: Int, _ path: String) -> String { tr("githubSync.pulled", count, path) }
+    static let noRemote = tr("githubSync.noRemote")
+    static let noCommits = tr("githubSync.noCommits")
+    static let repoExample = tr("githubSync.repoExample")
+    static func lastSync(_ time: String) -> String { tr("githubSync.lastSync", time) }
+  }
+
   enum Plugins {
+    static let capSync = tr("plugins.capSync")
     static let zipInstall = tr("plugins.zipInstall")
     static let urlInstall = tr("plugins.urlInstall")
     static let installMenu = tr("plugins.installMenu")
