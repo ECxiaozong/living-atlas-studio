@@ -2,6 +2,16 @@
 
 ## 未发布 / Unreleased
 
+### Wave 8–9
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 快捷键与手势 / Shortcuts & Gestures | Mac 按 `⌘/`、跨平台客户端（含 Android）按 `?` 打开速查表。 | Open the reference sheet with `⌘/` on Mac or `?` in the cross-platform client, including Android. |
+| 大纲 / Outline | Mac 大纲显示分组、卡片和待审阅总数。「有待审阅」可与搜索同时使用。运行 `atlas board outline`（Mac）或 `atlas-rs outline`（跨平台）可只读输出结构化大纲。 | The Mac outline shows region, card, and open review totals. Combine **Open Reviews** with search. Read a structured outline with `atlas board outline` (Mac) or `atlas-rs outline` (cross-platform). |
+| 跨平台 / Cross-platform | 浮动按钮、`N` 或 `Mod+Shift+N` 打开快速捕捉面板。单卡可「复制为 Obsidian 笔记」。Canvas Spotlight 可筛选审阅状态并实时显示匹配数。 | Open the Quick-Capture sheet with the floating button, `N`, or `Mod+Shift+N`. Use **Copy as Obsidian Note** on one card. Canvas Spotlight adds a review filter and live match count. |
+
+### Wave 5–7
+
 | 功能 / Feature | 简体中文 | English |
 | --- | --- | --- |
 | 导航 / Navigation | Mac 上按 ⇧⌘O 打开画板大纲并快速跳转。跨平台客户端（含 Android）也支持大纲与快速跳转，以及输入 `[[` 实时补全链接。 | Open Board Outline with ⇧⌘O on Mac. The cross-platform client, including Android, also supports outline navigation, Quick-Jump, and live `[[` WikiLink autocomplete. |

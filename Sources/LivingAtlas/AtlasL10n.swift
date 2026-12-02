@@ -28,9 +28,13 @@ enum AtlasL10n {
   enum Outline {
     static let title = tr("outline.title")
     static let filter = tr("outline.filter")
+    static let openReviews = tr("outline.openReviews")
     static let empty = tr("outline.empty")
     static let keys = tr("outline.keys")
     static func totals(_ regions: Int, _ cards: Int) -> String { tr("outline.totals", regions, cards) }
+    static func totalsWithReviews(_ regions: Int, _ cards: Int, _ reviews: Int) -> String {
+      tr("outline.totalsWithReviews", regions, cards, reviews)
+    }
     static func reviews(_ count: Int) -> String { tr("outline.reviews", count) }
   }
 

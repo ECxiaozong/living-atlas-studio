@@ -23,11 +23,26 @@ export function buildBoardOutline(board) {
   const loose = { region: null, cards: [], cardCount: 0, openReviewCount: 0 };
   for (const card of cards) {
     const group = byId.get(card.parent_region_id) ?? loose;
-    group.cards.push(card);
+    const openReviewCount = open.get(card.id) ?? 0;
+    group.cards.push({ ...card, openReviewCount });
     group.cardCount++;
-    group.openReviewCount += open.get(card.id) ?? 0;
+    group.openReviewCount += openReviewCount;
   }
   return { groups, loose };
+}
+
+export function filterBoardOutline({ groups, loose }, { query = '', onlyOpenReviews = false, copy = words.en } = {}) {
+  const key = query.trim().toLowerCase();
+  const sections = loose.cardCount ? [...groups, loose] : groups;
+  return sections.flatMap(group => {
+    if (onlyOpenReviews && !group.openReviewCount) return [];
+    const title = group.region ? group.region.title || copy.untitled : copy.ungrouped;
+    const groupMatches = title.toLowerCase().includes(key);
+    const cards = group.cards.filter(card =>
+      (!onlyOpenReviews || card.openReviewCount > 0) &&
+      (groupMatches || (card.title || copy.untitled).toLowerCase().includes(key)));
+    return groupMatches || cards.length ? [{ ...group, title, cards }] : [];
+  });
 }
 
 function action(label, className, run) {
@@ -40,28 +55,36 @@ function action(label, className, run) {
 const statusColors = { risk: 'terracotta', final: 'sage', pending: 'brass', cut: 'muted', core: 'brass' };
 
 export function renderBoardOutline(board, { copy = words.en, activeId, onJumpRegion, onJumpCard, onStartRegionTour,
-  initialFilter = '' }) {
-  const { groups, loose } = buildBoardOutline(board);
+  initialFilter = '', onlyOpenReviews = false }) {
+  const outline = buildBoardOutline(board);
+  const total = outline.groups.reduce((sum, group) => sum + group.openReviewCount, outline.loose.openReviewCount);
   const root = element('div', 'board-outline');
+  const controls = element('div', 'outline-controls');
   const input = element('input', 'outline-filter');
   input.type = 'search';
   input.value = initialFilter;
   input.placeholder = copy.filterOutline;
   input.setAttribute('aria-label', copy.filterOutline);
   const list = element('div', 'outline-list');
-  root.append(input, list);
+  controls.append(input);
+  if (total > 0) {
+    const toggle = action(copy.openReviews, 'outline-review-toggle', () => {
+      onlyOpenReviews = !onlyOpenReviews;
+      toggle.setAttribute('aria-pressed', String(onlyOpenReviews));
+      render();
+    });
+    toggle.setAttribute('aria-pressed', String(onlyOpenReviews));
+    toggle.append(element('span', 'outline-review-total', total));
+    controls.append(toggle);
+  } else {
+    onlyOpenReviews = false;
+  }
+  root.append(controls, list);
 
   function render() {
-    const key = input.value.trim().toLowerCase();
     list.replaceChildren();
-    for (const group of loose.cardCount ? [...groups, loose] : groups) {
-      const { region, cardCount, openReviewCount } = group;
-      const title = region ? region.title || copy.untitled : copy.ungrouped;
-      const groupMatches = title.toLowerCase().includes(key);
-      const cards = groupMatches ? group.cards : group.cards.filter(card =>
-        (card.title || copy.untitled).toLowerCase().includes(key));
-      if (!groupMatches && !cards.length) continue;
-
+    for (const group of filterBoardOutline(outline, { query: input.value, onlyOpenReviews, copy })) {
+      const { region, title, cards, cardCount, openReviewCount } = group;
       const section = element('section', 'outline-group');
       const header = element('div', 'outline-head');
       const heading = element('h3');
@@ -101,7 +124,7 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
       }
       list.append(section);
     }
-    if (!list.children.length) list.append(element('p', 'empty', key ? copy.noOutlineMatches : copy.noCards));
+    if (!list.children.length) list.append(element('p', 'empty', input.value.trim() ? copy.noOutlineMatches : copy.noCards));
   }
   input.addEventListener('input', render);
   render();

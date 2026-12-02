@@ -1,7 +1,8 @@
 //! JSON-RPC MCP over UTF-8 stdio. Reply in the same framing as the request.
 use atlas_core::{
-    Error, Result, board_diff::DiffQuery, json::Json, plugins::Plugins, search::DEFAULT_LIMIT,
-    sqlite::Connection, store::Store, templates::list_board_templates,
+    Error, Result, board_diff::DiffQuery, board_outline::board_outline,
+    export_obsidian::export_single_card_obsidian, json::Json, plugins::Plugins,
+    search::DEFAULT_LIMIT, sqlite::Connection, store::Store, templates::list_board_templates,
 };
 use std::{
     io::{self, BufRead, Read, Write},
@@ -14,6 +15,12 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 
 const TOOLS: &str = r#"[
     {"name":"get_workspace_info","description":"Read workspace metadata, canvas and board IDs, and review counts.","inputSchema":{"type":"object","properties":{}}},
+    {"name":"board_outline","description":"Read the active canvas outline, or select a canvas by its ID or a board it contains. Optionally filter by title or tag.","inputSchema":{"type":"object","properties":{
+        "board_id":{"type":"string","minLength":1},"canvas_id":{"type":"string","minLength":1},"query":{"type":"string"}
+    },"not":{"required":["board_id","canvas_id"]}}},
+    {"name":"export_card_obsidian","description":"Read a card placement as inline Obsidian Markdown with frontmatter, WikiLinks and open review callouts.","inputSchema":{"type":"object","properties":{
+        "card_id":{"type":"string","minLength":1}
+    },"required":["card_id"]}},
     {"name":"search_workspace","description":"Search current cards, regions, open review marks, and text stickers across all canvases.","inputSchema":{"type":"object","properties":{
         "query":{"type":"string","maxLength":256},"limit":{"type":"integer","minimum":0,"maximum":500,"default":50}
     },"required":["query"]}},
@@ -150,6 +157,8 @@ fn catalog() -> Result<Json> {
         let read_only = matches!(
             tool["name"].text(),
             "get_workspace_info"
+                | "board_outline"
+                | "export_card_obsidian"
                 | "list_board_templates"
                 | "list_review_marks"
                 | "diagnose_board_health"
@@ -266,13 +275,17 @@ fn handle(store: &Store, tools: &Json, request: &Json) -> Option<Json> {
                 .fields()
                 .and_then(|params| params.get("arguments"))
                 .unwrap_or(&empty);
-            if let Err(message) = validate_args(&tool["inputSchema"], args) {
-                return Some(error(id, -32602, &message));
-            }
-            if let Err(Error::Invalid(message)) = check_mode(name, args) {
-                return Some(error(id, -32602, &message));
-            }
-            call_tool(store, name, args)
+            let result = match validate_args(&tool["inputSchema"], args) {
+                Err(message) if name == "export_card_obsidian" => Err(Error::Invalid(message)),
+                Err(message) => return Some(error(id, -32602, &message)),
+                Ok(()) => {
+                    if let Err(Error::Invalid(message)) = check_mode(name, args) {
+                        return Some(error(id, -32602, &message));
+                    }
+                    call_tool(store, name, args)
+                }
+            };
+            tool_reply(store, name, args, result)
         }
         _ => return Some(error(id, -32601, "Method not found")),
     };
@@ -324,6 +337,10 @@ fn diff_query(args: &Json) -> Result<DiffQuery<'_>> {
 }
 
 fn check_mode(name: &str, args: &Json) -> Result<()> {
+    if name == "board_outline" && args["board_id"] != Json::Null && args["canvas_id"] != Json::Null
+    {
+        return Err(Error::Invalid("Specify board_id or canvas_id".into()));
+    }
     if name == "diff_board_changes" {
         diff_query(args)?;
     }
@@ -339,74 +356,96 @@ fn check_mode(name: &str, args: &Json) -> Result<()> {
     Ok(())
 }
 
-fn call_tool(store: &Store, name: &str, args: &Json) -> Json {
-    let request = || -> Result<Json> {
-        if let Some(workspace) = args["workspace"].as_str()
-            && std::fs::canonicalize(workspace).ok().as_deref() != Some(store.root())
-            && store.info()?["workspace"]["id"].text() != workspace
-        {
-            return Err(Error::Missing(
-                "Workspace does not match the MCP server's configured workspace".into(),
-            ));
+fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
+    if let Some(workspace) = args["workspace"].as_str()
+        && std::fs::canonicalize(workspace).ok().as_deref() != Some(store.root())
+        && store.info()?["workspace"]["id"].text() != workspace
+    {
+        return Err(Error::Missing(
+            "Workspace does not match the MCP server's configured workspace".into(),
+        ));
+    }
+    let apply = args["apply"].as_bool().unwrap_or(true);
+    match name {
+        "get_workspace_info" => store.info(),
+        "board_outline" => {
+            let query = args["query"].as_str();
+            if let Some(id) = args["board_id"].as_str() {
+                let boards = store.board_index()?;
+                let mut canvases = boards
+                    .iter()
+                    .filter(|row| row["board_id"].text() == id)
+                    .map(|row| row["canvas_id"].text());
+                let canvas = canvases.next().unwrap_or(id);
+                if canvases.next().is_some() {
+                    return Err(Error::Invalid(
+                        "Board spans multiple canvases. Specify canvas_id.".into(),
+                    ));
+                }
+                board_outline(store, Some(canvas), query)
+            } else {
+                board_outline(store, args["canvas_id"].as_str(), query)
+            }
         }
-        let apply = args["apply"].as_bool().unwrap_or(true);
-        match name {
-            "get_workspace_info" => store.info(),
-            "search_workspace" => store.search_workspace(
-                args["query"].text(),
-                args["limit"]
-                    .i64()
-                    .map_or(DEFAULT_LIMIT, |limit| limit as usize),
-            ),
-            "list_card_links" => store.list_card_links(args["card_id"].text()),
-            "connect_cards" => store.connect_cards(
-                args["from_id"].text(),
-                args["to_id"].text(),
-                args["kind"].as_str().unwrap_or("related_to"),
-                args["explanation"].text(),
-            ),
-            "list_board_templates" => Ok(list_board_templates()),
-            "create_board" => match args["template"].as_str() {
-                Some(id) => store.create_board_from_template(
-                    args["title"].text(),
-                    id,
-                    args["lang"].as_str().unwrap_or("zh"),
-                    apply,
-                ),
-                None => store.create_board(args["title"].text(), args["markdown"].text(), apply),
-            },
-            "sync_board" => store.sync_board(
-                args["board_id"].text(),
-                args["markdown"].text(),
-                args["prune_protected"].as_bool().unwrap_or(false),
+        "export_card_obsidian" => {
+            export_single_card_obsidian(store, args["card_id"].text()).map(Json::from)
+        }
+        "search_workspace" => store.search_workspace(
+            args["query"].text(),
+            args["limit"]
+                .i64()
+                .map_or(DEFAULT_LIMIT, |limit| limit as usize),
+        ),
+        "list_card_links" => store.list_card_links(args["card_id"].text()),
+        "connect_cards" => store.connect_cards(
+            args["from_id"].text(),
+            args["to_id"].text(),
+            args["kind"].as_str().unwrap_or("related_to"),
+            args["explanation"].text(),
+        ),
+        "list_board_templates" => Ok(list_board_templates()),
+        "create_board" => match args["template"].as_str() {
+            Some(id) => store.create_board_from_template(
+                args["title"].text(),
+                id,
+                args["lang"].as_str().unwrap_or("zh"),
                 apply,
             ),
-            "diagnose_board_health" => store.board_doctor(
-                args["canvas_id"].as_str(),
-                args["board_id"].as_str(),
-                &Plugins::for_workspace(store.root()),
-            ),
-            "list_review_marks" => store.board_marks(
-                args["canvas_id"].as_str(),
-                args["board_id"].as_str(),
-                args["unresolved"].as_bool().unwrap_or(false),
-            ),
-            "add_review_mark" => store.add_mark(
-                args["target_id"].text(),
-                args["kind"].text(),
-                args["note"].text(),
-                &args["anchor"],
-            ),
-            "resolve_review_mark" => {
-                store.resolve_mark(args["mark_id"].text(), args["resolution"].as_str())
-            }
-            "diff_board_changes" => store.board_diff(diff_query(args)?),
-            "rollback_batch" => store.rollback_batch(args["batch_id"].text()),
-            "export_board" => export(store, args),
-            _ => unreachable!("validated MCP tool name"),
+            None => store.create_board(args["title"].text(), args["markdown"].text(), apply),
+        },
+        "sync_board" => store.sync_board(
+            args["board_id"].text(),
+            args["markdown"].text(),
+            args["prune_protected"].as_bool().unwrap_or(false),
+            apply,
+        ),
+        "diagnose_board_health" => store.board_doctor(
+            args["canvas_id"].as_str(),
+            args["board_id"].as_str(),
+            &Plugins::for_workspace(store.root()),
+        ),
+        "list_review_marks" => store.board_marks(
+            args["canvas_id"].as_str(),
+            args["board_id"].as_str(),
+            args["unresolved"].as_bool().unwrap_or(false),
+        ),
+        "add_review_mark" => store.add_mark(
+            args["target_id"].text(),
+            args["kind"].text(),
+            args["note"].text(),
+            &args["anchor"],
+        ),
+        "resolve_review_mark" => {
+            store.resolve_mark(args["mark_id"].text(), args["resolution"].as_str())
         }
-    };
-    let result = request();
+        "diff_board_changes" => store.board_diff(diff_query(args)?),
+        "rollback_batch" => store.rollback_batch(args["batch_id"].text()),
+        "export_board" => export(store, args),
+        _ => unreachable!("validated MCP tool name"),
+    }
+}
+
+fn tool_reply(store: &Store, name: &str, args: &Json, result: Result<Json>) -> Json {
     let is_error = result.is_err();
     // Preserve the native AgentReply envelope inside the MCP text content.
     let request_id = args["request_id"]
@@ -417,7 +456,7 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Json {
         Ok(value) => ("result", value),
         Err(error) => {
             let code = match error {
-                Error::Missing(_) => "NOT_FOUND",
+                Error::Missing(_) | Error::NotFound(_) => "NOT_FOUND",
                 Error::Conflict(_) => "CONFLICT",
                 Error::Invalid(_) => "INVALID_ARGUMENT",
                 _ => "INTERNAL_ERROR",
@@ -428,12 +467,13 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Json {
             )
         }
     };
+    let structured = (name == "board_outline" && !is_error).then(|| value.clone());
     let envelope = Json::object([
         ("protocol_version", 1_i64.into()),
         ("request_id", request_id.into()),
         (key, value),
     ]);
-    Json::object([
+    let mut reply = Json::object([
         (
             "content",
             vec![Json::object([
@@ -443,7 +483,13 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Json {
             .into(),
         ),
         ("isError", is_error.into()),
-    ])
+    ]);
+    if let Some(outline) = structured {
+        reply
+            .set("structuredContent", outline)
+            .expect("object reply");
+    }
+    reply
 }
 
 fn new_request_id(store: &Store) -> Result<String> {

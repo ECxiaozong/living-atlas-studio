@@ -1542,6 +1542,8 @@ fn mcp_stdio_round_trip_in_both_framings() {
         assert_eq!(list["id"].i64(), Some(2));
         let expected = [
             "get_workspace_info",
+            "board_outline",
+            "export_card_obsidian",
             "search_workspace",
             "list_card_links",
             "connect_cards",
@@ -1567,7 +1569,11 @@ fn mcp_stdio_round_trip_in_both_framings() {
             assert!(tool["inputSchema"]["properties"].fields().is_some());
             if matches!(
                 name,
-                "search_workspace" | "list_card_links" | "connect_cards"
+                "search_workspace"
+                    | "list_card_links"
+                    | "connect_cards"
+                    | "board_outline"
+                    | "export_card_obsidian"
             ) {
                 assert_eq!(
                     tool["annotations"]["readOnlyHint"].as_bool(),
@@ -1598,8 +1604,65 @@ fn mcp_stdio_round_trip_in_both_framings() {
             let envelope = Json::parse(content["text"].text()).unwrap();
             assert_eq!(envelope["protocol_version"].i64(), Some(1));
             assert!(!envelope["request_id"].text().is_empty());
+            if name == "board_outline" && !is_error {
+                assert_eq!(result["structuredContent"], envelope["result"]);
+            }
             envelope[if is_error { "error" } else { "result" }].clone()
         };
+        let store = fixture.store();
+        let sqlite = fixture.0.join("workspace.sqlite");
+        let before = fs::read(&sqlite).unwrap();
+        for (args, canvas, query) in [
+            (Json::object([]), None, None),
+            (
+                Json::object([("board_id", "second".into())]),
+                Some("second"),
+                None,
+            ),
+            (
+                Json::object([("board_id", "board1".into()), ("query", "draft".into())]),
+                Some("atlas"),
+                Some("draft"),
+            ),
+            (
+                Json::object([("canvas_id", "second".into()), ("query", "Source".into())]),
+                Some("second"),
+                Some("Source"),
+            ),
+        ] {
+            let expected = atlas_core::board_outline::board_outline(&store, canvas, query).unwrap();
+            if query.is_some() {
+                assert_eq!(expected["card_count"].i64(), Some(1));
+            }
+            assert_eq!(call(17, "board_outline", args, false), expected);
+        }
+        let note = atlas_core::export_single_card_obsidian(&store, "card1").unwrap();
+        assert!(note.starts_with("---\nid: \"card1\"\n"));
+        assert!(note.contains("[[Cards/"));
+        assert!(note.contains("> [!warning]\n> 确认边界"));
+        assert_eq!(
+            call(
+                18,
+                "export_card_obsidian",
+                Json::object([("card_id", "card1".into())]),
+                false
+            )
+            .as_str(),
+            Some(note.as_str())
+        );
+        for (args, code, message) in [
+            (Json::object([]), "INVALID_ARGUMENT", "Missing card_id"),
+            (
+                Json::object([("card_id", "missing".into())]),
+                "NOT_FOUND",
+                "Card not found",
+            ),
+        ] {
+            let error = call(19, "export_card_obsidian", args, true);
+            assert_eq!(error["code"].text(), code);
+            assert_eq!(error["message"].text(), message);
+        }
+        assert_eq!(fs::read(&sqlite).unwrap(), before);
         let tmpl = |apply: bool| {
             Json::object([
                 ("title", "Sample meeting".into()),

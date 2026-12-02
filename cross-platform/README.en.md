@@ -149,6 +149,8 @@ The server uses UTF-8 JSON-RPC 2.0 over stdio. It supports newline-delimited JSO
 | Tool | Parameters and behavior |
 | --- | --- |
 | `get_workspace_info` | Returns workspace metadata, `canvases`, `board_index`, and review counts |
+| `board_outline` | Returns the active canvas outline as structured JSON. Pass `canvas_id` or a `board_id` on that canvas to select another canvas. Optional `query` matches titles and tags. |
+| `export_card_obsidian` | Returns the Obsidian Markdown note for a placement identified by `card_id`, including frontmatter, WikiLinks, and open review callouts. |
 | `search_workspace` | Searches cards, regions, open review marks, and text stickers by `query`, with optional `limit` |
 | `list_card_links` | Lists incoming and outgoing links for `card_id` |
 | `connect_cards` | Connects `from_id` to `to_id`, with optional `kind` and `explanation` |

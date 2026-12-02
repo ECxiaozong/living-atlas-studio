@@ -1979,9 +1979,11 @@
 
 "outline.title" = "Board Outline";
 "outline.filter" = "Filter by region, card, or tag";
+"outline.openReviews" = "Open Reviews";
 "outline.empty" = "This board has no regions or cards.";
 "outline.keys" = "↑↓ Select · ↵ Jump · ⌘↵ Tour region · Esc Close";
 "outline.totals" = "Regions %ld · Cards %ld";
+"outline.totalsWithReviews" = "Regions %ld · Cards %ld · Open reviews %ld";
 "outline.reviews" = "Open reviews: %ld";
 
 "shortcuts.title" = "Shortcuts & Gestures";

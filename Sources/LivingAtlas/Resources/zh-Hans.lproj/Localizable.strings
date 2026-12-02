@@ -1988,9 +1988,11 @@
 
 "outline.title" = "画板大纲";
 "outline.filter" = "筛选分组、卡片或标签";
+"outline.openReviews" = "有待审阅";
 "outline.empty" = "此画板还没有分组或卡片。";
 "outline.keys" = "↑↓ 选择 · ↵ 定位 · ⌘↵ 导览分组 · Esc 关闭";
 "outline.totals" = "%ld 个分组 · %ld 张卡片";
+"outline.totalsWithReviews" = "%ld 个分组 · %ld 张卡片 · %ld 条待审阅";
 "outline.reviews" = "待处理评审 %ld";
 
 "shortcuts.title" = "快捷键与手势";

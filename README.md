@@ -2,7 +2,14 @@
 
 [English](README.en.md)
 
-## 近期更新（Wave 5–7）
+## 近期更新（Wave 8–9）
+
+- **快捷键与手势。** 在 Mac 上按 `⌘/`，在跨平台客户端（含 Android）按 `?`，即可打开快捷键与手势速查表。
+- **画板大纲。** Mac 大纲显示分组、卡片和待审阅标记的总数。有待处理标记时，选择搜索框旁的「有待审阅」，可按分组名、卡片标题或标签进一步筛选。直接标在分组上的审阅也会保留。
+- **命令行。** Mac 上的 `atlas board outline` 和跨平台的 `atlas-rs outline` 均可只读输出结构化画板大纲。
+- **跨平台速记与审阅。** 点击快速捕捉浮动按钮，或按 `N` / `Mod+Shift+N` 打开速记面板。单张卡片可选择「复制为 Obsidian 笔记」。Canvas Spotlight 支持按审阅状态筛选，并实时显示匹配数。
+
+## 此前更新（Wave 5–7）
 
 - **画板大纲与快速跳转。** 在 Mac 上按 ⇧⌘O 打开大纲，搜索区域或卡片，用方向键选择，按 Return 跳转。跨平台客户端（含 Android）也提供画板大纲、正文 `[[` 链接补全和 GitHub 同步冲突的双栏对照。
 - **Obsidian 笔记。** 右键单张卡片，选择「复制为 Obsidian 笔记」，即可粘贴带 YAML 属性、WikiLink 和未解决评审标注的 Markdown。整库可用 `atlas board export-obsidian --output <目录>` 导出。跨平台客户端支持导出为目录或 `.zip`。

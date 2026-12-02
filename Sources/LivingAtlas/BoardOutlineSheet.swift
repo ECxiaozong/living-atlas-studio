@@ -2,22 +2,29 @@ import AppKit
 import AtlasCore
 import SwiftUI
 
+private struct OutlineFilter: Equatable {
+  var query = ""
+  var onlyWithOpenReviews = false
+}
+
 struct BoardOutlineSheet: View {
   let outline: BoardOutline
   let jump: (BoardOutline.Item) -> Void
   let tour: (String) -> Void
   let close: () -> Void
-  @ViewState private var query = ""
+  @ViewState private var filter = OutlineFilter()
   @FocusState private var filterFocused: Bool
 
   var body: some View {
+    let reviews = outline.totalOpenReviewCount
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         VStack(alignment: .leading, spacing: 4) {
           Text(AtlasL10n.Outline.title)
             .font(AtlasTypeface.reading.font(20, weight: .semibold)).foregroundStyle(AtlasPalette.ink)
-          Text(AtlasL10n.Outline.totals(outline.sections.filter { $0.regionID != nil }.count,
-            outline.sections.reduce(0) { $0 + $1.cards.count }))
+          Text(reviews > 0
+            ? AtlasL10n.Outline.totalsWithReviews(outline.totalRegionCount, outline.totalCardCount, reviews)
+            : AtlasL10n.Outline.totals(outline.totalRegionCount, outline.totalCardCount))
             .font(.caption).monospacedDigit().foregroundStyle(AtlasPalette.umber)
         }
         Spacer()
@@ -26,10 +33,14 @@ struct BoardOutlineSheet: View {
       }
       .padding(16)
       PaperRule()
-      AtlasTextField(AtlasL10n.Outline.filter, text: $query, icon: "magnifyingglass",
-        clearable: true, focus: $filterFocused)
-        .padding(.horizontal, 16).padding(.vertical, 10)
-      OutlineResults(outline: outline.filtered(by: query), query: query, filterFocused: filterFocused,
+      HStack(spacing: 8) {
+        AtlasTextField(AtlasL10n.Outline.filter, text: $filter.query, icon: "magnifyingglass",
+          clearable: true, focus: $filterFocused)
+        if reviews > 0 { reviewPill(reviews) }
+      }
+      .padding(.horizontal, 16).padding(.vertical, 10)
+      OutlineResults(outline: outline.filtered(by: filter.query, onlyWithOpenReviews: filter.onlyWithOpenReviews),
+        filter: filter, filterFocused: filterFocused,
         emptyMessage: outline.sections.isEmpty ? AtlasL10n.Outline.empty : AtlasL10n.Canvas.没有匹配的结果,
         jump: jump, tour: tour)
       PaperRule()
@@ -39,12 +50,35 @@ struct BoardOutlineSheet: View {
     }
     .background(AtlasPalette.paper)
     .onAppear { filterFocused = true }
+    .onChange(of: reviews) { if reviews == 0 { filter.onlyWithOpenReviews = false } }
+  }
+
+  private func reviewPill(_ count: Int) -> some View {
+    let active = filter.onlyWithOpenReviews
+    return Button {
+      filter.onlyWithOpenReviews.toggle()
+      filterFocused = true
+    } label: {
+      HStack(spacing: 5) {
+        Image(systemName: "pin").foregroundStyle(AtlasPalette.terracotta)
+        Text(AtlasL10n.Outline.openReviews)
+        Text(verbatim: String(count)).monospacedDigit()
+      }
+      .font(.caption.weight(.medium)).foregroundStyle(active ? AtlasPalette.terracotta : AtlasPalette.umber)
+      .fixedSize().padding(.horizontal, 10).frame(minHeight: 28)
+      .background(active ? AtlasPalette.terracotta.opacity(0.12) : AtlasPalette.paperInset, in: Capsule())
+      .overlay { Capsule().strokeBorder(active ? AtlasPalette.terracotta.opacity(0.40) : AtlasPalette.line, lineWidth: 0.7) }
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(AtlasL10n.Outline.reviews(count))
+    .accessibilityAddTraits(active ? .isSelected : [])
   }
 }
 
 private struct OutlineResults: View {
   let outline: BoardOutline
-  let query: String
+  let filter: OutlineFilter
   let filterFocused: Bool
   let emptyMessage: String
   let jump: (BoardOutline.Item) -> Void
@@ -99,7 +133,7 @@ private struct OutlineResults: View {
           Text(emptyMessage).font(AtlasTypeface.reading.font(14)).foregroundStyle(AtlasPalette.umber)
         }
       }
-      .onChange(of: query) {
+      .onChange(of: filter) {
         cursor = nil
         pointerAtKeyboardSelection = NSEvent.mouseLocation
         if let first = outline.navigableItems.first { proxy.scrollTo(first, anchor: .top) }

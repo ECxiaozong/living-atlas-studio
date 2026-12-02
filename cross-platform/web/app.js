@@ -1268,14 +1268,19 @@ function renderDrawer() {
   if (drawer === 'outline') {
     const previous = nodes.drawer.querySelector('.board-outline');
     const input = previous?.querySelector('input');
+    const toggle = previous?.querySelector('.outline-review-toggle');
+    const sameCanvas = previous?.dataset.canvasId === currentCanvas();
     const panel = renderBoardOutline(scene, {
       copy: t, activeId: focusId, onJumpRegion: jumpFromOutline, onJumpCard: jumpFromOutline,
-      onStartRegionTour: startTour, initialFilter: previous?.dataset.canvasId === currentCanvas() ? input?.value : '',
+      onStartRegionTour: startTour, initialFilter: sameCanvas ? input?.value : '',
+      onlyOpenReviews: sameCanvas && toggle?.getAttribute('aria-pressed') === 'true',
     });
     panel.dataset.canvasId = currentCanvas();
     const typing = input && input === document.activeElement;
+    const toggleFocused = toggle && toggle === document.activeElement;
     nodes.drawer.replaceChildren(head, panel);
     if (typing) panel.querySelector('input').focus({ preventScroll: true });
+    if (toggleFocused) (panel.querySelector('.outline-review-toggle') ?? panel.querySelector('input')).focus({ preventScroll: true });
     return;
   }
   if (drawer === 'history') {

@@ -73,6 +73,51 @@ struct BoardOutlineTests {
     #expect(outline.filtered(by: "no matches").sections.isEmpty)
   }
 
+  @Test func reviewFilterIncludesDirectRegionMarksReviewedCardsAndLooseCards() {
+    let regions = [region("direct", "分组", x: 0, y: 0), region("child", "Samples", x: 1, y: 0),
+      region("closed", "Archive", x: 2, y: 0)]
+    let entries = [card("plain", "direct"), card("sample", "child"), card("done", "child"),
+      card("orphan", "deleted"), card("loose", nil)]
+    let marks = [mark("1", on: "direct"), mark("2", on: "sample"), mark("3", on: "sample"),
+      mark("4", on: "orphan"), mark("5", on: "done", resolved: true), mark("6", on: "closed", resolved: true)]
+    let outline = BoardOutline(regions: regions, entries: entries, reviewMarks: marks) { $0.id }
+    #expect(outline.totalRegionCount == 3)
+    #expect(outline.totalCardCount == 5)
+    #expect(outline.totalOpenReviewCount == 4)
+
+    let filtered = outline.filtered(by: " \n", onlyWithOpenReviews: true)
+    #expect(filtered.navigableItems == [.region("direct"), .region("child"), .card("sample"), .card("orphan")])
+    #expect(filtered.sections.map(\.openReviewCount) == [1, 2, 1])
+    #expect(filtered.totalRegionCount == 2)
+    #expect(filtered.totalCardCount == 2)
+    #expect(filtered.totalOpenReviewCount == 4)
+    #expect(outline.filtered(by: "分组", onlyWithOpenReviews: true).navigableItems == [.region("direct")])
+    #expect(outline.filtered(by: "plain", onlyWithOpenReviews: true).sections.isEmpty)
+  }
+
+  @Test func reviewFilterIntersectsRegionCardAndTagSearches() {
+    let regions = [region("r", "Field 记录", x: 0, y: 0)]
+    let tags = [BoardTag("石英", .ochre)]
+    let entries = [card("a", "r", tags: tags), card("b", "r", tags: tags),
+      card("c", "r"), card("d", nil, tags: tags, standalone: true)]
+    let titles = ["a": "Sample A", "b": "Sample B", "c": "Riverbed", "d": "河床"]
+    let outline = BoardOutline(regions: regions, entries: entries,
+      reviewMarks: [mark("1", on: "a"), mark("2", on: "c"), mark("3", on: "d")]) { titles[$0.id]! }
+    func search(_ query: String) -> BoardOutline { outline.filtered(by: query, onlyWithOpenReviews: true) }
+
+    #expect(search("  fIeLd ").navigableItems == [.region("r"), .card("a"), .card("c")])
+    #expect(search("记录").navigableItems == [.region("r"), .card("a"), .card("c")])
+    #expect(search("sAmPle").navigableItems == [.region("r"), .card("a")])
+    #expect(search("Sample B").sections.isEmpty)
+    #expect(search("石英").navigableItems == [.region("r"), .card("a"), .card("d")])
+    #expect(search("石英").totalOpenReviewCount == 2)
+    let loose = search("河床")
+    #expect(loose.navigableItems == [.card("d")])
+    #expect(loose.totalRegionCount == 0)
+    #expect(loose.totalCardCount == 1)
+    #expect(loose.totalOpenReviewCount == 1)
+  }
+
   @Test func emptyAndLooseOnlyBoardsHaveNoSyntheticDestination() {
     let empty = BoardOutline(regions: [], entries: [], reviewMarks: [mark("1", on: "gone")]) { $0.id }
     #expect(empty.sections.isEmpty)

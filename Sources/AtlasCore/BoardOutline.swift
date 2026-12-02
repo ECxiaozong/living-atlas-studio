@@ -28,6 +28,9 @@ public struct BoardOutline: Equatable, Sendable {
 
   public let sections: [BoardOutlineSection]
   public let navigableItems: [Item]
+  public var totalRegionCount: Int { sections.lazy.filter { $0.regionID != nil }.count }
+  public var totalCardCount: Int { sections.reduce(0) { $0 + $1.cards.count } }
+  public var totalOpenReviewCount: Int { sections.reduce(0) { $0 + $1.openReviewCount } }
 
   private init(sections: [BoardOutlineSection]) {
     self.sections = sections
@@ -65,19 +68,21 @@ public struct BoardOutline: Equatable, Sendable {
     self.init(sections: sections)
   }
 
-  public func filtered(by query: String) -> Self {
+  public func filtered(by query: String, onlyWithOpenReviews: Bool = false) -> Self {
     let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !term.isEmpty else { return self }
+    guard !term.isEmpty || onlyWithOpenReviews else { return self }
     func matches(_ value: String) -> Bool {
       value.range(of: term, options: [.caseInsensitive, .widthInsensitive]) != nil
     }
     return Self(sections: sections.compactMap { section in
-      if matches(section.title) { return section }
+      let sectionMatches = term.isEmpty || matches(section.title)
+      if sectionMatches && !onlyWithOpenReviews { return section }
       var result = section
       result.cards = section.cards.filter { card in
-        matches(card.title) || card.placementTags.contains { matches($0.name) || matches($0.displayName) }
+        guard !onlyWithOpenReviews || card.openReviewCount > 0 else { return false }
+        return sectionMatches || matches(card.title) || card.placementTags.contains { matches($0.name) || matches($0.displayName) }
       }
-      return result.cards.isEmpty ? nil : result
+      return !result.cards.isEmpty || (sectionMatches && section.regionReviews > 0) ? result : nil
     })
   }
 }
@@ -113,8 +118,7 @@ extension BoardOutline {
       return .object(["id": .string(section.id), "regionId": section.regionID.map(AgentValue.string) ?? .null,
         "title": .string(section.title), "openReviewCount": .number(Double(section.openReviewCount)), "cards": .list(cards)])
     }
-    return .object(["regionCount": .number(Double(sections.filter { $0.regionID != nil }.count)),
-      "cardCount": .number(Double(sections.reduce(0) { $0 + $1.cards.count })),
-      "openReviewCount": .number(Double(sections.reduce(0) { $0 + $1.openReviewCount })), "sections": .list(sectionsJSON)])
+    return .object(["regionCount": .number(Double(totalRegionCount)), "cardCount": .number(Double(totalCardCount)),
+      "openReviewCount": .number(Double(totalOpenReviewCount)), "sections": .list(sectionsJSON)])
   }
 }

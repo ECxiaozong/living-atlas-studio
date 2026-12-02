@@ -898,10 +898,20 @@ button.sketch-text:hover { text-decoration: underline; text-underline-offset: .2
 .board-index-bar .boards { flex: 1; min-width: 0; }
 .outline-toggle { flex: none; margin-inline: 6px 12px; }
 .board-outline { margin-top: 12px; }
+.outline-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .outline-filter {
-  width: 100%; min-height: 36px; margin-bottom: 10px; padding: 6px 10px; border-radius: 7px;
+  flex: 1; min-width: 0; min-height: 36px; padding: 6px 10px; border-radius: 7px;
   color: var(--ink); border: 1px solid var(--hairline); background: var(--surface);
 }
+.outline-review-toggle {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 10px;
+  border-radius: 999px; font-size: .82rem; background: var(--surface); border: 1px solid var(--hairline); color: var(--muted);
+}
+.outline-review-toggle[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--red) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--red) 38%, transparent); color: var(--red);
+}
+.outline-review-total { font-variant-numeric: tabular-nums; }
 .outline-group {
   background: var(--paper-inset); border: 1px solid var(--hairline); border-radius: 10px;
   padding: 8px 10px; margin-bottom: 8px;
@@ -922,7 +932,7 @@ button.sketch-text:hover { text-decoration: underline; text-underline-offset: .2
 .outline-card {
   width: 100%; padding: 6px 6px 6px 16px; border-top: 1px solid var(--hairline); font-size: .9rem;
 }
-.board-outline button:enabled:hover { background: var(--surface); }
+.outline-list button:enabled:hover { background: var(--surface); }
 .board-outline [aria-current="location"] { box-shadow: inset 3px 0 var(--brass); background: var(--brass-soft); }
 .outline-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .outline-dot.terracotta { background: var(--red); }

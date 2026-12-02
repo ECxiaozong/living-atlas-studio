@@ -4,7 +4,14 @@
 
 Living Atlas keeps questions, answers, and source material together on a board. Select a passage in a PDF, a Markdown note, or a previous answer to start a follow-up beside it. Each question keeps the quotation and document version you used, so you can return to the original passage after the document changes.
 
-## Recent updates (Waves 5–7)
+## Recent updates (Waves 8–9)
+
+- **Shortcuts & Gestures.** Press `⌘/` on Mac or `?` in the cross-platform client (including Android) to open the keyboard and gesture reference sheet.
+- **Board Outline.** The Mac outline shows totals for regions, cards, and open reviews. When reviews are open, select **Open Reviews** beside the search field and narrow the list by region name, card title, or tag. Reviews attached directly to a region also appear.
+- **Command line.** Read a structured board outline with `atlas board outline` on Mac or `atlas-rs outline` in the cross-platform CLI.
+- **Cross-platform capture and review.** Open the Quick-Capture sheet with the floating button, `N`, or `Mod+Shift+N`. Choose **Copy as Obsidian Note** on a single card. In Canvas Spotlight, filter by review status and see the match count update as you search.
+
+## Earlier updates (Waves 5–7)
 
 - **Board Outline and Quick-Jump.** Press ⇧⌘O on Mac, search for a region or card, select it with the arrow keys, and press Return to jump. The cross-platform client, including Android, also offers the outline, live `[[` WikiLink suggestions, and a side-by-side comparison of GitHub sync conflicts.
 - **Obsidian notes.** Right-click a single card and choose **Copy as Obsidian Note** to paste its Markdown with YAML properties, WikiLinks, and open review callouts. Export a whole vault with `atlas board export-obsidian --output <directory>`. The cross-platform client can export a directory or a `.zip` archive.

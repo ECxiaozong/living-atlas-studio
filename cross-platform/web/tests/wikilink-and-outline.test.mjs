@@ -3,7 +3,7 @@ import { Element, setup } from './editor-dom.mjs';
 import assert from 'node:assert/strict';
 import { words } from '../logic.js';
 import { applyWikiLinkInsertion, attachWikiLinkAutocomplete, findWikiLinkQuery, rankWikiLinkCandidates } from '../wikilink-autocomplete.js';
-import { buildBoardOutline, renderBoardOutline } from '../board-outline.js';
+import { buildBoardOutline, filterBoardOutline, renderBoardOutline } from '../board-outline.js';
 
 const board = {
   regions: [
@@ -198,4 +198,58 @@ test('outline filters region and card titles in place and routes each action to 
   assert.equal(find('empty')[0].textContent, words.zh.noOutlineMatches);
   filter('');
   assert.equal(find('outline-group').length, 4);
+});
+
+test('review filtering keeps marked regions and direct card matches in reading order', () => {
+  const outline = buildBoardOutline(board);
+  const original = structuredClone(outline);
+  const rows = (query, onlyOpenReviews = true) =>
+    filterBoardOutline(outline, { query, onlyOpenReviews, copy: words.zh })
+      .map(group => [group.region?.id ?? null, group.cards.map(card => card.id)]);
+  assert.deepEqual(rows(''), [['west', []], ['east', ['edge']], [null, ['loose']]]);
+  assert.deepEqual(rows(' EaST '), [['east', ['edge']]]);
+  assert.deepEqual(rows('NORTH'), [['east', ['edge']], [null, ['loose']]]);
+  assert.deepEqual(rows('未分组'), [[null, ['loose']]]);
+  assert.deepEqual(rows('峰'), []);
+  assert.deepEqual(rows('峰', false), [['east', ['peak']]]);
+  assert.deepEqual(outline, original);
+});
+
+test('review toggle shows the board total and combines with the current search in either order', () => {
+  setup();
+  const root = renderBoardOutline(board, { copy: words.en });
+  const [controls] = root.descendants('outline-controls');
+  const [input, toggle] = controls.children;
+  const titles = () => root.descendants('outline-title').map(node => node.textContent);
+  assert.equal(toggle.type, 'button');
+  assert.equal(toggle.textContent, 'Open Reviews');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(Number(toggle.descendants('outline-review-total')[0].textContent), 5);
+  input.value = 'Eastern';
+  input.fire('input');
+  toggle.fire('click');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(titles(), ['Eastern ridge', 'Northern edge']);
+  input.value = 'Footpath';
+  input.fire('input');
+  assert.equal(root.descendants('empty')[0].textContent, words.en.noOutlineMatches);
+  assert.equal(Number(toggle.descendants('outline-review-total')[0].textContent), 5);
+  toggle.fire('click');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(titles(), [words.en.ungrouped, 'Footpath']);
+});
+
+test('re-render restores the active toggle only while the board has open reviews', () => {
+  setup();
+  const options = { copy: words.zh, onlyOpenReviews: true, initialFilter: 'East' };
+  const root = renderBoardOutline(board, options);
+  const [toggle] = root.descendants('outline-review-toggle');
+  assert.equal(toggle.textContent, '有待审阅');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(root.descendants('outline-card').length, 1);
+  for (const marks of [[], [{ target_id: 'edge', resolved: true }]]) {
+    const cleared = renderBoardOutline({ ...board, marks }, options);
+    assert.equal(cleared.descendants('outline-review-toggle').length, 0);
+    assert.equal(cleared.descendants('outline-card').length, 2);
+  }
 });

@@ -164,7 +164,7 @@ codex mcp add living-atlas -- /absolute/path/to/atlas-rs mcp --workspace "/absol
 codex mcp list
 ```
 
-三种客户端的配置路径、Windows JSON 示例及 14 个工具的参数见[英文 MCP 接入指南](README.en.md#connect-an-mcp-client)。
+三种客户端的配置路径、Windows JSON 示例及工具参数见[英文 MCP 接入指南](README.en.md#connect-an-mcp-client)。
 
 服务器使用 UTF-8 JSON-RPC 2.0，默认按行传输，也会用 Content-Length 帧回复以该格式发来的请求。`get_workspace_info` 的 `canvases` 与 `board_index` 分别提供画布标识和可同步画板标识。工具在 `tools/list` 提供参数 Schema，结果在 MCP 文本内容中沿用原生 `protocol_version`、`request_id` 与 `result` 或 `error` 信封。MCP 建板和同步默认应用变更，传入 `apply: false` 可预览。导出支持 `markdown`、`action-brief` 和 `html`，省略 `output` 时将内容随工具结果返回。
 
