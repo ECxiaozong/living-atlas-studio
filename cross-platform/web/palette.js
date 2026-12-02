@@ -12,6 +12,20 @@ export function shortcutsCommand(copy) {
   return { id: 'shortcuts', title: copy.shortcuts };
 }
 
+export function quickActionCommands(copy, { nextAppearance, toggleAppearance, board }) {
+  return [
+    { id: 'theme', title: copy.toggleAppearance, detail: nextAppearance, run: toggleAppearance },
+    ...(board ? [
+      { id: 'review', title: copy.openReviewHealth, detail: 'Shift+Mod+R', run: board.openReviews },
+      { id: 'fit', title: copy.fitBoard, detail: '0', run: board.fit },
+      { id: 'minimap', title: copy.toggleMinimap, detail: 'M', run: board.toggleMinimap },
+      { id: 'copy-outline', title: copy.copyBoardOutline, detail: 'Markdown', run: board.copyOutline },
+      { id: 'copy-review-summary', title: copy.copyReviewSummary, detail: 'Markdown', run: board.copyReviewSummary },
+      { id: 'copy-action-brief', title: copy.copyActionBrief, detail: 'Markdown', run: board.copyActionBrief },
+    ] : []),
+  ];
+}
+
 export function boardEditingCommands(copy) {
   return [
     { id: 'quick-capture', title: copy.quickCapture }, { id: 'outline', title: copy.boardOutline },
@@ -54,7 +68,9 @@ export function highlighted(text, ranges = []) {
 
 export function paletteEntries({ canvases = [], plugins = [], commands = [], titles }) {
   return [
-    ...commands.map(({ id, title }) => ({ key: 'command:' + id, type: 'command', id, title, label: titles.command })),
+    ...commands.map(({ id, title, detail, run }) => ({
+      key: 'command:' + id, type: 'command', id, title, label: [titles.command, detail].filter(Boolean).join(' · '), run,
+    })),
     ...canvases.map(({ id, title }) => ({ key: 'canvas:' + id, type: 'canvas', id, title: title || titles.untitled, label: titles.board })),
     ...sidebarPlugins(plugins).map(plugin => ({ key: 'plugin:' + plugin.id, type: 'plugin', id: plugin.id,
       title: plugin.widget.sidebar.label || plugin.name, label: titles.plugins, aliases: [plugin.name] })),
@@ -84,6 +100,7 @@ export function paletteResults(entries, hits, query, labels) {
 }
 
 export function dispatchPalette(entry, actions) {
+  if (entry.run) return entry.run();
   return actions[entry.type](entry.type === 'hit' ? entry.hit : entry.id);
 }
 

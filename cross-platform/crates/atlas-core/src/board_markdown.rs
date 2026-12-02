@@ -1,6 +1,10 @@
 use crate::{Error, Result, json::Json, mutations::normalize_tags, sha256, widget};
 use std::collections::{HashMap, HashSet};
 
+pub(crate) fn single_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 pub(crate) struct Node {
     pub key: String,
     pub alternate_key: Option<String>,

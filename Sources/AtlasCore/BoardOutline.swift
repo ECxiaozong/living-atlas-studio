@@ -88,7 +88,7 @@ public struct BoardOutline: Equatable, Sendable {
 }
 
 extension AtlasStore {
-  func boardOutline() throws -> BoardOutline {
+  package func boardOutline() throws -> BoardOutline {
     try canvasDatabase.read { db in
       let entries = try Self.mapEntries(db)
       let cards = try Self.boardSnapshotCards(db, entries: entries, fullText: false)

@@ -91,7 +91,11 @@ atlas-rs board doctor --workspace DIR --board CANVAS_ID
 
 ### 搜索与语义连线
 
-在顶部打开「搜索」，或按 `⌘K` / `Ctrl+K`。面板可以切换画板和已启用的插件工作台，也可定位卡片、大区、评审批注与手绘文字贴纸。用上下方向键选择，Enter 打开，Esc 关闭。新建便利贴、从模板新建画板、巡演、评审、历史、噗噗和切换外观也可从面板进入。
+在顶部打开「搜索」，或按 `⌘K` / `Ctrl+K`。面板可以切换画板和已启用的插件工作台，也可定位卡片、大区、评审批注与手绘文字贴纸。用上下方向键选择，Enter 打开，Esc 关闭。新建便利贴、从模板新建画板、巡演、历史和噗噗也可从面板进入。
+
+第 21–22 波新增六个面板快捷命令：「切换明暗外观」「打开评审与健康」「适应全图」「复制画板大纲」「复制评审摘要」「复制行动纪要」。大纲和评审摘要取自当前画板，行动纪要汇总整个工作区，三者均可复制为 Markdown。
+
+在卡片阅读器选择「复制 [[链接]]」即可复制安全格式的 WikiLink。若重名会让链接指向另一张卡片或区域，阅读器会改用卡片 ID。
 
 点击「速记卡片」悬浮按钮，或按 `N` / `Mod+Shift+N`。速记和卡片编辑器中输入 `[[`，即可按标题补全当前画板的卡片或区域链接。`Mod` 在 Mac 上是 ⌘，在 Windows 上是 Ctrl。按 `?` 查看「快捷键与手势」。
 
@@ -111,6 +115,8 @@ atlas-rs board link remove --workspace DIR --link RELATION_ID
 atlas-rs batch rollback --workspace DIR --batch BATCH_ID
 ```
 
+- `atlas-rs info --workspace DIR [--format json|markdown]` 默认输出 JSON。Markdown 汇总工作区的画布、卡片、区域、未解决批注和手绘文字标注，并按画布列出卡片数和区域数。
+- `atlas-rs search --format json|markdown` 和 `atlas-rs marks --format json|markdown` 默认输出 JSON。选择 Markdown 可分别得到带摘录的命中列表，或带解决结论和手绘贴纸的批注清单。
 - 检索支持中文子串和英文整词，多个词可分布在同一卡片的不同字段。默认最多 50 条，可指定 0–500 条。每个结果的 `highlights` 是 `snippet` 上按 Unicode 码点计数的半开区间。评审批注的 `target_id` 定位原卡片或大区，`item_id` 指定批注。
 - 同一对内容允许不同类型的连线。无向连线交换两端仍视为同一条。有向连线按方向去重。重复建立或移除返回 `changed: false`，只有发生变更时才返回 `batch_id`。
 - HTTP 使用 `GET /api/search?q=QUERY&limit=N`、`GET /api/links?card_id=PLACEMENT_ID`、`POST /api/links`（`from_id`、`to_id`、可选的 `kind` 和 `explanation`）以及 `DELETE /api/links`（JSON 对象中的 `id` 或查询参数 `id`）。写入使用已有同源校验。
@@ -125,7 +131,7 @@ atlas-rs board doctor --workspace DIR --board BOARD_ID --format markdown
 
 体检默认读取当前画板，`--board` 也接受画布 ID。`--format json|markdown` 选择报告格式，默认为 JSON。MCP 的 `board_doctor` 和 `board_outline` 均接受 `format: "markdown"`。HTTP 使用 `GET /api/doctor?canvas=ID` 或 `?board=ID`，Tauri 使用 `board_doctor`，MCP 也可使用只读工具 `diagnose_board_health`。报告包含状态计数、待拍板卡片、未解决批注、文字贴纸和结构告警。核心与风险是可并存的标签，状态计数可以重叠。定稿更新生命周期状态并保留风险标签。失去目标的未解决批注出现在健康体检中。
 
-顶部「评审与体检」提供「待拍板」「批注与贴纸」「健康体检」三个页签。「复制评审摘要」将待拍板事项、未解决批注、贴纸和体检结果复制为 Markdown。条目可定位画板对象。评审支持直接定稿与解决批注。有关联插件的批注也可打开插件锚点。手机上抽屉从底部打开，定位后收起，双指捏合围绕触点中点缩放。
+顶部「评审与体检」提供「待拍板」「批注与贴纸」「健康体检」三个页签。「复制评审摘要」将待拍板事项、未解决批注、贴纸和体检结果复制为 Markdown。「复制行动纪要」可一键复制整个工作区的会议行动清单，与导出菜单生成的 Markdown 一致。条目可定位画板对象。评审支持直接定稿与解决批注。有关联插件的批注也可打开插件锚点。手机上抽屉从底部打开，定位后收起，双指捏合围绕触点中点缩放。
 
 在画板上按 `Shift+Mod+R` 打开或收起「评审与体检」，按 `0` 让整块画板适应视口。
 
@@ -151,6 +157,8 @@ atlas-rs board diff --workspace DIR --since BATCH_ID --board BOARD_ID
 ```
 
 内置系统设计、产品规格、会议评审、研究综述和创意原型五套模板。中英文模板共用稳定的 Markdown 锚点，状态标签沿用 macOS 的存储值。CLI 默认生成中文内容，省略 `--apply` 可预览。Web 和 Tauri 的「从模板新建画板」支持选择内容语言，创建后会切换到新画板并适应视口。
+
+在「记录」中展开批次，点按「复制变更摘要」即可复制该批次的 Markdown 摘要。CLI 的 `atlas-rs board diff --format json|markdown` 可选择输出格式，默认 JSON。MCP 的 `board_diff` 接受 `format: "markdown"`。
 
 「记录」可展开卡片、大区和连线的变更，也可定位仍在画板中的卡片。单批 Diff 支持查看已回滚批次当时的变化。范围 Diff 默认查询当前画板，可以传 `--board` 指定画板。范围内已经相抵的原批次与回滚记录会一并略过。早于或等于起点的变更在范围内被回滚时，仍会显示该回滚的影响。
 
@@ -180,7 +188,13 @@ codex mcp list
 
 三种客户端的配置路径、Windows JSON 示例及工具参数见[英文 MCP 接入指南](README.en.md#connect-an-mcp-client)。
 
-服务器使用 UTF-8 JSON-RPC 2.0，默认按行传输，也会用 Content-Length 帧回复以该格式发来的请求。`get_workspace_info` 的 `canvases` 与 `board_index` 分别提供画布标识和可同步画板标识。工具在 `tools/list` 提供参数 Schema，结果在 MCP 文本内容中沿用原生 `protocol_version`、`request_id` 与 `result` 或 `error` 信封。MCP 建板和同步默认应用变更，传入 `apply: false` 可预览。导出支持 `markdown`、`action-brief` 和 `html`，省略 `output` 时将内容随工具结果返回。
+| 只读工具 | 查询与输出 |
+| --- | --- |
+| `get_workspace_info` | 默认返回 JSON，包含工作区元数据、画布与画板索引及批注统计。传入 `format: "markdown"` 可得到与 `atlas-rs info --format markdown` 相同的摘要。 |
+| `search_workspace` | 按 `query` 搜索卡片、区域、未解决批注和文字贴纸，可用 `limit` 限制条数。默认返回 JSON；传入 `format: "markdown"` 可得到与 `atlas-rs search --format markdown` 相同的排序结果。 |
+| `list_review_marks` | 列出批注与手绘标注，支持 `canvas_id`、`board_id` 和 `unresolved`。默认返回 JSON；传入 `format: "markdown"` 可得到与 `atlas-rs marks --format markdown` 相同的清单。 |
+
+服务器使用 UTF-8 JSON-RPC 2.0，默认按行传输，也会用 Content-Length 帧回复以该格式发来的请求。`get_workspace_info` 的 `canvases` 与 `board_index` 分别提供画布标识和可同步画板标识。工具在 `tools/list` 提供参数 Schema，结构化结果在 MCP 文本内容中沿用原生 `protocol_version`、`request_id` 与 `result` 或 `error` 信封。MCP 建板和同步默认应用变更，传入 `apply: false` 可预览。只读工具 `export_markdown` 默认返回整个工作区的 Markdown 原文，传入 `action_items_only: true` 即返回行动纪要。单画布工具 `export_board` 支持 `markdown`、`action-brief` 和 `html`，省略 `output` 时将内容随工具结果返回。
 
 ### 噗噗 AI
 

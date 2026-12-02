@@ -2,7 +2,14 @@
 
 [English](README.en.md)
 
-## 近期更新（Wave 12–14 · macOS）
+## 近期更新（Wave 15–16 · macOS）
+
+- **复制卡片链接。** 右键单张卡片，在「复制为 Obsidian 笔记」旁选择「复制 [[链接]]」，即可将 `[[卡片标题]]` 粘贴到笔记中。
+- **复制画板 Markdown。** 按 `⌘K`，搜索「复制画板大纲（Markdown）」「复制评审摘要（Markdown）」或「复制会议行动纪要」，可直接复制当前画板的相应内容。
+- **分享变更摘要。** 在历史差异检查器中选择「复制变更为 Markdown」。在终端运行 `atlas board diff --format markdown --batch <批次ID>` 可查看指定批次的变更，使用 `--since <批次ID>` 可查看此后的变更。
+- **快速新建卡片。** 标题和正文采用暖纸色的 `AtlasInputWell` 输入框。可选「待定」「已定稿」「风险」或「砍项」状态标签，再点一次即可取消。
+
+## 此前更新（Wave 12–14 · macOS）
 
 - **复制 Markdown。** 在评审收件箱（⇧⌘R）复制评审摘要，在画板大纲（⇧⌘O）复制当前筛选的大纲。命令行可用 `atlas board doctor --format markdown` 和 `atlas board outline --format markdown` 获取相同内容。两条命令默认输出 JSON。
 - **卡片关系。** 关系面板用暖黄铜色标出匹配的卡片标题和分组名，链接数量采用等宽数字，便于逐行对照。

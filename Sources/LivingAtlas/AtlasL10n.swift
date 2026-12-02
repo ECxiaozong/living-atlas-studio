@@ -250,6 +250,8 @@ enum AtlasL10n {
   }
 
   enum RevisionDiff {
+    static let copyMarkdown = tr("revisionDiff.copyMarkdown")
+    static let copied = tr("revisionDiff.copied")
     static let history = tr("revisionDiff.history")
     static let noHistory = tr("revisionDiff.noHistory")
     static let noChanges = tr("revisionDiff.noChanges")
@@ -280,6 +282,20 @@ enum AtlasL10n {
   }
 
   enum Share {
+    static func copyBoardOutline(language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("share.copyBoardOutline")
+    }
+    static func copyReviewSummary(language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("share.copyReviewSummary")
+    }
+    static func copyMeetingBrief(language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("share.copyMeetingBrief")
+    }
+    static let copyWikiLink = tr("share.copyWikiLink")
+    static let copiedWikiLink = tr("share.copiedWikiLink")
     static let copyObsidianNote = tr("share.copyObsidianNote")
     static let copiedObsidianNote = tr("share.copiedObsidianNote")
     static let vault = tr("share.vault")

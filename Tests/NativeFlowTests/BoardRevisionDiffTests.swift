@@ -195,6 +195,11 @@ import Testing
     grant.objects = nil
     let batch = try f.dispatch("board.diff", batchParams, grant: grant).decoded(BoardRevisionDiff.self)
     #expect(batch == (try f.store.batchDiff(batchID: initial.batch)))
+    let markdownParams: [String: AgentValue] = ["batch": .string(initial.batch), "format": .string("markdown")]
+    #expect(try f.dispatch("board.diff", markdownParams, grant: grant) == .string(BoardDiffMarkdown.render(batch)))
+    grant.history = false
+    #expect(throws: AgentFault.denied) { try f.dispatch("board.diff", markdownParams, grant: grant) }
+    grant.history = true
     let range = try f.dispatch("board.diff", ["since": .string(initial.batch)], grant: grant).decoded(BoardRevisionDiff.self)
     #expect(Set(range.modifiedCards.map(\.id)) == [card.id])
     #expect(range.addedCards.contains { $0.id == unrelated.id })
@@ -206,7 +211,20 @@ import Testing
     #expect(try Data(contentsOf: databaseURL) == bytes)
   }
 
-  @Test func cliAndMCPReturnReportsWithReadOnlyAccess() throws {
+  @Test func invalidCLIFormatUsesTheSharedReportErrorBeforeConnecting() throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    func fault(_ args: [String]) throws -> AgentFault {
+      let data = try BoardOfficeTests.cliOutput(f.cli, paths: f.paths, args, expectedStatus: 2)
+      return try #require(JSONDecoder().decode(AgentReply.self, from: data).error)
+    }
+    let expected = try fault(["board", "doctor", "--format", "html"])
+    #expect(expected.code == "INVALID_REQUEST")
+    #expect(try fault(["board", "diff", "--batch", "checkpoint", "--format", "html"]) == expected)
+  }
+
+  @Test(.enabled(if: BoardDoctorTests.localSocketAvailable(), "Requires a local Unix socket"))
+  func cliAndMCPReturnReportsWithReadOnlyAccess() throws {
     let f = try Fixture()
     defer { f.cleanUp() }
     let initial = try f.board(original)
@@ -232,12 +250,18 @@ import Testing
 
     let batch = try f.call(["board", "diff", "--batch", initial.batch]).decoded(BoardRevisionDiff.self)
     #expect(batch == (try f.store.batchDiff(batchID: initial.batch)))
+    let batchArgs = ["board", "diff", "--batch", initial.batch]
+    #expect(try f.call(batchArgs + ["--format", "json"]).decoded(BoardRevisionDiff.self) == batch)
+    #expect(try BoardOfficeTests.cliOutput(f.cli, paths: f.paths, batchArgs + ["--format", "markdown"])
+      == Data(BoardDiffMarkdown.render(batch).utf8))
     let defaultRange = try f.call(["board", "diff", "--since", initial.batch]).decoded(BoardRevisionDiff.self)
     #expect(defaultRange == (try f.store.diffSince(batchID: initial.batch, canvasID: f.store.activeCanvasID())))
     let selected = try f.call(["board", "diff", "--since", initial.batch, "--board", initial.board]).decoded(BoardRevisionDiff.self)
     #expect(selected.boardID == initial.board)
     #expect(selected.modifiedCards.map(\.id) == [card.id])
     #expect(selected.addedCards.isEmpty)
+    let rangeArgs = ["board", "diff", "--since", initial.batch, "--board", initial.board, "--format", "markdown"]
+    #expect(try BoardOfficeTests.cliOutput(f.cli, paths: f.paths, rangeArgs) == Data(BoardDiffMarkdown.render(selected).utf8))
     _ = try f.call(["board", "diff", "--since", initial.batch, "--batch", initial.batch], error: "INVALID_REQUEST")
 
     let request: [String: Any] = ["jsonrpc": "2.0", "id": 1, "method": "tools/call",

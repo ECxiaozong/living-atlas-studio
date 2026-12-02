@@ -32,11 +32,14 @@ Open `http://127.0.0.1:7788`. The workspace path points to a directory containin
 
 ## Capture and review on the board
 
+- Waves 21–22 add six Command Palette actions. Press `⌘K` or `Ctrl+K` to find **Toggle Appearance**, **Open Review & Health**, **Fit Board**, **Copy Board Outline**, **Copy Review Summary**, or **Copy Action Brief**. The outline and summary cover the current board. The brief covers the whole workspace.
+- In the Card Reader, **Copy `[[Link]]`** copies a safely formatted WikiLink. If a duplicate title would link to another card or region, the reader uses the card ID.
 - Tap the **Quick Capture** floating button or press `N` / `Mod+Shift+N` to add a card. In Quick Capture or the card editor, type `[[` to autocomplete a WikiLink to a card or region on the current board. `Mod` is ⌘ on Mac and Ctrl on Windows. Press `?` for **Shortcuts & Gestures**.
 - In Quick Capture, choose an initial status or tap it again to clear it. Each board remembers the last region you selected for the session. If that region is removed, the next capture opens on **Free Canvas**.
 - On the board, press `Shift+Mod+R` to toggle the Review Hub (**Review & Health**). Press `0` to fit the whole board in the viewport.
 - Press `Shift+Mod+O` for **Board Outline** and filter by region or card title. When reviews are open, select **Open Reviews** to narrow the outline. On the canvas, the **Needs Review** spotlight dims other cards and shows the matching and total card counts.
-- Choose **Copy Outline** in Board Outline to copy the filtered outline as Markdown. In the Review Hub, **Copy Summary** copies decisions, open reviews, stickers, and board health findings as Markdown.
+- Choose **Copy Outline** in Board Outline to copy the filtered outline as Markdown. In the Review Hub, **Copy Summary** copies decisions, open reviews, stickers, and board health findings as Markdown. **Copy Action Brief** copies the workspace-wide Markdown from **Export → Meeting Action Brief** in one tap.
+- In **History**, expand a batch and choose **Copy Change Summary** to copy its changes as Markdown.
 - In the Card Reader, tap **Pending**, **Final**, or **Cut** to set a status. Tap the active pill to clear it. **Risk** can coexist with any of the three. Undo a change in **History**. Cards with custom tags show them below the status controls in their original order.
 - Choose **Export → Offline HTML** for a single file with Warm Parchment and Warm Night modes. Press `/` to search card titles and bodies. All space-separated terms must match. Click a result or press `Enter` for the first hit. In the field, `Esc` clears the query. Press it again to leave the field. Outside text inputs, `0` fits the board. Printing or saving as PDF lays out all cards and reviews on white pages with serif type.
 - Warm-brass highlights show matching text in the Command Palette, Board Outline, Semantic Links search, and offline HTML search results.
@@ -164,21 +167,22 @@ The server uses UTF-8 JSON-RPC 2.0 over stdio. It supports newline-delimited JSO
 
 | Tool | Parameters and behavior |
 | --- | --- |
-| `get_workspace_info` | Returns workspace metadata, `canvases`, `board_index`, and review counts |
+| `get_workspace_info` | Defaults to JSON with workspace metadata, `canvases`, `board_index`, and review counts. Pass `format: "markdown"` for the same summary as `atlas-rs info --format markdown`. |
 | `board_outline` | Returns the active canvas outline as JSON by default. Pass `format: "markdown"` for Markdown. Pass `canvas_id` or a `board_id` on that canvas to select another canvas. Combine `query` (title or tag) with `only_open_reviews` to show reviewed cards and regions with open marks. The CLI accepts `atlas-rs outline --workspace DIR [--board ID] [--query FILTER] [--only-open-reviews]`. |
 | `export_card_obsidian` | Returns the Obsidian Markdown note for a placement identified by `card_id`, including frontmatter, WikiLinks, and open review callouts. |
-| `search_workspace` | Searches cards, regions, open review marks, and text stickers by `query`, with optional `limit` |
+| `search_workspace` | Searches cards, regions, open review marks, and text stickers by `query`, with optional `limit`. Defaults to JSON. Pass `format: "markdown"` for the same ranked list as `atlas-rs search --format markdown`. |
 | `list_card_links` | Lists incoming and outgoing links for `card_id` |
 | `connect_cards` | Connects `from_id` to `to_id`, with optional `kind` and `explanation` |
 | `list_board_templates` | Returns template IDs with Chinese and English titles and descriptions |
 | `create_board` | Uses `title` and either inline `markdown` or `template` with optional `lang`. Pass `apply: false` for a preview |
 | `sync_board` | Updates `board_id` from inline `markdown`. Supports `apply` and `prune_protected` |
 | `board_doctor` / `diagnose_board_health` | Reads review and structural health for the active board or an optional `canvas_id` or `board_id`. Pass `format: "markdown"` for a Markdown report. |
-| `list_review_marks` | Lists marks and sketch annotations. Supports `canvas_id`, `board_id`, and `unresolved` |
+| `list_review_marks` | Lists marks and sketch annotations. Supports `canvas_id`, `board_id`, and `unresolved`. Defaults to JSON. Pass `format: "markdown"` for the same checklist as `atlas-rs marks --format markdown`. |
 | `add_review_mark` | Adds `kind` and `note` to `target_id`, with optional `anchor` |
 | `resolve_review_mark` | Records a `resolution` for `mark_id` |
-| `diff_board_changes` | Shows one `batch_id` or changes since `since_batch_id`, optionally for a `board_id` |
+| `board_diff` / `diff_board_changes` | Shows one `batch_id` or changes since `since_batch_id`, optionally for a `board_id`. Pass `format: "markdown"` for a Markdown summary. |
 | `rollback_batch` | Reverts `batch_id` if its changes can still be safely reversed |
+| `export_markdown` | Returns raw Markdown for the whole workspace. Set `action_items_only: true` for the meeting action brief (default `false`). |
 | `export_board` | Exports `markdown`, `action-brief`, or `html`. Supports `canvas_id` and optional local `output` |
 
 ## CLI command reference
@@ -187,15 +191,15 @@ Run with `atlas-rs` or `atlas.exe`. Pass `--workspace DIR` for every row except 
 
 | Command | Arguments and behavior |
 | --- | --- |
-| `info` | Workspace metadata and counts |
-| `search` | `--query QUERY [--limit N]` |
+| `info` | `[--format json\|markdown]`. Defaults to JSON. Markdown shows workspace totals and lists each canvas with its card and region counts. |
+| `search` | `--query QUERY [--limit N] [--format json\|markdown]`. Defaults to JSON. Markdown lists ranked matches with their board titles and snippets. |
 | `outline` | `atlas-rs outline --workspace DIR --format json\|markdown` selects the output format (default JSON). `--only-open-reviews` lists cards and regions with open reviews. Combine with `--query FILTER` or select a board with `--board ID`. |
-| `marks` | `[--unresolved] [--canvas ID]` |
+| `marks` | `[--unresolved] [--canvas ID] [--format json\|markdown]`. Defaults to JSON. Markdown lists open and resolved marks, their resolutions, and sketch annotations. |
 | `sticker add` | `--text TEXT --x X --y Y [--canvas ID]` |
 | `board templates` | Lists available templates |
 | `board create` | `--title TITLE` with either `--markdown FILE_OR_DASH` or `--template ID [--lang zh or en]`. Add `--apply` to save |
 | `board sync` | `--board ID --markdown FILE_OR_DASH [--prune-protected] [--apply]` |
-| `board diff` | `--batch ID` or `--since ID [--board BOARD_ID]` |
+| `board diff` | `atlas-rs board diff --format json\|markdown` selects the output format (default JSON). Use `--batch ID` or `--since ID [--board BOARD_ID]`. |
 | `board doctor` | `atlas-rs board doctor --workspace DIR --format json\|markdown` selects the report format (default JSON). Use `--board BOARD_ID` to select a board. |
 | `board link list` | `--card PLACEMENT_ID` |
 | `board link add` | `--from PLACEMENT_ID --to PLACEMENT_ID [--kind TYPE] [--explanation TEXT]` |

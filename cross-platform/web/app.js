@@ -1,13 +1,13 @@
 import { inlineJumps, cardsByRegion, regionTour, resolveJump, returnStack } from './atlas-jump.js';
 import { renderConflictSummary } from './sync-conflict.js';
 import * as github from './github-sync.js';
-import { boardEditingCommands, shortcutsCommand, handleBoardShortcut, createPalette, paletteEntries, paletteWords } from './palette.js';
+import { boardEditingCommands, quickActionCommands, shortcutsCommand, handleBoardShortcut, createPalette, paletteEntries, paletteWords } from './palette.js';
 import { handleShortcutsKey, renderShortcutsSheet } from './shortcuts-sheet.js';
 import { attachWikiLinkAutocomplete } from './wikilink-autocomplete.js';
 import { openQuickCaptureSheet } from './quick-capture.js';
-import { field, formMessage } from './dom.js';
+import { copyText, field, formMessage } from './dom.js';
 import { applyCardSpotlight, renderSpotlightControls, spotlightCards } from './board-filter.js';
-import { renderBoardOutline } from './board-outline.js';
+import { buildBoardOutline, formatOutlineMarkdown, renderBoardOutline } from './board-outline.js';
 import { cardLinks, linkWords } from './card-links.js';
 import { addTextSticker, deleteTextSticker, editableStatuses, renderReaderStatusStrip, screenToWorld, submitCardBatch, toggleCardSelection } from './board-edits.js';
 import { createMinimap } from './minimap.js';
@@ -20,9 +20,9 @@ import { bindBoardLightbox, createLightbox } from './lightbox.js';
 import { appearanceKey, appearances, hostTheme, postWidget, pushWidgetTheme } from './theme.js';
 import { appendExchange, askPupu, chatEndpoint, modelMessages, providerKey, readProvider } from './pupu.js';
 import { createWorkbenches, sidebarPlugins } from './workbench.js';
-import { bindCardNoteCopy, bindExport, exportChoices } from './export-menu.js';
+import { bindCardNoteCopy, bindExport, cardWikiLinkButton, exportChoices } from './export-menu.js';
 import { historyDrawer } from './history.js';
-import { reviewHub } from './review-hub.js';
+import { copyPaletteReview, reviewHub } from './review-hub.js';
 import { templatePicker } from './templates.js';
 import { android, assetUrl, boardPath, download, native, nativeCommand, request, widgetUrl } from './transport.js';
 
@@ -156,7 +156,7 @@ function currentCanvas() { return scene?.canvas?.id; }
 function applyAppearance() {
   theme = hostTheme(appearance, systemAppearance.matches);
   const root = document.documentElement;
-  root.dataset.appearance = theme.appearance;
+  root.dataset.theme = theme.appearance;
   for (const [property, value] of Object.entries({
     '--paper': theme.canvasBg, '--surface': theme.surfaceBg, '--ink': theme.ink,
     '--accent': theme.accent, '--brass': theme.brass,
@@ -339,12 +339,12 @@ function render() {
   more.append(trigger, options);
   const secondary = compact ? options : header;
   secondary.append(appearanceSelect());
+  const search = compact ? icon('⌕', searchText.search, () => palette.open()) : button(searchText.search, () => palette.open());
+  search.setAttribute('aria-haspopup', 'dialog');
+  search.setAttribute('aria-keyshortcuts', 'Meta+K Control+K');
+  search.title = searchText.search + ' · ' + (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K');
+  header.prepend(search);
   if (workspaceReady && scene) {
-    const search = compact ? icon('⌕', searchText.search, () => palette.open()) : button(searchText.search, () => palette.open());
-    search.setAttribute('aria-haspopup', 'dialog');
-    search.setAttribute('aria-keyshortcuts', 'Meta+K Control+K');
-    search.title = searchText.search + ' · ' + (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K');
-    header.prepend(search);
     if (page === 'board' && native) mountQuickSync(header);
     header.append(icon('↻', t.refresh, async () => { await fetchPlugins(); await load(currentCanvas()); }));
     const pupu = pressed(button(t.pupu, () => openPupu(true)), drawer === 'pupu');
@@ -1004,8 +1004,9 @@ function openReader(card) {
   if (card.content_id && card.draft == null) toolbar.append(button(t.editCard, () => openCardEditor(card)));
   const copyNote = button(t.copyObsidian);
   const feedback = element('div', 'note-copy-feedback');
+  const linkFeedback = element('div', 'note-copy-feedback card-wikilink-feedback');
   bindCardNoteCopy(copyNote, feedback, card.id, t, request);
-  toolbar.append(copyNote);
+  toolbar.append(copyNote, cardWikiLinkButton(card, scene, linkFeedback, t));
   if (card.widget) toolbar.append(button(t.openPlugin, () => openWidgetForCard(card, plugins.find(p => p.id === card.widget.plugin_id))));
   const epoch = workspaceEpoch;
   const canvas = currentCanvas();
@@ -1017,7 +1018,7 @@ function openReader(card) {
     save: (current, action) => updateCardBatch([current], action),
     reload: refreshReaderBoard,
   });
-  body.append(strip.root, toolbar, feedback);
+  body.append(strip.root, toolbar, feedback, linkFeedback);
   cardContents(body, card, true);
   const layout = element('div', 'sheet-body card-reader');
   const links = cardLinks({
@@ -1301,6 +1302,7 @@ function renderDrawer() {
   if (drawer === 'reviews') {
     reviewPanel ??= reviewHub({
       t, button, request, locate: locateReview, boardTitle: () => scene?.canvas?.title,
+      isCurrentCanvas: id => id === currentCanvas() && (!boardLoad || boardLoad.id === id),
       openAnchor: openReviewAnchor,
       hasAnchor: mark => scene?.cards.some(card => card.id === mark.target_id && card.widget),
       finalize: (item, tag) => {
@@ -2014,29 +2016,86 @@ bindBoardLightbox(nodes.world, lightbox, {
   fallbackTitle: t.untitled,
 });
 
+async function copyBoardOutline() {
+  const board = scene;
+  if (!board?.canvas?.id) return;
+  const markdown = formatOutlineMarkdown(buildBoardOutline(board), { boardTitle: board.canvas.title, t });
+  let manual;
+  const copied = await copyText(markdown, () => {
+    if (scene !== board) return;
+    manual = element('div', 'sheet-body');
+    const source = element('textarea', 'note-copy-source');
+    source.readOnly = true;
+    source.value = markdown;
+    manual.append(field(t.copyOutlineManually, source));
+    openSheet(t.boardOutline, manual);
+    return source;
+  });
+  if (copied && scene === board) {
+    if (manual && nodes.sheet.contains(manual)) closeSheet();
+    hint(t.summaryCopied);
+  }
+}
+
 function paletteCommands() {
+  const canvas = currentCanvas();
+  const epoch = workspaceEpoch;
+  const boardTitle = scene?.canvas?.title;
+  const showBoard = () => {
+    closeSheet();
+    if (page !== 'board') nav('board');
+    if (tour) exitTour();
+  };
+  const openReviews = () => {
+    closeSheet();
+    toggleReviews(false);
+    return reviewPanel;
+  };
+  const copyReview = brief => copyPaletteReview({
+    brief, canvas, boardTitle, t, request, openReviews, hint,
+    isCurrent: () => epoch === workspaceEpoch && canvas === currentCanvas() && (!boardLoad || boardLoad.id === canvas),
+  });
   const nextTheme = theme.appearance === 'light' ? 'dark' : 'light';
+  const quickActions = quickActionCommands(t, {
+    nextAppearance: searchText.theme.replace('{theme}', t[nextTheme]),
+    toggleAppearance: () => setAppearance(nextTheme),
+    board: canvas && {
+      openReviews,
+      fit: () => {
+        showBoard();
+        fit();
+      },
+      toggleMinimap: () => {
+        showBoard();
+        minimap.toggle();
+      },
+      copyOutline: copyBoardOutline,
+      copyReviewSummary: () => copyReview(false),
+      copyActionBrief: () => copyReview(true),
+    },
+  });
+  if (!workspaceReady || !scene) return quickActions;
   return [
     ...(currentCanvas() ? boardEditingCommands(t) : []),
     shortcutsCommand(t),
     { id: 'template', title: t.fromTemplate },
     ...(!tour && tourStops(scene).length ? [{ id: 'tour', title: t.tour }] : []),
     ...(currentCanvas() ? [
-      { id: 'review', title: t.reviewHealth },
       { id: 'history', title: t.history },
       { id: 'pupu', title: t.pupu },
     ] : []),
     ...(canShareOnLan ? [{ id: 'lan-share', title: shareText.title }] : []),
-    { id: 'theme', title: searchText.theme.replace('{theme}', t[nextTheme]) },
+    ...quickActions,
   ];
 }
 
 const palette = createPalette({
-  dialog: document.getElementById('command-palette'), request, text: searchText,
+  dialog: document.getElementById('command-palette'), text: searchText,
+  request: path => workspaceReady && scene ? request(path) : [],
   labels: { ...t, card: searchText.card, region: t.group, review_mark: t.reviews, sticker: t.stickers },
   entries: () => paletteEntries({ canvases: scene?.canvases, plugins, commands: paletteCommands(),
     titles: { ...t, command: searchText.command } }),
-  enabled: () => Boolean(workspaceReady && scene && !lightbox.isOpen && !theaterOpen()),
+  enabled: () => !lightbox.isOpen && !theaterOpen(),
   actions: {
     canvas: id => { closeSheet(); return switchCanvas(id); },
     plugin: id => {
@@ -2049,10 +2108,9 @@ const palette = createPalette({
       if (tour && (id === 'sticky' || id === 'sticker')) exitTour();
       return {
         'quick-capture': openCapture, shortcuts: openShortcuts, outline: toggleOutline,
-        sticky: openSticky, sticker: () => setStickerPlacement(true), template: openTemplates, tour: startTour, review: () => toggleReviews(false),
+        sticky: openSticky, sticker: () => setStickerPlacement(true), template: openTemplates, tour: startTour,
         history: () => openHistory(false), pupu: openPupu,
         'lan-share': openLanShare,
-        theme: () => setAppearance(theme.appearance === 'light' ? 'dark' : 'light'),
       }[id]();
     },
     hit: async hit => {

@@ -4,7 +4,14 @@
 
 Living Atlas keeps questions, answers, and source material together on a board. Select a passage in a PDF, a Markdown note, or a previous answer to start a follow-up beside it. Each question keeps the quotation and document version you used, so you can return to the original passage after the document changes.
 
-## Recent updates (Waves 12–14 · macOS)
+## Recent updates (Waves 15–16 · macOS)
+
+- **Copy a card link.** Right-click a single card and choose **Copy [[Link]]** beside **Copy as Obsidian Note** to paste `[[Card title]]` into your notes.
+- **Copy board Markdown.** Press `⌘K` and search for **Copy Board Outline (Markdown)**, **Copy Review Summary (Markdown)**, or **Copy Meeting Action Brief**. Each command copies from the current board.
+- **Share a change summary.** Choose **Copy changes as Markdown** in the History/Diff Inspector. In Terminal, run `atlas board diff --format markdown --batch <batch-id>` for one batch, or use `--since <batch-id>` for subsequent changes.
+- **Quick Capture.** Enter the title and body in warm-parchment `AtlasInputWell` fields. Choose a **Pending**, **Finalized**, **Risk**, or **Cut** status pill, or click the selected pill again to clear it.
+
+## Earlier updates (Waves 12–14 · macOS)
 
 - **Copy Markdown.** Copy the review summary from the Review & Health Inbox (⇧⌘R) or the filtered outline from Board Outline (⇧⌘O). The CLI equivalents are `atlas board doctor --format markdown` and `atlas board outline --format markdown`. Both default to JSON.
 - **Card relations.** The relations popover highlights matching card titles and region names in warm brass and uses tabular digits for link counts.

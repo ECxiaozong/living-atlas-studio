@@ -149,12 +149,13 @@ extension MapOverview {
         Button(AtlasL10n.Share.copyObsidianNote) {
           s.perform {
             let note = try ObsidianVaultExporter.exportCardNote(store: store, cardID: entry.id)
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            guard pasteboard.setString(note, forType: .string) else {
-              throw AtlasStoreError.invalid(AtlasL10n.Canvas.无法写入剪贴板)
-            }
-            actionNotice = AtlasL10n.Share.copiedObsidianNote
+            try copyMarkdown(note, notice: AtlasL10n.Share.copiedObsidianNote)
+          }
+        }
+        Button(AtlasL10n.Share.copyWikiLink) {
+          s.perform {
+            let link = BoardInlineMarkdown.wikiLink(title: title(entry), fallback: entry.id)
+            try copyMarkdown(link, notice: AtlasL10n.Share.copiedWikiLink)
           }
         }
       }

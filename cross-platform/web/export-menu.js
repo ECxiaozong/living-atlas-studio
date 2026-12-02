@@ -1,4 +1,10 @@
 import { copyText, element } from './dom.js';
+import { resolveJump, wikiLinkTitle } from './atlas-jump.js';
+
+export function formatCardWikiLink(card, fallbackTitle) {
+  const target = wikiLinkTitle(card?.title) || wikiLinkTitle(fallbackTitle) || wikiLinkTitle(card?.id) || 'Untitled';
+  return '[[' + target + ']]';
+}
 
 export function exportChoices(copy, canvas) {
   const html = '/api/export?format=html' + (canvas ? '&canvas=' + encodeURIComponent(canvas) : '');
@@ -22,6 +28,27 @@ export function bindExport(choice, { request, save, publishVault, close, fail })
 }
 
 export function bindCardNoteCopy(button, feedback, cardId, copy, request) {
+  bindReaderCopy(button, feedback, {
+    read: () => request('/api/cards/obsidian?id=' + encodeURIComponent(cardId)),
+    inputTag: 'textarea', label: copy.obsidianNote, success: copy.copiedObsidian,
+    manual: copy.copyNoteManually, error: copy.noteExportError,
+  });
+}
+
+export function cardWikiLinkButton(card, board, feedback, copy) {
+  const button = element('button', 'button card-wikilink-copy', copy.copyWikiLink);
+  button.type = 'button';
+  // A region or another card may already own this title on the board.
+  const titleOwner = resolveJump(board, wikiLinkTitle(card.title));
+  const link = formatCardWikiLink(titleOwner?.id === card.id ? card : { id: card.id });
+  bindReaderCopy(button, feedback, {
+    read: () => link, inputTag: 'input', label: copy.copyWikiLink, success: copy.copiedWikiLink,
+    manual: copy.copyLinkManually, error: copy.copyLinkManually,
+  });
+  return button;
+}
+
+function bindReaderCopy(button, feedback, { read, inputTag, label, success, manual, error }) {
   const readerOpen = () => button.isConnected && button.closest('dialog')?.open;
   const status = element('span');
   status.setAttribute('role', 'status');
@@ -32,26 +59,26 @@ export function bindCardNoteCopy(button, feedback, cardId, copy, request) {
     feedback.replaceChildren(status);
     status.textContent = '';
     try {
-      const note = await request('/api/cards/obsidian?id=' + encodeURIComponent(cardId));
+      const text = await read();
       if (!readerOpen()) return;
       let input;
-      const copied = await copyText(note, () => {
+      const copied = await copyText(text, () => {
         if (!readerOpen()) return;
-        input = element('textarea', 'note-copy-source');
-        input.setAttribute('aria-label', copy.obsidianNote);
+        input = element(inputTag, 'note-copy-source');
+        input.setAttribute('aria-label', label);
         input.readOnly = true;
-        input.value = note;
+        input.value = text;
         feedback.append(input);
         return input;
       });
       if (copied && input) {
         input.remove();
         button.disabled = false;
-        button.focus();
+        button.focus({ preventScroll: true });
       }
-      status.textContent = copied ? copy.copiedObsidian : copy.copyNoteManually;
+      status.textContent = copied ? success : manual;
     } catch {
-      status.textContent = copy.noteExportError;
+      status.textContent = error;
     } finally {
       button.disabled = false;
     }

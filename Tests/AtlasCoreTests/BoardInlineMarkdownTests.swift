@@ -3,6 +3,23 @@ import Foundation
 import Testing
 
 @Suite struct BoardInlineMarkdownTests {
+  @Test(arguments: [
+    ("Field notes", "card-1", "[[Field notes]]"),
+    ("  Field\r\n  notes\t  today  ", "card-1", "[[Field notes today]]"),
+    ("[第一轮] [[评审]]", "card-1", "[[第一轮 评审]]"),
+    ("A]] | [[B", "card-1", "[[A ｜ B]]"),
+    (" \t\n ", "card-1", "[[card-1]]"),
+    ("][]", " [Card]\n 2 ", "[[Card 2]]"),
+    ("", "[]", "[[Untitled]]"),
+  ])
+  func wikiLinkProducesOneTarget(title: String, fallback: String, expected: String) {
+    let link = BoardInlineMarkdown.wikiLink(title: title, fallback: fallback)
+    #expect(link == expected)
+    let runs = BoardInlineMarkdown.parse(link)
+    #expect(runs.count == 1)
+    #expect(runs.first?.link == "#atlas:" + expected.dropFirst(2).dropLast(2))
+  }
+
   @Test func parsesCJKPunctuationAdjacentBoldCases() {
     let cases: [(String, [String])] = [
       (

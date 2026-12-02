@@ -774,6 +774,22 @@
 "actionBrief.stickers" = "Sketch Stickers";
 "actionBrief.draftTag" = "Draft";
 
+"revisionDiff.title" = "Board changes";
+"revisionDiff.since" = "Changes since %@";
+"revisionDiff.counts" = "Cards added %ld · Modified %ld · Removed %ld · Group changes %ld · Connection changes %ld";
+"revisionDiff.noChanges" = "No board changes.";
+"revisionDiff.addedCards" = "Added cards";
+"revisionDiff.modifiedCards" = "Modified cards";
+"revisionDiff.removedCards" = "Removed cards";
+"revisionDiff.addedRegions" = "Added groups";
+"revisionDiff.renamedRegions" = "Renamed groups";
+"revisionDiff.removedRegions" = "Removed groups";
+"revisionDiff.addedEdges" = "Added connections";
+"revisionDiff.removedEdges" = "Removed connections";
+"revisionDiff.noTags" = "No status tags";
+"revisionDiff.movement" = "Moved X %+.1f · Y %+.1f";
+"revisionDiff.regrouped" = "Group changed";
+"revisionDiff.lines" = "Body lines +%ld / −%ld";
 "revisionDiff.batchUnavailable" = "No applied or rolled-back change was found for this ID.";
 "revisionDiff.boardUnavailable" = "This board could not be found.";
 "revisionDiff.untitledCard" = "Untitled card";

@@ -94,6 +94,30 @@ public enum CoreL10n {
   }
 
   public enum RevisionDiff {
+    static let title = tr("revisionDiff.title")
+    static func since(_ summary: String) -> String {
+      tr("revisionDiff.since", summary)
+    }
+    static func counts(_ added: Int, _ modified: Int, _ removed: Int, _ regions: Int, _ edges: Int) -> String {
+      tr("revisionDiff.counts", added, modified, removed, regions, edges)
+    }
+    static let noChanges = tr("revisionDiff.noChanges")
+    static let addedCards = tr("revisionDiff.addedCards")
+    static let modifiedCards = tr("revisionDiff.modifiedCards")
+    static let removedCards = tr("revisionDiff.removedCards")
+    static let addedRegions = tr("revisionDiff.addedRegions")
+    static let renamedRegions = tr("revisionDiff.renamedRegions")
+    static let removedRegions = tr("revisionDiff.removedRegions")
+    static let addedEdges = tr("revisionDiff.addedEdges")
+    static let removedEdges = tr("revisionDiff.removedEdges")
+    static let noTags = tr("revisionDiff.noTags")
+    static func movement(_ x: Double, _ y: Double) -> String {
+      tr("revisionDiff.movement", x, y)
+    }
+    static let regrouped = tr("revisionDiff.regrouped")
+    static func lines(_ added: Int, _ removed: Int) -> String {
+      tr("revisionDiff.lines", added, removed)
+    }
     static let batchUnavailable = tr("revisionDiff.batchUnavailable")
     static let boardUnavailable = tr("revisionDiff.boardUnavailable")
     static let untitledCard = tr("revisionDiff.untitledCard")

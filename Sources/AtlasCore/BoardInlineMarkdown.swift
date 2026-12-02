@@ -8,6 +8,18 @@ public enum BoardInlineMarkdown {
       .joined(separator: " ")
   }
 
+  public static func wikiLink(title: String, fallback: String) -> String {
+    func target(_ text: String) -> String {
+      oneLine(text)
+        .replacingOccurrences(of: "[", with: "")
+        .replacingOccurrences(of: "]", with: "")
+        .replacingOccurrences(of: "|", with: "｜")
+        .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+    let name = [title, fallback].lazy.map(target).first { !$0.isEmpty } ?? "Untitled"
+    return "[[\(name)]]"
+  }
+
   public struct Run: Equatable, Sendable {
     public var text: String
     public var bold: Bool

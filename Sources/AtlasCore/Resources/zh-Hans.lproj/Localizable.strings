@@ -780,6 +780,22 @@
 "actionBrief.stickers" = "手绘贴纸";
 "actionBrief.draftTag" = "未定稿";
 
+"revisionDiff.title" = "画板变更";
+"revisionDiff.since" = "%@ 之后的变更";
+"revisionDiff.counts" = "卡片新增 %ld · 修改 %ld · 移除 %ld · 分组变更 %ld · 连线变更 %ld";
+"revisionDiff.noChanges" = "画板没有变更。";
+"revisionDiff.addedCards" = "新增卡片";
+"revisionDiff.modifiedCards" = "修改的卡片";
+"revisionDiff.removedCards" = "移除的卡片";
+"revisionDiff.addedRegions" = "新增分组";
+"revisionDiff.renamedRegions" = "重命名的分组";
+"revisionDiff.removedRegions" = "移除的分组";
+"revisionDiff.addedEdges" = "新增连线";
+"revisionDiff.removedEdges" = "移除的连线";
+"revisionDiff.noTags" = "无状态标签";
+"revisionDiff.movement" = "移动 X %+.1f · Y %+.1f";
+"revisionDiff.regrouped" = "所属分组变更";
+"revisionDiff.lines" = "正文行数 +%ld / −%ld";
 "revisionDiff.batchUnavailable" = "找不到已应用或已回滚的变更记录。";
 "revisionDiff.boardUnavailable" = "找不到这块画板。";
 "revisionDiff.untitledCard" = "未命名卡片";

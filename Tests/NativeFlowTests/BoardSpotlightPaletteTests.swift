@@ -32,6 +32,37 @@ import Testing
     }
   }
 
+  @Test func findsAndRunsQuickCopyCommandsInBothLanguages() throws {
+    let fixture = try BoardOfficeTests.Fixture()
+    defer { fixture.cleanUp() }
+    let registered = MapOverview(s: fixture.session, store: fixture.store).commandPaletteItems()
+    let commands = [
+      ("cmd.copy-board-outline", "Copy Board Outline (Markdown)", "复制画板大纲（Markdown）"),
+      ("cmd.copy-review-summary", "Copy Review Summary (Markdown)", "复制评审摘要（Markdown）"),
+      ("cmd.copy-meeting-brief", "Copy Meeting Action Brief", "复制会议行动纪要"),
+    ]
+    for (id, english, chinese) in commands {
+      for query in [english, chinese] {
+        #expect(CanvasCommandPalette.matchingItems(registered, query: query).contains { $0.id == id })
+      }
+    }
+    for language in ["en", "zh-Hans"] {
+      var invoked: [String] = []
+      let items = CanvasCommandPalette.quickCopyItems(language: language,
+        outline: { invoked.append("outline") }, review: { invoked.append("review") }, brief: { invoked.append("brief") })
+      for (id, english, chinese) in commands {
+        for query in [english, chinese] {
+          let matches = CanvasCommandPalette.matchingItems(items, query: query)
+          #expect(matches.map(\.id) == [id])
+          let item = try #require(matches.first)
+          #expect(item.title == (language == "en" ? english : chinese))
+          item.run()
+        }
+      }
+      #expect(invoked == ["outline", "outline", "review", "review", "brief", "brief"])
+    }
+  }
+
   @Test func presetsAndKeywordsMatchCurrentCardMetadata() {
     let entries = [
       card("cut", y: 360, tags: "砍项"),

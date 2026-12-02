@@ -5,7 +5,8 @@ import { Element, setup } from './editor-dom.mjs';
 import { handleSystemBack, words } from '../logic.js';
 import { dispatchPalette, handleBoardShortcut, paletteEntries, paletteResults, paletteWords, shortcutsCommand } from '../palette.js';
 import { handleShortcutsKey, renderShortcutsSheet, shortcutGroups } from '../shortcuts-sheet.js';
-import { bindCardNoteCopy } from '../export-menu.js';
+import { bindCardNoteCopy, cardWikiLinkButton, formatCardWikiLink } from '../export-menu.js';
+import { inlineJumps, resolveJump } from '../atlas-jump.js';
 
 test('the question mark opens help outside editors and leaves text entry and composition alone', () => {
   let opens = 0;
@@ -68,6 +69,8 @@ test('localized palette commands open four reference groups and Android Back clo
     assert.deepEqual(groups[0].rows.find(([action]) => action === copy.shortcutFitActual),
       [copy.shortcutFitActual, '0', copy.shortcutDoubleTap]);
     assert.ok(groups[2].rows.find(([action]) => action === copy.reviewHealth).includes('Shift+Mod+R'));
+    assert.deepEqual(groups[0].rows.find(([action]) => action === copy.toggleMinimap), [copy.toggleMinimap, 'M']);
+    assert.deepEqual(groups[2].rows.find(([action]) => action === query), [query, '?']);
     const entries = paletteEntries({ commands: [shortcutsCommand(copy)], titles: paletteWords[locale] });
     const [entry] = paletteResults(entries, [], query, copy);
     assert.equal(entry.title, query);
@@ -78,9 +81,9 @@ test('localized palette commands open four reference groups and Android Back clo
       sheet.open = true;
     } });
     assert.equal(sheet.descendants('shortcut-group').length, 4);
-    assert.equal(sheet.descendants('shortcut-row').length, 18);
+    assert.equal(sheet.descendants('shortcut-row').length, 20);
     const badges = sheet.descendants('shortcut-kbd').map(node => node.textContent);
-    for (const key of ['Shift+Mod+O', 'Mod+K', 'Esc', 'Mod+Enter', 'N', 'Mod+Shift+N', '[[', '▶', '←', '→']) {
+    for (const key of ['Shift+Mod+O', 'M', '?', 'Mod+K', 'Esc', 'Mod+Enter', 'N', 'Mod+Shift+N', '[[', '▶', '←', '→']) {
       assert.ok(badges.includes(key), key);
     }
     const back = new Event('atlas-system-back', { cancelable: true });
@@ -109,7 +112,7 @@ async function reader({ invoke, clipboard, fetch, copy = words.en }) {
   const { request } = await import('../transport.js?' + (invoke ? 'native' : 'http'));
   document.createElement = tag => {
     const node = new Element(tag);
-    if (tag === 'textarea') node.select = () => node.setSelectionRange(0, node.value.length);
+    if (tag === 'textarea' || tag === 'input') node.select = () => node.setSelectionRange(0, node.value.length);
     return node;
   };
   const button = new Element('button');
@@ -192,4 +195,74 @@ test('closing a reader while its note is loading cancels the pending clipboard w
   respond(new Response(markdown));
   await tick();
   assert.deepEqual(copied, []);
+});
+
+test('WikiLink titles form a single resolvable jump, including punctuation and blank titles', () => {
+  for (const [title, fallback, expected] of [
+    ['Field Notes', undefined, 'Field Notes'],
+    ['  Daily\n\t[[field]] [notes] | #3  ', undefined, 'Daily ［［field］］ ［notes］ ｜ ＃3'],
+    [' \n ', '  Field\nNotes ', 'Field Notes'],
+    ['', '   ', 'entry-1'],
+  ]) {
+    const card = { id: 'entry-1', title };
+    const link = formatCardWikiLink(card, fallback);
+    assert.equal(link, '[[' + expected + ']]');
+    const jumps = [...inlineJumps(link)];
+    assert.deepEqual(jumps, [{ target: expected, label: expected }]);
+    if (title.trim() || !fallback?.trim()) {
+      assert.equal(resolveJump({ regions: [], cards: [card] }, jumps[0].target), card);
+    }
+  }
+});
+
+test('reader WikiLink and Obsidian note buttons copy independently in both languages', async () => {
+  for (const copy of [words.en, words.zh]) {
+    const copied = [];
+    const ui = await reader({ copy, clipboard: { writeText: text => copied.push(text) }, fetch: () => new Response(markdown) });
+    const card = { id, title: 'Field Notes' };
+    const feedback = new Element('div');
+    const link = cardWikiLinkButton(card, { regions: [], cards: [card] }, feedback, copy);
+    link.isConnected = true;
+    ui.dialog.append(link, feedback);
+    assert.equal(link.className, 'button card-wikilink-copy');
+    assert.equal(link.textContent, copy.copyWikiLink);
+    link.fire('click');
+    await tick();
+    assert.equal(feedback.textContent, copy.copiedWikiLink);
+    await ui.click();
+    assert.equal(ui.feedback.textContent, copy.copiedObsidian);
+    assert.deepEqual(copied, ['[[Field Notes]]', markdown]);
+  }
+});
+
+test('unavailable or denied clipboard selects the WikiLink and keeps it available for manual copying', async () => {
+  for (const clipboard of [undefined, { writeText: async () => { throw Error('Denied'); } }]) {
+    const ui = await reader({ clipboard });
+    const card = { id: 'entry-2', title: 'Field Notes' };
+    const board = { regions: [{ id: 'region', title: card.title }], cards: [card] };
+    const feedback = new Element('div');
+    const link = cardWikiLinkButton(card, board, feedback, words.en);
+    link.isConnected = true;
+    ui.dialog.append(link, feedback);
+    let allowed = true;
+    document.execCommand = command => {
+      assert.equal(command, 'copy');
+      const input = document.activeElement;
+      assert.equal(input, feedback.children[1]);
+      assert.equal(input.value.slice(input.selectionStart, input.selectionEnd), '[[entry-2]]');
+      return allowed;
+    };
+    link.fire('click');
+    await tick();
+    assert.equal(feedback.textContent, words.en.copiedWikiLink);
+    assert.equal(feedback.children.length, 1);
+    assert.equal(document.activeElement, link);
+    allowed = false;
+    link.fire('click');
+    await tick();
+    assert.equal(feedback.textContent, words.en.copyLinkManually);
+    assert.equal(feedback.children[1], document.activeElement);
+    assert.equal(ui.feedback.textContent, '');
+    assert.equal(link.disabled, false);
+  }
 });

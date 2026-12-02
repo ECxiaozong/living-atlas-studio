@@ -1,13 +1,38 @@
 //! Workspace-local lexical search over the current schema-v1 board content.
 use crate::{
     Error, Result,
+    board_markdown::single_line,
     json::Json,
     store::{self, Store},
 };
-use std::ops::Range;
+use std::{fmt::Write, ops::Range};
 
 pub const DEFAULT_LIMIT: usize = 50;
 pub const MAX_LIMIT: usize = 500;
+
+pub fn format_search_results_markdown(query: &str, results: &[Json]) -> String {
+    let mut out = format!("# Search: {}\n\n", single_line(query));
+    if results.is_empty() {
+        out.push_str("No matches.\n");
+        return out;
+    }
+    let count = results.len();
+    let noun = if count == 1 { "match" } else { "matches" };
+    writeln!(out, "{count} {noun}\n").unwrap();
+    for result in results {
+        let title = single_line(result["title"].text());
+        let canvas = single_line(result["canvas_title"].text());
+        let snippet = single_line(result["snippet"].text());
+        let title = if title.is_empty() { "Untitled" } else { &title };
+        let canvas = if canvas.is_empty() {
+            "Untitled"
+        } else {
+            &canvas
+        };
+        writeln!(out, "- {title} · {canvas} — {snippet}").unwrap();
+    }
+    out
+}
 
 pub fn parse_limit(value: Option<&str>) -> Result<usize> {
     value
@@ -315,4 +340,28 @@ fn snippet(text: &str, mut ranges: Vec<Range<usize>>) -> (String, Vec<Json>) {
         snippet.push('…');
     }
     (snippet, highlights)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markdown_preserves_result_order_and_flattens_multiline_fields() {
+        let hits = Json::parse(
+            r#"[
+            {"title":"Field\nnotes", "canvas_title":"Board\tA", "snippet":" One\r\n\n  两 "},
+            {"title":"Second", "canvas_title":"Board B", "snippet":"Three"}
+        ]"#,
+        )
+        .unwrap();
+        assert_eq!(
+            format_search_results_markdown(" Field\nnotes ", hits.array()),
+            "# Search: Field notes\n\n2 matches\n\n- Field notes · Board A — One 两\n- Second · Board B — Three\n"
+        );
+        assert_eq!(
+            format_search_results_markdown("absent", &[]),
+            "# Search: absent\n\nNo matches.\n"
+        );
+    }
 }

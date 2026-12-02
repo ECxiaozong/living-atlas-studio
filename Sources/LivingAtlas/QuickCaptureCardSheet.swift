@@ -33,7 +33,7 @@ struct QuickCaptureCardSheet: View {
         TextField(AtlasL10n.Board.标题, text: $title, prompt: Text(""))
           .textFieldStyle(.plain)
           .padding(8)
-          .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 6))
+          .modifier(AtlasInputWell(focused: titleFocused, border: (AtlasPalette.line.opacity(0.55), 0.8)))
           .focused($titleFocused)
           .accessibilityIdentifier("board.capture.title")
       }
@@ -42,15 +42,14 @@ struct QuickCaptureCardSheet: View {
         BoardTextEditor(text: $bodyText, placeholder: AtlasL10n.Board.正文, focus: false)
           .padding(5)
           .frame(height: 144)
-          .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 6))
+          .modifier(AtlasInputWell(border: (AtlasPalette.line.opacity(0.55), 0.8)))
           .accessibilityLabel(AtlasL10n.Board.正文)
           .accessibilityIdentifier("board.capture.body")
       }
-      Picker(AtlasL10n.CardLinks.status, selection: $status) {
-        Text(AtlasL10n.CardLinks.noStatus).tag(nil as BoardTag?)
-        ForEach(AtlasStore.quickCaptureStatuses, id: \.self) { tag in Text(tag.displayName).tag(Optional(tag)) }
+      HStack(spacing: 6) {
+        Text(AtlasL10n.CardLinks.status).font(.subheadline).foregroundStyle(AtlasPalette.umber)
+        ForEach(AtlasStore.quickCaptureStatuses, id: \.self) { tag in statusPill(tag) }
       }
-      .pickerStyle(.segmented)
       Picker(AtlasL10n.CardLinks.destination, selection: $regionID) {
         Text(AtlasL10n.CardLinks.viewport).tag(nil as String?)
         ForEach(regions) { region in Text(region.title).tag(Optional(region.id)) }
@@ -77,6 +76,26 @@ struct QuickCaptureCardSheet: View {
     .onExitCommand(perform: close)
     .defaultFocus($titleFocused, true)
     .onAppear { titleFocused = true }
+  }
+
+  private func statusPill(_ tag: BoardTag) -> some View {
+    let selected = status == tag
+    let tint = tag.color.ink
+    return Button { status = selected ? nil : tag } label: {
+      HStack(spacing: 5) {
+        Image(systemName: selected ? "checkmark" : "circle.fill")
+          .font(.system(size: selected ? 9 : 5, weight: .semibold))
+          .frame(width: 10).foregroundStyle(tint)
+        Text(tag.displayName).font(.caption.weight(.medium)).foregroundStyle(AtlasPalette.ink)
+      }
+      .padding(.horizontal, 8).padding(.vertical, 5)
+      .background(selected ? tint.opacity(0.16) : AtlasPalette.paperInset, in: Capsule())
+      .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(tag.displayName)
+    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
   private func submit() {

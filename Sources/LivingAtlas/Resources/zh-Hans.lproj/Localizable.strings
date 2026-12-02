@@ -1756,6 +1756,8 @@
 "tour.saveFailed" = "路线没保存成功。";
 "tour.position" = "第 %ld / %ld 站 · %@";
 
+"revisionDiff.copyMarkdown" = "复制变更为 Markdown";
+"revisionDiff.copied" = "已复制变更";
 "revisionDiff.history" = "画板变更";
 "revisionDiff.noHistory" = "暂无画板变更";
 "revisionDiff.noChanges" = "此记录没有可比较的画板变更。";
@@ -1945,6 +1947,11 @@
 "boardJump.region" = "区域";
 
 "share.copyObsidianNote" = "复制为 Obsidian 笔记";
+"share.copyWikiLink" = "复制 [[链接]]";
+"share.copiedWikiLink" = "已复制卡片链接";
+"share.copyBoardOutline" = "复制画板大纲（Markdown）";
+"share.copyReviewSummary" = "复制评审摘要（Markdown）";
+"share.copyMeetingBrief" = "复制会议行动纪要";
 "share.copiedObsidianNote" = "已复制 Obsidian 笔记";
 "share.vault" = "导出为 Obsidian 知识库…";
 "share.vaultDetail" = "带双向链接的 Markdown 笔记";

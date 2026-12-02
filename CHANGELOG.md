@@ -2,6 +2,14 @@
 
 ## 未发布 / Unreleased
 
+### Wave 15–16 · macOS
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 历史差异 / History diff | 历史差异检查器可复制 Markdown 变更摘要。命令行支持 `atlas board diff --format markdown`，搭配 `--batch` 或 `--since` 选择范围。 | Copy a Markdown change summary from the History/Diff Inspector or run `atlas board diff --format markdown` with `--batch` or `--since`. |
+| 快速新建卡片 / Quick Capture | 标题和正文改用暖纸色 `AtlasInputWell` 输入框，可点选待定、已定稿、风险或砍项状态标签。 | Quick Capture uses warm-parchment `AtlasInputWell` fields for the title and body, with optional Pending, Finalized, Risk, and Cut status pills. |
+| 复制 / Copy | 右键单卡可「复制 [[链接]]」。按 `⌘K` 可复制当前画板的大纲、评审摘要或会议行动纪要。 | Choose **Copy [[Link]]** from a card’s context menu. Press `⌘K` to copy the current board outline, review summary, or meeting action brief as Markdown. |
+
 ### Wave 12–14 · macOS
 
 | 功能 / Feature | 简体中文 | English |

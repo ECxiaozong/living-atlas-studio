@@ -1,6 +1,9 @@
-use crate::{Error, Result, json::Json, sha256, sqlite::Connection, widget};
+use crate::{
+    Error, Result, board_markdown::single_line, json::Json, sha256, sqlite::Connection, widget,
+};
 use std::{
     collections::{HashMap, HashSet},
+    fmt::Write,
     fs,
     path::{Component, Path, PathBuf},
 };
@@ -682,6 +685,84 @@ pub(crate) fn resolved(mark: &Json) -> bool {
     mark["resolved"].as_bool() == Some(true)
 }
 
+pub fn format_workspace_info_markdown(info: &Json) -> String {
+    let title = single_line(info["workspace"]["title"].text());
+    let title = if title.is_empty() {
+        "Workspace"
+    } else {
+        &title
+    };
+    let mut out = format!(
+        "# {title}\n\nCanvases: {} · Cards: {} · Regions: {} · Open reviews: {} · Sketch annotations: {}\n\n## Canvases\n",
+        info["boards"].i64().unwrap_or(0),
+        info["cards"].i64().unwrap_or(0),
+        info["regions"].i64().unwrap_or(0),
+        info["unresolved_marks"].i64().unwrap_or(0),
+        info["sketch_annotations"].i64().unwrap_or(0),
+    );
+    let canvases = info["canvases"].array();
+    if !canvases.is_empty() {
+        out.push('\n');
+    }
+    for canvas in canvases {
+        let title = single_line(canvas["title"].text());
+        let label = if title.is_empty() {
+            single_line(canvas["id"].text())
+        } else {
+            title
+        };
+        writeln!(
+            out,
+            "- {label} · Cards: {} · Regions: {}",
+            canvas["card_count"].i64().unwrap_or(0),
+            canvas["region_count"].i64().unwrap_or(0),
+        )
+        .unwrap();
+    }
+    out
+}
+
+pub fn format_review_marks_markdown(report: &Json) -> String {
+    let marks = report["marks"].array();
+    let open = marks.iter().filter(|mark| !resolved(mark)).count();
+    let mut out = format!("# Review Marks\n\n{open} open / {} total\n", marks.len());
+    if !marks.is_empty() {
+        out.push('\n');
+    }
+    for mark in marks {
+        let is_resolved = resolved(mark);
+        let checked = if is_resolved { "x" } else { " " };
+        let description = ["note", "target_title", "kind"]
+            .into_iter()
+            .map(|key| single_line(mark[key].text()))
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        write!(out, "- [{checked}] {description}").unwrap();
+        let resolution = single_line(mark["resolution"].text());
+        if is_resolved && !resolution.is_empty() {
+            write!(out, " — {resolution}").unwrap();
+        }
+        out.push('\n');
+    }
+    let sketches = report["sketch_annotations"].array();
+    if !sketches.is_empty() {
+        out.push_str("\n## Sketch annotations\n\n");
+        for sketch in sketches {
+            let target = ["target_card_title", "region_title"]
+                .into_iter()
+                .map(|key| single_line(sketch[key].text()))
+                .find(|s| !s.is_empty());
+            write!(out, "- {}", single_line(sketch["text"].text())).unwrap();
+            if let Some(target) = target {
+                write!(out, " · {target}").unwrap();
+            }
+            out.push('\n');
+        }
+    }
+    out
+}
+
 pub(crate) fn review_target(db: &Connection, id: &str) -> Result<Option<Json>> {
     let row = raw_cards(db, "id", id)?.into_iter().next();
     let (view, title, region, excerpt, board) = if let Some(card) = row {
@@ -980,8 +1061,53 @@ fn safe_asset_mime(raw: &str) -> &str {
 }
 
 #[cfg(test)]
-mod creation_tests {
+mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_markdown_keeps_titles_on_one_line_and_handles_an_empty_workspace() {
+        let info = Json::parse(
+            r#"{
+            "workspace":{"title":"Field\r\n notes"}, "boards":2, "cards":3, "regions":1,
+            "unresolved_marks":4, "sketch_annotations":5, "canvases":[
+                {"title":"Z\n first", "card_count":1, "region_count":1},
+                {"title":"  ", "id":"alpha", "card_count":2, "region_count":0}]
+        }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            format_workspace_info_markdown(&info),
+            "# Field notes\n\nCanvases: 2 · Cards: 3 · Regions: 1 · Open reviews: 4 · Sketch annotations: 5\n\n## Canvases\n\n- Z first · Cards: 1 · Regions: 1\n- alpha · Cards: 2 · Regions: 0\n"
+        );
+        assert_eq!(
+            format_workspace_info_markdown(&Json::object([])),
+            "# Workspace\n\nCanvases: 0 · Cards: 0 · Regions: 0 · Open reviews: 0 · Sketch annotations: 0\n\n## Canvases\n"
+        );
+    }
+
+    #[test]
+    fn markdown_counts_marks_and_includes_resolutions_and_sketch_targets() {
+        let marks = Json::parse(r#"{
+            "marks": [
+                {"note":"Check\n timing", "target_title":"First\tcard", "kind":"todo", "resolved":false, "resolution":"obsolete"},
+                {"note":"Proof", "target_title":"Draft", "kind":"risk", "resolved":true, "resolution":"All\r\nclear"}
+            ],
+            "sketch_annotations": [
+                {"text":"Read\nagain", "target_card_title":"Draft", "region_title":"Group"},
+                {"text":"Discuss", "region_title":"Next\nsteps"},
+                {"text":"Loose note"}
+            ]
+        }"#).unwrap();
+        assert_eq!(
+            format_review_marks_markdown(&marks),
+            "# Review Marks\n\n1 open / 2 total\n\n- [ ] Check timing · First card · todo\n- [x] Proof · Draft · risk — All clear\n\n## Sketch annotations\n\n- Read again · Draft\n- Discuss · Next steps\n- Loose note\n"
+        );
+        let empty = Json::parse(r#"{"marks":[], "sketch_annotations":[]}"#).unwrap();
+        assert_eq!(
+            format_review_marks_markdown(&empty),
+            "# Review Marks\n\n0 open / 0 total\n"
+        );
+    }
 
     #[test]
     fn a_new_schema_one_workspace_reopens_and_accepts_a_template() {

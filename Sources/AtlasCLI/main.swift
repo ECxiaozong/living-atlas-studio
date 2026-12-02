@@ -43,8 +43,8 @@ do {
         "canvas create --title TITLE [--focus]",
         "board create --title TITLE (--template ID | --markdown FILE|- | --json FILE|-) [--canvas ID | --new-canvas | --into-current] [--apply] [--focus]",
         "board sync --board BOARD_ID (--markdown FILE|- | --json FILE|-) [--relayout auto|all|keep] [--prune-protected] [--apply] [--focus]",
-        "board diff --batch BATCH_ID",
-        "board diff --since BATCH_ID [--board BOARD_ID]",
+        "board diff --batch BATCH_ID [--format json|markdown]",
+        "board diff --since BATCH_ID [--board BOARD_ID] [--format json|markdown]",
         "board layout --board BOARD_ID [--mode auto|all]",
         "board move --board BOARD_ID --key REGION_KEY_OR_ID --x X --y Y",
         "board delete-region --board BOARD_ID --key REGION_KEY_OR_ID [--workspace ID] [--canvas ID] [--force]",
@@ -194,11 +194,11 @@ do {
     let value = args.removeFirst()
     if acceptsWorkspacePath, value.hasPrefix("--") || (value.isEmpty && flag != "--query") { throw AgentFault.invalid }
     switch flag {
-    case "--format" where method == AgentBoardOutline.method || method == "board.doctor":
+    case "--format" where [AgentBoardOutline.method, AgentBoardDiff.method, "board.doctor"].contains(method):
       guard params["format"] == nil else { throw AgentFault.invalid }
       params["format"] = .string(value)
     case "--batch", "--since":
-      guard method == "board.diff", !value.isEmpty, !value.hasPrefix("--"),
+      guard method == AgentBoardDiff.method, !value.isEmpty, !value.hasPrefix("--"),
         params[String(flag.dropFirst(2))] == nil else { throw AgentFault.invalid }
       params[String(flag.dropFirst(2))] = .string(value)
     case "--plugin" where method == AgentWidgetOpen.method, "--presentation" where method == AgentWidgetOpen.method,
@@ -263,6 +263,7 @@ do {
   let reportFormat: AgentBoardReportFormat?
   switch method {
   case AgentBoardOutline.method: reportFormat = try AgentBoardOutline(params: params).format
+  case AgentBoardDiff.method: reportFormat = try AgentBoardDiff(params: params).format
   case "board.doctor": reportFormat = try AgentBoardReportFormat(parameter: params["format"])
   default: reportFormat = nil
   }

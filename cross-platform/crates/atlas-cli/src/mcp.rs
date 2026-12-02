@@ -7,9 +7,9 @@ use atlas_core::{
     export_obsidian::export_single_card_obsidian,
     json::Json,
     plugins::Plugins,
-    search::DEFAULT_LIMIT,
+    search::{DEFAULT_LIMIT, format_search_results_markdown},
     sqlite::Connection,
-    store::Store,
+    store::{Store, format_review_marks_markdown, format_workspace_info_markdown},
     templates::list_board_templates,
 };
 use std::{
@@ -76,6 +76,9 @@ const TOOLS: &str = r#"[
     {"name":"rollback_batch","description":"Revert an applied board batch if its affected fields and dependencies still permit rollback.","inputSchema":{"type":"object","properties":{
         "batch_id":{"type":"string","minLength":1}
     },"required":["batch_id"]}},
+    {"name":"export_markdown","description":"Read workspace Markdown across all canvases. Set action_items_only to return the meeting action brief.","inputSchema":{"type":"object","properties":{
+        "action_items_only":{"type":"boolean","default":false}
+    }}},
     {"name":"export_board","description":"Export one canvas as Markdown, an action brief, or offline HTML. Content is returned inline unless an output filename is supplied.","inputSchema":{"type":"object","properties":{
         "canvas_id":{"type":"string","minLength":1},"format":{"type":"string","enum":["markdown","action-brief","html"]},
         "output":{"type":"string","minLength":1,"description":"Optional local .md or .html filename."}
@@ -162,6 +165,19 @@ fn read_message(input: &mut impl BufRead) -> Result<Option<(bool, Vec<u8>)>> {
     Ok(Some((true, body)))
 }
 
+fn supports_markdown_format(name: &str) -> bool {
+    matches!(
+        name,
+        "get_workspace_info"
+            | "board_doctor"
+            | "diagnose_board_health"
+            | "board_outline"
+            | "board_diff"
+            | "search_workspace"
+            | "list_review_marks"
+    )
+}
+
 fn catalog() -> Result<Json> {
     let mut tools = Json::parse(TOOLS)?.array().to_vec();
     let mut aliases = Vec::new();
@@ -171,6 +187,7 @@ fn catalog() -> Result<Json> {
             "get_workspace_info"
                 | "board_outline"
                 | "export_card_obsidian"
+                | "export_markdown"
                 | "list_board_templates"
                 | "list_review_marks"
                 | "diagnose_board_health"
@@ -182,10 +199,7 @@ fn catalog() -> Result<Json> {
         let mut schema = tool["inputSchema"].clone();
         schema.set("additionalProperties", false)?;
         let mut props = schema["properties"].clone();
-        if matches!(
-            tool["name"].text(),
-            "board_doctor" | "diagnose_board_health" | "board_outline" | "board_diff"
-        ) {
+        if supports_markdown_format(tool["name"].text()) {
             props.set(
                 "format",
                 Json::parse(r#"{"type":"string","enum":["json","markdown"],"default":"json"}"#)?,
@@ -400,7 +414,14 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
     }
     let apply = args["apply"].as_bool().unwrap_or(true);
     match name {
-        "get_workspace_info" => store.info(),
+        "get_workspace_info" => {
+            let info = store.info()?;
+            if args["format"].text() == "markdown" {
+                Ok(format_workspace_info_markdown(&info).into())
+            } else {
+                Ok(info)
+            }
+        }
         "board_outline" => {
             let query = args["query"].as_str();
             let only_open_reviews = args["only_open_reviews"].as_bool().unwrap_or(false);
@@ -432,12 +453,18 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
         "export_card_obsidian" => {
             export_single_card_obsidian(store, args["card_id"].text()).map(Json::from)
         }
-        "search_workspace" => store.search_workspace(
-            args["query"].text(),
-            args["limit"]
+        "search_workspace" => {
+            let query = args["query"].text();
+            let limit = args["limit"]
                 .i64()
-                .map_or(DEFAULT_LIMIT, |limit| limit as usize),
-        ),
+                .map_or(DEFAULT_LIMIT, |limit| limit as usize);
+            let results = store.search_workspace(query, limit)?;
+            if args["format"].text() == "markdown" {
+                Ok(format_search_results_markdown(query, results.array()).into())
+            } else {
+                Ok(results)
+            }
+        }
         "list_card_links" => store.list_card_links(args["card_id"].text()),
         "connect_cards" => store.connect_cards(
             args["from_id"].text(),
@@ -473,11 +500,18 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
                 Ok(report.summary)
             }
         }
-        "list_review_marks" => store.board_marks(
-            args["canvas_id"].as_str(),
-            args["board_id"].as_str(),
-            args["unresolved"].as_bool().unwrap_or(false),
-        ),
+        "list_review_marks" => {
+            let marks = store.board_marks(
+                args["canvas_id"].as_str(),
+                args["board_id"].as_str(),
+                args["unresolved"].as_bool().unwrap_or(false),
+            )?;
+            if args["format"].text() == "markdown" {
+                Ok(format_review_marks_markdown(&marks).into())
+            } else {
+                Ok(marks)
+            }
+        }
         "add_review_mark" => store.add_mark(
             args["target_id"].text(),
             args["kind"].text(),
@@ -496,18 +530,18 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
             }
         }
         "rollback_batch" => store.rollback_batch(args["batch_id"].text()),
+        "export_markdown" => store
+            .export_markdown(args["action_items_only"].as_bool().unwrap_or(false))
+            .map(Json::from),
         "export_board" => export(store, args),
         _ => unreachable!("validated MCP tool name"),
     }
 }
 
 fn tool_reply(store: &Store, name: &str, args: &Json, result: Result<Json>) -> Json {
-    if matches!(
-        name,
-        "board_doctor" | "diagnose_board_health" | "board_outline" | "board_diff"
-    ) && args["format"].text() == "markdown"
-        && let Ok(Json::String(markdown)) = result
-    {
+    let markdown_output = name == "export_markdown"
+        || (supports_markdown_format(name) && args["format"].text() == "markdown");
+    if markdown_output && let Ok(Json::String(markdown)) = result {
         return text_reply(markdown, false);
     }
     let is_error = result.is_err();

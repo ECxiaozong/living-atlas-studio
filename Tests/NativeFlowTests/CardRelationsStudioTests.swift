@@ -82,6 +82,20 @@ struct CardRelationsStudioTests {
     #expect(checks.0 == 1 && checks.1 == "ok" && checks.2)
   }
 
+  @Test func quickCapturePersistsOptionalStatusPills() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = try AtlasStore(directory: root)
+    let pills = AtlasStore.quickCaptureStatuses
+    #expect(pills == [.init("待定", .ochre), .init("已定稿", .sage), .init("风险", .terracotta), .init("砍项", .plum)])
+    let statuses: [BoardTag?] = pills + [.init("核心", .slate), nil]
+    for status in statuses {
+      let note = try store.quickCaptureCard(title: "Sample", body: "", status: status, at: .zero)
+      let stored = try #require(try store.atlasMap().entries.first { $0.id == note.id })
+      #expect(stored.board?.tags == (status.map { [$0] } ?? []))
+    }
+  }
+
   @Test func quickCaptureWritesBothDestinationsWithBoardUndo() async throws {
     let f = try BoardOfficeTests.Fixture()
     defer { f.cleanUp() }

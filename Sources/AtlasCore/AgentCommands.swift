@@ -36,7 +36,7 @@ extension AtlasAgentService {
       "board.templates": [],
       "board.link.list": ["card"], "board.link.add": ["from", "to", "relation", "note", "apply"],
       "board.link.remove": ["id", "apply"],
-      "board.diff": ["batch", "since", "board"],
+      AgentBoardDiff.method: ["batch", "since", "board", "format"],
       "board.doctor": ["board", "format"],
       "board.create": ["title", "template", "markdown", "structure", "images", "apply", "focus", "canvas", "new-canvas", "into-current"],
       "board.layout": ["board", "mode"], "board.move": ["board", "key", "x", "y"],
@@ -92,7 +92,7 @@ extension AtlasAgentService {
       }
     }
     if ["read", "search"].contains(req.method) { return try page(req, store, grant) }
-    if req.method == "board.diff" {
+    if req.method == AgentBoardDiff.method {
       return try boardRevision(req, store, grant)
     }
     if req.method == "board.doctor" {
@@ -608,16 +608,17 @@ extension AtlasAgentService {
   private func boardRevision(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant) throws -> AgentValue {
     // Historical reports can contain removed cards and former relation endpoints.
     guard grant.history, grant.objects == nil else { throw AgentFault.denied }
-    let batch = req.params["batch"]?.text, since = req.params["since"]?.text, board = req.params["board"]?.text
-    guard req.params.values.allSatisfy({ $0.text?.isEmpty == false }),
-      (batch != nil) != (since != nil), board == nil || since != nil else { throw AgentFault.invalid }
-    guard let checkpoint = batch ?? since else { throw AgentFault.invalid }
+    let request = try AgentBoardDiff(params: req.params)
     do {
       let diff = try store.database.read { db in
-        let canvas = try since != nil && board == nil ? AtlasStore.activeCanvasID(db) : nil
-        return try AtlasStore.revisionDiff(db, batchID: checkpoint, range: since != nil, canvasID: canvas, boardID: board)
+        let canvas = try request.isRange && request.board == nil ? AtlasStore.activeCanvasID(db) : nil
+        return try AtlasStore.revisionDiff(db, batchID: request.checkpoint, range: request.isRange,
+                                           canvasID: canvas, boardID: request.board)
       }
-      return try .encoded(diff)
+      switch request.format {
+      case .json: return try .encoded(diff)
+      case .markdown: return .string(BoardDiffMarkdown.render(diff))
+      }
     } catch let error as AtlasStoreError {
       throw AgentFault("DIFF_UNAVAILABLE", error.localizedDescription)
     }

@@ -1,3 +1,4 @@
+import AppKit
 import AtlasCore
 import SwiftUI
 
@@ -14,8 +15,12 @@ struct BoardRevisionHistory: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text(AtlasL10n.RevisionDiff.history).font(AtlasTypeface.reading.font(16).weight(.medium))
-        .foregroundStyle(AtlasPalette.ink)
+      HStack(spacing: 8) {
+        Text(AtlasL10n.RevisionDiff.history).font(AtlasTypeface.reading.font(16).weight(.medium))
+          .foregroundStyle(AtlasPalette.ink)
+        Spacer()
+        CopyDiffButton(diff: result).id(result?.batch.id)
+      }
       if listFailed {
         Text(AtlasL10n.RevisionDiff.loadFailed).foregroundStyle(AtlasPalette.terracotta)
       } else if batches.isEmpty {
@@ -52,7 +57,7 @@ struct BoardRevisionHistory: View {
             if let date = ISO8601DateFormatter().date(from: batch.appliedAt)
               ?? ISO8601DateFormatter.withRevisionFraction.date(from: batch.appliedAt) {
               Text(date, format: .dateTime.month(.abbreviated).day().hour().minute())
-                .foregroundStyle(AtlasPalette.umber)
+                .monospacedDigit().foregroundStyle(AtlasPalette.umber)
             }
           }.font(.callout)
         }
@@ -95,6 +100,47 @@ struct BoardRevisionHistory: View {
       listFailed = false
     } catch {
       listFailed = true
+    }
+  }
+}
+
+private struct CopyDiffButton: View {
+  let diff: BoardRevisionDiff?
+  @ViewState private var copied = false
+  @ViewState private var copyReset: Task<Void, Never>?
+
+  var body: some View {
+    let label = copied ? AtlasL10n.RevisionDiff.copied : AtlasL10n.RevisionDiff.copyMarkdown
+    Button(action: copy) {
+      Image(systemName: copied ? "checkmark" : "doc.on.clipboard")
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(copied ? AtlasPalette.sage : AtlasPalette.umber)
+        .frame(width: 30, height: 30)
+        .background(AtlasPalette.paper, in: Circle())
+        .overlay { Circle().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .disabled(diff == nil)
+    .opacity(diff == nil ? 0.45 : 1)
+    .help(label)
+    .accessibilityLabel(label)
+    .onDisappear {
+      copyReset?.cancel()
+      copied = false
+    }
+  }
+
+  private func copy() {
+    guard let diff else { return }
+    let pasteboard = NSPasteboard.general
+    pasteboard.clearContents()
+    guard pasteboard.setString(BoardDiffMarkdown.render(diff), forType: .string) else { return }
+    copyReset?.cancel()
+    copied = true
+    copyReset = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(1600))
+      if !Task.isCancelled { copied = false }
     }
   }
 }

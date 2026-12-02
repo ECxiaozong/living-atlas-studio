@@ -7,8 +7,8 @@ use atlas_core::{
     board_outline::{board_outline_filtered, format_board_outline_markdown, read_board_outline},
     export_single_card_obsidian,
     plugins::{self, Plugins},
-    search::parse_limit,
-    store::Store,
+    search::{format_search_results_markdown, parse_limit},
+    store::{Store, format_review_marks_markdown, format_workspace_info_markdown},
     templates::list_board_templates,
 };
 use atlas_server::{App, Server};
@@ -19,10 +19,10 @@ use std::{
     path::PathBuf,
 };
 
-const HELP: &str = "atlas-rs info --workspace DIR
+const HELP: &str = "atlas-rs info --workspace DIR [--format json|markdown]
 atlas-rs outline --workspace DIR [--board ID] [--query FILTER] [--only-open-reviews] [--format json|markdown]
-atlas-rs search --workspace DIR --query QUERY [--limit N]
-atlas-rs marks --workspace DIR [--unresolved] [--canvas ID]
+atlas-rs search --workspace DIR --query QUERY [--limit N] [--format json|markdown]
+atlas-rs marks --workspace DIR [--unresolved] [--canvas ID] [--format json|markdown]
 atlas-rs sticker add --workspace DIR --text TEXT --x X --y Y [--canvas ID]
 atlas-rs board templates
 atlas-rs board create --workspace DIR --title TITLE (--markdown FILE|- | --template ID [--lang zh|en]) [--apply]
@@ -91,16 +91,17 @@ fn run() -> Result<()> {
         command
     };
     let (values, flags): (&[&str], &[&str]) = match command.as_str() {
-        "info" | "mcp" | "board templates" | "widget doctor" => (&[], &[]),
+        "info" => (&["--format"], &[]),
+        "mcp" | "board templates" | "widget doctor" => (&[], &[]),
         "outline" => (
             &["--board", "--query", "--format"],
             &["--only-open-reviews"],
         ),
-        "search" => (&["--query", "--limit"], &[]),
+        "search" => (&["--query", "--limit", "--format"], &[]),
         "board link list" => (&["--card"], &[]),
         "board link add" => (&["--from", "--to", "--kind", "--explanation"], &[]),
         "board link remove" => (&["--link"], &[]),
-        "marks" => (&["--canvas"], &["--unresolved"]),
+        "marks" => (&["--canvas", "--format"], &["--unresolved"]),
         "sticker add" => (&["--canvas", "--text", "--x", "--y"], &[]),
         "export" => (&["--output", "--format"], &["--action-items-only"]),
         "export-markdown" => (&["--output"], &["--action-items-only"]),
@@ -161,6 +162,11 @@ fn run() -> Result<()> {
     };
     let required_text =
         |key| text(key)?.ok_or_else(|| Error::Invalid(format!("{key} is required")));
+    let markdown_requested = || match text("--format")?.unwrap_or("json") {
+        "json" => Ok(false),
+        "markdown" => Ok(true),
+        _ => Err(Error::Invalid("--format must be json or markdown".into())),
+    };
     if command == "board templates" {
         println!("{}", list_board_templates().encode());
         return Ok(());
@@ -202,12 +208,16 @@ fn run() -> Result<()> {
                 _ => return Err(Error::Invalid("--format must be json or markdown".into())),
             }
         }
-        "search" => println!(
-            "{}",
-            store
-                .search_workspace(required_text("--query")?, parse_limit(text("--limit")?)?,)?
-                .encode()
-        ),
+        "search" => {
+            let markdown = markdown_requested()?;
+            let query = required_text("--query")?;
+            let results = store.search_workspace(query, parse_limit(text("--limit")?)?)?;
+            if markdown {
+                print!("{}", format_search_results_markdown(query, results.array()));
+            } else {
+                println!("{}", results.encode());
+            }
+        }
         "board link list" => println!(
             "{}",
             store.list_card_links(required_text("--card")?)?.encode()
@@ -229,13 +239,24 @@ fn run() -> Result<()> {
                 .disconnect_card_link(required_text("--link")?)?
                 .encode()
         ),
-        "info" => println!("{}", store.info()?.encode()),
-        "marks" => println!(
-            "{}",
-            store
-                .marks(text("--canvas")?, switches.contains("--unresolved"))?
-                .encode()
-        ),
+        "info" => {
+            let markdown = markdown_requested()?;
+            let info = store.info()?;
+            if markdown {
+                print!("{}", format_workspace_info_markdown(&info));
+            } else {
+                println!("{}", info.encode());
+            }
+        }
+        "marks" => {
+            let markdown = markdown_requested()?;
+            let marks = store.marks(text("--canvas")?, switches.contains("--unresolved"))?;
+            if markdown {
+                print!("{}", format_review_marks_markdown(&marks));
+            } else {
+                println!("{}", marks.encode());
+            }
+        }
         "sticker add" => {
             let coordinate = |key| {
                 required_text(key)?

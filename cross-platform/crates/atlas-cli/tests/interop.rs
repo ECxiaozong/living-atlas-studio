@@ -1558,6 +1558,7 @@ fn mcp_stdio_round_trip_in_both_framings() {
             "board_diff",
             "diff_board_changes",
             "rollback_batch",
+            "export_markdown",
             "export_board",
         ];
         assert_eq!(list["result"]["tools"].array().len(), expected.len());
@@ -1569,6 +1570,12 @@ fn mcp_stdio_round_trip_in_both_framings() {
                 .unwrap();
             assert_eq!(tool["inputSchema"]["type"].text(), "object");
             assert!(tool["inputSchema"]["properties"].fields().is_some());
+            if name == "export_markdown" {
+                let filter = &tool["inputSchema"]["properties"]["action_items_only"];
+                assert_eq!(filter["type"].text(), "boolean");
+                assert_eq!(filter["default"].as_bool(), Some(false));
+                assert_eq!(tool["annotations"]["readOnlyHint"].as_bool(), Some(true));
+            }
             if name == "board_outline" {
                 let filter = &tool["inputSchema"]["properties"]["only_open_reviews"];
                 assert_eq!(filter["type"].text(), "boolean");
@@ -1576,7 +1583,12 @@ fn mcp_stdio_round_trip_in_both_framings() {
             }
             if matches!(
                 name,
-                "board_doctor" | "board_outline" | "board_diff" | "diff_board_changes"
+                "board_doctor"
+                    | "board_outline"
+                    | "board_diff"
+                    | "diff_board_changes"
+                    | "search_workspace"
+                    | "list_review_marks"
             ) {
                 let format = &tool["inputSchema"]["properties"]["format"];
                 assert_eq!(format["default"].text(), "json");
@@ -2521,6 +2533,34 @@ fn phase6_mcp(fixture: &Fixture, tool: &str, arguments: Json) -> (bool, Json) {
 }
 
 #[test]
+fn export_markdown_matches_cli_bytes_without_writing_sqlite() {
+    let fixture = Fixture::new();
+    let db = fixture.db();
+    let data_version = || db.one("PRAGMA data_version", &[]).unwrap().unwrap();
+    let before = data_version();
+    for flag in [None, Some(false), Some(true)] {
+        let mut args = Json::object([]);
+        if let Some(value) = flag {
+            args.set("action_items_only", value).unwrap();
+        }
+        let cli = if flag == Some(true) {
+            fixture.cli(&["export", "--action-items-only"])
+        } else {
+            fixture.cli(&["export"])
+        };
+        assert!(cli.status.success(), "{cli:?}");
+        let reply = mcp_reply(&fixture, "export_markdown", args);
+        assert_eq!(reply["result"]["isError"].as_bool(), Some(false));
+        let [content] = reply["result"]["content"].array() else {
+            panic!("{reply:?}");
+        };
+        assert_eq!(content["type"].text(), "text");
+        assert_eq!(content["text"].text().as_bytes(), cli.stdout);
+        assert_eq!(data_version(), before);
+    }
+}
+
+#[test]
 fn board_diff_formats_match_cli_and_mcp_for_batches_and_ranges() {
     let fixture = Fixture::new();
     let store = fixture.store();
@@ -2581,6 +2621,73 @@ fn board_diff_formats_match_cli_and_mcp_for_batches_and_ranges() {
                 } else {
                     assert_eq!(Json::parse(text).unwrap()["result"], expected_json);
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn workspace_info_search_and_marks_formats_match_cli_and_mcp() {
+    let fixture = Fixture::new();
+    for (args, tool, arguments, expected_json, expected_markdown) in [
+        (
+            vec!["info"],
+            "get_workspace_info",
+            Json::object([]),
+            fixture.store().info().unwrap(),
+            "# Studio\n\nCanvases: 2 · Cards: 4 · Regions: 3 · Open reviews: 1 · Sketch annotations: 1\n\n## Canvases\n\n- Review · Cards: 2 · Regions: 2\n- Reference · Cards: 2 · Regions: 1\n",
+        ),
+        (
+            vec!["search", "--query", "One", "--limit", "1"],
+            "search_workspace",
+            Json::object([("query", "One".into()), ("limit", 1_i64.into())]),
+            fixture.store().search_workspace("One", 1).unwrap(),
+            "# Search: One\n\n1 match\n\n- Card One · Review — Card One\n",
+        ),
+        (
+            vec!["marks", "--canvas", "atlas", "--unresolved"],
+            "list_review_marks",
+            Json::object([("canvas_id", "atlas".into()), ("unresolved", true.into())]),
+            fixture.store().marks(Some("atlas"), true).unwrap(),
+            "# Review Marks\n\n1 open / 1 total\n\n- [ ] 确认边界 · Card One · risk\n\n## Sketch annotations\n\n- 重新校对 · Card One\n",
+        ),
+    ] {
+        let run = |extra: &[&str]| fixture.cli(&[args.as_slice(), extra].concat());
+        let default = run(&[]);
+        assert!(default.status.success());
+        assert_eq!(parse(&default.stdout), expected_json);
+        let json = run(&["--format", "json"]);
+        assert!(json.status.success());
+        assert_eq!(json.stdout, default.stdout);
+        let markdown = run(&["--format", "markdown"]);
+        assert!(markdown.status.success());
+        assert_eq!(markdown.stdout, expected_markdown.as_bytes());
+        let invalid = run(&["--format", "html"]);
+        assert!(!invalid.status.success());
+        assert!(invalid.stdout.is_empty());
+        assert_eq!(invalid.stderr, b"--format must be json or markdown\n");
+
+        for format in [None, Some("json"), Some("markdown"), Some("html")] {
+            let mut arguments = arguments.clone();
+            if let Some(value) = format {
+                arguments.set("format", value).unwrap();
+            }
+            let reply = mcp_reply(&fixture, tool, arguments);
+            if format == Some("html") {
+                assert_eq!(reply["error"]["code"].i64(), Some(-32602));
+                assert_eq!(reply["error"]["message"].text(), "Invalid argument: format");
+                continue;
+            }
+            assert_eq!(reply["result"]["isError"].as_bool(), Some(false));
+            let [content] = reply["result"]["content"].array() else {
+                panic!("{reply:?}")
+            };
+            assert_eq!(content["type"].text(), "text");
+            let text = content["text"].text();
+            if format == Some("markdown") {
+                assert_eq!(text.as_bytes(), markdown.stdout);
+            } else {
+                assert_eq!(Json::parse(text).unwrap()["result"], expected_json);
             }
         }
     }

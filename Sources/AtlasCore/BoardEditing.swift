@@ -122,7 +122,7 @@ extension AtlasStore {
       var meta = BoardPlacement(presentation: regionID == nil ? .stickyNote : .standard)
       meta.role = .note
       meta.pinnedByUser = true
-      meta.tags = status.flatMap { status in Self.quickCaptureStatuses.first { $0.name == status.name } }.map { [$0] } ?? []
+      meta.tags = status.flatMap { status in BoardTag.statuses.first { $0.name == status.name } }.map { [$0] } ?? []
       let size = BoardReadingText(title: title, body: body).size(for: .note, tags: meta.tags)
       let batch = UUID().uuidString
       let entry: MapEntry
@@ -164,8 +164,7 @@ extension AtlasStore {
   }
 
   public static var quickCaptureStatuses: [BoardTag] {
-    let statuses = Dictionary(uniqueKeysWithValues: BoardTag.statuses.map { ($0.name, $0) })
-    return ["核心", "待定", "风险", "已定稿"].compactMap { statuses[$0] }
+    ["待定", "已定稿", "风险", "砍项"].compactMap(BoardTag.statusPill)
   }
 
   public func addLinkedCard(from source: MapEntry, material: MapRelationMaterial, at point: CGPoint) throws -> MapEntry {

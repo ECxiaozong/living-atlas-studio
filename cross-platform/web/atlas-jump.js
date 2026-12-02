@@ -61,6 +61,12 @@ function* markdownJumps(source) {
 
 const normalized = text => (text || '').trim().replace(/\s+/g, ' ').toLowerCase();
 
+// Full-width punctuation stays readable without starting a link, path, alias or heading.
+export function wikiLinkTitle(title) {
+  return (title || '').replace(/\s+/gu, ' ').trim()
+    .replace(/[[\]|#^/\\]/gu, char => String.fromCharCode(char.charCodeAt(0) + 0xfee0));
+}
+
 export function resolveJump(scene, query) {
   const id = query.trim();
   if (!id || !scene) return;
@@ -69,6 +75,9 @@ export function resolveJump(scene, query) {
   const exact = regions.find(r => r.id === id) || cards.find(c => c.id === id || c.placement_id === id)
     || regions.find(r => normalized(r.title) === key) || cards.find(c => normalized(c.title) === key);
   if (exact) return exact;
+  const wikiCard = cards.find(card => wikiLinkTitle(card.title).toLowerCase() === key
+    || wikiLinkTitle(card.id).toLowerCase() === key);
+  if (wikiCard) return wikiCard;
   for (const items of [regions, cards]) {
     const matches = items.filter(item => normalized(item.title).includes(key));
     if (matches.length === 1) return matches[0];

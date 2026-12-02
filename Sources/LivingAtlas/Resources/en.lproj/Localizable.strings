@@ -1747,6 +1747,8 @@
 "tour.saveFailed" = "The route couldn’t be saved.";
 "tour.position" = "Stop %ld of %ld · %@";
 
+"revisionDiff.copyMarkdown" = "Copy changes as Markdown";
+"revisionDiff.copied" = "Changes copied";
 "revisionDiff.history" = "Board changes";
 "revisionDiff.noHistory" = "No board changes yet";
 "revisionDiff.noChanges" = "This record has no board changes to compare.";
@@ -1936,6 +1938,11 @@
 "boardJump.region" = "Region";
 
 "share.copyObsidianNote" = "Copy as Obsidian Note";
+"share.copyWikiLink" = "Copy [[Link]]";
+"share.copiedWikiLink" = "Card link copied";
+"share.copyBoardOutline" = "Copy Board Outline (Markdown)";
+"share.copyReviewSummary" = "Copy Review Summary (Markdown)";
+"share.copyMeetingBrief" = "Copy Meeting Action Brief";
 "share.copiedObsidianNote" = "Obsidian note copied";
 "share.vault" = "Export as Obsidian Vault…";
 "share.vaultDetail" = "Linked Markdown notes";

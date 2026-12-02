@@ -135,7 +135,7 @@ impl Store {
         canvas: Option<&str>,
         action_items_only: bool,
     ) -> Result<String> {
-        self.connect()?.transaction(false, |db| {
+        self.read_only()?.transaction(false, |db| {
             let workspace = store::workspace(db)?;
             let tabs = store::canvases(db)?;
             if let Some(id) = canvas

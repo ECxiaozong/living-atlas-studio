@@ -178,6 +178,26 @@ public struct AgentBoardOutline: Sendable {
   }
 }
 
+public struct AgentBoardDiff: Sendable {
+  public static let method = "board.diff"
+  public let checkpoint: String
+  public let isRange: Bool
+  public let board: String?
+  public let format: AgentBoardReportFormat
+
+  public init(params: [String: AgentValue]) throws {
+    format = try AgentBoardReportFormat(parameter: params["format"])
+    let batch = params["batch"]?.text, since = params["since"]?.text
+    guard Set(params.keys).isSubset(of: ["batch", "since", "board", "format"]),
+      params.values.allSatisfy({ $0.text?.isEmpty == false }),
+      (batch != nil) != (since != nil), params["board"] == nil || since != nil,
+      let checkpoint = batch ?? since else { throw AgentFault.invalid }
+    self.checkpoint = checkpoint
+    isRange = since != nil
+    board = params["board"]?.text
+  }
+}
+
 public struct AgentObsidianCardExport: Sendable {
   public static let method = "board.export-card-obsidian"
   public let id: String

@@ -29,7 +29,7 @@ globalThis.window = {};
 Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Studio test' }, configurable: true });
 globalThis.location = { protocol: 'http:' };
 
-const { createPalette, paletteEntries, paletteResults, paletteWords } = await import('../palette.js');
+const { createPalette, paletteEntries, paletteResults, paletteWords, quickActionCommands } = await import('../palette.js');
 const { cardLinks, linkWords } = await import('../card-links.js');
 const { words } = await import('../logic.js');
 
@@ -56,6 +56,43 @@ const remote = [
 
 const key = (target, key, modifiers = {}) => document.fire('keydown', { key, target, ...modifiers });
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+test('localized quick actions highlight queries, expose shortcuts and dispatch the selected action once', async () => {
+  for (const [locale, queries] of [
+    ['en', ['Toggle Appearance', 'Open Review & Health', 'Fit Board', 'Toggle Minimap', 'Copy Board Outline', 'Copy Review Summary', 'Copy Action Brief']],
+    ['zh', ['切换明暗外观', '打开评审与健康', '适应全图', '切换小地图', '复制画板大纲', '复制评审摘要', '复制行动纪要']],
+  ]) {
+    setupDocument();
+    const copy = words[locale];
+    const text = paletteWords[locale];
+    const dialog = new Element('dialog');
+    const calls = [];
+    const board = {
+      openReviews: () => calls.push('review'), fit: () => calls.push('fit'), copyOutline: () => calls.push('outline'),
+      toggleMinimap: () => calls.push('minimap'),
+      copyReviewSummary: () => calls.push('summary'), copyActionBrief: () => calls.push('brief'),
+    };
+    const options = { nextAppearance: copy.dark, toggleAppearance: () => calls.push('theme') };
+    assert.deepEqual(quickActionCommands(copy, options).map(command => command.id), ['theme']);
+    const palette = createPalette({ dialog, text, labels: copy, request: async () => [], actions: {},
+      entries: () => paletteEntries({ commands: quickActionCommands(copy, { ...options, board }), titles: text }),
+    });
+    const [input] = dialog.all('input');
+    for (const [i, query] of queries.entries()) {
+      palette.open();
+      input.value = query;
+      await input.fire('input');
+      const [row] = dialog.descendants('palette-result');
+      const [title, detail] = row.children;
+      assert.equal(title.textContent, query);
+      assert.equal(title.descendants('search-hit').map(hit => hit.textContent).join(' '), query);
+      assert.ok(detail.textContent.includes([copy.dark, 'Shift+Mod+R', '0', 'M'][i] ?? 'Markdown'));
+      await key(input, 'Enter');
+      assert.equal(dialog.open, false);
+    }
+    assert.deepEqual(calls, ['theme', 'review', 'fit', 'minimap', 'outline', 'summary', 'brief']);
+  }
+});
 
 test('palette filters and ranks commands, boards, enabled workbenches and Rust hits', () => {
   assert.deepEqual(paletteResults(entries(), [], 'timer', labels).map(entry => entry.id), ['timer']);

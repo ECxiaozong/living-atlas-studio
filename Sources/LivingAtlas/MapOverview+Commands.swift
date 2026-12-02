@@ -21,6 +21,24 @@ extension MapOverview {
     outlineOpen = true
   }
 
+  func copyMarkdown(_ text: String, notice: String) throws {
+    let pasteboard = NSPasteboard.general
+    pasteboard.clearContents()
+    guard pasteboard.setString(text, forType: .string) else {
+      throw AtlasStoreError.invalid(AtlasL10n.Canvas.无法写入剪贴板)
+    }
+    actionNotice = notice
+  }
+
+  private func copyBoardMarkdown(notice: String, render: @escaping @Sendable (AtlasStore) throws -> String) {
+    Task { @MainActor in
+      do {
+        let markdown = try await Task.detached(priority: .userInitiated) { [store] in try render(store) }.value
+        try copyMarkdown(markdown, notice: notice)
+      } catch { s.error = error.localizedDescription }
+    }
+  }
+
   func commandPaletteItems() -> [CanvasCommandPalette.Item] {
     var items: [CanvasCommandPalette.Item] = [
       .init(
@@ -53,6 +71,20 @@ extension MapOverview {
         run: { chooseMaterial() }
       ),
     ]
+    items += CanvasCommandPalette.quickCopyItems(outline: {
+      copyBoardMarkdown(notice: AtlasL10n.Outline.copied) { store in
+        let title = try store.canvasViews().first { $0.id == store.canvasID }?.title
+        return try store.boardOutline().markdown(boardTitle: title)
+      }
+    }, review: {
+      copyBoardMarkdown(notice: AtlasL10n.ReviewHub.copiedSummary) { store in
+        try BoardReviewSummaryMarkdown.render(BoardDoctor.inspect(store, boardID: store.canvasID))
+      }
+    }, brief: {
+      copyBoardMarkdown(notice: AtlasL10n.Share.copiedActionBrief) { store in
+        try BoardMarkdownSpecExporter.render(store: store, actionItemsOnly: true).markdown
+      }
+    })
     if canOpenOutline {
       items.append(.init(id: "cmd.board-outline", group: .command, title: AtlasL10n.Outline.title,
         subtitle: nil, icon: "list.bullet.indent", shortcut: "⇧⌘O", keywords: "画板大纲 board outline",
