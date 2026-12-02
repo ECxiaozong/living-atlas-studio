@@ -21,6 +21,40 @@ struct BoardOutlineTests {
       resolved: resolved, createdAt: "2026-01-01")
   }
 
+  @Test func emptyMarkdownUsesLocalizedFallbackAndOneTrailingNewline() {
+    let outline = BoardOutline(regions: [], entries: [], reviewMarks: []) { $0.id }
+    let expected = "# \(CoreL10n.Outline.title)\n\n\(CoreL10n.Outline.counts(0, 0))\n\n\(CoreL10n.Outline.empty)\n"
+    #expect(outline.markdown() == expected)
+    #expect(outline.markdown(boardTitle: " \n\t ") == expected)
+  }
+
+  @Test func markdownPreservesOrderFlattensTitlesAndIncludesOnlyOpenReviews() {
+    typealias Copy = CoreL10n.Outline
+    let status = BoardTag("风险", .terracotta)
+    let regions = [region("r", "  Field\r\n Notes ", x: 0, y: 0)]
+    let entries = [card("loose", nil), card("sample", "r", tags: [status]), card("plain", "r")]
+    let marks = [mark("1", on: "r"), mark("2", on: "sample"), mark("3", on: "plain", resolved: true)]
+    func title(_ entry: MapEntry) -> String { entry.id == "sample" ? "  Rock\n \n\t sample\u{2028}A " : entry.id }
+    let outline = BoardOutline(regions: regions, entries: entries, reviewMarks: marks, title: title)
+    let expected = """
+      # Reading board
+
+      \(Copy.counts(1, 3)) · \(Copy.reviews(2))
+
+      ## Field Notes · \(Copy.reviews(2))
+
+      - plain
+      - Rock sample A · \(status.displayName) · \(Copy.reviews(1))
+
+      ## \(Copy.looseCards)
+
+      - loose
+      """ + "\n"
+    #expect(outline.markdown(boardTitle: "Reading\n board") == expected)
+    let reordered = BoardOutline(regions: regions, entries: entries.reversed(), reviewMarks: marks.reversed(), title: title)
+    #expect(reordered.markdown(boardTitle: "Reading board") == expected)
+  }
+
   @Test func visualOrderAndExactMembershipSurviveOverlapsAndCollapsedAncestors() {
     let regions = [region("south", "South", x: -50, y: 10), region("east", "East", x: 5, y: 0, parent: "west"),
       region("west", "West", x: -10, y: 0), region("also-east", "Empty", x: 5, y: 0)]

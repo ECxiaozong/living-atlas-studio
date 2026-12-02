@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as tick } from 'node:timers/promises';
 import { Element, setup } from './editor-dom.mjs';
 import { handleSystemBack, words } from '../logic.js';
-import { dispatchPalette, paletteEntries, paletteResults, paletteWords, shortcutsCommand } from '../palette.js';
+import { dispatchPalette, handleBoardShortcut, paletteEntries, paletteResults, paletteWords, shortcutsCommand } from '../palette.js';
 import { handleShortcutsKey, renderShortcutsSheet, shortcutGroups } from '../shortcuts-sheet.js';
 import { bindCardNoteCopy } from '../export-menu.js';
 
@@ -25,6 +25,37 @@ test('the question mark opens help outside editors and leaves text entry and com
   assert.equal(opens, 1);
 });
 
+test('Review Hub and Fit All accept only their board shortcuts outside text entry and composition', () => {
+  const actions = [];
+  function press(key, flags = {}, target = {}) {
+    const event = { key, target, preventDefault() { this.defaultPrevented = true; }, ...flags };
+    handleBoardShortcut(event, assert.fail, assert.fail, () => actions.push('review'), () => actions.push('fit'));
+    return Boolean(event.defaultPrevented);
+  }
+  const chord = { shiftKey: true, metaKey: true };
+  assert.ok(press('R', chord));
+  assert.ok(press('r', { shiftKey: true, ctrlKey: true }));
+  assert.ok(press('0'));
+  for (const [key, flags] of [['R', chord], ['0', {}]]) {
+    for (const guard of [{ isComposing: true }, { keyCode: 229 }, { altKey: true }]) {
+      assert.equal(press(key, { ...flags, ...guard }), false);
+    }
+    for (const tag of ['input', 'select', 'textarea', '[contenteditable]:not([contenteditable="false"])']) {
+      assert.equal(press(key, flags, { closest: selector => selector.split(', ').includes(tag) }), false);
+    }
+    assert.equal(press(key, flags, { isContentEditable: true }), false);
+    press(key, { ...flags, defaultPrevented: true });
+    press(key, { ...flags, repeat: true });
+  }
+  for (const flags of [{}, { metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { ...chord, ctrlKey: true }]) {
+    assert.equal(press('r', flags), false);
+  }
+  for (const flags of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, chord]) {
+    assert.equal(press('0', flags), false);
+  }
+  assert.deepEqual(actions, ['review', 'review', 'fit']);
+});
+
 test('localized palette commands open four reference groups and Android Back closes the sheet first', () => {
   setup();
   for (const [locale, query, titles] of [
@@ -34,6 +65,9 @@ test('localized palette commands open four reference groups and Android Back clo
     const copy = words[locale];
     const groups = shortcutGroups(copy);
     assert.deepEqual(groups.map(g => g.title), titles);
+    assert.deepEqual(groups[0].rows.find(([action]) => action === copy.shortcutFitActual),
+      [copy.shortcutFitActual, '0', copy.shortcutDoubleTap]);
+    assert.ok(groups[2].rows.find(([action]) => action === copy.reviewHealth).includes('Shift+Mod+R'));
     const entries = paletteEntries({ commands: [shortcutsCommand(copy)], titles: paletteWords[locale] });
     const [entry] = paletteResults(entries, [], query, copy);
     assert.equal(entry.title, query);

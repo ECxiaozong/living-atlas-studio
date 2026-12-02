@@ -4,6 +4,10 @@ import Foundation
 public enum CoreL10n {
   public enum Outline {
     public static let looseCards = tr("outline.looseCards")
+    static let title = tr("outline.title")
+    static let empty = tr("outline.empty")
+    static func counts(_ regions: Int, _ cards: Int) -> String { tr("outline.counts", regions, cards) }
+    static func reviews(_ count: Int) -> String { tr("outline.reviews", count) }
   }
 
   public enum LAN {
@@ -99,6 +103,33 @@ public enum CoreL10n {
   public enum BoardDoctor {
     static let boardUnavailable = tr("boardDoctor.boardUnavailable")
     public static let help = tr("boardDoctor.help")
+  }
+
+  public enum ReviewSummary {
+    static let title = tr("reviewSummary.title")
+    static let openReviews = tr("reviewSummary.openReviews")
+    static func counts(_ finalized: Int, _ pending: Int, _ risk: Int, _ cut: Int) -> String {
+      tr("reviewSummary.counts", finalized, pending, risk, cut)
+    }
+    public static let health = tr("reviewHub.health")
+    public static let decisions = tr("reviewHub.decisions")
+    public static let noDecisions = tr("reviewHub.noDecisions")
+    public static let noReviews = tr("reviewHub.noReviews")
+    public static let healthy = tr("reviewHub.healthy")
+    public static let orphanedMark = tr("reviewHub.orphanedMark")
+
+    public static func finding(_ kind: BoardHealthFinding.Kind) -> String {
+      switch kind {
+      case .overlappingCards: tr("reviewHub.overlappingCards")
+      case .emptyRegion: tr("reviewHub.emptyRegion")
+      case .ungroupedStickyNote: tr("reviewHub.ungroupedStickyNote")
+      case .ungroupedCard: tr("reviewHub.ungroupedCard")
+      case .missingWidgetPlugin: tr("reviewHub.missingWidgetPlugin")
+      case .missingWidgetFile: tr("reviewHub.missingWidgetFile")
+      case .missingMediaFile: tr("media.missingFileLabel")
+      case .orphanedMark: orphanedMark
+      }
+    }
   }
 
   public enum ActionBrief {

@@ -4,7 +4,13 @@
 
 Living Atlas keeps questions, answers, and source material together on a board. Select a passage in a PDF, a Markdown note, or a previous answer to start a follow-up beside it. Each question keeps the quotation and document version you used, so you can return to the original passage after the document changes.
 
-## Recent updates (Waves 10–11)
+## Recent updates (Waves 12–14 · macOS)
+
+- **Copy Markdown.** Copy the review summary from the Review & Health Inbox (⇧⌘R) or the filtered outline from Board Outline (⇧⌘O). The CLI equivalents are `atlas board doctor --format markdown` and `atlas board outline --format markdown`. Both default to JSON.
+- **Card relations.** The relations popover highlights matching card titles and region names in warm brass and uses tabular digits for link counts.
+- **Offline HTML search.** Press `/` to search card titles and bodies. All terms must match, in any order. Matching title text appears in warm brass. Press `Enter` to open the first result, `Esc` to clear the query, and `Esc` again to leave the field. Outside the field, press `0` to fit the board. Clearing the query keeps the selected status filter.
+
+## Earlier updates (Waves 10–11)
 
 - **Search highlights.** On Mac, the Command Palette (`⌘K`) marks query terms in result titles and subtitles with a soft brass tint. Board Outline (`⇧⌘O`) highlights matches in region and card titles.
 - **Single-card Obsidian notes.** Run `atlas board export-card-obsidian --id <card-id>` on Mac to get one card’s Markdown. The cross-platform MCP stdio tool `export_card_obsidian` takes a `card_id`.

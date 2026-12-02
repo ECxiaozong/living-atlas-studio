@@ -28,9 +28,27 @@ import Testing
     let cli = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
       .deletingLastPathComponent().appendingPathComponent(".build/debug/atlas")
     let paths = AgentPaths(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
-    for args in [["--query"], ["--workspace", ""], ["--query", "--workspace"], ["--canvas", "other"]] {
+    for args in [["--query"], ["--workspace", ""], ["--query", "--workspace"], ["--canvas", "other"],
+                 ["--format"], ["--format", "html"], ["--format", "html", "--format", "json"]] {
       _ = try BoardOfficeTests.runCLI(cli, paths: paths, command + args, error: "INVALID_REQUEST")
     }
+  }
+
+  @Test func markdownDispatchUsesCurrentCanvasAndReviewFilter() throws {
+    let f = try BoardOfficeTests.Fixture()
+    defer { f.cleanUp() }
+    let canvas = try f.store.createCanvasView(title: "Reading")
+    let store = f.store.canvas(canvas.id)
+    _ = try store.quickCaptureCard(title: "Field sample", body: "", reviewKind: .todo, at: .zero)
+    _ = try store.quickCaptureCard(title: "Field notes", body: "", at: .zero)
+    _ = try store.quickCaptureCard(title: "Glossary", body: "", reviewKind: .todo, at: .zero)
+    let request = AgentRequest(method: AgentBoardOutline.method, workspace: store.workspaceID,
+      params: ["format": .string("markdown"), "query": .string("Field"), "only-open-reviews": .bool(true)], capability: "")
+    var grant = AtlasAgentGrant()
+    grant.objects = nil
+    let result = try f.service.dispatch(request, store: store, grant: grant)
+    let expected = try store.boardOutline().filtered(by: "Field", onlyWithOpenReviews: true).markdown(boardTitle: "Reading")
+    #expect(result == .string(expected))
   }
 
   @Test func readsAndFiltersAPersistedOutlineWithReadOnlyAccess() throws {
@@ -57,6 +75,14 @@ import Testing
     }
     let byDefault = try f.call(command)
     #expect(try f.call(command + ["--workspace", f.store.workspaceID]) == byDefault)
+    #expect(try f.call(command + ["--format", "json"]) == byDefault)
+    let outline = try f.store.canvas(f.store.activeCanvasID()).boardOutline()
+    for onlyOpen in [false, true] {
+      let args = command + ["--format", "markdown"] + (onlyOpen ? ["--only-open-reviews"] : [])
+      let stdout = try BoardOfficeTests.cliOutput(f.cli, paths: f.paths, args)
+      let expected = outline.filtered(by: "", onlyWithOpenReviews: onlyOpen).markdown(boardTitle: "Reading")
+      #expect(stdout == Data(expected.utf8))
+    }
   }
 
   private func checkOutline(_ f: BoardOfficeTests.Fixture, read: (String?, Bool) throws -> AgentValue) throws {

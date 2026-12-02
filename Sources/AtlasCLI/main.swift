@@ -37,8 +37,8 @@ do {
       ],
       "board_usage": [
         "board list [--id BOARD_ID]",
-        "board outline [--workspace <path>] [--query <filter>] [--only-open-reviews]",
-        "board doctor [--board BOARD_ID]",
+        "board outline [--workspace <path>] [--query <filter>] [--only-open-reviews] [--format json|markdown]",
+        "board doctor [--board BOARD_ID] [--format json|markdown]",
         "board templates",
         "canvas create --title TITLE [--focus]",
         "board create --title TITLE (--template ID | --markdown FILE|- | --json FILE|-) [--canvas ID | --new-canvas | --into-current] [--apply] [--focus]",
@@ -181,7 +181,7 @@ do {
       params[String(flag.dropFirst(2))] = .bool(true)
       continue
     }
-    if method == AgentBoardOutline.method, !["--query", "--workspace", "--request-id"].contains(flag) {
+    if method == AgentBoardOutline.method, !["--query", "--workspace", "--request-id", "--format"].contains(flag) {
       throw AgentFault.invalid
     }
     if method == AgentObsidianCardExport.method, !["--id", "--workspace", "--request-id"].contains(flag) {
@@ -194,6 +194,9 @@ do {
     let value = args.removeFirst()
     if acceptsWorkspacePath, value.hasPrefix("--") || (value.isEmpty && flag != "--query") { throw AgentFault.invalid }
     switch flag {
+    case "--format" where method == AgentBoardOutline.method || method == "board.doctor":
+      guard params["format"] == nil else { throw AgentFault.invalid }
+      params["format"] = .string(value)
     case "--batch", "--since":
       guard method == "board.diff", !value.isEmpty, !value.hasPrefix("--"),
         params[String(flag.dropFirst(2))] == nil else { throw AgentFault.invalid }
@@ -257,7 +260,12 @@ do {
       params["structure"] = try JSONDecoder().decode(AgentValue.self, from: readInput(path))
     }
   }
-  if method == AgentBoardOutline.method { _ = try AgentBoardOutline(params: params) }
+  let reportFormat: AgentBoardReportFormat?
+  switch method {
+  case AgentBoardOutline.method: reportFormat = try AgentBoardOutline(params: params).format
+  case "board.doctor": reportFormat = try AgentBoardReportFormat(parameter: params["format"])
+  default: reportFormat = nil
+  }
   if method == AgentWidgetOpen.method { _ = try AgentWidgetOpen(params: params) }
   if method == AgentObsidianCardExport.method { _ = try AgentObsidianCardExport(params: params) }
   if method == AgentObsidianExport.method { _ = try AgentObsidianExport(params: params) }
@@ -272,6 +280,11 @@ do {
     result = AgentReply(id, result: BoardTemplateCatalog.listing)
   } else {
     result = try AgentClient.request(method: method, workspace: workspace, params: params, id: id, paths: paths)
+  }
+  if reportFormat == .markdown, result.error == nil {
+    guard let markdown = result.result?.text else { throw AgentFault.invalid }
+    FileHandle.standardOutput.write(Data(markdown.utf8))
+    exit(0)
   }
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

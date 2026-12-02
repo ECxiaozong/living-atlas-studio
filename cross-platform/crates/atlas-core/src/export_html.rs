@@ -329,8 +329,10 @@ fn render(store: &Store, scene: &Json) -> String {
 <header class="bar"><button id="menu" aria-label="目录与批注" aria-expanded="true">☰</button><em>Living Atlas</em><strong>{title}</strong>
 <div id="status-filters" role="group" aria-label="状态筛选">{filters}</div>
 <button id="theme-toggle" type="button" aria-label="切换到暖夜深色" title="切换到暖夜深色" data-dark-label="切换到暖夜深色" data-light-label="切换到暖羊皮纸"><span class="theme-icon" aria-hidden="true"></span></button><button id="fit">全图</button></header>
-<main><aside><div class="sidebar-head"><h2>目录</h2></div><input type="search" id="search" placeholder="搜索卡片" aria-label="搜索卡片">
-<p id="status-count" role="status">{} 张卡片</p><nav>{nav}</nav><div id="results" aria-live="polite"></div>{drawer}</aside>
+<main><aside><div class="sidebar-head"><h2>目录</h2></div>
+<input id="card-search" type="search" placeholder="搜索卡片 / Find cards" aria-label="搜索卡片 / Find cards" aria-controls="search-results" aria-keyshortcuts="/">
+<div id="search-results" hidden><p id="search-count" role="status" data-one="1 张卡片 / 1 match" data-many="{{n}} 张卡片 / {{n}} matches" data-empty="没有匹配的卡片 / No matching cards"></p><div id="search-list"></div></div>
+<p id="status-count" role="status">{} 张卡片</p><nav>{nav}</nav>{drawer}</aside>
 <div id="viewport"><div id="world" style="width:{width}px;height:{height}px">{world}</div><output></output></div></main>
 <dialog><button id="close" aria-label="关闭">×</button><div id="reader"></div></dialog>
 <script>{SCRIPT}</script></body></html>"#,
@@ -946,8 +948,44 @@ fn blocks(out: &mut String, lines: &[&str], media: &mut Media<'_>, width: f64, d
 }
 
 #[cfg(test)]
-mod media_tests {
+mod tests {
     use super::*;
+
+    #[test]
+    fn quick_find_is_bilingual_hidden_until_used_and_omitted_from_print() {
+        let root = std::env::temp_dir().join(Store::new_id().unwrap());
+        let store = Store::create(&root, "Board").unwrap();
+        let html = store.export_html(None).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+        let aside = html
+            .split_once("<aside>")
+            .unwrap()
+            .1
+            .split_once("</aside>")
+            .unwrap()
+            .0;
+        let (field, results) = aside
+            .split_once(r#"<div id="search-results" hidden>"#)
+            .unwrap();
+        assert!(field.contains(r#"<input id="card-search" type="search""#));
+        for attribute in ["aria-label", "placeholder"] {
+            assert!(field.contains(&format!(r#"{attribute}="搜索卡片 / Find cards""#)));
+        }
+        assert!(results.contains("没有匹配的卡片 / No matching cards"));
+        assert!(results.contains("{n} 张卡片 / {n} matches"));
+        let print = STYLE.split_once("@media print").unwrap().1;
+        for selector in ["#card-search", "#search-results"] {
+            let rule = print
+                .split_once(selector)
+                .unwrap()
+                .1
+                .split_once('}')
+                .unwrap()
+                .0;
+            assert!(rule.contains("display:none"));
+        }
+        assert!(!SCRIPT.contains(concat!("inner", "HTML")));
+    }
 
     #[test]
     fn offline_media_embeds_workspace_bytes_and_only_emits_safe_actions() {

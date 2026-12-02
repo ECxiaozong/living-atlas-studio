@@ -1,4 +1,4 @@
-import { element } from './markdown.js';
+import { element, highlightQueryText } from './dom.js';
 import { highlighted, searchPath } from './palette.js';
 
 export const linkWords = {
@@ -97,7 +97,9 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, isC
       const grouped = groupCardLinks(links, cardId);
       groups.replaceChildren(...Object.entries(grouped).map(([key, links]) => {
         const group = element('section', 'link-group');
-        group.append(element('h4', '', text[key]));
+        const heading = element('h4', '', text[key]);
+        heading.append(element('span', 'link-count', ' · ' + links.length));
+        group.append(heading);
         if (!links.length) group.append(element('span', 'link-empty', '—'));
         for (const link of links) {
           const peer = key === 'outgoing' ? link.to : link.from;
@@ -155,14 +157,16 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, isC
         if (!isCurrent() || version !== sequence) return;
         searchStatus.textContent = hits.length ? '' : text.missing;
         results.replaceChildren(...hits.map(hit => {
-          const pick = control(hit.title || labels.untitled, () => {
+          const pick = control('', () => {
             selected = hit;
             for (const candidate of results.children) candidate.setAttribute('aria-pressed', String(candidate === pick));
             options.hidden = false;
             kind.focus({ preventScroll: true });
           }, 'link-jump link-pick');
           pick.setAttribute('aria-pressed', 'false');
-          pick.append(element('small', '', hit.canvas_title));
+          const title = element('span');
+          title.append(highlightQueryText(hit.title || labels.untitled, terms));
+          pick.append(title, element('small', '', hit.canvas_title));
           if (hit.snippet) pick.append(highlighted(hit.snippet, hit.highlights));
           return pick;
         }));

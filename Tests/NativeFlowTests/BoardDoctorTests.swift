@@ -149,7 +149,15 @@ struct BoardDoctorTests {
     #expect(selected.statusCounts.pending == 1 && selected.statusCounts.risk == 0)
 
     let help = try JSONDecoder().decode([String: [String]].self, from: runCLI(f, ["board", "doctor", "--help"]))
-    #expect(help["usage"] == ["board doctor [--board BOARD_ID]"])
+    #expect(help["usage"] == ["board doctor [--board BOARD_ID] [--format json|markdown]"])
+    let markdown = AgentRequest(method: "board.doctor", workspace: f.store.workspaceID,
+      params: ["format": .string("markdown")], capability: "")
+    #expect(try f.service.dispatch(markdown, store: f.store, grant: readOnlyGrant) == .string(BoardReviewSummaryMarkdown.render(expected)))
+    let invalid = try BoardOfficeTests.cliOutput(f.cli, paths: f.paths,
+      ["board", "doctor", "--format", "html"], expectedStatus: 2)
+    let error = try #require(try JSONDecoder().decode(AgentReply.self, from: invalid).error)
+    #expect(error.code == "INVALID_REQUEST")
+    #expect(error.message.contains("--format json") && error.message.contains("--format markdown"))
     let responses = try runMCP(f, requests: [
       #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
       #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"diagnose_board_health","arguments":{"board_id":123}}}"#,
@@ -181,6 +189,9 @@ struct BoardDoctorTests {
     #expect(selected == (try BoardDoctor.inspect(f.store, boardID: board)))
     #expect(selected.boardID == board && selected.canvasID == "atlas")
     #expect(selected.statusCounts.pending == 1 && selected.statusCounts.risk == 0)
+    #expect(try f.call(["board", "doctor", "--board", board, "--format", "json"]).decoded(BoardHealthReport.self) == selected)
+    let markdown = try runCLI(f, ["board", "doctor", "--board", board, "--format", "markdown"])
+    #expect(markdown == Data(BoardReviewSummaryMarkdown.render(selected).utf8))
     _ = try f.call(["board", "doctor", "--board", "missing"], error: "BOARD_NOT_FOUND")
 
     let requests = [

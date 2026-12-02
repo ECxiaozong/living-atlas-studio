@@ -2,6 +2,14 @@
 
 ## 未发布 / Unreleased
 
+### Wave 12–14 · macOS
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| Markdown | 评审收件箱和画板大纲新增复制按钮。命令行可用 `atlas board doctor --format markdown` 输出评审摘要，用 `atlas board outline --format markdown` 输出大纲。 | Copy Markdown from the Review & Health Inbox or Board Outline. Use `atlas board doctor --format markdown` for the review summary or `atlas board outline --format markdown` for the outline. |
+| 卡片关系 / Card relations | 关系面板用暖黄铜色标出搜索词，链接数量使用等宽数字。 | The card relations popover uses warm-brass search highlights and tabular digits for link counts. |
+| 离线 HTML / Offline HTML | 按 `/` 跨标题和正文搜索多个词，标题命中词以暖黄铜色显示。`Enter` 打开首项，`Esc` 清空或退出搜索，`0` 查看全图。 | Press `/` for live multi-term search across card titles and bodies, with warm-brass title highlights. `Enter` opens the first result, `Esc` clears or leaves search, and `0` fits the board. |
+
 ### Wave 10–11
 
 | 功能 / Feature | 简体中文 | English |

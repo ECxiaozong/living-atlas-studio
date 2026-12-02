@@ -6,6 +6,7 @@ import { sidebarPlugins, createWorkbenches } from '../workbench.js';
 import { hostTheme } from '../theme.js';
 import { widgetMessage, words } from '../logic.js';
 import { exportChoices, bindExport } from '../export-menu.js';
+import { Element, makeDocument } from './editor-dom.mjs';
 
 const plugin = (id, sidebar, enabled = true) => ({ id, enabled, widget: { entry: 'index.html', sidebar } });
 
@@ -74,36 +75,58 @@ test('export menu requests the selected canvas as HTML while keeping both Markdo
   assert.deepEqual(failures, [true]);
 });
 
-test('offline share switches palettes, dims non-matches and flies to the clicked review target', () => {
+function offlineShare() {
   const node = (fields = {}) => ({
     listeners: {}, attributes: {}, dataset: {}, style: {}, hidden: false,
     classList: { toggle(key, value) { this[key] = value; } },
     setAttribute(key, value) { this.attributes[key] = value; },
     removeAttribute(key) { delete this.attributes[key]; },
     addEventListener(type, fn) { this.listeners[type] = fn; },
+    click() { this.onclick(); },
+    focus() { document.activeElement = this; },
+    blur() { document.activeElement = null; },
+    closest() { return null; },
     ...fields,
   });
-  const eligible = node({ dataset: { status: 'pending core' }, offsetLeft: 200, offsetTop: 350, offsetWidth: 300, offsetHeight: 150 });
-  const other = node({ dataset: { status: 'risk' } });
+  const card = (status, title, body) => node({
+    dataset: { status }, querySelector: () => ({ textContent: title }),
+    children: [{ matches: () => false, innerText: body }],
+    offsetLeft: 200, offsetTop: 350, offsetWidth: 300, offsetHeight: 150,
+  });
+  const eligible = card('pending core', '<b>C++ Atlas</b>', '纸面设计');
+  const other = card('risk', 'Notes', 'ATLAS references');
   const all = node({ dataset: { filter: 'all', matchLabel: '2 张卡片' } });
   const pending = node({ dataset: { filter: 'pending', matchLabel: '1 张卡片' } });
   const nodes = Object.fromEntries(['aside', 'output', '#fit', '#menu', '#status-count', '#annotations',
-    '#show-resolved', '#close', '#search', 'dialog'].map(key => [key, node()]));
+    '#show-resolved', '#close', '#card-search', '#search-results', 'nav', 'dialog'].map(key => [key, node()]));
   Object.assign(nodes, {
     '#viewport': node({ clientWidth: 800, clientHeight: 600 }),
     '#world': node({ offsetWidth: 1000, offsetHeight: 1000, querySelectorAll: () => [eligible, other], querySelector: () => null }),
     '#theme-toggle': node({ dataset: { darkLabel: '切换到暖夜深色', lightLabel: '切换到暖羊皮纸' } }),
     '#status-filters': node({ querySelectorAll: () => [all, pending] }),
+    '#search-count': node({ dataset: { one: '1 match', many: '{n} matches', empty: 'No matching cards' } }),
+    '#search-list': new Element('div'),
+  });
+  Object.defineProperties(nodes['#search-list'], {
+    childElementCount: { get() { return this.children.length; } },
+    firstElementChild: { get() { return this.children[0]; } },
   });
   const root = node();
+  const document = node({ ...makeDocument(), createElement: tag => Object.assign(new Element(tag), { click() { this.onclick(); } }),
+    querySelector: key => nodes[key], querySelectorAll: () => [],
+    documentElement: root, hidden: false, getElementById: id => id === 'atlas-card-1' ? eligible : null });
   const context = {
-    document: node({ querySelector: key => nodes[key], querySelectorAll: () => [],
-      documentElement: root, hidden: false, getElementById: id => id === 'atlas-card-1' ? eligible : null }),
+    document,
     location: { hash: '' },
     window: node(), performance: { now: () => 0 }, cancelAnimationFrame: () => {},
     matchMedia: () => ({ matches: true }), requestAnimationFrame: () => assert.fail('reduced motion'),
   };
   runInNewContext(readFileSync(new URL('../../crates/atlas-core/src/board_share/view.js', import.meta.url), 'utf8'), context);
+  return { nodes, document, eligible, other, all, pending, root };
+}
+
+test('offline share switches palettes, dims non-matches and flies to the clicked review target', () => {
+  const { nodes, document, eligible, other, all, pending, root } = offlineShare();
   pending.onclick();
   assert.equal(eligible.classList['status-match'], true);
   assert.equal(other.classList['status-dim'], true);
@@ -123,9 +146,66 @@ test('offline share switches palettes, dims non-matches and flies to the clicked
   nodes['#fit'].onclick();
   const link = { hash: '#atlas-card-1' };
   let prevented = false;
-  context.document.listeners.click({ target: { closest: () => link }, preventDefault: () => { prevented = true; } });
+  document.listeners.click({ target: { closest: () => link }, preventDefault: () => { prevented = true; } });
   assert.equal(prevented, true);
   assert.notEqual(nodes['#world'].style.transform, prior);
+});
+
+test('offline quick-find highlights literal terms and locates cards while preserving status filters and native keys', () => {
+  const { nodes, document, eligible, other, pending } = offlineShare();
+  const search = nodes['#card-search'], list = nodes['#search-list'], count = nodes['#search-count'];
+  const key = (key, target, modifiers = {}) => {
+    let prevented = false;
+    document.listeners.keydown({ key, target, preventDefault() { prevented = true; }, ...modifiers });
+    return prevented;
+  };
+  const query = value => { search.value = value; search.oninput(); };
+  nodes['#menu'].click();
+  assert.equal(key('/', eligible), true);
+  assert.equal(document.activeElement, search);
+  assert.equal(nodes['#menu'].attributes['aria-expanded'], 'true');
+  pending.click();
+  query('AtLa');
+  assert.equal(count.textContent, '2 matches');
+  list.children[1].click();
+  assert.equal(document.activeElement, other);
+  assert.equal(other.attributes['data-located'], '');
+  assert.equal(other.classList['status-dim'], true);
+  assert.equal(other.classList['search-match'], true);
+  const located = nodes['#world'].style.transform;
+  assert.equal(key('0', other), true);
+  assert.notEqual(nodes['#world'].style.transform, located);
+
+  search.focus();
+  query(' 面设   c++ ');
+  assert.equal(nodes['#search-results'].hidden, false);
+  assert.equal(count.textContent, '1 match');
+  const [result] = list.children;
+  assert.equal(result.textContent, '<b>C++ Atlas</b>');
+  assert.deepEqual(result.children.map(el => [el.tag, el.className, el.textContent]), [['mark', 'search-hit', 'C++']]);
+  assert.equal(other.classList['search-dim'], true);
+  assert.equal(key('Enter', search, { isComposing: true }), false);
+  assert.equal(key('Enter', search), true);
+  assert.equal(document.activeElement, eligible);
+  search.focus();
+  query('absent');
+  assert.equal(list.children.length, 0);
+  assert.equal(count.textContent, 'No matching cards');
+  nodes.dialog.open = true;
+  assert.equal(key('Escape', search), false);
+  nodes.dialog.open = false;
+  assert.equal(key('Escape', search), true);
+  assert.equal(search.value, '');
+  assert.equal(nodes['#search-results'].hidden, true);
+  assert.equal(nodes.nav.hidden, false);
+  assert.equal(other.classList['search-dim'], false);
+  assert.equal(eligible.classList['search-match'], false);
+  assert.equal(other.classList['status-dim'], true);
+  assert.equal(key('0', search), false);
+  assert.equal(key('Escape', search), true);
+  assert.equal(document.activeElement, null);
+  assert.equal(key('/', { isContentEditable: true }), false);
+  assert.equal(key('0', eligible, { ctrlKey: true }), false);
 });
 
 test('Obsidian exports the full workspace as a binary ZIP in both languages and uses native publishing when available', async () => {

@@ -801,8 +801,25 @@
 "boardTemplates.creativePrototype.title" = "Creative Prototype & Loop";
 "boardTemplates.creativePrototype.summary" = "Map one complete experience loop and define a prototype people can try.";
 "boardTemplates.creativePrototype.markdown" = "# Core Experience Goals <!-- atlas:key=goals -->\n- Experience goal: Describe what participants should feel and how you will observe it. <!-- atlas:key=feel -->\n- Prototype scope: List the minimum assets and interactions needed to test the experience. <!-- atlas:key=prototype-scope -->\n# Mechanics & Rules <!-- atlas:key=mechanics -->\n**Experience Loop** <!-- atlas:key=loop -->\n| Stage | Participant action | System feedback | Exit condition |\n| --- | --- | --- | --- |\n| Start | Look at the situation and make a choice | Show available actions | Submit a choice |\n| Feedback | Inspect the result of the choice | Show the change in state | Start another round or finish |\n# Scene Structure <!-- atlas:key=scenes -->\n- Opening scene: Describe what participants see and what they need to begin. <!-- atlas:key=opening -->\n- Variation: Add one exception and the feedback it should produce. <!-- atlas:key=variation -->\n# Acceptance Checklist <!-- atlas:key=acceptance -->\n- [Pending] Playtest task: Define an action to complete and an observable pass condition. <!-- atlas:key=playtest -->\n- [Risk] Break in the loop: Flag a step that could confuse participants or interrupt the experience. <!-- atlas:key=friction -->";
+"reviewSummary.title" = "Board Review Summary";
+"reviewSummary.openReviews" = "Open Reviews";
+"reviewSummary.counts" = "Finalized %ld · Pending %ld · Risk %ld · Cut %ld";
+"reviewHub.decisions" = "Decisions";
+"reviewHub.health" = "Health";
+"reviewHub.noDecisions" = "No pending or at-risk cards";
+"reviewHub.noReviews" = "No open reviews or stickers";
+"reviewHub.healthy" = "Board structure is healthy";
+"reviewHub.orphanedMark" = "Review target removed";
+"reviewHub.overlappingCards" = "Overlapping cards";
+"reviewHub.emptyRegion" = "Empty region";
+"reviewHub.ungroupedStickyNote" = "Ungrouped sticky note";
+"reviewHub.ungroupedCard" = "Ungrouped card";
+"reviewHub.missingWidgetPlugin" = "Plugin missing";
+"reviewHub.missingWidgetFile" = "Bound file missing";
+"media.missingFileLabel" = "Media file missing";
+
 "boardDoctor.boardUnavailable" = "Board not found";
-"boardDoctor.help" = "Check card status, open reviews, and structural findings as JSON. Omit the board ID to check the active board. Requires workspace-wide read access.";
+"boardDoctor.help" = "Check card status, open reviews, and structural findings. The default is JSON. Use --format markdown for a review summary. Omit the board ID to check the active board. Requires workspace-wide read access.";
 
 "cardLinks.contradicts" = "Contradicts";
 "cardLinks.sameCard" = "Choose two cards with different content.";
@@ -870,3 +887,8 @@
 "lan.saveFailed" = "Could not confirm receipt. Refresh the board before trying again.";
 
 "outline.looseCards" = "Loose Cards";
+"outline.title" = "Board Outline";
+"outline.empty" = "No regions or cards in this outline.";
+"outline.counts" = "Regions %ld · Cards %ld";
+"outline.reviews" = "Open reviews: %ld";
+"cli.boardReportFormat" = "Use --format json or --format markdown.";

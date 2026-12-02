@@ -1782,11 +1782,11 @@
 "boardTemplates.regionCount" = "%ld regions";
 "boardTemplates.create" = "Create New Board";
 "boardTemplates.fill" = "Fill Current Board";
+"reviewHub.copySummary" = "Copy review summary as Markdown";
+"reviewHub.copiedSummary" = "Review summary copied";
 "reviewHub.open" = "Open Review & Health Inbox";
 "reviewHub.title" = "Review & Health Inbox";
-"reviewHub.decisions" = "Decisions";
 "reviewHub.reviews" = "Reviews";
-"reviewHub.health" = "Health";
 "reviewHub.finalized" = "Finalized";
 "reviewHub.pending" = "Pending";
 "reviewHub.risk" = "Risk";
@@ -1795,16 +1795,6 @@
 "reviewHub.resolve" = "Resolve";
 "reviewHub.loading" = "Checking board…";
 "reviewHub.loadFailed" = "Couldn’t check this board";
-"reviewHub.noDecisions" = "No pending or at-risk cards";
-"reviewHub.noReviews" = "No open reviews or stickers";
-"reviewHub.healthy" = "Board structure is healthy";
-"reviewHub.orphanedMark" = "Review target removed";
-"reviewHub.overlappingCards" = "Overlapping cards";
-"reviewHub.emptyRegion" = "Empty region";
-"reviewHub.ungroupedStickyNote" = "Ungrouped sticky note";
-"reviewHub.ungroupedCard" = "Ungrouped card";
-"reviewHub.missingWidgetPlugin" = "Plugin missing";
-"reviewHub.missingWidgetFile" = "Bound file missing";
 
 "cardLinks.capture" = "Quick Capture Card";
 "cardLinks.inspect" = "Inspect Card Links";
@@ -1883,7 +1873,6 @@
 "media.captureFailed" = "Couldn’t capture page";
 "media.imported" = "Imported media";
 "media.seek" = "Playback position";
-"media.missingFileLabel" = "Media file missing";
 
 "plugins.capSync" = "Cloud Sync";
 "githubSync.current" = "Current atlas sync status";
@@ -1978,6 +1967,8 @@
 "lan.networkUsage" = "Share the open board and receive phone notes on your local network.";
 
 "outline.title" = "Board Outline";
+"outline.copyMarkdown" = "Copy outline as Markdown";
+"outline.copied" = "Outline copied";
 "outline.filter" = "Filter by region, card, or tag";
 "outline.openReviews" = "Open Reviews";
 "outline.empty" = "This board has no regions or cards.";

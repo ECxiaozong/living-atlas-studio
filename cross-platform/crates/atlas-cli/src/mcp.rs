@@ -1,8 +1,16 @@
 //! JSON-RPC MCP over UTF-8 stdio. Reply in the same framing as the request.
 use atlas_core::{
-    Error, Result, board_diff::DiffQuery, board_outline::board_outline_filtered,
-    export_obsidian::export_single_card_obsidian, json::Json, plugins::Plugins,
-    search::DEFAULT_LIMIT, sqlite::Connection, store::Store, templates::list_board_templates,
+    Error, Result,
+    board_diff::{DiffQuery, format_board_diff_markdown},
+    board_doctor::format_board_doctor_markdown,
+    board_outline::{board_outline_filtered, format_board_outline_markdown, read_board_outline},
+    export_obsidian::export_single_card_obsidian,
+    json::Json,
+    plugins::Plugins,
+    search::DEFAULT_LIMIT,
+    sqlite::Connection,
+    store::Store,
+    templates::list_board_templates,
 };
 use std::{
     io::{self, BufRead, Read, Write},
@@ -48,6 +56,9 @@ const TOOLS: &str = r#"[
     {"name":"diagnose_board_health","description":"Read review and structural health for the active or specified board.","inputSchema":{"type":"object","properties":{
         "canvas_id":{"type":"string","minLength":1},"board_id":{"type":"string","minLength":1}
     }}},
+    {"name":"board_doctor","description":"Read the active or specified board’s decisions, open reviews and structural health as JSON or Markdown.","inputSchema":{"type":"object","properties":{
+        "canvas_id":{"type":"string","minLength":1},"board_id":{"type":"string","minLength":1}
+    }}},
     {"name":"list_review_marks","description":"List review marks and sketch annotations, optionally scoped to a canvas or board.","inputSchema":{"type":"object","properties":{
         "canvas_id":{"type":"string","minLength":1},"board_id":{"type":"string","minLength":1},"unresolved":{"type":"boolean","default":false}
     }}},
@@ -58,7 +69,7 @@ const TOOLS: &str = r#"[
     {"name":"resolve_review_mark","description":"Resolve a review mark and record the resolution.","inputSchema":{"type":"object","properties":{
         "mark_id":{"type":"string","minLength":1},"resolution":{"type":"string","minLength":1}
     },"required":["mark_id","resolution"]}},
-    {"name":"diff_board_changes","description":"Inspect one applied batch or the net board changes since an applied batch.","inputSchema":{"type":"object","properties":{
+    {"name":"board_diff","description":"Inspect one applied batch or the net board changes since an applied batch as JSON or Markdown.","inputSchema":{"type":"object","properties":{
         "batch_id":{"type":"string","minLength":1},"since_batch_id":{"type":"string","minLength":1},
         "board_id":{"type":"string","minLength":1,"description":"Board ID for a range. Defaults to the active canvas."}
     },"oneOf":[{"required":["batch_id"],"not":{"anyOf":[{"required":["since_batch_id"]},{"required":["board_id"]}]}},{"required":["since_batch_id"],"not":{"required":["batch_id"]}}]}},
@@ -153,6 +164,7 @@ fn read_message(input: &mut impl BufRead) -> Result<Option<(bool, Vec<u8>)>> {
 
 fn catalog() -> Result<Json> {
     let mut tools = Json::parse(TOOLS)?.array().to_vec();
+    let mut aliases = Vec::new();
     for tool in &mut tools {
         let read_only = matches!(
             tool["name"].text(),
@@ -162,13 +174,23 @@ fn catalog() -> Result<Json> {
                 | "list_board_templates"
                 | "list_review_marks"
                 | "diagnose_board_health"
-                | "diff_board_changes"
+                | "board_doctor"
+                | "board_diff"
                 | "search_workspace"
                 | "list_card_links"
         );
         let mut schema = tool["inputSchema"].clone();
         schema.set("additionalProperties", false)?;
         let mut props = schema["properties"].clone();
+        if matches!(
+            tool["name"].text(),
+            "board_doctor" | "diagnose_board_health" | "board_outline" | "board_diff"
+        ) {
+            props.set(
+                "format",
+                Json::parse(r#"{"type":"string","enum":["json","markdown"],"default":"json"}"#)?,
+            )?;
+        }
         props.set(
             "workspace",
             Json::object([
@@ -193,7 +215,13 @@ fn catalog() -> Result<Json> {
                 ("openWorldHint", false.into()),
             ]),
         )?;
+        if tool["name"].text() == "board_diff" {
+            let mut alias = tool.clone();
+            alias.set("name", "diff_board_changes")?;
+            aliases.push(alias);
+        }
     }
+    tools.extend(aliases);
     Ok(Json::object([("tools", tools.into())]))
 }
 
@@ -270,6 +298,11 @@ fn handle(store: &Store, tools: &Json, request: &Json) -> Option<Json> {
             else {
                 return Some(error(id, -32602, "Unknown or missing tool name"));
             };
+            let name = if name == "diff_board_changes" {
+                "board_diff"
+            } else {
+                name
+            };
             let empty = Json::object([]);
             let args = params
                 .fields()
@@ -341,7 +374,7 @@ fn check_mode(name: &str, args: &Json) -> Result<()> {
     {
         return Err(Error::Invalid("Specify board_id or canvas_id".into()));
     }
-    if name == "diff_board_changes" {
+    if name == "board_diff" {
         diff_query(args)?;
     }
     if name == "create_board" {
@@ -371,6 +404,14 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
         "board_outline" => {
             let query = args["query"].as_str();
             let only_open_reviews = args["only_open_reviews"].as_bool().unwrap_or(false);
+            let outline = |canvas| {
+                if args["format"].text() == "markdown" {
+                    let report = read_board_outline(store, canvas, query, only_open_reviews)?;
+                    Ok(format_board_outline_markdown(&report).into())
+                } else {
+                    board_outline_filtered(store, canvas, query, only_open_reviews)
+                }
+            };
             if let Some(id) = args["board_id"].as_str() {
                 let boards = store.board_index()?;
                 let mut canvases = boards
@@ -383,9 +424,9 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
                         "Board spans multiple canvases. Specify canvas_id.".into(),
                     ));
                 }
-                board_outline_filtered(store, Some(canvas), query, only_open_reviews)
+                outline(Some(canvas))
             } else {
-                board_outline_filtered(store, args["canvas_id"].as_str(), query, only_open_reviews)
+                outline(args["canvas_id"].as_str())
             }
         }
         "export_card_obsidian" => {
@@ -420,11 +461,18 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
             args["prune_protected"].as_bool().unwrap_or(false),
             apply,
         ),
-        "diagnose_board_health" => store.board_doctor(
-            args["canvas_id"].as_str(),
-            args["board_id"].as_str(),
-            &Plugins::for_workspace(store.root()),
-        ),
+        "board_doctor" | "diagnose_board_health" => {
+            let report = store.read_board_doctor(
+                args["canvas_id"].as_str(),
+                args["board_id"].as_str(),
+                &Plugins::for_workspace(store.root()),
+            )?;
+            if args["format"].text() == "markdown" {
+                Ok(format_board_doctor_markdown(&report).into())
+            } else {
+                Ok(report.summary)
+            }
+        }
         "list_review_marks" => store.board_marks(
             args["canvas_id"].as_str(),
             args["board_id"].as_str(),
@@ -439,7 +487,14 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
         "resolve_review_mark" => {
             store.resolve_mark(args["mark_id"].text(), args["resolution"].as_str())
         }
-        "diff_board_changes" => store.board_diff(diff_query(args)?),
+        "board_diff" => {
+            let diff = store.board_diff(diff_query(args)?)?;
+            if args["format"].text() == "markdown" {
+                Ok(format_board_diff_markdown(&diff).into())
+            } else {
+                Ok(diff)
+            }
+        }
         "rollback_batch" => store.rollback_batch(args["batch_id"].text()),
         "export_board" => export(store, args),
         _ => unreachable!("validated MCP tool name"),
@@ -447,6 +502,14 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
 }
 
 fn tool_reply(store: &Store, name: &str, args: &Json, result: Result<Json>) -> Json {
+    if matches!(
+        name,
+        "board_doctor" | "diagnose_board_health" | "board_outline" | "board_diff"
+    ) && args["format"].text() == "markdown"
+        && let Ok(Json::String(markdown)) = result
+    {
+        return text_reply(markdown, false);
+    }
     let is_error = result.is_err();
     // Preserve the native AgentReply envelope inside the MCP text content.
     let request_id = args["request_id"]
@@ -474,23 +537,27 @@ fn tool_reply(store: &Store, name: &str, args: &Json, result: Result<Json>) -> J
         ("request_id", request_id.into()),
         (key, value),
     ]);
-    let mut reply = Json::object([
-        (
-            "content",
-            vec![Json::object([
-                ("type", "text".into()),
-                ("text", envelope.encode().into()),
-            ])]
-            .into(),
-        ),
-        ("isError", is_error.into()),
-    ]);
+    let mut reply = text_reply(envelope.encode(), is_error);
     if let Some(outline) = structured {
         reply
             .set("structuredContent", outline)
             .expect("object reply");
     }
     reply
+}
+
+fn text_reply(text: String, is_error: bool) -> Json {
+    Json::object([
+        (
+            "content",
+            vec![Json::object([
+                ("type", "text".into()),
+                ("text", text.into()),
+            ])]
+            .into(),
+        ),
+        ("isError", is_error.into()),
+    ])
 }
 
 fn new_request_id(store: &Store) -> Result<String> {

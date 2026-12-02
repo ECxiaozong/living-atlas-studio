@@ -1100,6 +1100,7 @@ extension AtlasSheetHeader where Trailing == EmptyView {
 
 struct AtlasInputWell: ViewModifier {
   var focused = false
+  var border: (color: Color, width: CGFloat) = (AtlasPalette.line, 0.85)
 
   func body(content: Content) -> some View {
     let well = RoundedRectangle(cornerRadius: 8)
@@ -1108,8 +1109,8 @@ struct AtlasInputWell: ViewModifier {
       .tint(AtlasPalette.blueInk)
       .background(AtlasPalette.paperInset.opacity(0.84), in: well)
       .overlay {
-        well.strokeBorder(focused ? AtlasPalette.blueInk.opacity(0.7) : AtlasPalette.line,
-          lineWidth: focused ? 1.25 : 0.85)
+        well.strokeBorder(focused ? AtlasPalette.blueInk.opacity(0.7) : border.color,
+          lineWidth: focused ? 1.25 : border.width)
           .allowsHitTesting(false)
       }
   }

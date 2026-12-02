@@ -19,13 +19,16 @@ export function boardEditingCommands(copy) {
   ];
 }
 
-export function handleBoardShortcut(event, openCapture, toggleOutline) {
+export function handleBoardShortcut(event, openCapture, toggleOutline, toggleReviews, fit) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return false;
   const mod = event.metaKey || event.ctrlKey;
   const key = event.key.toLowerCase();
-  const typing = event.target.closest?.('input, select, textarea, [contenteditable]');
+  const typing = event.target.isContentEditable ||
+    event.target.closest?.('input, select, textarea, [contenteditable]:not([contenteditable="false"])');
   let action;
   if (mod && event.shiftKey && key === 'o') action = toggleOutline;
+  if (!typing && mod && !(event.metaKey && event.ctrlKey) && event.shiftKey && key === 'r') action = toggleReviews;
+  if (!typing && !mod && !event.shiftKey && key === '0') action = fit;
   if (key === 'n' && ((mod && event.shiftKey) || (!mod && !event.shiftKey && !typing))) action = openCapture;
   if (!action) return false;
   event.preventDefault();

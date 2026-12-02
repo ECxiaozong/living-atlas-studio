@@ -638,6 +638,129 @@ fn revision_diff(db: &Connection, id: &str, range: bool, board: Option<&str>) ->
     ]))
 }
 
+/// Render the same journal diff returned by both batch and range queries.
+pub fn format_board_diff_markdown(diff: &Json) -> String {
+    fn line(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+    fn title(item: &Json) -> &str {
+        item["title"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("Untitled")
+    }
+    fn tag_names(tags: &Json) -> String {
+        let names: Vec<_> = tags.array().iter().map(|tag| tag["name"].text()).collect();
+        if names.is_empty() {
+            "No tags".into()
+        } else {
+            names.join(", ")
+        }
+    }
+    fn point(location: &Json) -> String {
+        format!("({}, {})", location["x"].encode(), location["y"].encode())
+    }
+    fn modified(item: &Json) -> String {
+        let mut parts = vec![title(&item["card"]).to_owned()];
+        for (key, label) in [
+            ("title", "Title"),
+            ("statusTags", "Status"),
+            ("movement", "Position"),
+            ("region", "Region"),
+        ] {
+            let change = &item[key];
+            if change == &Json::Null {
+                continue;
+            }
+            let value = |side: &str| match key {
+                "statusTags" => tag_names(&change[side]),
+                "movement" => point(&change[side]),
+                "region" => change[side].as_str().unwrap_or("Ungrouped").to_owned(),
+                _ => change[side].text().to_owned(),
+            };
+            parts.push(format!(
+                "{label} · {} → {}",
+                value("before"),
+                value("after")
+            ));
+        }
+        let body = &item["body"];
+        if body != &Json::Null {
+            parts.push(format!(
+                "Body lines +{} / −{}",
+                body["addedCount"].encode(),
+                body["removedCount"].encode()
+            ));
+        }
+        parts.join(" · ")
+    }
+
+    let summary = line(diff["batch"]["summary"].text());
+    let heading = if summary.is_empty() {
+        "Board changes"
+    } else {
+        &summary
+    };
+    let heading = if diff["isRange"].as_bool() == Some(true) {
+        format!("# Changes since {heading}")
+    } else {
+        format!("# {heading}")
+    };
+    let counts = [
+        ("addedCards", "Added cards"),
+        ("modifiedCards", "Edited cards"),
+        ("removedCards", "Removed cards"),
+        ("regionChanges", "Region changes"),
+        ("edgeChanges", "Connection changes"),
+    ]
+    .map(|(key, label)| format!("{label} {}", diff["summaryCounts"][key].i64().unwrap_or(0)));
+    let mut blocks = vec![heading, counts.join(" · ")];
+    for (key, label) in [
+        ("addedCards", "Added cards"),
+        ("modifiedCards", "Edited cards"),
+        ("removedCards", "Removed cards"),
+        ("addedRegions", "Added regions"),
+        ("renamedRegions", "Renamed regions"),
+        ("removedRegions", "Removed regions"),
+        ("addedEdges", "Added connections"),
+        ("removedEdges", "Removed connections"),
+    ] {
+        let rows = diff[key].array();
+        if rows.is_empty() {
+            continue;
+        }
+        blocks.push(format!("## {label}"));
+        let bullets = rows
+            .iter()
+            .map(|row| {
+                let text = match key {
+                    "modifiedCards" => modified(row),
+                    "renamedRegions" => format!(
+                        "{} → {}",
+                        row["title"]["before"].text(),
+                        row["title"]["after"].text()
+                    ),
+                    "addedEdges" | "removedEdges" => {
+                        ["fromTitle", "label", "toTitle", "explanation"]
+                            .map(|key| row[key].text())
+                            .into_iter()
+                            .filter(|s| !s.trim().is_empty())
+                            .collect::<Vec<_>>()
+                            .join(" · ")
+                    }
+                    _ => title(row).to_owned(),
+                };
+                format!("- {}", line(&text))
+            })
+            .collect::<Vec<_>>();
+        blocks.push(bullets.join("\n"));
+    }
+    if blocks.len() == 2 {
+        blocks.push("No card, region, or connection changes.".into());
+    }
+    blocks.join("\n\n") + "\n"
+}
+
 fn visible_card(row: &Json, live: &Rows) -> Json {
     let can_locate = live.get(row["id"].text()).is_some_and(|entry| {
         ["canvasID", "targetID", "kind"]
@@ -1051,4 +1174,72 @@ fn lcs_row<'a, 'b>(
         }
     }
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_range_identifies_its_anchor_and_omits_empty_sections() {
+        let diff =
+            Json::parse(r#"{"batch":{"summary":"First\r\n  pass"},"isRange":true}"#).unwrap();
+        assert_eq!(
+            format_board_diff_markdown(&diff),
+            "# Changes since First pass\n\nAdded cards 0 · Edited cards 0 · Removed cards 0 · Region changes 0 · Connection changes 0\n\nNo card, region, or connection changes.\n"
+        );
+    }
+
+    #[test]
+    fn markdown_lists_card_region_and_relation_changes_in_order() {
+        let diff = Json::parse(r#"{
+            "batch":{"summary":"Review\n  results"},
+            "summaryCounts":{"addedCards":1,"modifiedCards":1,"removedCards":1,"regionChanges":3,"edgeChanges":2},
+            "addedCards":[{"title":"New\r\n card"}],"removedCards":[{"title":"Draft"}],
+            "modifiedCards":[{"card":{"title":"Proof"},"title":{"before":"Early\n proof","after":"Proof"},
+                "statusTags":{"before":[],"after":[{"name":"风险"}]},
+                "movement":{"before":{"x":0,"y":1},"after":{"x":3,"y":2}},
+                "region":{"before":null,"after":"r1"},"body":{"addedCount":2,"removedCount":1}}],
+            "addedRegions":[{"title":"Archive"}],"removedRegions":[{"title":"Scratch"}],
+            "renamedRegions":[{"title":{"before":"Test","after":"Testing\n area"}}],
+            "addedEdges":[{"fromTitle":"A","label":"supports","toTitle":"B","explanation":"First\n reading"}],
+            "removedEdges":[{"fromTitle":"C","label":"compares","toTitle":"D"}]
+        }"#).unwrap();
+        assert_eq!(format_board_diff_markdown(&diff), "# Review results
+
+Added cards 1 · Edited cards 1 · Removed cards 1 · Region changes 3 · Connection changes 2
+
+## Added cards
+
+- New card
+
+## Edited cards
+
+- Proof · Title · Early proof → Proof · Status · No tags → 风险 · Position · (0, 1) → (3, 2) · Region · Ungrouped → r1 · Body lines +2 / −1
+
+## Removed cards
+
+- Draft
+
+## Added regions
+
+- Archive
+
+## Renamed regions
+
+- Test → Testing area
+
+## Removed regions
+
+- Scratch
+
+## Added connections
+
+- A · supports · B · First reading
+
+## Removed connections
+
+- C · compares · D
+");
+    }
 }

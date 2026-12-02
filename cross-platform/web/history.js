@@ -1,5 +1,10 @@
 import { STRINGS, tagLabel } from './logic.js';
-import { element } from './markdown.js';
+import { copyText, element } from './dom.js';
+
+function batchTitle(batch, t) {
+  const key = ['addedStroke', 'erasedSketch', 'editCard'].find(key => STRINGS.zh[key] === batch?.summary);
+  return key ? t[key] : batch?.summary?.trim() || t.untitled;
+}
 
 export function historyDrawer({ request, button, locale, t, locate, refreshBoard, isCurrent }) {
   const root = element('div', 'history');
@@ -21,8 +26,7 @@ export function historyDrawer({ request, button, locale, t, locate, refreshBoard
       control.setAttribute('data-history-focus', batch.id);
       const timestamp = new Date(batch.applied_at);
       const time = Number.isNaN(timestamp.valueOf()) ? batch.applied_at : date.format(timestamp);
-      const actionLabel = ['addedStroke', 'erasedSketch', 'editCard'].find(key => STRINGS.zh[key] === batch.summary);
-      control.append(element('strong', '', actionLabel ? t[actionLabel] : batch.summary || t.untitled),
+      control.append(element('strong', '', batchTitle(batch, t)),
         element('span', 'history-meta', [time, batch.status === 'rolled_back' ? t.rolledBack : ''].filter(Boolean).join(' · ')));
       control.disabled = busy;
       control.setAttribute('aria-expanded', String(selected?.batch.id === batch.id));
@@ -32,6 +36,9 @@ export function historyDrawer({ request, button, locale, t, locate, refreshBoard
         if (selected.error) detail.append(status(selected.error));
         if (selected.diff) {
           detail.append(renderBoardDiff(selected.diff, { button, locale, t, locate }));
+          const actions = element('div', 'history-actions');
+          actions.append(copyAction(selected, detail));
+          detail.append(actions);
           if (batch.can_rollback && selected.confirm) {
             const confirm = element('div', 'history-confirm');
             const cancel = button(t.cancel, () => { selected.confirm = false; render('rollback'); });
@@ -44,7 +51,7 @@ export function historyDrawer({ request, button, locale, t, locate, refreshBoard
           } else if (batch.can_rollback) {
             const action = button(t.rollback, () => { selected.confirm = true; render('cancel-rollback'); });
             action.setAttribute('data-history-focus', 'rollback');
-            detail.append(action);
+            actions.append(action);
           }
         } else if (selected.error) {
           detail.append(button(t.retry, () => select(batch, true)));
@@ -59,6 +66,46 @@ export function historyDrawer({ request, button, locale, t, locate, refreshBoard
       Array.from(root.querySelectorAll('[data-history-focus]'))
         .find(control => control.dataset.historyFocus === focus)?.focus({ preventScroll: true });
     }
+  }
+
+  function copyAction(entry, detail) {
+    const control = button(t.copyChangeSummary, copy, 'button history-copy');
+    control.setAttribute('aria-live', 'polite');
+    control.disabled = busy;
+    let manual;
+    let timer;
+    const current = () => selected === entry && isCurrent() && control.isConnected && !control.closest('[hidden]');
+    async function copy() {
+      if (control.disabled || !current()) return;
+      clearTimeout(timer);
+      control.disabled = true;
+      control.textContent = t.copyChangeSummary;
+      manual?.remove();
+      manual = undefined;
+      const markdown = formatBoardDiffMarkdown(entry.diff, { batch: entry.batch, locale, t });
+      const copied = await copyText(markdown, () => {
+        if (!current()) return;
+        manual = element('label', 'history-copy-manual', t.copyChangeSummaryManually);
+        const input = element('textarea', 'note-copy-source');
+        input.readOnly = true;
+        input.value = markdown;
+        manual.append(input);
+        detail.append(manual);
+        return input;
+      });
+      if (!current()) return;
+      control.disabled = false;
+      if (copied) {
+        if (manual) {
+          manual.remove();
+          manual = undefined;
+          control.focus({ preventScroll: true });
+        }
+        control.textContent = t.summaryCopied;
+        timer = setTimeout(() => { if (current()) control.textContent = t.copyChangeSummary; }, 1600);
+      }
+    }
+    return control;
   }
 
   async function load() {
@@ -115,9 +162,8 @@ export function historyDrawer({ request, button, locale, t, locate, refreshBoard
   return root;
 }
 
-export function renderBoardDiff(diff, { button, locale, t, locate }) {
-  const root = element('div', 'board-diff');
-  const text = (parent, value, className = '') => parent.append(element('p', className, value));
+// Both presentations use the same order and localized descriptions for journal changes.
+function diffSections(diff, { locale, t }) {
   const pair = (label, change, format = value => value) => change &&
     label + ' · ' + format(change.before) + ' → ' + format(change.after);
   const coords = ({ x, y }) => '(' + x.toFixed(1) + ', ' + y.toFixed(1) + ')';
@@ -128,51 +174,72 @@ export function renderBoardDiff(diff, { button, locale, t, locate }) {
     ...diff.renamedRegions.map(item => [item.id, item.title.after]),
   ]);
   const region = id => id ? regionTitles.get(id) ?? t.group : t.ungrouped;
-
-  function cardRow(card, change) {
-    const row = element('li', 'diff-row');
-    if (card.canLocate) row.append(button(card.title, () => locate(card.id, card.canvasID), 'diff-locate'));
-    else text(row, card.title);
-    if (change) {
-      for (const line of [pair(t.title, change.title), pair(t.statusTags, change.statusTags, tags),
-        pair(t.position, change.movement, coords), pair(t.group, change.region, region)]) {
-        if (line) text(row, line, 'history-meta');
-      }
-      if (change.body) {
-        const body = element('details', 'diff-body');
-        const count = t.bodyLineCounts.replace('{added}', change.body.addedCount).replace('{removed}', change.body.removedCount);
-        body.append(element('summary', '', count));
-        for (const line of change.body.lines) {
-          const label = (line.kind === 'added' ? '+' : '−') + line.number + ' ';
-          body.append(element('div', 'diff-line ' + line.kind, label + line.text + (line.truncated ? '…' : '')));
-        }
-        row.append(body);
-      }
-    }
-    return row;
-  }
-  const regionRow = item => element('li', 'diff-row', item.title.after ? item.title.before + ' → ' + item.title.after : item.title);
-  const edgeRow = edge => {
-    const row = element('li', 'diff-row', [edge.fromTitle, edge.label, edge.toTitle].join(' · '));
-    if (edge.explanation) text(row, edge.explanation, 'history-meta');
-    return row;
-  };
-  const sections = [
-    [t.addedCards, diff.addedCards, card => cardRow(card)],
-    [t.modifiedCards, diff.modifiedCards, item => cardRow(item.card, item)],
-    [t.removedCards, diff.removedCards, card => cardRow(card)],
-    [t.addedRegions, diff.addedRegions, regionRow],
-    [t.renamedRegions, diff.renamedRegions, regionRow],
-    [t.removedRegions, diff.removedRegions, regionRow],
-    [t.addedEdges, diff.addedEdges, edgeRow],
-    [t.removedEdges, diff.removedEdges, edgeRow],
+  const cardRow = card => ({ title: card.title || t.untitled, card });
+  const modified = change => ({
+    ...cardRow(change.card),
+    details: [pair(t.title, change.title), pair(t.statusTags, change.statusTags, tags),
+      pair(t.position, change.movement, coords), pair(t.group, change.region, region)].filter(Boolean),
+    body: change.body,
+    bodySummary: change.body && t.bodyLineCounts.replace('{added}', change.body.addedCount).replace('{removed}', change.body.removedCount),
+  });
+  const edge = item => ({
+    title: [item.fromTitle, item.label, item.toTitle].join(' · '),
+    details: item.explanation ? [item.explanation] : [],
+  });
+  return [
+    [t.addedCards, diff.addedCards.map(cardRow)],
+    [t.modifiedCards, diff.modifiedCards.map(modified)],
+    [t.removedCards, diff.removedCards.map(cardRow)],
+    [t.addedRegions, diff.addedRegions],
+    [t.renamedRegions, diff.renamedRegions.map(({ title }) => ({ title: title.before + ' → ' + title.after }))],
+    [t.removedRegions, diff.removedRegions],
+    [t.addedEdges, diff.addedEdges.map(edge)],
+    [t.removedEdges, diff.removedEdges.map(edge)],
   ];
-  for (const [label, entries, row] of sections) {
-    if (!entries.length) continue;
-    const list = element('ul', 'diff-list');
-    list.append(...entries.map(row));
-    root.append(element('h3', '', label + ' · ' + entries.length), list);
+}
+
+export function formatBoardDiffMarkdown(diff, { batch = diff.batch, locale, t }) {
+  const line = value => value.replace(/[\s\u0085]+/gu, ' ').trim();
+  const counts = [
+    [t.addedCards, diff.addedCards.length], [t.modifiedCards, diff.modifiedCards.length],
+    [t.removedCards, diff.removedCards.length],
+    [t.regionChanges, diff.addedRegions.length + diff.renamedRegions.length + diff.removedRegions.length],
+    [t.connectionChanges, diff.addedEdges.length + diff.removedEdges.length],
+  ];
+  const blocks = ['# ' + line(batchTitle(batch, t)), counts.map(([label, count]) => label + ' ' + count).join(' · ')];
+  for (const [heading, rows] of diffSections(diff, { locale, t })) {
+    if (!rows.length) continue;
+    const bullets = rows.map(row => '- ' + [row.title, ...(row.details ?? []), row.bodySummary]
+      .filter(Boolean).map(line).filter(Boolean).join(' · '));
+    blocks.push('## ' + heading, bullets.join('\n'));
   }
-  if (!root.children.length) text(root, t.noDiff, 'history-status');
+  if (blocks.length === 2) blocks.push(t.noDiff);
+  return blocks.join('\n\n') + '\n';
+}
+
+export function renderBoardDiff(diff, { button, locale, t, locate }) {
+  const root = element('div', 'board-diff');
+  for (const [label, rows] of diffSections(diff, { locale, t })) {
+    if (!rows.length) continue;
+    const list = element('ul', 'diff-list');
+    for (const { title, card, details = [], body, bodySummary } of rows) {
+      const row = element('li', 'diff-row');
+      if (card?.canLocate) row.append(button(title, () => locate(card.id, card.canvasID), 'diff-locate'));
+      else row.append(element('p', '', title));
+      for (const text of details) row.append(element('p', 'history-meta', text));
+      if (body) {
+        const preview = element('details', 'diff-body');
+        preview.append(element('summary', '', bodySummary));
+        for (const line of body.lines) {
+          const label = (line.kind === 'added' ? '+' : '−') + line.number + ' ';
+          preview.append(element('div', 'diff-line ' + line.kind, label + line.text + (line.truncated ? '…' : '')));
+        }
+        row.append(preview);
+      }
+      list.append(row);
+    }
+    root.append(element('h3', '', label + ' · ' + rows.length), list);
+  }
+  if (!root.children.length) root.append(element('p', 'history-status', t.noDiff));
   return root;
 }

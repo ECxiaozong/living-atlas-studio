@@ -91,6 +91,14 @@ import Testing
 
   static func runCLI(_ cli: URL, paths: AgentPaths, _ args: [String], input: String? = nil,
                              error: String? = nil) throws -> AgentValue {
+    let data = try cliOutput(cli, paths: paths, args, input: input, expectedStatus: error == nil ? 0 : 2)
+    let reply = try JSONDecoder().decode(AgentReply.self, from: data)
+    #expect(reply.error?.code == error, "\(args) \(String(decoding: data, as: UTF8.self))")
+    return reply.result ?? .null
+  }
+
+  static func cliOutput(_ cli: URL, paths: AgentPaths, _ args: [String], input: String? = nil,
+                        expectedStatus: Int32 = 0) throws -> Data {
     let proc = Process()
     let out = Pipe()
     let stdin = Pipe()
@@ -105,10 +113,8 @@ import Testing
     try stdin.fileHandleForWriting.close()
     let data = out.fileHandleForReading.readDataToEndOfFile()
     proc.waitUntilExit()
-    let reply = try JSONDecoder().decode(AgentReply.self, from: data)
-    #expect(reply.error?.code == error, "\(args) \(String(decoding: data, as: UTF8.self))")
-    #expect(proc.terminationStatus == (error == nil ? 0 : 2))
-    return reply.result ?? .null
+    #expect(proc.terminationStatus == expectedStatus)
+    return data
   }
 
   @Test func cliMixedBoardImportsRelativeAndAbsoluteArtAndSyncsLanes() throws {

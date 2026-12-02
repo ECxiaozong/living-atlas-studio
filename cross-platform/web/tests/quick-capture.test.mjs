@@ -64,20 +64,21 @@ test('create payload derives a concise Unicode title, keeps Markdown indentation
   assert.throws(() => build({ title: ' ', body: '\n\t' }), /title or body/);
 });
 
-function capture(onSubmit, scene = board) {
+function capture(onSubmit, scene = board, rememberedRegions = new Map(), copy = words.en) {
   setup();
   const dialog = new Element('dialog');
   const detach = openQuickCaptureSheet({
-    board: scene, viewportCenter: center, copy: words.en, onSubmit,
+    board: scene, viewportCenter: center, copy, onSubmit, rememberedRegions,
     openSheet(label, form) {
-      assert.equal(label, 'Quick Capture');
+      assert.equal(label, copy.quickCapture);
       dialog.append(form);
       dialog.open = true;
     },
     onClose() { dialog.open = false; detach(); },
   });
   const [form, popup] = dialog.children;
-  const [kinds, regionField, titleField, bodyField, save, status] = form.children;
+  const [kinds, regionField, titleField, bodyField, statusField, save, status] = form.children;
+  const pills = statusField.descendants('status-chip');
   const [input] = bodyField.children;
   // Bubble keydown from the editor unless its autocomplete consumed the key.
   const key = (key, fields = {}) => {
@@ -89,8 +90,54 @@ function capture(onSubmit, scene = board) {
     input.setSelectionRange(value.length, value.length);
     input.fire('input');
   };
-  return { dialog, popup, kinds, region: regionField.children[0], title: titleField.children[0], save, status, input, key, type };
+  return { dialog, popup, kinds, pills, region: regionField.children[0], title: titleField.children[0], save, status, input, key, type };
 }
+
+test('initial status pills switch, clear, and submit only the selected canonical name', async () => {
+  for (const [copy, labels] of [[words.zh, ['待定', '已定稿', '风险', '砍项']], [words.en, ['Pending', 'Final', 'Risk', 'Cut']]]) {
+    for (const selected of [0, 1, 2, 3, null]) {
+      const calls = [];
+      const ui = capture(payload => calls.push(payload), board, new Map(), copy);
+      const active = () => ui.pills.filter(pill => pill.getAttribute('aria-pressed') === 'true');
+      assert.deepEqual(ui.pills.map(pill => pill.textContent), labels);
+      assert.deepEqual(active(), []);
+      ui.pills[2].fire('click');
+      ui.pills[2].fire('click');
+      assert.deepEqual(active(), []);
+      if (selected !== null) {
+        ui.pills[(selected + 1) % 4].fire('click');
+        ui.pills[selected].fire('click');
+        assert.deepEqual(active(), [ui.pills[selected]]);
+      }
+      ui.type('Field note');
+      ui.key('Enter', { ctrlKey: true });
+      await Promise.resolve();
+      assert.equal(calls.length, 1);
+      assert.equal(Object.hasOwn(calls[0], 'status'), selected !== null);
+      if (selected !== null) assert.equal(calls[0].status, ['待定', '已定稿', '风险', '砍项'][selected]);
+    }
+  }
+});
+
+test('a session remembers each board’s region and discards a removed or cleared choice', () => {
+  const memory = new Map();
+  const open = (scene = board) => capture(() => {}, scene, memory);
+  const choose = (ui, value) => {
+    ui.region.value = value;
+    ui.region.fire('change');
+    ui.key('Escape');
+  };
+  choose(open(), region.id);
+  const other = { ...board, canvas: { id: 'other' } };
+  assert.equal(open(other).region.value, '');
+  assert.equal(open().region.value, region.id);
+  choose(open(other), region.id);
+  assert.equal(open({ ...board, regions: [] }).region.value, '');
+  assert.equal(open().region.value, '');
+  assert.equal(open(other).region.value, region.id);
+  choose(open(other), '');
+  assert.equal(open(other).region.value, '');
+});
 
 test('the mounted editor completes [[ links and Escape dismisses suggestions before closing the sheet', () => {
   const ui = capture(() => assert.fail('unexpected submit'));

@@ -12,6 +12,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 const STATUSES: [&str; 5] = ["核心", "已定稿", "待定", "风险", "砍项"];
 
+pub struct DoctorReport {
+    title: String,
+    pub summary: Json,
+}
+
 impl Store {
     pub fn board_doctor(
         &self,
@@ -19,6 +24,15 @@ impl Store {
         board: Option<&str>,
         plugins: &Plugins,
     ) -> Result<Json> {
+        Ok(self.read_board_doctor(canvas, board, plugins)?.summary)
+    }
+
+    pub fn read_board_doctor(
+        &self,
+        canvas: Option<&str>,
+        board: Option<&str>,
+        plugins: &Plugins,
+    ) -> Result<DoctorReport> {
         self.read_only()?.transaction(false, |db| {
             // A canvas ID and a Markdown board ID can both be used as a board selector.
             let selected_explicitly = canvas.is_some() || board.is_some();
@@ -44,12 +58,131 @@ impl Store {
                     None,
                 ),
             };
-            if !canvas.is_empty() || selected_explicitly {
-                store::require_canvas(db, &canvas)?;
+            let view = db.one(
+                "SELECT coalesce(json_extract(s.value_json,'$'), c.title) AS title
+                 FROM canvas_view c LEFT JOIN workspace_settings s ON s.key='board.title.'||?
+                 WHERE c.id=? AND c.id<>'reading'",
+                &[board.into(), canvas.as_str().into()],
+            )?;
+            if view.is_none() && (!canvas.is_empty() || selected_explicitly) {
+                return Err(Error::Missing("Board not found".into()));
             }
-            diagnose(db, self, plugins, &canvas, board)
+            Ok(DoctorReport {
+                title: view.unwrap_or_default()["title"].text().to_owned(),
+                summary: diagnose(db, self, plugins, &canvas, board)?,
+            })
         })
     }
+}
+
+pub fn format_board_doctor_markdown(report: &DoctorReport) -> String {
+    fn line(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+    fn titled(text: &str) -> &str {
+        if text.trim().is_empty() {
+            "Untitled"
+        } else {
+            text
+        }
+    }
+    fn bullet(fields: &[&str]) -> String {
+        let parts: Vec<_> = fields
+            .iter()
+            .map(|field| line(field))
+            .filter(|s| !s.is_empty())
+            .collect();
+        format!("- {}", parts.join(" · "))
+    }
+    fn section(heading: &str, bullets: Vec<String>, empty: &str) -> String {
+        let body = if bullets.is_empty() {
+            empty.to_owned()
+        } else {
+            bullets.join("\n")
+        };
+        format!("## {heading}\n\n{body}")
+    }
+
+    let summary = &report.summary;
+    let count = |key: &str| summary["status_counts"][key].i64().unwrap_or(0);
+    let decisions = summary["pending_and_risk_cards"]
+        .array()
+        .iter()
+        .map(|card| {
+            bullet(&[
+                titled(card["title"].text()),
+                card["region_title"].text(),
+                if card["status"].text() == "风险" {
+                    "Risk"
+                } else {
+                    "Pending"
+                },
+            ])
+        })
+        .collect();
+    let marks = summary["unresolved_marks"].array().iter().map(|mark| {
+        let kind = match mark["kind"].text() {
+            "question" => "Needs review",
+            "todo" => "Needs changes",
+            "approved" => "Approved",
+            "risk" => "Risk",
+            other => other,
+        };
+        bullet(&[mark["note"].text(), mark["target_title"].text(), kind])
+    });
+    let sketches = summary["sketch_annotations"].array().iter().map(|note| {
+        let card = note["target_card_title"].text();
+        bullet(&[
+            note["text"].text(),
+            if card.trim().is_empty() {
+                note["region_title"].text()
+            } else {
+                card
+            },
+        ])
+    });
+    let findings = summary["findings"]
+        .array()
+        .iter()
+        .map(|issue| {
+            let kind = match issue["kind"].text() {
+                "overlapping_cards" => "Overlapping cards",
+                "empty_region" => "Empty region",
+                "ungrouped_card" => "Ungrouped card",
+                "missing_widget_plugin" => "Bound plugin unavailable",
+                "missing_widget_file" => "Bound file missing",
+                "orphaned_mark" => "Review target deleted",
+                other => other,
+            };
+            let detail = ["detail", "file", "plugin_id", "note", "related_card_title"]
+                .iter()
+                .map(|key| issue[*key].text())
+                .find(|s| !s.trim().is_empty())
+                .unwrap_or("");
+            bullet(&[issue["title"].text(), kind, detail])
+        })
+        .collect();
+
+    [
+        format!("# {}", line(titled(&report.title))),
+        format!(
+            "Cards ({}) · Final {} · Pending {} · Risk {} · Cut {}",
+            count("total"),
+            count("已定稿"),
+            count("待定"),
+            count("风险"),
+            count("砍项")
+        ),
+        section("Decisions", decisions, "No cards need a decision."),
+        section(
+            "Open Reviews",
+            marks.chain(sketches).collect(),
+            "No open reviews or sketch stickers.",
+        ),
+        section("Health", findings, "Board structure is healthy"),
+    ]
+    .join("\n\n")
+        + "\n"
 }
 
 fn board_canvas(db: &Connection, canvas: Option<&str>, board: &str) -> Result<String> {
@@ -338,4 +471,50 @@ fn overlaps(cards: &[Json], findings: &mut Vec<Json>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markdown_explains_empty_sections() {
+        let report = DoctorReport {
+            title: "  ".into(),
+            summary: Json::object([]),
+        };
+        assert_eq!(
+            format_board_doctor_markdown(&report),
+            concat!(
+                "# Untitled\n\nCards (0) · Final 0 · Pending 0 · Risk 0 · Cut 0\n\n",
+                "## Decisions\n\nNo cards need a decision.\n\n",
+                "## Open Reviews\n\nNo open reviews or sketch stickers.\n\n",
+                "## Health\n\nBoard structure is healthy\n",
+            )
+        );
+    }
+
+    #[test]
+    fn markdown_preserves_report_order_and_flattens_every_bullet() {
+        let report = DoctorReport {
+            title: " Team\r\n review ".into(),
+            summary: Json::parse(r#"{
+                "status_counts":{"total":5,"已定稿":2,"待定":1,"风险":1,"砍项":1},
+                "pending_and_risk_cards":[{"title":"First\n card","region_title":"Group A","status":"待定"},{"status":"风险"}],
+                "unresolved_marks":[{"note":"Check\r\n timing","target_title":"First card","kind":"todo"}],
+                "sketch_annotations":[{"text":"Try\t again","region_title":"Group A"},{"text":"Sketch","target_card_title":"First card","region_title":"Group A"}],
+                "findings":[{"title":"Source","kind":"missing_widget_file","file":"map.pdf","plugin_id":"reader"},{"kind":"overlapping_cards","related_card_title":"Other\n card"}]
+            }"#).unwrap(),
+        };
+        assert_eq!(
+            format_board_doctor_markdown(&report),
+            concat!(
+                "# Team review\n\nCards (5) · Final 2 · Pending 1 · Risk 1 · Cut 1\n\n",
+                "## Decisions\n\n- First card · Group A · Pending\n- Untitled · Risk\n\n",
+                "## Open Reviews\n\n- Check timing · First card · Needs changes\n",
+                "- Try again · Group A\n- Sketch · First card\n\n",
+                "## Health\n\n- Source · Bound file missing · map.pdf\n- Overlapping cards · Other card\n",
+            )
+        );
+    }
 }

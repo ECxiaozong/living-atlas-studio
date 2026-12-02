@@ -31,13 +31,13 @@ extension AtlasAgentService {
       "content.create": ["kind", "body"],
       "proposal.submit": ["title", "placements", "regions", "edits"],
       "canvas.list": [], "canvas.create": ["title", "focus"],
-      "board.list": ["id"], AgentBoardOutline.method: ["query", "only-open-reviews"],
+      "board.list": ["id"], AgentBoardOutline.method: ["query", "only-open-reviews", "format"],
       AgentObsidianCardExport.method: ["id", "no-reviews"],
       "board.templates": [],
       "board.link.list": ["card"], "board.link.add": ["from", "to", "relation", "note", "apply"],
       "board.link.remove": ["id", "apply"],
       "board.diff": ["batch", "since", "board"],
-      "board.doctor": ["board"],
+      "board.doctor": ["board", "format"],
       "board.create": ["title", "template", "markdown", "structure", "images", "apply", "focus", "canvas", "new-canvas", "into-current"],
       "board.layout": ["board", "mode"], "board.move": ["board", "key", "x", "y"],
       "board.delete-region": ["board", "key", "canvas", "force"],
@@ -97,11 +97,16 @@ extension AtlasAgentService {
     }
     if req.method == "board.doctor" {
       guard grant.objects == nil else { throw AgentFault.denied }
+      let format = try AgentBoardReportFormat(parameter: params["format"])
       let board = params["board"]?.text
       guard params["board"] == nil || board?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
       else { throw AgentFault.invalid }
       do {
-        return try .encoded(BoardDoctor.inspect(store, boardID: board, pluginsDirectory: pluginDirectory))
+        let report = try BoardDoctor.inspect(store, boardID: board, pluginsDirectory: pluginDirectory)
+        switch format {
+        case .json: return try .encoded(report)
+        case .markdown: return .string(BoardReviewSummaryMarkdown.render(report))
+        }
       } catch AtlasStoreError.invalid(let message) {
         throw AgentFault("BOARD_NOT_FOUND", message)
       }
@@ -109,7 +114,15 @@ extension AtlasAgentService {
     if req.method == AgentBoardOutline.method {
       guard grant.objects == nil else { throw AgentFault.denied }
       let request = try AgentBoardOutline(params: params)
-      return try store.boardOutline().filtered(by: request.query, onlyWithOpenReviews: request.onlyOpenReviews).agentValue
+      let outline = try store.boardOutline().filtered(by: request.query, onlyWithOpenReviews: request.onlyOpenReviews)
+      switch request.format {
+      case .json: return outline.agentValue
+      case .markdown:
+        let title = try store.canvasDatabase.read { db in
+          try String.fetchOne(db, sql: "SELECT title FROM canvas_view WHERE id=?", arguments: [store.canvasID])
+        }
+        return .string(outline.markdown(boardTitle: title))
+      }
     }
     if req.method == AgentObsidianCardExport.method {
       // A note can name its board, region and linked cards outside a single-object grant.

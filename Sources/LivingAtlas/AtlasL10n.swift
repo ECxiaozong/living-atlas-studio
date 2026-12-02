@@ -27,6 +27,8 @@ enum AtlasL10n {
 
   enum Outline {
     static let title = tr("outline.title")
+    static let copyMarkdown = tr("outline.copyMarkdown")
+    static let copied = tr("outline.copied")
     static let filter = tr("outline.filter")
     static let openReviews = tr("outline.openReviews")
     static let empty = tr("outline.empty")
@@ -122,9 +124,9 @@ enum AtlasL10n {
       return tr("reviewHub.open")
     }
     static let title = tr("reviewHub.title")
-    static let decisions = tr("reviewHub.decisions")
+    static let copySummary = tr("reviewHub.copySummary")
+    static let copiedSummary = tr("reviewHub.copiedSummary")
     static let reviews = tr("reviewHub.reviews")
-    static let health = tr("reviewHub.health")
     static let finalized = tr("reviewHub.finalized")
     static let pending = tr("reviewHub.pending")
     static let risk = tr("reviewHub.risk")
@@ -133,23 +135,6 @@ enum AtlasL10n {
     static let resolve = tr("reviewHub.resolve")
     static let loading = tr("reviewHub.loading")
     static let loadFailed = tr("reviewHub.loadFailed")
-    static let noDecisions = tr("reviewHub.noDecisions")
-    static let noReviews = tr("reviewHub.noReviews")
-    static let healthy = tr("reviewHub.healthy")
-    static let orphanedMark = tr("reviewHub.orphanedMark")
-
-    static func finding(_ kind: BoardHealthFinding.Kind) -> String {
-      switch kind {
-      case .overlappingCards: tr("reviewHub.overlappingCards")
-      case .emptyRegion: tr("reviewHub.emptyRegion")
-      case .ungroupedStickyNote: tr("reviewHub.ungroupedStickyNote")
-      case .ungroupedCard: tr("reviewHub.ungroupedCard")
-      case .missingWidgetPlugin: tr("reviewHub.missingWidgetPlugin")
-      case .missingWidgetFile: tr("reviewHub.missingWidgetFile")
-      case .missingMediaFile: Media.missingFileLabel
-      case .orphanedMark: orphanedMark
-      }
-    }
   }
 
   enum BoardTemplates {
@@ -801,7 +786,6 @@ enum AtlasL10n {
     static let captureFailed = tr("media.captureFailed")
     static let imported = tr("media.imported")
     static let seek = tr("media.seek")
-    static let missingFileLabel = tr("media.missingFileLabel")
   }
 
   enum Boards {

@@ -82,7 +82,11 @@ struct CanvasEditorSheet: View {
         Text(board.title).font(.headline)
         Text(AtlasL10n.Boards.keep)
       } else {
-        TextField(AtlasL10n.Boards.title, text: $title).textFieldStyle(.roundedBorder).onSubmit(save)
+        TextField(AtlasL10n.Boards.title, text: $title)
+          .textFieldStyle(.plain)
+          .padding(.horizontal, 10).padding(.vertical, 8)
+          .modifier(AtlasInputWell())
+          .onSubmit(save)
       }
       if !problem.isEmpty { Text(problem).foregroundStyle(AtlasPalette.terracotta) }
       HStack {

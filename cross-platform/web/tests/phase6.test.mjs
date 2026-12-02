@@ -195,7 +195,7 @@ test('card link sidebar renders outgoing and backlinks and uses real request sha
   });
   await panel.load();
   const groups = panel.root.all('section');
-  assert.deepEqual(groups.map(group => group.children[0].textContent), [text.outgoing, text.incoming]);
+  assert.deepEqual(groups.map(group => group.children[0].textContent), [text.outgoing + ' · 1', text.incoming + ' · 1']);
   await find(groups[0], 'button', b.title).fire('click');
   await find(groups[1], 'button', c.title).fire('click');
 

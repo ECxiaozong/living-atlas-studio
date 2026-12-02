@@ -245,7 +245,7 @@ import WebKit
     let store = try seed(f, dense: false, throughCLI: false)
     let pending = try taggedNote(store, at: -700, title: "待定航线", body: "复测航线", tag: "待定")
     let approved = try taggedNote(store, at: -250, title: "定稿航线", body: "确认靠岸点", tag: "已定稿")
-    _ = try taggedNote(store, at: 200, title: "风险航线", body: "检查晚间水位", tag: "风险")
+    _ = try taggedNote(store, at: 200, title: "风险航线", body: "检查晚间水位 Tide+2", tag: "风险")
     _ = try store.addBoardReviewMark(targetID: pending.id, kind: .question, note: "核对 <潮位>")
     let resolved = try store.addBoardReviewMark(targetID: approved.id, kind: .todo, note: "已处理的批注")
     _ = try store.resolveBoardReviewMark(resolved, resolution: "已完成")
@@ -271,6 +271,15 @@ import WebKit
     #expect(source.contains("default-src 'none'") && source.contains(":root[data-theme=\"dark\"]"))
     #expect(source.contains("id=\"theme-toggle\"") && source.contains("--canvas:"))
     #expect(source.contains("id=\"status-filters\"") && source.contains("opacity:.22"))
+    #expect(source.contains("mark.search-hit{background:color-mix(in srgb,var(--highlight)"))
+    let printStart = try #require(source.range(of: "@media print {")?.upperBound)
+    let printEnd = try #require(source[printStart...].range(of: "</style>")?.lowerBound)
+    let printCSS = source[printStart..<printEnd]
+    for selector in ["#search", "#results"] {
+      #expect(printCSS.range(of: selector + #"[^{}]*\{display:none"#, options: .regularExpression) != nil)
+    }
+    #expect(printCSS.contains("#world article{opacity:1"))
+    #expect(!source.contains("innerHTML"))
     for status in ["all", "pending", "risk", "finalized"] {
       #expect(source.contains("data-filter=\"\(status)\""))
     }
@@ -317,6 +326,45 @@ import WebKit
         })()
         """))
       #expect(try await waitFor("getComputedStyle(document.querySelector('article.status-dim')).opacity === '0.22'"))
+      #expect(try await js("""
+        const field = document.querySelector('#search'), list = document.querySelector('#results');
+        const key = (target, key, extra = {}) => target.dispatchEvent(new KeyboardEvent('keydown',
+          {key, bubbles:true, cancelable:true, ...extra}));
+        document.querySelector('#menu').click();
+        key(document.body, '/');
+        !document.querySelector('aside').hidden && document.activeElement === field
+        """))
+      #expect(try await js("""
+        field.value = 'tIDE+2   航线';
+        field.dispatchEvent(new Event('input'));
+        list.childElementCount === 0 && !!document.querySelector('article.search-match.status-dim')
+        """))
+      #expect(try await js("""
+        document.querySelector('[data-filter="risk"]').click();
+        list.childElementCount === 1 && list.firstChild.textContent === '风险航线' &&
+          list.querySelector('mark.search-hit')?.textContent === '航线'
+        """))
+      #expect(try await js("key(field, 'Enter', {isComposing:true}) && !document.querySelector('dialog').open && key(field, '0')"))
+      #expect(try await js("key(field, 'Enter'); document.querySelector('dialog').open && key(field, 'Escape') && !!field.value"))
+      #expect(try await js("""
+        document.querySelector('#close').click();
+        field.focus();
+        key(field, 'Escape');
+        !field.value && list.childElementCount === 0 && document.activeElement === field &&
+          !document.querySelector('article.search-match, article.search-dim') &&
+          !!document.querySelector('article.status-dim') &&
+          document.querySelector('[data-filter="risk"]').getAttribute('aria-pressed') === 'true'
+        """))
+      #expect(try await js("key(field, 'Escape'); document.activeElement !== field && !key(document.body, '0')"))
+      #expect(try await waitFor("""
+        (() => {
+          const viewport = document.querySelector('#viewport').getBoundingClientRect();
+          const board = document.querySelector('#world').getBoundingClientRect();
+          return Math.abs(viewport.x + viewport.width/2 - board.x - board.width/2) < 2 &&
+            Math.abs(viewport.y + viewport.height/2 - board.y - board.height/2) < 2 &&
+            board.width <= viewport.width && board.height <= viewport.height;
+        })()
+        """))
       #expect(try await js("""
         (() => {
           const finalized = document.querySelector('[data-filter="finalized"]');

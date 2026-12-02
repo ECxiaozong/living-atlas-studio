@@ -1791,11 +1791,11 @@
 "boardTemplates.regionCount" = "%ld 个大区";
 "boardTemplates.create" = "创建新画板";
 "boardTemplates.fill" = "填入当前画板";
+"reviewHub.copySummary" = "复制 Markdown 评审摘要";
+"reviewHub.copiedSummary" = "已复制评审摘要";
 "reviewHub.open" = "打开评审与健康体检";
 "reviewHub.title" = "评审与健康体检";
-"reviewHub.decisions" = "待拍板";
 "reviewHub.reviews" = "批注与贴纸";
-"reviewHub.health" = "健康体检";
 "reviewHub.finalized" = "已定稿";
 "reviewHub.pending" = "待定";
 "reviewHub.risk" = "风险";
@@ -1804,16 +1804,6 @@
 "reviewHub.resolve" = "解决";
 "reviewHub.loading" = "正在检查画板…";
 "reviewHub.loadFailed" = "画板检查失败";
-"reviewHub.noDecisions" = "没有待定或风险卡片";
-"reviewHub.noReviews" = "没有未解决的批注或贴纸";
-"reviewHub.healthy" = "画板结构健康";
-"reviewHub.orphanedMark" = "批注目标已移除";
-"reviewHub.overlappingCards" = "卡片重叠";
-"reviewHub.emptyRegion" = "空大区";
-"reviewHub.ungroupedStickyNote" = "游离便签";
-"reviewHub.ungroupedCard" = "游离卡片";
-"reviewHub.missingWidgetPlugin" = "插件未安装";
-"reviewHub.missingWidgetFile" = "绑定文件缺失";
 
 "cardLinks.capture" = "快速新建卡片";
 "cardLinks.inspect" = "查看选中卡片连线";
@@ -1892,7 +1882,6 @@
 "media.captureFailed" = "无法截取网页";
 "media.imported" = "已导入媒体";
 "media.seek" = "播放进度";
-"media.missingFileLabel" = "媒体文件缺失";
 
 "plugins.capSync" = "云同步";
 "githubSync.current" = "当前图谱同步状态";
@@ -1987,6 +1976,8 @@
 "lan.networkUsage" = "在本地网络分享当前画板并接收手机速记。";
 
 "outline.title" = "画板大纲";
+"outline.copyMarkdown" = "复制大纲为 Markdown";
+"outline.copied" = "已复制大纲";
 "outline.filter" = "筛选分组、卡片或标签";
 "outline.openReviews" = "有待审阅";
 "outline.empty" = "此画板还没有分组或卡片。";

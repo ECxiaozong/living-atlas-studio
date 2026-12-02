@@ -397,10 +397,10 @@ extension BoardShareExporter {
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
       <title>\(title)</title><style>\(try resource("BoardShare", "css"))
       .bar{background-image:var(--bar-gradient),url(data:image/png;base64,\(art));background-size:auto,auto 100%;background-position:right;background-repeat:no-repeat}</style></head><body>
-      <header class="bar"><button id="menu" aria-label="\(AtlasL10n.Share.directory)" aria-expanded="true">☰</button><em>Living Atlas</em><strong>\(title)</strong><button id="fit">\(AtlasL10n.Canvas.全图)</button></header>
+      <header class="bar"><button id="menu" aria-label="\(AtlasL10n.Share.directory)" aria-expanded="true">☰</button><em>Living Atlas</em><strong>\(title)</strong><button id="fit" aria-keyshortcuts="0">\(AtlasL10n.Canvas.全图)</button></header>
       <main><aside><div class="sidebar-head"><h2>\(AtlasL10n.Share.directory)</h2>
       <button type="button" id="theme-toggle" aria-label="\(escape(AtlasL10n.Share.darkMode))" title="\(escape(AtlasL10n.Share.darkMode))" data-dark-label="\(escape(AtlasL10n.Share.darkMode))" data-light-label="\(escape(AtlasL10n.Share.lightMode))"><span class="theme-icon" aria-hidden="true"></span></button></div>
-      <input type="search" id="search" placeholder="\(AtlasL10n.Share.search)" aria-label="\(AtlasL10n.Share.search)">
+      <input type="search" id="search" aria-keyshortcuts="/" aria-controls="results" placeholder="\(AtlasL10n.Share.search)" aria-label="\(AtlasL10n.Share.search)">
       <div id="status-filters" role="group" aria-label="\(escape(AtlasL10n.Spotlight.title))">\(filters)</div><p id="status-count" role="status">\(escape(AtlasL10n.Spotlight.matches(visible.count)))</p>
       <nav>\(nav)</nav><div id="results" aria-live="polite"></div>\(annotations)</aside>
       <div id="viewport"><div id="world" style="--board-width:\(area.isNull ? 640 : area.width + 80)px;--board-height:\(area.isNull ? 400 : area.height + 100)px">

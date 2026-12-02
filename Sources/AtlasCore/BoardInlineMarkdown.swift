@@ -1,6 +1,13 @@
 import Foundation
 
 public enum BoardInlineMarkdown {
+  static func oneLine(_ text: String) -> String {
+    text.split(whereSeparator: \.isNewline)
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .filter { !$0.isEmpty }
+      .joined(separator: " ")
+  }
+
   public struct Run: Equatable, Sendable {
     public var text: String
     public var bold: Bool

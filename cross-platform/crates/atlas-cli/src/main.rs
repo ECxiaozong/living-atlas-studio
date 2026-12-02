@@ -2,8 +2,10 @@ mod mcp;
 
 use atlas_core::{
     Error, Result, archive,
-    board_diff::DiffQuery,
-    board_outline::board_outline_filtered,
+    board_diff::{DiffQuery, format_board_diff_markdown},
+    board_doctor::format_board_doctor_markdown,
+    board_outline::{board_outline_filtered, format_board_outline_markdown, read_board_outline},
+    export_single_card_obsidian,
     plugins::{self, Plugins},
     search::parse_limit,
     store::Store,
@@ -18,15 +20,15 @@ use std::{
 };
 
 const HELP: &str = "atlas-rs info --workspace DIR
-atlas-rs outline --workspace DIR [--board ID] [--query FILTER] [--only-open-reviews]
+atlas-rs outline --workspace DIR [--board ID] [--query FILTER] [--only-open-reviews] [--format json|markdown]
 atlas-rs search --workspace DIR --query QUERY [--limit N]
 atlas-rs marks --workspace DIR [--unresolved] [--canvas ID]
 atlas-rs sticker add --workspace DIR --text TEXT --x X --y Y [--canvas ID]
 atlas-rs board templates
 atlas-rs board create --workspace DIR --title TITLE (--markdown FILE|- | --template ID [--lang zh|en]) [--apply]
 atlas-rs board sync --workspace DIR --board ID --markdown FILE|- [--prune-protected] [--apply]
-atlas-rs board diff --workspace DIR (--batch ID | --since ID [--board BOARD_ID])
-atlas-rs board doctor --workspace DIR [--board BOARD_ID]
+atlas-rs board diff --workspace DIR (--batch ID | --since ID [--board BOARD_ID]) [--format json|markdown]
+atlas-rs board doctor --workspace DIR [--board BOARD_ID] [--format json|markdown]
 atlas-rs board link list --workspace DIR --card PLACEMENT_ID
 atlas-rs board link add --workspace DIR --from PLACEMENT_ID --to PLACEMENT_ID [--kind TYPE] [--explanation TEXT]
 atlas-rs board link remove --workspace DIR --link RELATION_ID
@@ -39,6 +41,7 @@ atlas-rs widget install --workspace DIR --source FOLDER_OR_ZIP [--sha256 HEX]
 atlas-rs export --workspace DIR [--format markdown|html] [--output FILE] [--action-items-only]
 atlas-rs export-markdown --workspace DIR --output FILE
 atlas-rs export-obsidian --workspace DIR --output DIR_OR_ZIP
+atlas-rs export-card-obsidian --workspace DIR --id CARD_ID [--output FILE]
 atlas-rs serve --workspace DIR [--port 7788] [--host IP] [--plugin-dir DIR] [--qr]
 serve defaults to 127.0.0.1. With --qr, it defaults to the detected LAN address.";
 
@@ -89,7 +92,10 @@ fn run() -> Result<()> {
     };
     let (values, flags): (&[&str], &[&str]) = match command.as_str() {
         "info" | "mcp" | "board templates" | "widget doctor" => (&[], &[]),
-        "outline" => (&["--board", "--query"], &["--only-open-reviews"]),
+        "outline" => (
+            &["--board", "--query", "--format"],
+            &["--only-open-reviews"],
+        ),
         "search" => (&["--query", "--limit"], &[]),
         "board link list" => (&["--card"], &[]),
         "board link add" => (&["--from", "--to", "--kind", "--explanation"], &[]),
@@ -98,15 +104,16 @@ fn run() -> Result<()> {
         "sticker add" => (&["--canvas", "--text", "--x", "--y"], &[]),
         "export" => (&["--output", "--format"], &["--action-items-only"]),
         "export-markdown" => (&["--output"], &["--action-items-only"]),
+        "export-card-obsidian" => (&["--id", "--output"], &[]),
         "serve" => (&["--port", "--host", "--plugin-dir"], &["--qr"]),
         "board create" => (
             &["--title", "--markdown", "--template", "--lang"],
             &["--apply"],
         ),
-        "board doctor" => (&["--board"], &[]),
+        "board doctor" => (&["--board", "--format"], &[]),
         "archive export" | "export-obsidian" => (&["--output"], &[]),
         "archive import" => (&["--archive", "--output"], &[]),
-        "board diff" => (&["--batch", "--since", "--board"], &[]),
+        "board diff" => (&["--batch", "--since", "--board", "--format"], &[]),
         "board sync" => (
             &["--board", "--markdown"],
             &["--apply", "--prune-protected"],
@@ -167,26 +174,34 @@ fn run() -> Result<()> {
     let store = Store::open(PathBuf::from(required("--workspace")?))?;
     match command.as_str() {
         "archive export" => archive::export(&store, &PathBuf::from(required("--output")?))?,
-        "board doctor" => println!(
-            "{}",
-            store
-                .board_doctor(
-                    None,
-                    text("--board")?,
-                    &Plugins::for_workspace(store.root())
-                )?
-                .encode()
-        ),
-        "outline" => println!(
-            "{}",
-            board_outline_filtered(
-                &store,
-                text("--board")?,
-                text("--query")?,
-                switches.contains("--only-open-reviews"),
-            )?
-            .encode()
-        ),
+        "board doctor" => {
+            let plugins = Plugins::for_workspace(store.root());
+            let board = text("--board")?;
+            match text("--format")?.unwrap_or("json") {
+                "json" => println!("{}", store.board_doctor(None, board, &plugins)?.encode()),
+                "markdown" => {
+                    let report = store.read_board_doctor(None, board, &plugins)?;
+                    print!("{}", format_board_doctor_markdown(&report));
+                }
+                _ => return Err(Error::Invalid("--format must be json or markdown".into())),
+            }
+        }
+        "outline" => {
+            let board = text("--board")?;
+            let query = text("--query")?;
+            let only_open = switches.contains("--only-open-reviews");
+            match text("--format")?.unwrap_or("json") {
+                "json" => println!(
+                    "{}",
+                    board_outline_filtered(&store, board, query, only_open)?.encode()
+                ),
+                "markdown" => {
+                    let outline = read_board_outline(&store, board, query, only_open)?;
+                    print!("{}", format_board_outline_markdown(&outline));
+                }
+                _ => return Err(Error::Invalid("--format must be json or markdown".into())),
+            }
+        }
         "search" => println!(
             "{}",
             store
@@ -269,7 +284,11 @@ fn run() -> Result<()> {
         }
         "board diff" => {
             let query = DiffQuery::new(text("--batch")?, text("--since")?, text("--board")?)?;
-            println!("{}", store.board_diff(query)?.encode());
+            match text("--format")?.unwrap_or("json") {
+                "json" => println!("{}", store.board_diff(query)?.encode()),
+                "markdown" => print!("{}", format_board_diff_markdown(&store.board_diff(query)?)),
+                _ => return Err(Error::Invalid("--format must be json or markdown".into())),
+            }
         }
         "batch rollback" => println!(
             "{}",
@@ -304,10 +323,17 @@ fn run() -> Result<()> {
                 .encode()
             );
         }
-        "export" | "export-markdown" => {
+        "export" | "export-markdown" | "export-card-obsidian" => {
             let action_items = switches.contains("--action-items-only");
             let format = text("--format")?.unwrap_or("markdown");
             let content = match format {
+                "markdown" if command == "export-card-obsidian" => {
+                    let id = required_text("--id")?;
+                    if id.trim().is_empty() {
+                        return Err(Error::Invalid("--id requires a non-empty card ID".into()));
+                    }
+                    export_single_card_obsidian(&store, id)?
+                }
                 "markdown" => store.export_markdown(action_items)?,
                 "html" if !action_items => store.export_html(None)?,
                 "html" => {
@@ -319,7 +345,7 @@ fn run() -> Result<()> {
             };
             if let Some(path) = options.get("--output") {
                 write_export(PathBuf::from(path), format, &content)?;
-            } else if command == "export" {
+            } else if command != "export-markdown" {
                 std::io::stdout().lock().write_all(content.as_bytes())?;
             } else {
                 return Err(Error::Invalid("--output is required".into()));

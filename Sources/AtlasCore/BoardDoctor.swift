@@ -16,6 +16,12 @@ public struct BoardHealthReport: Codable, Equatable, Sendable {
     public let id, title: String
     public let regionTitle: String?
     public let tags: [BoardTag]
+
+    public var decisionTags: [BoardTag] {
+      tags.filter { tag in
+        BoardTag.pendingStatuses.contains(tag.name) || BoardTag.finalizedStatuses.contains(tag.name) || tag.name == "风险"
+      }
+    }
   }
 
   public let canvasID, title: String

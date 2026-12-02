@@ -106,6 +106,56 @@ fn exchange(address: SocketAddr, request: &str) -> Response {
 }
 
 #[test]
+fn capture_with_or_without_an_initial_status_rolls_back_in_one_batch() -> atlas_core::Result<()> {
+    let fixture = Fixture::new();
+    let app = App::new(
+        Store::open(&fixture.0)?,
+        Plugins::new(fixture.0.join("plugins")),
+    );
+    let create = |body: &Json| app.api("POST", "/api/cards/create", body);
+    let payload = Json::parse(
+        r#"{"canvas_id":"atlas","title":"Field note","body":"One line","presentation":"standard","x":12,"y":48}"#,
+    )?;
+    for invalid in [Json::from("unknown"), Json::from(3_i64)] {
+        let mut body = payload.clone();
+        body.set("status", invalid)?;
+        assert!(matches!(create(&body), Err(atlas_core::Error::Invalid(_))));
+    }
+    assert!(app.store.list_batches(10)?.is_empty());
+    assert!(app.store.scene(Some("atlas"))?["cards"].array().is_empty());
+    for status in [None, Some("风险")] {
+        let before = app.store.list_batches(10)?.len();
+        let mut body = payload.clone();
+        if let Some(name) = status {
+            body.set("status", name)?;
+        }
+        let response = create(&body)?;
+        let saved = Json::parse(std::str::from_utf8(&response.bytes).unwrap())?;
+        let tags = if status.is_some() {
+            Json::parse(r#"[{"name":"风险","color":"terracotta"}]"#)?
+        } else {
+            Json::Array(vec![])
+        };
+        assert_eq!(saved["tags"], tags);
+        let scene = app.store.scene(Some("atlas"))?;
+        let [card] = scene["cards"].array() else {
+            panic!("expected one saved card")
+        };
+        assert_eq!(card["id"], saved["id"]);
+        assert_eq!(card["tags"], tags);
+        let batches = app.store.list_batches(10)?;
+        assert_eq!(batches.len(), before + 1);
+        app.api(
+            "POST",
+            "/api/batches/rollback",
+            &Json::object([("batch_id", batches[0]["id"].clone())]),
+        )?;
+        assert!(app.store.scene(Some("atlas"))?["cards"].array().is_empty());
+    }
+    Ok(())
+}
+
+#[test]
 fn live_http_uses_a_real_listener_and_native_schema() {
     let listener = match TcpListener::bind("127.0.0.1:0") {
         Ok(listener) => listener,

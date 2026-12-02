@@ -1,8 +1,22 @@
 import { widthOf } from './canvas.js';
 import { element } from './dom.js';
-import { lifecycle, statuses, tagLabel, words } from './logic.js';
+import { lifecycle, statuses, words } from './logic.js';
 
 export const editableStatuses = [statuses[0], { name: '风险', color: 'terracotta' }, ...statuses.slice(1)];
+
+export function customCardTags(card) {
+  return (card?.tags ?? []).filter(tag => tag.name !== '风险' && !Object.hasOwn(lifecycle, tag.name));
+}
+
+export function statusChip(tag, copy) {
+  const key = lifecycle[tag.name] ?? 'risk';
+  const chip = element('button', 'status-chip ' + key);
+  chip.type = 'button';
+  const dot = element('span', 'status-dot');
+  dot.setAttribute('aria-hidden', 'true');
+  chip.append(dot, copy[key]);
+  return chip;
+}
 
 function activeStatus(card, name) {
   return card.tags.find(tag => tag.name === name ||
@@ -23,13 +37,9 @@ export function renderReaderStatusStrip({ locale, getCard, isPending, save, relo
   message.setAttribute('role', 'status');
   let timer;
   let saving = false;
+  let tagRow;
   const chips = editableStatuses.map(tag => {
-    const key = lifecycle[tag.name] ?? 'risk';
-    const chip = element('button', 'status-chip ' + key);
-    chip.type = 'button';
-    const dot = element('span', 'status-dot');
-    dot.setAttribute('aria-hidden', 'true');
-    chip.append(dot, tagLabel(tag, locale));
+    const chip = statusChip(tag, copy);
     chip.addEventListener('click', async () => {
       const card = getCard();
       if (!card || saving || isPending(card.id)) return;
@@ -58,6 +68,17 @@ export function renderReaderStatusStrip({ locale, getCard, isPending, save, relo
       chip.setAttribute('aria-pressed', String(Boolean(card && activeStatus(card, editableStatuses[index].name))));
       chip.setAttribute('aria-disabled', String(disabled));
     });
+    const tags = customCardTags(card);
+    if (tags.length) {
+      if (!tagRow) {
+        tagRow = element('div', 'reader-custom-tags');
+        root.append(tagRow);
+      }
+      tagRow.replaceChildren(...tags.map(tag => element('span', 'reader-tag-pill', tag.name)));
+    } else if (tagRow) {
+      tagRow.remove();
+      tagRow = undefined;
+    }
   }
   root.append(...chips, message);
   refresh();

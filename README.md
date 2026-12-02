@@ -2,7 +2,13 @@
 
 [English](README.en.md)
 
-## 近期更新（Wave 10–11）
+## 近期更新（Wave 12–14 · macOS）
+
+- **复制 Markdown。** 在评审收件箱（⇧⌘R）复制评审摘要，在画板大纲（⇧⌘O）复制当前筛选的大纲。命令行可用 `atlas board doctor --format markdown` 和 `atlas board outline --format markdown` 获取相同内容。两条命令默认输出 JSON。
+- **卡片关系。** 关系面板用暖黄铜色标出匹配的卡片标题和分组名，链接数量采用等宽数字，便于逐行对照。
+- **离线 HTML 搜索。** 按 `/` 搜索卡片标题和正文，多个词可分散在两处，结果标题用暖黄铜色标出命中词。`Enter` 打开首条结果，`Esc` 清空搜索，再按一次退出搜索框。在搜索框外按 `0` 查看全图。清空搜索后仍保留状态筛选。
+
+## 此前更新（Wave 10–11）
 
 - **搜索高亮。** Mac 命令面板（`⌘K`）在结果标题和副标题中用淡黄铜色标出搜索词。画板大纲（`⇧⌘O`）也会在区域和卡片标题中标出匹配文字。
 - **单卡 Obsidian 笔记。** Mac 上运行 `atlas board export-card-obsidian --id <card-id>` 可获取一张卡片的 Markdown。跨平台客户端的 MCP stdio 工具 `export_card_obsidian` 接受 `card_id`。

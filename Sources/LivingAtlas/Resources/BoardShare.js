@@ -55,6 +55,7 @@
       card.classList.toggle('status-match', filtered && matches);
     }
     $('#status-count').textContent = button.dataset.matchLabel;
+    if (search.value.trim()) updateSearch();
   });
   $('#annotations')?.addEventListener('click', e => {
     const button = e.target.closest('button');
@@ -125,7 +126,7 @@
   }
   cards.forEach(card=>{
     card.onclick=e=>{ if (!dragged && !e.target.closest('a')) read(card); };
-    card.onkeydown=e=>{ if (e.key==='Enter' && e.target === card) read(card); };
+    card.onkeydown=e=>{ if (e.key==='Enter' && e.target === card && !e.isComposing && e.keyCode !== 229) read(card); };
   });
   document.addEventListener('click', e => {
     const link = e.target.closest('a.atlas-jump[href^="#"]');
@@ -141,14 +142,74 @@
   });
   $('#close').onclick = () => $('dialog').close();
   $('dialog').onclick = e => { if (e.target === $('dialog')) $('dialog').close(); };
-  $('#search').oninput = e => {
-    const query = e.target.value.trim().toLocaleLowerCase(), results = $('#results');
-    results.replaceChildren(); $('nav').hidden = !!query;
-    if (!query) return;
-    cards.filter(c=>c.textContent.toLocaleLowerCase().includes(query)).forEach(card=>{
-      const result=document.createElement('button'); result.textContent=card.querySelector('h3').textContent;
-      result.onclick=()=>{focus(card);read(card)}; results.append(result);
-    });
-  };
+  const search = $('#search'), results = $('#results');
+  const searchIndex = cards.map(card => ({
+    card, title: card.querySelector('h3').textContent, text: card.innerText
+  }));
+
+  function highlightTitle(button, title, patterns) {
+    const hits = patterns.flatMap(pattern => Array.from(title.matchAll(pattern),
+      match => [match.index, match.index + match[0].length]));
+    hits.sort((a, b) => a[0] - b[0]);
+    let end = 0;
+    for (const [start, stop] of hits) {
+      if (stop <= end) continue;
+      if (start < end) {
+        button.lastChild.append(document.createTextNode(title.slice(end, stop)));
+      } else {
+        button.append(document.createTextNode(title.slice(end, start)));
+        const mark = document.createElement('mark');
+        mark.className = 'search-hit';
+        mark.textContent = title.slice(start, stop);
+        button.append(mark);
+      }
+      end = stop;
+    }
+    button.append(document.createTextNode(title.slice(end)));
+  }
+
+  function updateSearch() {
+    const words = search.value.match(/\S+/g) || [];
+    const patterns = [...new Set(words)].map(word => new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu'));
+    const searching = patterns.length > 0;
+    const buttons = document.createDocumentFragment();
+    $('nav').hidden = searching;
+    for (const {card, title, text} of searchIndex) {
+      const matches = searching && patterns.every(pattern => text.search(pattern) !== -1);
+      card.classList.toggle('search-match', matches);
+      card.classList.toggle('search-dim', searching && !matches);
+      if (!matches || card.classList.contains('status-dim')) continue;
+      const button = document.createElement('button');
+      highlightTitle(button, title, patterns);
+      button.onclick = () => { focus(card); read(card); };
+      buttons.append(button);
+    }
+    results.replaceChildren(buttons);
+  }
+  search.oninput = updateSearch;
+  document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || $('dialog').open ||
+        e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target === search) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        results.firstElementChild?.click();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        if (search.value) { search.value = ''; updateSearch(); }
+        else search.blur();
+      }
+      return;
+    }
+    if (e.target.isContentEditable || e.target.closest?.('input, textarea, select')) return;
+    if (e.key === '/') {
+      e.preventDefault();
+      if (sidebar.hidden) $('#menu').click();
+      search.focus();
+    } else if (e.key === '0') {
+      e.preventDefault();
+      fit();
+    }
+  });
   fit(); window.addEventListener('resize',fit);
 })();

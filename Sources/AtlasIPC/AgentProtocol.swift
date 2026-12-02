@@ -150,13 +150,27 @@ public struct AgentWidgetOpen: Sendable {
   }
 }
 
+public enum AgentBoardReportFormat: String, Sendable {
+  case json, markdown
+
+  public init(parameter: AgentValue?) throws {
+    guard let format = Self(rawValue: (parameter ?? .string("json")).text ?? "") else {
+      throw AgentFault("INVALID_REQUEST", IPCL10n.boardReportFormat)
+    }
+    self = format
+  }
+}
+
 public struct AgentBoardOutline: Sendable {
   public static let method = "board.outline"
+  public typealias Format = AgentBoardReportFormat
+  public let format: Format
   public let query: String
   public let onlyOpenReviews: Bool
 
   public init(params: [String: AgentValue]) throws {
-    guard Set(params.keys).isSubset(of: ["query", "only-open-reviews"]),
+    self.format = try Format(parameter: params["format"])
+    guard Set(params.keys).isSubset(of: ["query", "only-open-reviews", "format"]),
       case .bool(let onlyOpenReviews) = params["only-open-reviews"] ?? .bool(false),
       let query = (params["query"] ?? .string("")).text else { throw AgentFault.invalid }
     self.query = query

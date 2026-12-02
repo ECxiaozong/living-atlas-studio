@@ -45,7 +45,13 @@ aside{width:clamp(150px,32vw,256px);padding:18px clamp(9px,2vw,16px);overflow:au
 .sidebar-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:12px}
 aside h2{font:600 16px var(--font-read);margin:0;color:var(--ink)}
 input{width:100%;border:1px solid var(--field-line);background:var(--card);border-radius:8px;padding:7px 10px;font-size:13px}
-nav,#results{margin-top:14px}
+nav{margin-top:14px}
+#card-search{border:1px solid var(--field-line);background:var(--paper);border-radius:5px;padding:5px 8px}
+#card-search::placeholder{color:var(--muted)}
+#card-search:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#search-count{margin:8px 0 2px;color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+#search-list button{display:block;padding:6px 4px;font:500 13.5px/1.4 var(--font-read);overflow-wrap:anywhere}
+mark.search-hit{color:var(--ink);background:color-mix(in srgb,var(--highlight) 24%,var(--paper));border-radius:2px}
 aside button{width:100%;background:transparent;border:0;border-bottom:1px solid var(--rule);padding:10px 4px;display:flex;align-items:center;gap:10px;text-align:left;border-radius:6px;transition:background .12s}
 nav i{font:600 12px var(--font-ui);color:var(--accent);font-style:normal;opacity:.85;min-width:20px}
 nav span{font:500 13.5px var(--font-read)}
@@ -128,7 +134,8 @@ article.card-note::before{
 article.card-bookmark{background:var(--bookmark);border-color:color-mix(in srgb,var(--mineral) 36%,transparent)}
 article.card-image{padding:6px;display:flex;flex-direction:column;overflow:hidden}
 article.card-diagram{padding:10px;display:flex;flex-direction:column;overflow:hidden}
-article.status-dim{opacity:0.22}
+article.search-match{border-color:var(--accent)}
+article.status-dim,article.search-dim{opacity:0.22}
 article.status-match{border-color:var(--highlight);box-shadow:0 0 0 1px var(--highlight),0 0 14px var(--glow)}
 article.active{outline:2.5px solid var(--highlight);outline-offset:1px}
 
@@ -230,7 +237,7 @@ blockquote{border-left:3px solid var(--line);margin:6px 0;padding:1px 10px}
   .bar{height:auto;display:block;padding:0 0 8pt;border:0;border-bottom:1.5pt solid;color:var(--ink);background:none!important}
   .bar em{display:block;color:var(--muted);font-size:10pt}
   .bar strong{display:block;padding:0;border:0;font: bold 20pt/1.2 var(--font-read);white-space:normal;overflow-wrap:anywhere}
-  .bar button,#status-filters,.sidebar-head,#search,#status-count,nav,#results,
+  .bar button,#status-filters,.sidebar-head,#card-search,#search-results,#status-count,nav,
   #annotations summary,#annotations label,#sketch-stickers,output,dialog,dialog::backdrop,
   .links,.freehand-layer,article::before{display:none}
 

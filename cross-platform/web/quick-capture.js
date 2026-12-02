@@ -1,5 +1,6 @@
 import { heightOf, widthOf } from './canvas.js';
 import { readingOrder } from './board-outline.js';
+import { editableStatuses, statusChip } from './board-edits.js';
 import { element, field, formMessage } from './dom.js';
 import { attachWikiLinkAutocomplete } from './wikilink-autocomplete.js';
 
@@ -58,7 +59,7 @@ export function computeCapturePlacement(board, viewportCenter, regionId) {
   throw new RangeError('Region is full');
 }
 
-export function buildQuickCapturePayload({ canvasId, title, body, presentation = 'standard', placement, regionId = placement.region_id }) {
+export function buildQuickCapturePayload({ canvasId, title, body, presentation = 'standard', placement, regionId = placement.region_id, status }) {
   // Preserve indentation on the first Markdown line (e.g. an indented code block).
   const markdown = (body ?? '').replace(/^(?:[^\S\r\n]*\r?\n)+/u, '').trimEnd();
   const firstLine = markdown.split(/[\r\n]/u, 1)[0].trim().replace(/^#{1,6}\s+/u, '').trim();
@@ -72,10 +73,10 @@ export function buildQuickCapturePayload({ canvasId, title, body, presentation =
   }
   if (!['standard', 'sticky_note'].includes(presentation)) throw new TypeError('Unknown presentation');
   return { ...(canvasId === undefined ? {} : { canvas_id: canvasId }), title: name, body: markdown, presentation,
-    region_id: regionId || null, x: placement.x, y: placement.y };
+    region_id: regionId || null, x: placement.x, y: placement.y, ...(status ? { status } : {}) };
 }
 
-export function openQuickCaptureSheet({ board, viewportCenter, copy, openSheet, onSubmit, onClose }) {
+export function openQuickCaptureSheet({ board, viewportCenter, copy, openSheet, onSubmit, onClose, rememberedRegions = new Map() }) {
   const form = element('form', 'sheet-body form quick-capture-form');
   const kinds = element('div', 'capture-kind-switch');
   kinds.setAttribute('role', 'group');
@@ -98,6 +99,29 @@ export function openQuickCaptureSheet({ board, viewportCenter, copy, openSheet, 
     option.value = item.id;
     region.append(option);
   }
+  const canvasId = board.canvas.id;
+  const remembered = rememberedRegions.get(canvasId);
+  if (regions.some(item => item.id === remembered)) region.value = remembered;
+  else rememberedRegions.delete(canvasId);
+  region.addEventListener('change', () => {
+    if (region.value) rememberedRegions.set(canvasId, region.value);
+    else rememberedRegions.delete(canvasId);
+  });
+  const statusGroup = element('fieldset', 'capture-status');
+  statusGroup.append(element('legend', '', copy.captureStatus));
+  const options = element('div', 'capture-status-options');
+  statusGroup.append(options);
+  let status;
+  const [pending, risk, final, cut] = editableStatuses;
+  for (const tag of [pending, final, risk, cut]) {
+    const chip = statusChip(tag, copy);
+    chip.setAttribute('aria-pressed', 'false');
+    chip.addEventListener('click', () => {
+      status = status === tag.name ? undefined : tag.name;
+      for (const choice of options.children) choice.setAttribute('aria-pressed', String(Boolean(status) && choice === chip));
+    });
+    options.append(chip);
+  }
   const title = element('input');
   title.maxLength = 240;
   title.placeholder = copy.captureTitleHint;
@@ -106,7 +130,7 @@ export function openQuickCaptureSheet({ board, viewportCenter, copy, openSheet, 
   body.maxLength = 262144;
   const save = element('button', 'button primary', copy.saveCard);
   save.type = 'submit';
-  form.append(kinds, field(copy.region, region), field(copy.title, title), field(copy.body, body), save);
+  form.append(kinds, field(copy.region, region), field(copy.title, title), field(copy.body, body), statusGroup, save);
   const message = formMessage(form, '');
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -127,8 +151,8 @@ export function openQuickCaptureSheet({ board, viewportCenter, copy, openSheet, 
     save.disabled = true;
     message.textContent = '';
     try {
-      await onSubmit(buildQuickCapturePayload({ canvasId: board.canvas.id, title: title.value, body: body.value,
-        presentation, placement }));
+      await onSubmit(buildQuickCapturePayload({ canvasId, title: title.value, body: body.value,
+        presentation, placement, status }));
       if (form.closest('dialog')?.open) onClose();
     } catch {
       message.textContent = copy.saveError;

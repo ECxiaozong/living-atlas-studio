@@ -58,12 +58,12 @@ struct CardRelationsPopover: View {
       } else if loaded {
         Text(AtlasL10n.CardLinks.empty).font(.subheadline).foregroundStyle(AtlasPalette.umber)
       }
-      Rectangle().fill(AtlasPalette.cardLine).frame(height: 1)
+      Rectangle().fill(AtlasPalette.line.opacity(0.55)).frame(height: 0.8)
       TextField(AtlasL10n.CardLinks.search, text: $query,
         prompt: Text(AtlasL10n.CardLinks.search).foregroundStyle(AtlasPalette.umber))
         .textFieldStyle(.plain)
         .padding(8)
-        .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 6))
+        .modifier(AtlasInputWell(border: (AtlasPalette.line.opacity(0.55), 0.8)))
         .onChange(of: query) { _, _ in target = nil }
       if let candidate = candidates.first(where: { $0.id == target }) {
         candidateLabel(candidate)
@@ -113,10 +113,10 @@ struct CardRelationsPopover: View {
 
   private func candidateLabel(_ candidate: Candidate) -> some View {
     HStack {
-      Text(candidate.title).lineLimit(1)
+      Text(candidate.title, highlighting: query).lineLimit(1)
       Spacer(minLength: 8)
       if let region = candidate.region {
-        Text(region).font(.caption).foregroundStyle(AtlasPalette.umber).lineLimit(1)
+        Text(region, highlighting: query).font(.caption).foregroundStyle(AtlasPalette.umber).lineLimit(1)
       }
     }
     .padding(.vertical, 4)
@@ -126,7 +126,14 @@ struct CardRelationsPopover: View {
   @ViewBuilder private func linkSection(_ heading: String, links: [BoardCardLink], outgoing: Bool) -> some View {
     if !links.isEmpty {
       VStack(alignment: .leading, spacing: 4) {
-        Text(heading).font(.caption.weight(.semibold)).foregroundStyle(AtlasPalette.umber)
+        HStack(spacing: 6) {
+          Text(heading).font(.caption.weight(.semibold))
+          Text(verbatim: String(links.count)).font(.caption).monospacedDigit()
+            .padding(.horizontal, 6)
+            .background(AtlasPalette.paperInset, in: Capsule())
+        }
+        .foregroundStyle(AtlasPalette.umber)
+        .accessibilityElement(children: .combine)
         ForEach(links) { link in
           HStack(alignment: .top, spacing: 10) {
             Button {

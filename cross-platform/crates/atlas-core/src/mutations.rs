@@ -7,6 +7,12 @@ use crate::{
 };
 use std::collections::{BTreeMap, HashSet};
 
+pub struct CardOptions<'a> {
+    pub presentation: &'a str,
+    pub region_id: Option<&'a str>,
+    pub status: Option<&'a str>,
+}
+
 pub(crate) fn lifecycle(name: &str) -> bool {
     matches!(
         name,
@@ -260,9 +266,34 @@ impl Store {
         canvas_id: &str,
         title: &str,
         body: &str,
-        (x, y): (f64, f64),
+        position: (f64, f64),
         presentation: &str,
         region_id: Option<&str>,
+    ) -> Result<Json> {
+        self.create_card_with_options(
+            canvas_id,
+            title,
+            body,
+            position,
+            CardOptions {
+                presentation,
+                region_id,
+                status: None,
+            },
+        )
+    }
+
+    pub fn create_card_with_options(
+        &self,
+        canvas_id: &str,
+        title: &str,
+        body: &str,
+        (x, y): (f64, f64),
+        CardOptions {
+            presentation,
+            region_id,
+            status,
+        }: CardOptions<'_>,
     ) -> Result<Json> {
         let label = match presentation {
             "standard" => "添加卡片",
@@ -272,6 +303,7 @@ impl Store {
         check_coordinates(x, y)?;
         let title = title.trim();
         validate_card_content(title, body)?;
+        let tags: Vec<Json> = status.map(status_tag).transpose()?.into_iter().collect();
         self.connect()?.transaction(true, |db| {
             store::require_canvas(db, canvas_id)?;
             if let Some(region) = region_id
@@ -297,7 +329,7 @@ impl Store {
                 &[content.as_str().into(), version.as_str().into(), now.as_str().into()])?;
             let reader = Json::object([
                 ("presentation", presentation.into()), ("role", "note".into()),
-                ("tags", Vec::new().into()), ("pinned_by_user", true.into()),
+                ("tags", tags.into()), ("pinned_by_user", true.into()),
             ]).encode();
             db.query("INSERT INTO placement(id,view_id,target_kind,content_id,parent_region_id,x,y,width,height,display_mode,reader_state_json)
                 VALUES (?,?,'content',?,?,?,?,254,136,'overview',?)",

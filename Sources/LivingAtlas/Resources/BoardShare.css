@@ -50,6 +50,8 @@ aside{width:clamp(150px,32vw,256px);padding:18px clamp(9px,2vw,16px);overflow:au
 aside h2{font:600 16px var(--font-read);margin:0;color:var(--ink)}
 input{width:100%;border:1px solid var(--field-line);background:var(--card);border-radius:8px;padding:7px 10px;font-size:13px}
 nav,#results{margin-top:14px}
+#results button{display:block;overflow-wrap:anywhere}
+mark.search-hit{background:color-mix(in srgb,var(--highlight) 24%,transparent);color:var(--ink);border-radius:2px}
 aside button{width:100%;background:transparent;border:0;border-bottom:1px solid var(--rule);padding:10px 4px;display:flex;align-items:center;gap:10px;text-align:left;border-radius:6px;transition:background .12s}
 nav i{font:600 12px var(--font-ui);color:var(--accent);font-style:normal;opacity:.85;min-width:20px}
 nav span{font:500 13.5px var(--font-read)}
@@ -134,8 +136,8 @@ article.card-note::before{
 article.card-bookmark{background:var(--bookmark);border-color:color-mix(in srgb,var(--mineral) 36%,transparent)}
 article.card-image{padding:6px;display:flex;flex-direction:column;overflow:hidden}
 article.card-diagram{padding:10px;display:flex;flex-direction:column;overflow:hidden}
-article.status-dim{opacity:.22}
-article.status-match{border-color:var(--highlight);box-shadow:0 0 0 1px var(--highlight),0 0 14px var(--glow)}
+article.status-dim,article.search-dim{opacity:.22}
+article.status-match:not(.search-dim),article.search-match:not(.status-dim){border-color:var(--highlight);box-shadow:0 0 0 1px var(--highlight),0 0 14px var(--glow)}
 article.active{outline:2.5px solid var(--highlight);outline-offset:1px}
 
 .card-head{display:flex;align-items:flex-start;gap:6px;margin-bottom:3px}
@@ -216,7 +218,8 @@ dialog img{width:100%;max-height:60vh;margin-top:8px}
 @media print {
   @page{size:landscape;margin:10mm}
   :root{--ink:#27221c;--umber:#423a30;--region-ink:var(--ink);--mineral-label:35%;--line:#9e907c;--rule:#baae9a;--trunk:#756858}
-  .bar,aside,output,dialog,dialog::backdrop{display:none}
+  .bar,aside,#search,#results,output,dialog{display:none}
+  dialog::backdrop{display:none}
   html,body{height:100%}
   body,#viewport{background:var(--paper)}
   main{display:block;position:absolute;inset:0;height:auto}

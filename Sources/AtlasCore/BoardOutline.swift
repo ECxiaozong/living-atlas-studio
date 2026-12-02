@@ -104,6 +104,29 @@ extension AtlasStore {
 }
 
 extension BoardOutline {
+  public func markdown(boardTitle: String? = nil) -> String {
+    typealias Copy = CoreL10n.Outline
+    func withReviews(_ text: String, _ count: Int) -> String {
+      count > 0 ? text + " · " + Copy.reviews(count) : text
+    }
+
+    let title = BoardInlineMarkdown.oneLine(boardTitle ?? "")
+    var blocks = ["# " + (title.isEmpty ? Copy.title : title),
+      withReviews(Copy.counts(totalRegionCount, totalCardCount), totalOpenReviewCount)]
+    if sections.isEmpty { blocks.append(Copy.empty) }
+    for section in sections {
+      let heading = BoardInlineMarkdown.oneLine(section.title)
+      let loose = heading.isEmpty && section.regionID == nil
+      blocks.append("## " + withReviews(loose ? Copy.looseCards : heading, section.openReviewCount))
+      let bullets = section.cards.map { card in
+        let fields = [card.title, card.status?.displayName].compactMap { $0.map(BoardInlineMarkdown.oneLine) }
+        return "- " + withReviews(fields.filter { !$0.isEmpty }.joined(separator: " · "), card.openReviewCount)
+      }
+      if !bullets.isEmpty { blocks.append(bullets.joined(separator: "\n")) }
+    }
+    return blocks.joined(separator: "\n\n") + "\n"
+  }
+
   public static func title(for card: BoardCard) -> String {
     BoardInlineMarkdown.plainText(BoardReadingText(title: card.title, body: card.body).title)
   }

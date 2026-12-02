@@ -5,7 +5,7 @@ export function shortcutGroups(copy) {
   return [
     { title: copy.shortcutNavigation, rows: [
       [copy.shortcutPan, copy.shortcutDrag], [copy.zoom, copy.shortcutPinch, 'Mod+' + copy.shortcutWheel],
-      [copy.shortcutFitActual, copy.shortcutDoubleTap], [copy.boardOutline, 'Shift+Mod+O'],
+      [copy.shortcutFitActual, '0', copy.shortcutDoubleTap], [copy.boardOutline, 'Shift+Mod+O'],
       [copy.shortcutPalette, 'Mod+K'], [copy.shortcutDismiss, 'Esc', copy.shortcutAndroidBack],
     ] },
     { title: copy.shortcutCapture, rows: [
@@ -13,7 +13,7 @@ export function shortcutGroups(copy) {
       [copy.shortcutWiki, '[['], [copy.shortcutSaveCapture, 'Mod+Enter'], [copy.shortcutPressure, copy.pen],
     ] },
     { title: copy.shortcutReview, rows: [
-      [copy.regionTour, '▶'], [copy.shortcutTourStops, '←', '→'], [copy.reviewHealth, copy.shortcutBoardHeader],
+      [copy.regionTour, '▶'], [copy.shortcutTourStops, '←', '→'], [copy.reviewHealth, 'Shift+Mod+R'],
     ] },
     { title: copy.shortcutSync, rows: [
       [copy.cloudSync, copy.shortcutAppSettings], [copy.shortcutVault, copy.exportMenu], [copy.exportHtml, copy.exportMenu],

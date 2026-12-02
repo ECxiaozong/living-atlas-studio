@@ -1,5 +1,5 @@
 import { statuses } from './logic.js';
-import { element } from './markdown.js';
+import { copyText, element } from './dom.js';
 
 const statusLabels = [
   ['核心', 'core', 'ocean'], ['已定稿', 'final', 'sage'], ['待定', 'pending', 'ochre'],
@@ -8,8 +8,35 @@ const statusLabels = [
 
 const finalTag = statuses.find(tag => tag.name === '已定稿');
 
-export function reviewHub({ t, button, request, locate, openAnchor, hasAnchor = () => true, finalize, refreshBoard }) {
+export function formatReviewSummaryMarkdown(report, { boardTitle, t }) {
+  const line = value => (value ?? '').replace(/\s+/gu, ' ').trim();
+  const bullet = (...parts) => '- ' + parts.map(line).filter(Boolean).join(' · ');
+  const section = (heading, bullets, empty) => '## ' + heading + '\n\n' + (bullets.join('\n') || empty);
+  const counts = report.status_counts;
+  const tally = [t.cardTotal.replace('{total}', counts.total ?? 0)];
+  for (const [key, label] of statusLabels) {
+    if (label !== 'core' && label !== 'noStatus') tally.push(t[label] + ' ' + (counts[key] ?? 0));
+  }
+  const decisions = report.pending_and_risk_cards.map(card =>
+    bullet(line(card.title) || t.untitled, card.region_title, card.status === '风险' ? t.risk : t.pending));
+  const reviews = [
+    ...report.unresolved_marks.map(mark => bullet(mark.note, mark.target_title, t[mark.kind] || mark.kind)),
+    ...report.sketch_annotations.map(note => bullet(note.text, note.target_card_title || note.region_title)),
+  ];
+  const findings = report.findings.map(issue => bullet(issue.title, t[issue.kind] || issue.kind,
+    issue.detail || issue.file || issue.plugin_id || issue.note || issue.related_card_title));
+  return [
+    '# ' + (line(boardTitle) || line(report.title) || t.untitled),
+    tally.join(' · '),
+    section(t.decisions, decisions, t.noDecisions),
+    section(t.reviews, reviews, t.noOpenReviews),
+    section(t.health, findings, t.boardHealthy),
+  ].join('\n\n') + '\n';
+}
+
+export function reviewHub({ t, button, request, boardTitle, locate, openAnchor, hasAnchor = () => true, finalize, refreshBoard }) {
   const root = element('div', 'review-hub');
+  const toolbar = element('div', 'review-toolbar');
   const tabs = element('div', 'review-tabs');
   tabs.setAttribute('role', 'group');
   tabs.setAttribute('aria-label', t.reviewHealth);
@@ -18,13 +45,19 @@ export function reviewHub({ t, button, request, locate, openAnchor, hasAnchor = 
   const feedback = element('p', 'form-message');
   feedback.setAttribute('role', 'status');
   feedback.hidden = true;
-  root.append(tabs, feedback, panel);
+  const copyButton = button(t.copySummary, copySummary, 'button review-copy');
+  copyButton.disabled = true;
+  toolbar.append(tabs, copyButton);
+  root.append(toolbar, feedback, panel);
 
   let active = 'decisions';
   let report;
   let canvas;
   let failed = false;
   let sequence = 0;
+  let copying;
+  let confirmationTimer;
+  let manualCopy;
   const pending = new Set();
   const controls = new Map();
   for (const key of ['decisions', 'marks', 'health']) {
@@ -34,9 +67,47 @@ export function reviewHub({ t, button, request, locate, openAnchor, hasAnchor = 
     tabs.append(control);
   }
 
+  async function copySummary() {
+    if (copyButton.disabled) return;
+    const seq = sequence;
+    copying = seq;
+    copyButton.disabled = true;
+    clearTimeout(confirmationTimer);
+    copyButton.textContent = t.copySummary;
+    manualCopy?.remove();
+    manualCopy = undefined;
+    const markdown = formatReviewSummaryMarkdown(report, {
+      boardTitle: typeof boardTitle === 'function' ? boardTitle() : boardTitle, t,
+    });
+    const copied = await copyText(markdown, () => {
+      if (seq !== sequence || !root.isConnected || root.closest('[hidden]')) return;
+      manualCopy = element('label', 'review-copy-manual', t.copySummaryManually);
+      const input = element('textarea', 'note-copy-source');
+      input.readOnly = true;
+      input.value = markdown;
+      manualCopy.append(input);
+      panel.prepend(manualCopy);
+      return input;
+    });
+    if (seq !== sequence) return;
+    copying = undefined;
+    copyButton.disabled = false;
+    if (copied) {
+      if (manualCopy) {
+        manualCopy.remove();
+        manualCopy = undefined;
+        copyButton.focus();
+      }
+      copyButton.textContent = t.summaryCopied;
+      confirmationTimer = setTimeout(() => { copyButton.textContent = t.copySummary; }, 1600);
+    }
+  }
+
   function render() {
+    copyButton.disabled = !report || failed || copying === sequence;
     for (const [key, control] of controls) control.setAttribute('aria-pressed', String(active === key));
     panel.replaceChildren();
+    manualCopy = undefined;
     if (failed) {
       panel.append(element('p', 'empty', t.doctorError), button(t.retry, () => refresh(canvas)));
     } else if (!report) {
@@ -151,7 +222,9 @@ export function reviewHub({ t, button, request, locate, openAnchor, hasAnchor = 
 
   async function refresh(id) {
     const seq = ++sequence;
-    if (canvas !== id) {
+    clearTimeout(confirmationTimer);
+    copyButton.textContent = t.copySummary;
+    if (canvas !== id || failed) {
       report = undefined;
       feedback.hidden = true;
     }

@@ -130,15 +130,86 @@
   }, true);
   $('#close').onclick = () => $('dialog').close();
   $('dialog').onclick = e => { if (e.target === $('dialog')) $('dialog').close(); };
-  $('#search').oninput = e => {
-    const query = e.target.value.trim().toLocaleLowerCase(), results = $('#results');
-    results.replaceChildren(); $('nav').hidden = !!query;
-    if (!query) return;
-    cards.filter(c=>c.textContent.toLocaleLowerCase().includes(query)).forEach(card=>{
-      const result=document.createElement('button'); result.textContent=card.querySelector('h3').textContent;
-      result.onclick=()=>{focus(card);read(card)}; results.append(result);
-    });
-  };
+  const search = $('#card-search'), results = $('#search-results');
+  const count = $('#search-count'), list = $('#search-list');
+  const index = cards.map(card => {
+    const heading = card.querySelector('h3');
+    const title = heading.textContent.trim() || heading.querySelector('img')?.alt || '未命名卡片 / Untitled card';
+    const body = Array.from(card.children)
+      .filter(child => !child.matches('.card-head, .stamps-wrap'))
+      .map(child => child.innerText);
+    return { card, title, text: [title, ...body].join('\n') };
+  });
+
+  function appendTitle(button, title, pattern) {
+    let end = 0;
+    for (const match of title.matchAll(pattern)) {
+      if (end < match.index) button.append(document.createTextNode(title.slice(end, match.index)));
+      const mark = document.createElement('mark');
+      mark.className = 'search-hit';
+      mark.textContent = match[0];
+      button.append(mark);
+      end = match.index + match[0].length;
+    }
+    if (end < title.length) button.append(document.createTextNode(title.slice(end)));
+  }
+  function updateSearch() {
+    const terms = [...new Set(search.value.match(/\S+/gu) || [])];
+    const active = terms.length > 0;
+    const literals = terms.sort((a, b) => b.length - a.length)
+      .map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const patterns = literals.map(literal => new RegExp(literal, 'iu'));
+    const highlight = active && new RegExp(literals.join('|'), 'giu');
+    list.replaceChildren();
+    results.hidden = !active;
+    $('nav').hidden = active;
+    $('#status-count').hidden = active;
+    for (const {card, title, text} of index) {
+      const matches = active && patterns.every(pattern => pattern.test(text));
+      card.classList.toggle('search-match', matches);
+      card.classList.toggle('search-dim', active && !matches);
+      if (!matches) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      appendTitle(button, title, highlight);
+      button.onclick = () => {
+        focus(card);
+        card.focus({ preventScroll: true });
+      };
+      list.append(button);
+    }
+    const total = list.childElementCount;
+    const {one, many, empty} = count.dataset;
+    if (!total) count.textContent = active ? empty : '';
+    else count.textContent = total === 1 ? one : many.replaceAll('{n}', total);
+  }
+  search.oninput = updateSearch;
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || $('dialog').open ||
+        event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target === search) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (search.value) {
+          search.value = '';
+          updateSearch();
+        } else search.blur();
+      } else if (event.key === 'Enter' && list.firstElementChild) {
+        event.preventDefault();
+        list.firstElementChild.click();
+      }
+      return;
+    }
+    if (event.target.isContentEditable || event.target.closest('input, textarea, select')) return;
+    if (event.key === '/') {
+      event.preventDefault();
+      if (sidebar.hidden) $('#menu').click();
+      search.focus();
+    } else if (event.key === '0') {
+      event.preventDefault();
+      fit();
+    }
+  });
   function follow(fragment) {
     if (!/^#atlas-(card|region)-/.test(fragment)) return false;
     let id;

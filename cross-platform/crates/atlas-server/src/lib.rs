@@ -6,6 +6,7 @@ use atlas_core::{
     Error, Result,
     board_diff::DiffQuery,
     json::Json,
+    mutations::CardOptions,
     store::{File, Store},
     templates::list_board_templates,
     widget::Plugins,
@@ -228,15 +229,21 @@ impl App {
                         },
                     )?
                 }
-                "/api/cards/create" => self.store.create_card(
+                "/api/cards/create" => self.store.create_card_with_options(
                     body["canvas_id"].text(),
                     body["title"].text(),
                     body["body"].text(),
                     (coordinate(body, "x")?, coordinate(body, "y")?),
-                    optional_text(body, "presentation")?.unwrap_or("sticky_note"),
-                    match &body["region_id"] {
-                        Json::Null => None,
-                        _ => Some(required_text(body, "region_id")?),
+                    CardOptions {
+                        presentation: optional_text(body, "presentation")?.unwrap_or("sticky_note"),
+                        region_id: match &body["region_id"] {
+                            Json::Null => None,
+                            _ => Some(required_text(body, "region_id")?),
+                        },
+                        status: match &body["status"] {
+                            Json::Null => None,
+                            _ => Some(required_text(body, "status")?),
+                        },
                     },
                 )?,
                 "/api/thread" => self.store.save_pupu_thread_checked(

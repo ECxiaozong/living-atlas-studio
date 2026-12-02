@@ -33,9 +33,16 @@ Open `http://127.0.0.1:7788`. The workspace path points to a directory containin
 ## Capture and review on the board
 
 - Tap the **Quick Capture** floating button or press `N` / `Mod+Shift+N` to add a card. In Quick Capture or the card editor, type `[[` to autocomplete a WikiLink to a card or region on the current board. `Mod` is ⌘ on Mac and Ctrl on Windows. Press `?` for **Shortcuts & Gestures**.
+- In Quick Capture, choose an initial status or tap it again to clear it. Each board remembers the last region you selected for the session. If that region is removed, the next capture opens on **Free Canvas**.
+- On the board, press `Shift+Mod+R` to toggle the Review Hub (**Review & Health**). Press `0` to fit the whole board in the viewport.
 - Press `Shift+Mod+O` for **Board Outline** and filter by region or card title. When reviews are open, select **Open Reviews** to narrow the outline. On the canvas, the **Needs Review** spotlight dims other cards and shows the matching and total card counts.
-- Choose **Export → Offline HTML** to share a single file that supports Warm Parchment and Warm Night offline. Its `@media print` layout arranges cards and reviews on white pages for printing or saving as PDF. Studio bundles Excalifont and the Fira Code monospace font for offline use, both under SIL OFL-1.1.
+- Choose **Copy Outline** in Board Outline to copy the filtered outline as Markdown. In the Review Hub, **Copy Summary** copies decisions, open reviews, stickers, and board health findings as Markdown.
+- In the Card Reader, tap **Pending**, **Final**, or **Cut** to set a status. Tap the active pill to clear it. **Risk** can coexist with any of the three. Undo a change in **History**. Cards with custom tags show them below the status controls in their original order.
+- Choose **Export → Offline HTML** for a single file with Warm Parchment and Warm Night modes. Press `/` to search card titles and bodies. All space-separated terms must match. Click a result or press `Enter` for the first hit. In the field, `Esc` clears the query. Press it again to leave the field. Outside text inputs, `0` fits the board. Printing or saving as PDF lays out all cards and reviews on white pages with serif type.
+- Warm-brass highlights show matching text in the Command Palette, Board Outline, Semantic Links search, and offline HTML search results.
 - Choose **Export → Export Obsidian Vault (.zip)** for linked notes and their attachments. For one card, open it and select **Copy as Obsidian Note**. The MCP tool and Tauri command `export_card_obsidian` return the same Markdown as `GET /api/cards/obsidian?id=PLACEMENT_ID`.
+
+Studio bundles Excalifont and the Fira Code monospace font for offline use, both under SIL OFL-1.1.
 
 ## Open a board on your phone
 
@@ -158,7 +165,7 @@ The server uses UTF-8 JSON-RPC 2.0 over stdio. It supports newline-delimited JSO
 | Tool | Parameters and behavior |
 | --- | --- |
 | `get_workspace_info` | Returns workspace metadata, `canvases`, `board_index`, and review counts |
-| `board_outline` | Returns the active canvas outline as structured JSON. Pass `canvas_id` or a `board_id` on that canvas to select another canvas. Combine `query` (title or tag) with `only_open_reviews` to show reviewed cards and regions with open marks. The CLI accepts `atlas-rs outline --workspace DIR [--board ID] [--query FILTER] [--only-open-reviews]`. |
+| `board_outline` | Returns the active canvas outline as JSON by default. Pass `format: "markdown"` for Markdown. Pass `canvas_id` or a `board_id` on that canvas to select another canvas. Combine `query` (title or tag) with `only_open_reviews` to show reviewed cards and regions with open marks. The CLI accepts `atlas-rs outline --workspace DIR [--board ID] [--query FILTER] [--only-open-reviews]`. |
 | `export_card_obsidian` | Returns the Obsidian Markdown note for a placement identified by `card_id`, including frontmatter, WikiLinks, and open review callouts. |
 | `search_workspace` | Searches cards, regions, open review marks, and text stickers by `query`, with optional `limit` |
 | `list_card_links` | Lists incoming and outgoing links for `card_id` |
@@ -166,7 +173,7 @@ The server uses UTF-8 JSON-RPC 2.0 over stdio. It supports newline-delimited JSO
 | `list_board_templates` | Returns template IDs with Chinese and English titles and descriptions |
 | `create_board` | Uses `title` and either inline `markdown` or `template` with optional `lang`. Pass `apply: false` for a preview |
 | `sync_board` | Updates `board_id` from inline `markdown`. Supports `apply` and `prune_protected` |
-| `diagnose_board_health` | Reads review and structural health for the active board or an optional `canvas_id` or `board_id` |
+| `board_doctor` / `diagnose_board_health` | Reads review and structural health for the active board or an optional `canvas_id` or `board_id`. Pass `format: "markdown"` for a Markdown report. |
 | `list_review_marks` | Lists marks and sketch annotations. Supports `canvas_id`, `board_id`, and `unresolved` |
 | `add_review_mark` | Adds `kind` and `note` to `target_id`, with optional `anchor` |
 | `resolve_review_mark` | Records a `resolution` for `mark_id` |
@@ -182,14 +189,14 @@ Run with `atlas-rs` or `atlas.exe`. Pass `--workspace DIR` for every row except 
 | --- | --- |
 | `info` | Workspace metadata and counts |
 | `search` | `--query QUERY [--limit N]` |
-| `outline` | `--only-open-reviews` lists cards and regions with open reviews. Combine with `--query FILTER` or select a board with `--board ID`. |
+| `outline` | `atlas-rs outline --workspace DIR --format json\|markdown` selects the output format (default JSON). `--only-open-reviews` lists cards and regions with open reviews. Combine with `--query FILTER` or select a board with `--board ID`. |
 | `marks` | `[--unresolved] [--canvas ID]` |
 | `sticker add` | `--text TEXT --x X --y Y [--canvas ID]` |
 | `board templates` | Lists available templates |
 | `board create` | `--title TITLE` with either `--markdown FILE_OR_DASH` or `--template ID [--lang zh or en]`. Add `--apply` to save |
 | `board sync` | `--board ID --markdown FILE_OR_DASH [--prune-protected] [--apply]` |
 | `board diff` | `--batch ID` or `--since ID [--board BOARD_ID]` |
-| `board doctor` | `[--board BOARD_ID]` |
+| `board doctor` | `atlas-rs board doctor --workspace DIR --format json\|markdown` selects the report format (default JSON). Use `--board BOARD_ID` to select a board. |
 | `board link list` | `--card PLACEMENT_ID` |
 | `board link add` | `--from PLACEMENT_ID --to PLACEMENT_ID [--kind TYPE] [--explanation TEXT]` |
 | `board link remove` | `--link RELATION_ID` |
@@ -201,6 +208,7 @@ Run with `atlas-rs` or `atlas.exe`. Pass `--workspace DIR` for every row except 
 | `widget install` | `--source FOLDER_OR_ZIP [--sha256 HEX]` |
 | `export` | `[--format markdown or html] [--output FILE] [--action-items-only]`. Defaults to Markdown and writes to stdout if no output is given |
 | `export-markdown` | `--output FILE [--action-items-only]` |
+| `export-card-obsidian` | `atlas-rs export-card-obsidian --workspace DIR --id CARD_ID [--output FILE]` writes one placement’s Obsidian note to stdout or a file. |
 | `export-obsidian` | `atlas-rs export-obsidian --workspace DIR --output notes.zip` writes a vault ZIP. Use a new directory name as the output to write the vault directly to a folder. |
 | `serve` | `[--host IP] [--port 7788] [--plugin-dir DIR] [--qr]` |
 | `help`, `--help`, `-h` | Shows the command summary |

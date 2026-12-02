@@ -1,3 +1,4 @@
+import AppKit
 import AtlasCore
 import SwiftUI
 
@@ -7,9 +8,9 @@ struct BoardReviewHub: View {
 
     var title: String {
       switch self {
-      case .decisions: AtlasL10n.ReviewHub.decisions
+      case .decisions: CoreL10n.ReviewSummary.decisions
       case .reviews: AtlasL10n.ReviewHub.reviews
-      case .health: AtlasL10n.ReviewHub.health
+      case .health: CoreL10n.ReviewSummary.health
       }
     }
   }
@@ -29,6 +30,8 @@ struct BoardReviewHub: View {
 
   @ViewState private var tab = Tab.decisions
   @ViewState private var report: BoardHealthReport?
+  @ViewState private var copiedSummary = false
+  @ViewState private var copyReset: Task<Void, Never>?
   @ViewState private var loadFailed = false
   @ViewState private var retry = UUID()
 
@@ -78,6 +81,10 @@ struct BoardReviewHub: View {
     .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(AtlasPalette.line.opacity(0.55)) }
     .shadow(color: AtlasPalette.shadowInk.opacity(0.19), radius: 16, x: -3, y: 6)
     .accessibilityIdentifier("board.review.hub")
+    .onDisappear {
+      copyReset?.cancel()
+      copiedSummary = false
+    }
     .task(id: [revision, retry]) {
       loadFailed = false
       do {
@@ -86,7 +93,10 @@ struct BoardReviewHub: View {
         }.value
         if !Task.isCancelled { report = snapshot }
       } catch {
-        if !Task.isCancelled { loadFailed = true }
+        if !Task.isCancelled {
+          report = nil
+          loadFailed = true
+        }
       }
     }
   }
@@ -98,15 +108,21 @@ struct BoardReviewHub: View {
         .accessibilityHidden(true)
       Text(AtlasL10n.ReviewHub.title)
         .font(.system(size: 17, weight: .semibold, design: .serif))
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
         .accessibilityAddTraits(.isHeader)
       Spacer(minLength: 4)
+      Button(action: copySummary) {
+        headerIcon(copiedSummary ? "checkmark" : "doc.on.clipboard",
+                   tint: copiedSummary ? AtlasPalette.sage : AtlasPalette.umber)
+      }
+      .buttonStyle(.plain)
+      .disabled(report == nil)
+      .opacity(report == nil ? 0.45 : 1)
+      .help(copiedSummary ? AtlasL10n.ReviewHub.copiedSummary : AtlasL10n.ReviewHub.copySummary)
+      .accessibilityLabel(copiedSummary ? AtlasL10n.ReviewHub.copiedSummary : AtlasL10n.ReviewHub.copySummary)
       Button(action: close) {
-        Image(systemName: "xmark")
-          .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(AtlasPalette.umber)
-          .frame(width: 30, height: 30)
-          .background(AtlasPalette.paper, in: Circle())
-          .contentShape(Circle())
+        headerIcon("xmark", tint: AtlasPalette.umber)
       }
       .buttonStyle(.plain)
       .keyboardShortcut(.cancelAction)
@@ -116,6 +132,29 @@ struct BoardReviewHub: View {
     .padding(.horizontal, 15)
     .padding(.vertical, 9)
     .background(AtlasPalette.paperHeader)
+  }
+
+  private func headerIcon(_ symbol: String, tint: Color) -> some View {
+    Image(systemName: symbol)
+      .font(.system(size: 12, weight: .semibold))
+      .foregroundStyle(tint)
+      .frame(width: 30, height: 30)
+      .background(AtlasPalette.paper, in: Circle())
+      .overlay { Circle().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+      .contentShape(Circle())
+  }
+
+  private func copySummary() {
+    guard let report else { return }
+    let pasteboard = NSPasteboard.general
+    pasteboard.clearContents()
+    guard pasteboard.setString(BoardReviewSummaryMarkdown.render(report), forType: .string) else { return }
+    copyReset?.cancel()
+    copiedSummary = true
+    copyReset = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(1600))
+      if !Task.isCancelled { copiedSummary = false }
+    }
   }
 
   private var tabs: some View {
@@ -163,15 +202,12 @@ struct BoardReviewHub: View {
 
   @ViewBuilder private func decisions(_ report: BoardHealthReport) -> some View {
     if report.pendingAndRiskCards.isEmpty {
-      status(AtlasL10n.ReviewHub.noDecisions, icon: "checkmark.circle", tint: AtlasPalette.sage)
+      status(CoreL10n.ReviewSummary.noDecisions, icon: "checkmark.circle", tint: AtlasPalette.sage)
     }
     ForEach(report.pendingAndRiskCards) { card in
       let risk = card.tags.contains { $0.name == "风险" }
       let finalized = card.tags.contains { BoardTag.finalizedStatuses.contains($0.name) }
-      let relevantTags = card.tags.filter { tag in
-        BoardTag.pendingStatuses.contains(tag.name) || BoardTag.finalizedStatuses.contains(tag.name) || tag.name == "风险"
-      }
-      let detail = ([card.regionTitle].compactMap { $0 } + relevantTags.map(\.displayName)).joined(separator: " · ")
+      let detail = ([card.regionTitle].compactMap { $0 } + card.decisionTags.map(\.displayName)).joined(separator: " · ")
       row(icon: risk ? "exclamationmark.circle" : "circle.dotted", tint: risk ? AtlasPalette.terracotta : AtlasPalette.ochre,
           title: card.title, detail: detail, locate: { locate(.card, card.id) }) {
         if !finalized {
@@ -185,12 +221,12 @@ struct BoardReviewHub: View {
   @ViewBuilder private func reviews(_ report: BoardHealthReport) -> some View {
     let orphanIDs = Set(report.findings.compactMap(\.markID))
     if report.unresolvedMarks.isEmpty && report.sketchAnnotations.isEmpty {
-      status(AtlasL10n.ReviewHub.noReviews, icon: "checkmark.circle", tint: AtlasPalette.sage)
+      status(CoreL10n.ReviewSummary.noReviews, icon: "checkmark.circle", tint: AtlasPalette.sage)
     }
     ForEach(report.unresolvedMarks) { mark in
       let orphaned = orphanIDs.contains(mark.id)
       row(icon: "pin", tint: AtlasPalette.terracotta, title: mark.note,
-          detail: [mark.targetTitle, orphaned ? AtlasL10n.ReviewHub.orphanedMark : mark.kind.label].joined(separator: " · "),
+          detail: [mark.targetTitle, orphaned ? CoreL10n.ReviewSummary.orphanedMark : mark.kind.label].joined(separator: " · "),
           locate: orphaned ? nil : { openMark(mark) }) {
         Button(AtlasL10n.ReviewHub.resolve) { resolve(mark) }
           .buttonStyle(PaperButton(compact: true))
@@ -206,12 +242,12 @@ struct BoardReviewHub: View {
 
   @ViewBuilder private func health(_ report: BoardHealthReport) -> some View {
     if report.findings.isEmpty {
-      status(AtlasL10n.ReviewHub.healthy, icon: "checkmark.shield", tint: AtlasPalette.sage)
+      status(CoreL10n.ReviewSummary.healthy, icon: "checkmark.shield", tint: AtlasPalette.sage)
     }
     ForEach(report.findings) { finding in
       let targets = [finding.title, finding.otherCard?.title, finding.file ?? finding.pluginID].compactMap { $0 }
       row(icon: finding.kind == .orphanedMark ? "pin.slash" : "exclamationmark.triangle", tint: AtlasPalette.ochre,
-          title: AtlasL10n.ReviewHub.finding(finding.kind), detail: targets.joined(separator: " · "),
+          title: CoreL10n.ReviewSummary.finding(finding.kind), detail: targets.joined(separator: " · "),
           locate: finding.target.map { target in { locate(target.kind, target.id) } }) { EmptyView() }
     }
   }

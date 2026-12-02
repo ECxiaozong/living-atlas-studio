@@ -18,14 +18,34 @@ pub fn board_outline_filtered(
     query: Option<&str>,
     only_open_reviews: bool,
 ) -> Result<Json> {
+    Ok(read_board_outline(store, canvas_id, query, only_open_reviews)?.summary)
+}
+
+pub struct BoardOutline {
+    board_title: String,
+    query: String,
+    only_open_reviews: bool,
+    summary: Json,
+}
+
+pub fn read_board_outline(
+    store: &Store,
+    canvas_id: Option<&str>,
+    query: Option<&str>,
+    only_open_reviews: bool,
+) -> Result<BoardOutline> {
     store.read_only()?.transaction(false, |db| {
         let canvas = match canvas_id {
-            Some(id) => {
-                store::require_canvas(db, id)?;
-                id.to_owned()
-            }
+            Some(id) => id.to_owned(),
             None => store::scene_canvas(db)?,
         };
+        let board = db.one(
+            "SELECT title FROM canvas_view WHERE id=? AND id<>'reading'",
+            &[canvas.as_str().into()],
+        )?;
+        if canvas_id.is_some() && board.is_none() {
+            return Err(crate::Error::Missing("Board not found".into()));
+        }
         let mut regions = store::regions(db, &canvas)?;
         let mut cards = store::placement_summaries(db, &canvas)?;
         regions.sort_by(reading_order);
@@ -103,13 +123,92 @@ pub fn board_outline_filtered(
                 ]));
             }
         }
-        Ok(Json::object([
+        let summary = Json::object([
             ("region_count", region_count.into()),
             ("card_count", card_count.into()),
             ("open_review_count", open_review_count.into()),
             ("sections", sections.into()),
-        ]))
+        ]);
+        Ok(BoardOutline {
+            board_title: board.unwrap_or_default()["title"].text().to_owned(),
+            query: query.unwrap_or_default().to_owned(),
+            only_open_reviews,
+            summary,
+        })
     })
+}
+
+pub fn format_board_outline_markdown(outline: &BoardOutline) -> String {
+    fn line(value: &str) -> String {
+        value.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+    fn title(value: &str) -> String {
+        let text = line(value);
+        if text.is_empty() {
+            "Untitled".into()
+        } else {
+            text
+        }
+    }
+    fn count(n: i64, label: &str) -> String {
+        format!("{n} {label}{}", if n == 1 { "" } else { "s" })
+    }
+
+    let summary = &outline.summary;
+    let mut caption = vec![
+        count(summary["region_count"].i64().unwrap_or(0), "region"),
+        count(summary["card_count"].i64().unwrap_or(0), "card"),
+        count(
+            summary["open_review_count"].i64().unwrap_or(0),
+            "open review",
+        ),
+    ];
+    let query = line(&outline.query);
+    if !query.is_empty() {
+        caption.push(format!("Filter “{query}”"));
+    }
+    if outline.only_open_reviews {
+        caption.push("Open reviews only".into());
+    }
+    let mut blocks = vec![
+        format!("# {}", title(&outline.board_title)),
+        caption.join(" · "),
+    ];
+    for section in summary["sections"].array() {
+        let mut heading = format!("## {}", title(section["title"].text()));
+        let reviews = section["open_review_count"].i64().unwrap_or(0);
+        if reviews > 0 {
+            heading.push_str(&format!(" · {}", count(reviews, "open review")));
+        }
+        blocks.push(heading);
+        let mut bullets = Vec::new();
+        for card in section["cards"].array() {
+            // Status is derived from the stored tags and already appears in this list.
+            let tags: Vec<_> = card["tags"]
+                .array()
+                .iter()
+                .map(|tag| line(tag.text()))
+                .filter(|tag| !tag.is_empty())
+                .collect();
+            let mut parts = vec![
+                title(card["title"].text()),
+                if tags.is_empty() {
+                    "No status".into()
+                } else {
+                    tags.join(", ")
+                },
+            ];
+            let reviews = card["open_review_count"].i64().unwrap_or(0);
+            if reviews > 0 {
+                parts.push(count(reviews, "open review"));
+            }
+            bullets.push(format!("- {}", parts.join(" · ")));
+        }
+        if !bullets.is_empty() {
+            blocks.push(bullets.join("\n"));
+        }
+    }
+    blocks.join("\n\n") + "\n"
 }
 
 fn card_row(card: &Json, reviews: usize, term: &str) -> Option<Json> {
@@ -248,4 +347,35 @@ fn english_tag(name: &str) -> Option<&'static str> {
         "已确认" => "confirmed",
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markdown_keeps_headings_and_card_metadata_on_single_lines() {
+        let outline = BoardOutline {
+            board_title: " \n ".into(),
+            query: "  rock\n samples  ".into(),
+            only_open_reviews: true,
+            summary: Json::parse(r#"{
+                "region_count": 1, "card_count": 1, "open_review_count": 3,
+                "sections": [
+                    {"title":"North\r\n ridge","open_review_count":1,"cards":[]},
+                    {"title":"Loose Cards","open_review_count":2,"cards":[
+                        {"title":"Core\n sample","tags":["风险","Field\n notes"],"open_review_count":2}
+                    ]}
+                ]
+            }"#).unwrap(),
+        };
+        assert_eq!(
+            format_board_outline_markdown(&outline),
+            concat!(
+                "# Untitled\n\n1 region · 1 card · 3 open reviews · Filter “rock samples” · Open reviews only\n\n",
+                "## North ridge · 1 open review\n\n## Loose Cards · 2 open reviews\n\n",
+                "- Core sample · 风险, Field notes · 2 open reviews\n"
+            )
+        );
+    }
 }

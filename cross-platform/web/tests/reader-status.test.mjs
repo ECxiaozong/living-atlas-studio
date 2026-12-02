@@ -1,12 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate as settle } from 'node:timers/promises';
-import { readerStatusAction, renderReaderStatusStrip, submitCardBatch } from '../board-edits.js';
+import { customCardTags, readerStatusAction, renderReaderStatusStrip, submitCardBatch } from '../board-edits.js';
 import { words } from '../logic.js';
 import { setup } from './editor-dom.mjs';
 
 const cardWith = (layout_revision, ...names) => ({
   id: 'card-a', layout_revision, tags: names.map(name => ({ name })),
+});
+
+test('custom tags retain their order and the reader creates a tag row only while tags are present', () => {
+  setup();
+  const reserved = ['待定', '待确认', '未定稿', '已定稿', '已确认', '风险', '砍项'];
+  let card = cardWith(1, ...reserved);
+  const strip = renderReaderStatusStrip({ locale: 'en', getCard: () => card, isPending: () => false });
+  const pills = () => strip.root.descendants('reader-tag-pill');
+  assert.deepEqual(pills(), []);
+  assert.deepEqual(strip.root.descendants('reader-custom-tags'), []);
+  card = cardWith(2, 'Field notes', ...reserved, '<study>', '核心');
+  const expected = [card.tags[0], ...card.tags.slice(-2)];
+  assert.deepEqual(customCardTags(card), expected);
+  strip.refresh();
+  assert.deepEqual(pills().map(pill => pill.textContent), expected.map(tag => tag.name));
+  assert.ok(pills().every(pill => pill.tag === 'span' && !pill.children.length));
+  card = cardWith(3, '风险');
+  strip.refresh();
+  assert.deepEqual(pills(), []);
+  assert.deepEqual(strip.root.descendants('reader-custom-tags'), []);
 });
 
 test('reader maps every stored lifecycle spelling back to the exact tag to remove', () => {

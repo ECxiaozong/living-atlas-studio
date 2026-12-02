@@ -90,6 +90,7 @@ let readerStatusStrip;
 let selectedCards = new Set();
 let placingSticker = false;
 const cameras = new Map();
+const captureRegions = new Map();
 const pendingCards = new Set();
 let scene = null;
 let page = 'board';
@@ -351,6 +352,7 @@ function render() {
     history.setAttribute('aria-controls', 'drawer');
     const review = pressed(button(t.reviewHealth, toggleReviews), drawer === 'reviews');
     review.setAttribute('aria-controls', 'drawer');
+    review.setAttribute('aria-keyshortcuts', 'Meta+Shift+R Control+Shift+R');
     review.dataset.reviewToggle = '';
     secondary.append(review, history);
     header.append(pupu);
@@ -872,7 +874,7 @@ function openCapture() {
   setStickerPlacement(false);
   const viewportCenter = screenToWorld({ x: nodes.viewport.clientWidth / 2, y: nodes.viewport.clientHeight / 2 }, camera.get());
   detachWikiLinks = openQuickCaptureSheet({
-    board: scene, viewportCenter, copy: t, openSheet, onClose: closeSheet,
+    board: scene, viewportCenter, copy: t, openSheet, onClose: closeSheet, rememberedRegions: captureRegions,
     onSubmit: async payload => {
       const card = await request('/api/cards/create', payload);
       if (canvas !== currentCanvas() || epoch !== workspaceEpoch) return;
@@ -1229,12 +1231,13 @@ function openTemplates() {
 }
 
 function toggleReviews(toggle = true) {
+  const closing = toggle !== false && page === 'board' && drawer === 'reviews';
   if (tour) exitTour();
-  drawer = toggle !== false && page === 'board' && drawer === 'reviews' ? '' : 'reviews';
+  drawer = closing ? '' : 'reviews';
   page = 'board';
   render();
   if (drawer === 'reviews') reviewPanel.root.querySelector('button')?.focus();
-  else nodes['header-actions'].querySelector('[data-review-toggle]')?.focus();
+  else nodes['header-actions'].querySelector(narrowHeader.matches ? '.header-more summary' : '[data-review-toggle]')?.focus();
 }
 
 async function locateReview(id, canvas) {
@@ -1297,7 +1300,7 @@ function renderDrawer() {
   }
   if (drawer === 'reviews') {
     reviewPanel ??= reviewHub({
-      t, button, request, locate: locateReview,
+      t, button, request, locate: locateReview, boardTitle: () => scene?.canvas?.title,
       openAnchor: openReviewAnchor,
       hasAnchor: mark => scene?.cards.some(card => card.id === mark.target_id && card.widget),
       finalize: (item, tag) => {
@@ -1954,6 +1957,7 @@ function renderSettings() {
 }
 
 async function openedWorkspace() {
+  captureRegions.clear();
   workspaceReady = true;
   palette.dismiss();
   closeSheet();
@@ -2090,10 +2094,10 @@ document.addEventListener('keydown', event => {
   else stepTour(event.key === 'ArrowRight' ? 1 : -1);
 }, true);
 document.addEventListener('keydown', event => {
-  if (nodes.sheet.open || palette.isOpen || theaterOpen() || lightbox.isOpen) return;
+  if (document.querySelector('dialog[open]')) return;
   handleShortcutsKey(event, openShortcuts);
   if (!currentCanvas() || page !== 'board' || event.defaultPrevented) return;
-  if (handleBoardShortcut(event, openCapture, toggleOutline)) return;
+  if (handleBoardShortcut(event, openCapture, toggleOutline, toggleReviews, fit)) return;
   if (tour || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
       event.target.closest?.('input, select, textarea, [contenteditable]')) return;
   if (event.key.toLowerCase() === 'm' && !event.repeat) {

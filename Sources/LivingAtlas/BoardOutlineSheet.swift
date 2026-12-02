@@ -9,14 +9,18 @@ private struct OutlineFilter: Equatable {
 
 struct BoardOutlineSheet: View {
   let outline: BoardOutline
+  let boardTitle: String?
   let jump: (BoardOutline.Item) -> Void
   let tour: (String) -> Void
   let close: () -> Void
   @ViewState private var filter = OutlineFilter()
+  @ViewState private var copied = false
+  @ViewState private var copyReset: Task<Void, Never>?
   @FocusState private var filterFocused: Bool
 
   var body: some View {
     let reviews = outline.totalOpenReviewCount
+    let filtered = outline.filtered(by: filter.query, onlyWithOpenReviews: filter.onlyWithOpenReviews)
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         VStack(alignment: .leading, spacing: 4) {
@@ -28,6 +32,20 @@ struct BoardOutlineSheet: View {
             .font(.caption).monospacedDigit().foregroundStyle(AtlasPalette.umber)
         }
         Spacer()
+        Button { copy(filtered) } label: {
+          Image(systemName: copied ? "checkmark" : "doc.on.clipboard")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(copied ? AtlasPalette.sage : AtlasPalette.umber)
+            .frame(width: 30, height: 30)
+            .background(AtlasPalette.paper, in: Circle())
+            .overlay { Circle().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(filtered.sections.isEmpty)
+        .opacity(filtered.sections.isEmpty ? 0.45 : 1)
+        .help(copied ? AtlasL10n.Outline.copied : AtlasL10n.Outline.copyMarkdown)
+        .accessibilityLabel(copied ? AtlasL10n.Outline.copied : AtlasL10n.Outline.copyMarkdown)
         Button(AtlasL10n.Canvas.关闭, action: close)
           .buttonStyle(AtlasChipButtonStyle()).keyboardShortcut(.cancelAction)
       }
@@ -39,7 +57,7 @@ struct BoardOutlineSheet: View {
         if reviews > 0 { reviewPill(reviews) }
       }
       .padding(.horizontal, 16).padding(.vertical, 10)
-      OutlineResults(outline: outline.filtered(by: filter.query, onlyWithOpenReviews: filter.onlyWithOpenReviews),
+      OutlineResults(outline: filtered,
         filter: filter, filterFocused: filterFocused,
         emptyMessage: outline.sections.isEmpty ? AtlasL10n.Outline.empty : AtlasL10n.Canvas.没有匹配的结果,
         jump: jump, tour: tour)
@@ -50,7 +68,23 @@ struct BoardOutlineSheet: View {
     }
     .background(AtlasPalette.paper)
     .onAppear { filterFocused = true }
+    .onDisappear {
+      copyReset?.cancel()
+      copied = false
+    }
     .onChange(of: reviews) { if reviews == 0 { filter.onlyWithOpenReviews = false } }
+  }
+
+  private func copy(_ filtered: BoardOutline) {
+    let pasteboard = NSPasteboard.general
+    pasteboard.clearContents()
+    guard pasteboard.setString(filtered.markdown(boardTitle: boardTitle), forType: .string) else { return }
+    copyReset?.cancel()
+    copied = true
+    copyReset = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(1600))
+      if !Task.isCancelled { copied = false }
+    }
   }
 
   private func reviewPill(_ count: Int) -> some View {
@@ -248,7 +282,8 @@ extension MapOverview {
       guard let card = boardCards[entry.target] else { return title(entry) }
       return BoardOutline.title(for: card)
     }
-    return BoardOutlineSheet(outline: outline, jump: { item in
+    let boardTitle = s.canvasViews.first { $0.id == store.canvasID }?.title
+    return BoardOutlineSheet(outline: outline, boardTitle: boardTitle, jump: { item in
       outlineOpen = false
       let target: BoardAtlasJumpTarget
       switch item {

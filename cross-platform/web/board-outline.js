@@ -1,5 +1,5 @@
 import { cardsByRegion } from './atlas-jump.js';
-import { element, highlightQueryText } from './dom.js';
+import { copyText, element, highlightQueryText } from './dom.js';
 import { matchesFilter, words } from './logic.js';
 
 export function readingOrder(a, b) {
@@ -17,6 +17,7 @@ export function buildBoardOutline(board) {
   const tourMembers = cardsByRegion({ regions, cards });
   const groups = regions.map(region => ({
     region, cards: [], cardCount: 0, openReviewCount: open.get(region.id) ?? 0,
+    regionReviewCount: open.get(region.id) ?? 0,
     hasTour: tourMembers.has(region.id),
   }));
   const byId = new Map(groups.map(group => [group.region.id, group]));
@@ -52,6 +53,34 @@ function action(label, className, run) {
   return button;
 }
 
+const countLabel = (n, one, many) => (n === 1 ? one : many).replace('{n}', n);
+const line = value => (value ?? '').replace(/\s+/gu, ' ').trim();
+
+export function formatOutlineMarkdown(outline, { boardTitle, query = '', onlyOpenReviews = false, t }) {
+  const groups = filterBoardOutline(outline, { query, onlyOpenReviews, copy: t });
+  const reviewLabel = n => countLabel(n, t.outlineReview, t.outlineReviews);
+  let regions = 0, cards = 0, reviews = 0;
+  const sections = groups.map(group => {
+    if (group.region) regions++;
+    cards += group.cards.length;
+    const open = group.cards.reduce((n, card) => n + card.openReviewCount, group.regionReviewCount ?? 0);
+    reviews += open;
+    const heading = '## ' + (line(group.title) || t.untitled) + (open ? ' · ' + reviewLabel(open) : '');
+    const bullets = group.cards.map(card => {
+      const tags = (card.tags ?? []).map(tag => line(tag.name)).filter(Boolean);
+      const parts = [line(card.title) || t.untitled, tags.join(', ') || t.noStatus];
+      if (card.openReviewCount) parts.push(reviewLabel(card.openReviewCount));
+      return '- ' + parts.join(' · ');
+    });
+    return bullets.length ? heading + '\n\n' + bullets.join('\n') : heading;
+  });
+  const caption = [countLabel(regions, t.outlineRegion, t.outlineRegions),
+    countLabel(cards, t.outlineCard, t.outlineCards), reviewLabel(reviews)];
+  if (line(query)) caption.push(t.outlineQuery.replace('{query}', () => line(query)));
+  if (onlyOpenReviews) caption.push(t.outlineOnlyOpen);
+  return ['# ' + (line(boardTitle) || t.untitled), caption.join(' · '), ...sections].join('\n\n') + '\n';
+}
+
 const statusColors = { risk: 'terracotta', final: 'sage', pending: 'brass', cut: 'muted', core: 'brass' };
 
 export function renderBoardOutline(board, { copy = words.en, activeId, onJumpRegion, onJumpCard, onStartRegionTour,
@@ -59,7 +88,6 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
   const outline = buildBoardOutline(board);
   const total = outline.groups.reduce((sum, group) => sum + group.openReviewCount, outline.loose.openReviewCount);
   const root = element('div', 'board-outline');
-  const countLabel = (n, one, many) => (n === 1 ? one : many).replace('{n}', n);
   const caption = [
     countLabel(outline.groups.length, copy.outlineRegion, copy.outlineRegions),
     countLabel(board?.cards?.length ?? 0, copy.outlineCard, copy.outlineCards),
@@ -86,7 +114,46 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
   } else {
     onlyOpenReviews = false;
   }
+  const copyButton = action(copy.copyOutline, 'outline-copy', copyOutline);
+  controls.append(copyButton);
   root.append(totals, controls, list);
+  let visible;
+  let manualCopy;
+  let confirmationTimer;
+
+  async function copyOutline() {
+    if (copyButton.disabled) return;
+    const current = visible;
+    copyButton.disabled = true;
+    clearTimeout(confirmationTimer);
+    copyButton.textContent = copy.copyOutline;
+    manualCopy?.remove();
+    manualCopy = undefined;
+    const markdown = formatOutlineMarkdown(outline, {
+      boardTitle: board?.canvas?.title, query: input.value, onlyOpenReviews, t: copy,
+    });
+    const copied = await copyText(markdown, () => {
+      if (current !== visible || !root.isConnected || root.closest('[hidden]')) return;
+      manualCopy = element('label', 'review-copy-manual', copy.copyOutlineManually);
+      const source = element('textarea', 'note-copy-source');
+      source.readOnly = true;
+      source.value = markdown;
+      manualCopy.append(source);
+      list.prepend(manualCopy);
+      return source;
+    });
+    if (current !== visible) return;
+    copyButton.disabled = false;
+    if (copied) {
+      if (manualCopy) {
+        manualCopy.remove();
+        manualCopy = undefined;
+        copyButton.focus({ preventScroll: true });
+      }
+      copyButton.textContent = copy.summaryCopied;
+      confirmationTimer = setTimeout(() => { copyButton.textContent = copy.copyOutline; }, 1600);
+    }
+  }
 
   function outlineTitle(title) {
     const span = element('span', 'outline-title');
@@ -95,8 +162,13 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
   }
 
   function render() {
+    clearTimeout(confirmationTimer);
+    manualCopy = undefined;
     list.replaceChildren();
-    for (const group of filterBoardOutline(outline, { query: input.value, onlyOpenReviews, copy })) {
+    visible = filterBoardOutline(outline, { query: input.value, onlyOpenReviews, copy });
+    copyButton.disabled = visible.length === 0;
+    copyButton.textContent = copy.copyOutline;
+    for (const group of visible) {
       const { region, title, cards, cardCount, openReviewCount } = group;
       const section = element('section', 'outline-group');
       const header = element('div', 'outline-head');

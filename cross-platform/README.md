@@ -22,9 +22,9 @@ cargo run --locked --offline -p atlas-cli -- serve --workspace "/path/to/workspa
 
 `info` 输出画板、分组、卡片、未解决批注和文字贴纸计数。`marks` 输出 `marks`、`total`、`sketch_annotations` 和 `next_offset`。可用 `--canvas ID` 指定画板。Markdown 按画板和分组保留正文、表格、插件块、草稿、附件引用、批注和贴纸坐标，并明确标记 `[砍项]`。迁移附件二进制时携带图谱目录或图谱 ZIP。
 
-「导出 → 离线 HTML」生成当前画板的单文件快照，含正文、完整表格、评审批注和文字贴纸。浏览器可离线切换暖羊皮纸和暖夜深色、按状态聚焦，以及从批注跳回画板。打印或存为 PDF 时，`@media print` 将卡片和批注排成白底分页文稿。Web 使用 `GET /api/export?format=html&canvas=ID`，CLI 默认导出图谱当前画板。
+「导出 → 离线 HTML」生成当前画板的单文件快照，含正文、完整表格、评审批注和文字贴纸。浏览器可离线切换暖羊皮纸和暖夜深色、按状态聚焦，以及从批注跳回画板。按 `/` 搜索标题和正文，空格分隔的词须全部命中。点击结果可定位卡片，按 `Enter` 定位首条。在搜索框内按 `Esc` 清空，再按一次移出焦点。在搜索框外按 `0` 查看全图。打印或存为 PDF 时，`@media print` 将全部卡片和批注排成白底、衬线字体的分页文稿。Web 使用 `GET /api/export?format=html&canvas=ID`，CLI 默认导出图谱当前画板。
 
-「导出 → 导出 Obsidian 知识库 (.zip)」将各画板的笔记、WikiLink 和引用的附件打包。CLI 可用 `atlas-rs export-obsidian --workspace DIR --output notes.zip`，将输出改为新目录名即可直接生成知识库目录。只需一张卡片时，打开卡片并选择「复制为 Obsidian 笔记」。同一份 Markdown 可通过 MCP 工具或 Tauri 命令 `export_card_obsidian` 获取，HTTP 使用 `GET /api/cards/obsidian?id=PLACEMENT_ID`。
+「导出 → 导出 Obsidian 知识库 (.zip)」将各画板的笔记、WikiLink 和引用的附件打包。CLI 可用 `atlas-rs export-obsidian --workspace DIR --output notes.zip`，将输出改为新目录名即可直接生成知识库目录。只需一张卡片时，打开卡片并选择「复制为 Obsidian 笔记」。CLI 使用 `atlas-rs export-card-obsidian --workspace DIR --id CARD_ID [--output FILE]`，默认将笔记写到标准输出，`CARD_ID` 为卡片的放置 ID。同一份 Markdown 可通过 MCP 工具或 Tauri 命令 `export_card_obsidian` 获取，HTTP 使用 `GET /api/cards/obsidian?id=PLACEMENT_ID`。
 
 「导出 → 会议行动清单」保留待定、风险、砍项、有未解决批注或关联手绘贴纸的卡片，以及相关分组、未解决批注和文字贴纸。Web 路由为 `GET /api/export?action_items_only=1`。CLI 的 `export` 省略 `--output` 时输出到 stdout，原有的 `export-markdown --output` 仍可使用。
 
@@ -95,7 +95,11 @@ atlas-rs board doctor --workspace DIR --board CANVAS_ID
 
 点击「速记卡片」悬浮按钮，或按 `N` / `Mod+Shift+N`。速记和卡片编辑器中输入 `[[`，即可按标题补全当前画板的卡片或区域链接。`Mod` 在 Mac 上是 ⌘，在 Windows 上是 Ctrl。按 `?` 查看「快捷键与手势」。
 
-按 `Shift+Mod+O` 打开「画板大纲」，按区域或卡片标题筛选。有未解决批注时，可开启「有待审阅」，CLI 对应 `atlas-rs outline --workspace DIR --only-open-reviews`。在画布上开启「有待审阅」聚焦筛选，会淡化其余卡片，并显示匹配数和卡片总数。
+速记时可点选一个初始状态，再点一次即可清除。本次会话会记住每块画板上次选择的区域。区域被移除后，下次速记会选中「自由画布」。
+
+按 `Shift+Mod+O` 打开「画板大纲」，按区域或卡片标题筛选。有未解决批注时，可开启「有待审阅」，CLI 对应 `atlas-rs outline --workspace DIR --only-open-reviews`。在画布上开启「有待审阅」聚焦筛选，会淡化其余卡片，并显示匹配数和卡片总数。「复制大纲」将筛选结果复制为 Markdown。CLI 可用 `atlas-rs outline --workspace DIR --format json|markdown` 选择输出格式，默认为 JSON。
+
+命令面板、画板大纲、语义连线搜索和离线 HTML 搜索结果都用暖黄铜色标出命中文字。
 
 打开卡片后可查看出向连线和入向反链。选择连线中的卡片可跨画板定位。「添加连线」可以搜索另一张卡片，再选连线类型和填写说明。移除连线会留下一条可回滚的变更记录。
 
@@ -116,12 +120,16 @@ atlas-rs batch rollback --workspace DIR --batch BATCH_ID
 
 ```sh
 atlas-rs board doctor --workspace DIR
-atlas-rs board doctor --workspace DIR --board BOARD_ID
+atlas-rs board doctor --workspace DIR --board BOARD_ID --format markdown
 ```
 
-体检默认读取当前画板，`--board` 也接受画布 ID。HTTP 使用 `GET /api/doctor?canvas=ID` 或 `?board=ID`，Tauri 使用 `board_doctor`，MCP 使用只读工具 `diagnose_board_health`。报告包含状态计数、待拍板卡片、未解决批注、文字贴纸和结构告警。核心与风险是可并存的标签，状态计数可以重叠。定稿更新生命周期状态并保留风险标签。失去目标的未解决批注出现在健康体检中。
+体检默认读取当前画板，`--board` 也接受画布 ID。`--format json|markdown` 选择报告格式，默认为 JSON。MCP 的 `board_doctor` 和 `board_outline` 均接受 `format: "markdown"`。HTTP 使用 `GET /api/doctor?canvas=ID` 或 `?board=ID`，Tauri 使用 `board_doctor`，MCP 也可使用只读工具 `diagnose_board_health`。报告包含状态计数、待拍板卡片、未解决批注、文字贴纸和结构告警。核心与风险是可并存的标签，状态计数可以重叠。定稿更新生命周期状态并保留风险标签。失去目标的未解决批注出现在健康体检中。
 
-顶部「评审与体检」提供「待拍板」「批注与贴纸」「健康体检」三个页签。条目可定位画板对象。评审支持直接定稿与解决批注。有关联插件的批注也可打开插件锚点。手机上抽屉从底部打开，定位后收起，双指捏合围绕触点中点缩放。
+顶部「评审与体检」提供「待拍板」「批注与贴纸」「健康体检」三个页签。「复制评审摘要」将待拍板事项、未解决批注、贴纸和体检结果复制为 Markdown。条目可定位画板对象。评审支持直接定稿与解决批注。有关联插件的批注也可打开插件锚点。手机上抽屉从底部打开，定位后收起，双指捏合围绕触点中点缩放。
+
+在画板上按 `Shift+Mod+R` 打开或收起「评审与体检」，按 `0` 让整块画板适应视口。
+
+在卡片阅读器中，点按「待定」「已定稿」或「砍项」即可切换状态，再点已选标签即可清除。「风险」可与其中任一状态并存。可在「历史记录」撤销这次更改。卡片带有自定义标签时，阅读器会按原顺序在状态按钮下方显示标签。
 
 ### 便携图谱包
 

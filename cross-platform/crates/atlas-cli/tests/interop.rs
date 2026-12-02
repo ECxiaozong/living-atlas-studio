@@ -1552,8 +1552,10 @@ fn mcp_stdio_round_trip_in_both_framings() {
             "sync_board",
             "list_review_marks",
             "diagnose_board_health",
+            "board_doctor",
             "add_review_mark",
             "resolve_review_mark",
+            "board_diff",
             "diff_board_changes",
             "rollback_batch",
             "export_board",
@@ -1571,6 +1573,18 @@ fn mcp_stdio_round_trip_in_both_framings() {
                 let filter = &tool["inputSchema"]["properties"]["only_open_reviews"];
                 assert_eq!(filter["type"].text(), "boolean");
                 assert_eq!(filter["default"].as_bool(), Some(false));
+            }
+            if matches!(
+                name,
+                "board_doctor" | "board_outline" | "board_diff" | "diff_board_changes"
+            ) {
+                let format = &tool["inputSchema"]["properties"]["format"];
+                assert_eq!(format["default"].text(), "json");
+                assert_eq!(
+                    format["enum"],
+                    Json::parse(r#"["json","markdown"]"#).unwrap()
+                );
+                assert_eq!(tool["annotations"]["readOnlyHint"].as_bool(), Some(true));
             }
             if matches!(
                 name,
@@ -2156,6 +2170,7 @@ fn phase5_board_doctor_matches_cli_mcp_and_http_without_writing_sqlite() {
          '$.board_id','board1') WHERE id='card2';
          INSERT INTO region(id,view_id,x,y,width,height) VALUES ('empty','atlas',-900,-900,600,600);
          INSERT INTO workspace_settings VALUES
+         ('board.title.board1','\"Meeting notes\"',1,'2026'),
          ('view.board.review.orphan','{\"id\":\"orphan\",\"target_id\":\"deleted-card\",\"target_title\":\"Deleted card\",\"note\":\"Follow up\",\"resolved\":false,\"canvas_id\":\"atlas\",\"board_id\":\"board1\"}',1,'2026');",
     )
     .unwrap();
@@ -2165,7 +2180,38 @@ fn phase5_board_doctor_matches_cli_mcp_and_http_without_writing_sqlite() {
     let db_path = fixture.0.join("workspace.sqlite");
     let before = fs::read(&db_path).unwrap();
 
-    let report = completed(fixture.cli(&["board", "doctor"]));
+    let default = fixture.cli(&["board", "doctor"]);
+    let explicit = fixture.cli(&["board", "doctor", "--format", "json"]);
+    assert!(explicit.status.success());
+    assert_eq!(default.stdout, explicit.stdout);
+    let report = completed(default);
+    let markdown = fixture.cli(&[
+        "board", "doctor", "--board", "board1", "--format", "markdown",
+    ]);
+    assert!(markdown.status.success());
+    let markdown = String::from_utf8(markdown.stdout).unwrap();
+    assert!(
+        markdown
+            .starts_with("# Meeting notes\n\nCards (2) · Final 0 · Pending 1 · Risk 1 · Cut 0\n\n")
+    );
+    assert!(markdown.contains("## Decisions\n\n- Card One · Renamed group · Pending"));
+    assert!(markdown.contains("## Open Reviews\n\n- 确认边界 · Card One · Risk"));
+    assert!(markdown.contains("## Health\n\n"));
+    let invalid = fixture.cli(&["board", "doctor", "--format", "html"]);
+    assert!(!invalid.status.success());
+    assert!(invalid.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("--format must be json or markdown"));
+    let outline = fixture.cli(&[
+        "outline",
+        "--board",
+        "atlas",
+        "--query",
+        "Card",
+        "--only-open-reviews",
+        "--format",
+        "markdown",
+    ]);
+    assert!(outline.status.success());
     assert_eq!(report["status_counts"]["total"].i64(), Some(2));
     for status in ["核心", "待定", "风险"] {
         assert_eq!(report["status_counts"][status].i64(), Some(1));
@@ -2241,6 +2287,11 @@ fn phase5_board_doctor_matches_cli_mcp_and_http_without_writing_sqlite() {
     for message in [
         r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"diagnose_board_health","arguments":{"canvas_id":"atlas"}}}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"board_doctor","arguments":{"board_id":"board1","format":"markdown"}}}"#,
+        r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"board_outline","arguments":{"board_id":"board1","query":"Card","only_open_reviews":true,"format":"markdown"}}}"#,
+        r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"board_doctor","arguments":{"format":"html"}}}"#,
+        r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"board_outline","arguments":{"format":"html"}}}"#,
+        r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"board_doctor","arguments":{}}}"#,
     ] {
         writeln!(input, "{message}").unwrap();
     }
@@ -2262,6 +2313,24 @@ fn phase5_board_doctor_matches_cli_mcp_and_http_without_writing_sqlite() {
     assert_eq!(replies[1]["result"]["isError"].as_bool(), Some(false));
     let envelope = Json::parse(replies[1]["result"]["content"].array()[0]["text"].text()).unwrap();
     assert_eq!(envelope["result"], report);
+    for (reply, expected) in [
+        (&replies[2], markdown.as_bytes()),
+        (&replies[3], outline.stdout.as_slice()),
+    ] {
+        let result = &reply["result"];
+        assert_eq!(result["isError"].as_bool(), Some(false));
+        let [content] = result["content"].array() else {
+            panic!("expected one Markdown brief")
+        };
+        assert_eq!(content["type"].text(), "text");
+        assert_eq!(content["text"].text().as_bytes(), expected);
+    }
+    for reply in &replies[4..6] {
+        assert_eq!(reply["error"]["code"].i64(), Some(-32602));
+        assert!(reply["error"]["message"].text().contains("format"));
+    }
+    let default = Json::parse(replies[6]["result"]["content"].array()[0]["text"].text()).unwrap();
+    assert_eq!(default["result"], report);
     assert_eq!(fs::read(db_path).unwrap(), before);
 }
 
@@ -2412,7 +2481,7 @@ fn phase5_archive_import_rejects_invalid_packages_and_removes_staging() {
     }
 }
 
-fn phase6_mcp(fixture: &Fixture, tool: &str, arguments: Json) -> (bool, Json) {
+fn mcp_reply(fixture: &Fixture, tool: &str, arguments: Json) -> Json {
     use std::io::Write;
     use std::process::Stdio;
     let mut child = Command::new(env!("CARGO_BIN_EXE_atlas-rs"))
@@ -2436,7 +2505,11 @@ fn phase6_mcp(fixture: &Fixture, tool: &str, arguments: Json) -> (bool, Json) {
     writeln!(child.stdin.take().unwrap(), "{}", frame.encode()).unwrap();
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success(), "{:?}", output);
-    let reply = parse(&output.stdout);
+    parse(&output.stdout)
+}
+
+fn phase6_mcp(fixture: &Fixture, tool: &str, arguments: Json) -> (bool, Json) {
+    let reply = mcp_reply(fixture, tool, arguments);
     let result = &reply["result"];
     let [content] = result["content"].array() else {
         panic!("{reply:?}")
@@ -2445,6 +2518,72 @@ fn phase6_mcp(fixture: &Fixture, tool: &str, arguments: Json) -> (bool, Json) {
         result["isError"].as_bool().unwrap(),
         Json::parse(content["text"].text()).unwrap(),
     )
+}
+
+#[test]
+fn board_diff_formats_match_cli_and_mcp_for_batches_and_ranges() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let batch = store
+        .connect_cards("card1", "card3", "supports", "First line.\nSecond line.")
+        .unwrap();
+    let id = batch["batch_id"].text();
+    store.move_card_checked("card1", 90.0, 95.0, None).unwrap();
+    for (scope, args, expected_detail) in [
+        (
+            vec!["--batch", id],
+            Json::object([("batch_id", id.into())]),
+            "First line. Second line.",
+        ),
+        (
+            vec!["--since", id, "--board", "board1"],
+            Json::object([("since_batch_id", id.into()), ("board_id", "board1".into())]),
+            "Position",
+        ),
+    ] {
+        let cli = |extra: &[&str]| fixture.cli(&[&["board", "diff"][..], &scope, extra].concat());
+        let default = cli(&[]);
+        assert!(default.status.success());
+        let json = cli(&["--format", "json"]);
+        assert!(json.status.success());
+        assert_eq!(default.stdout, json.stdout);
+        let expected_json = parse(&json.stdout);
+        let markdown = cli(&["--format", "markdown"]);
+        assert!(markdown.status.success());
+        assert!(String::from_utf8_lossy(&markdown.stdout).contains(expected_detail));
+        let invalid = cli(&["--format", "html"]);
+        assert!(!invalid.status.success());
+        assert!(invalid.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&invalid.stderr).contains("--format must be json or markdown")
+        );
+
+        for tool in ["board_diff", "diff_board_changes"] {
+            for format in [None, Some("json"), Some("markdown"), Some("html")] {
+                let mut arguments = args.clone();
+                if let Some(value) = format {
+                    arguments.set("format", value).unwrap();
+                }
+                let reply = mcp_reply(&fixture, tool, arguments);
+                if format == Some("html") {
+                    assert_eq!(reply["error"]["code"].i64(), Some(-32602));
+                    assert!(reply["error"]["message"].text().contains("format"));
+                    continue;
+                }
+                assert_eq!(reply["result"]["isError"].as_bool(), Some(false));
+                let [content] = reply["result"]["content"].array() else {
+                    panic!("{reply:?}")
+                };
+                assert_eq!(content["type"].text(), "text");
+                let text = content["text"].text();
+                if format == Some("markdown") {
+                    assert_eq!(text.as_bytes(), markdown.stdout);
+                } else {
+                    assert_eq!(Json::parse(text).unwrap()["result"], expected_json);
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -2902,6 +3041,52 @@ fn phase7_cli_sticker_round_trips_scene_marks_and_doctor() {
 }
 
 #[test]
+fn card_obsidian_cli_streams_or_writes_the_exact_utf8_note() {
+    let f = Fixture::new();
+    let expected = atlas_core::export_single_card_obsidian(&f.store(), "card1").unwrap();
+    let output = f.cli(&["export-card-obsidian", "--id", "card1"]);
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    assert_eq!(output.stdout, expected.as_bytes());
+
+    let path = f.0.join("card.md");
+    let output = f.cli(&[
+        "export-card-obsidian",
+        "--id",
+        "card1",
+        "--output",
+        path.to_str().unwrap(),
+    ]);
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty() && output.stderr.is_empty());
+    assert_eq!(fs::read(path).unwrap(), expected.as_bytes());
+}
+
+#[test]
+fn card_obsidian_cli_reports_missing_arguments_and_unknown_cards() {
+    let f = Fixture::new();
+    for (args, message) in [
+        (vec!["export-card-obsidian"], "--id is required"),
+        (vec!["export-card-obsidian", "--id", ""], "--id requires"),
+        (
+            vec!["export-card-obsidian", "--id", "absent"],
+            "Card not found",
+        ),
+    ] {
+        let output = f.cli(&args);
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains(message));
+    }
+    let output = Command::new(env!("CARGO_BIN_EXE_atlas-rs"))
+        .args(["export-card-obsidian", "--id", "card1"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--workspace is required"));
+}
+
+#[test]
 fn obsidian_cli_and_http_export_the_same_portable_notes() {
     use atlas_core::archive::extract;
     let f = Fixture::new();
@@ -3267,6 +3452,46 @@ fn outline_orders_direct_placements_and_aggregates_filtered_open_reviews_read_on
             .success()
     );
     assert_eq!(fs::read(path).unwrap(), before);
+}
+
+#[test]
+fn outline_format_defaults_to_json_and_exports_the_filtered_markdown() {
+    let fixture = Fixture::new();
+    let default = fixture.cli(&["outline"]);
+    assert!(default.status.success());
+    let explicit = fixture.cli(&["outline", "--format", "json"]);
+    assert!(explicit.status.success());
+    assert_eq!(default.stdout, explicit.stdout);
+    assert_eq!(completed(default)["card_count"].i64(), Some(2));
+
+    let markdown = fixture.cli(&[
+        "outline",
+        "--format",
+        "markdown",
+        "--only-open-reviews",
+        "--query",
+        "Card",
+    ]);
+    assert!(markdown.status.success());
+    assert_eq!(
+        String::from_utf8(markdown.stdout).unwrap(),
+        concat!(
+            "# Review\n\n1 region · 1 card · 1 open review · Filter “Card” · Open reviews only\n\n",
+            "## Renamed group · 1 open review\n\n- Card One · 未定稿, 核心 · 1 open review\n"
+        )
+    );
+    let other = fixture.cli(&[
+        "outline", "--board", "second", "--format", "markdown", "--query", "absent",
+    ]);
+    assert!(other.status.success());
+    assert_eq!(
+        String::from_utf8(other.stdout).unwrap(),
+        "# Reference\n\n0 regions · 0 cards · 0 open reviews · Filter “absent”\n"
+    );
+    let invalid = fixture.cli(&["outline", "--format", "html"]);
+    assert!(!invalid.status.success());
+    assert!(invalid.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("--format must be json or markdown"));
 }
 
 #[test]

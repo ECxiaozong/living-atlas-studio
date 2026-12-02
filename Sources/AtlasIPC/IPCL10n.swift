@@ -20,6 +20,7 @@ enum IPCL10n {
   static let deleteRegionHelp = tr("cli.deleteRegionHelp")
   static let moveHelp = tr("cli.moveHelp")
   static let snapshotHelp = tr("cli.snapshotHelp")
+  static let boardReportFormat = tr("cli.boardReportFormat")
   static let openWidgetHelp = tr("cli.openWidgetHelp")
   static let warningHelp = tr("cli.warningHelp")
   static let denied = tr("ipc.denied")
