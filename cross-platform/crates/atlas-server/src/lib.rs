@@ -104,6 +104,17 @@ impl App {
                     canvas.unwrap_or_default(),
                     query.get("id").map(String::as_str).unwrap_or_default(),
                 )?,
+                "/api/export/obsidian" => {
+                    let mut reply = Reply::new(
+                        "application/zip",
+                        atlas_core::export_obsidian::export_obsidian_vault_zip(&self.store)?,
+                    );
+                    reply.headers.push((
+                        "Content-Disposition",
+                        r#"attachment; filename="living-atlas-obsidian-vault.zip""#,
+                    ));
+                    return Ok(reply);
+                }
                 "/api/export" => {
                     let format = query
                         .get("format")
@@ -522,6 +533,14 @@ fn static_file(path: &str) -> Option<Reply> {
             "application/javascript; charset=utf-8",
             include_str!("../../../web/minimap.js"),
         ),
+        "/wikilink-autocomplete.js" => (
+            "application/javascript; charset=utf-8",
+            include_str!("../../../web/wikilink-autocomplete.js"),
+        ),
+        "/board-outline.js" => (
+            "application/javascript; charset=utf-8",
+            include_str!("../../../web/board-outline.js"),
+        ),
         "/atlas-jump.js" => (
             "text/javascript; charset=utf-8",
             include_str!("../../../web/atlas-jump.js"),
@@ -529,6 +548,10 @@ fn static_file(path: &str) -> Option<Reply> {
         "/freehand.js" => (
             "text/javascript; charset=utf-8",
             include_str!("../../../web/freehand.js"),
+        ),
+        "/sync-conflict.js" => (
+            "text/javascript; charset=utf-8",
+            include_str!("../../../web/sync-conflict.js"),
         ),
         "/github-sync.js" => (
             "text/javascript; charset=utf-8",
@@ -969,6 +992,14 @@ mod tests {
             }
             assert!(APP_CSP.contains("font-src 'self'"));
             assert_eq!(get("/media-cards.js").status, 200);
+            let vault = get("/api/export/obsidian");
+            assert_eq!(vault.status, 200);
+            assert_eq!(vault.mime, "application/zip");
+            assert!(vault.bytes.starts_with(b"PK\x03\x04"));
+            assert!(vault.headers.contains(&(
+                "Content-Disposition",
+                r#"attachment; filename="living-atlas-obsidian-vault.zip""#
+            )));
             let edit = Json::object([
                 ("id", card["id"].clone()),
                 ("title", "Revised".into()),
@@ -1013,7 +1044,12 @@ mod tests {
             assert_eq!(get("/api/search?q=review&limit=501").status, 400);
 
             let peer = parse(mutate("POST", "/api/cards/create", origin, create));
-            for path in ["/minimap.js", "/board-edits.js", "/github-sync.js"] {
+            for path in [
+                "/minimap.js",
+                "/board-edits.js",
+                "/github-sync.js",
+                "/sync-conflict.js",
+            ] {
                 assert_eq!(get(path).status, 200);
             }
             let updates = Json::object([(
@@ -1048,7 +1084,12 @@ mod tests {
             );
             assert!(batch["batch_id"].as_str().is_some());
 
-            for module in ["/atlas-jump.js", "/freehand.js"] {
+            for module in [
+                "/atlas-jump.js",
+                "/freehand.js",
+                "/wikilink-autocomplete.js",
+                "/board-outline.js",
+            ] {
                 assert_eq!(get(module).status, 200);
             }
             let path = "/api/sketches";

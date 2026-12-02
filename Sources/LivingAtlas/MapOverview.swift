@@ -182,6 +182,7 @@ struct MapOverview: View {
   @ViewState var documentVisits: [String] = []
   @ViewState var versionChoice: VersionChoice?
   @ViewState var cardRelationsEntry: MapEntry?
+  @ViewState var outlineOpen = false
   @ViewState var phoneShare = false
   @ViewState var quickCaptureID: UUID?
   @ViewState var paletteItems: [CanvasCommandPalette.Item] = []
@@ -954,6 +955,9 @@ struct MapOverview: View {
     .sheet(isPresented: $s.boardTemplatePicker, onDismiss: focusLayout) {
       BoardTemplatePickerSheet(canFillCurrent: entries.isEmpty && regions.isEmpty, availableHeight: canvasSize.height,
         create: createTemplateBoard)
+    }
+    .sheet(isPresented: $outlineOpen, onDismiss: focusLayout) {
+      boardOutlineSheet
     }
     .sheet(isPresented: $phoneShare) {
       BoardLANShareSheet(session: s, store: store,

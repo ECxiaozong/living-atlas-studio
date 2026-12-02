@@ -17,6 +17,9 @@ const PLACEMENT_JOINS: &str = "
 const CARD_TITLE: &str = "coalesce(nullif(n.title,''),nullif(d.title,''),nullif(q.title,''),substr(qv.plain_text,1,160))";
 const CARD_FIELDS: &str = "
       n.content_revision,
+      coalesce(CASE WHEN json_type(p.reader_state_json,'$.presentation') IS NULL
+          THEN coalesce(cd.saved_at,dd.saved_at,gd.saved_at) END,
+          v.created_at,dv.created_at,av.created_at,it.created_at,n.created_at,d.created_at) AS updated_at,
       coalesce(n.current_version_id,dv.id,a.current_version_id) AS version_id,
       coalesce(v.body_markdown,dv.markdown_text,dv.plain_text,av.body_markdown,qv.body_markdown,'') AS saved_markdown,
       coalesce(cd.body_text,dd.body_text,gd.body_text) AS draft,
@@ -317,6 +320,10 @@ impl Store {
     }
 
     pub fn asset(&self, key: &str) -> Result<File> {
+        self.read_asset(&self.read_only()?, key)
+    }
+
+    pub(crate) fn read_asset(&self, db: &Connection, key: &str) -> Result<File> {
         if !safe_relative(key) {
             return Err(Error::Invalid("Invalid asset path".into()));
         }
@@ -324,7 +331,6 @@ impl Store {
         let leaf = name.rsplit('/').next().unwrap_or_default();
         let hash = leaf.split('.').next().filter(|s| is_hash(s));
         let relative = format!("assets/{name}");
-        let db = self.connect()?;
         if let Some(row) = db.one(
             "SELECT * FROM asset WHERE relative_path=? OR sha256=? ORDER BY relative_path=? DESC LIMIT 1",
             &[relative.as_str().into(), hash.into(), relative.as_str().into()],
@@ -334,10 +340,13 @@ impl Store {
             if !asset_path.starts_with("assets/") { return Err(Error::Invalid("Invalid database asset path".into())); }
             let path = self.asset_path(asset_path)?;
             let bytes = fs::read(path)?;
-            if sha256::hex(&bytes) != row["sha256"].text() {
+            if hash.is_some_and(|expected| expected != row["sha256"].text())
+                || sha256::hex(&bytes) != row["sha256"].text()
+                || row["byte_count"].i64() != Some(bytes.len() as i64) {
                 return Err(Error::Invalid("Asset checksum mismatch".into()));
             }
-            return Ok(File { bytes, mime: safe_asset_mime(row["media_type"].text()).into() });
+            let mime = row["media_type"].text().split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+            return Ok(File { bytes, mime: safe_asset_mime(&mime).into() });
         }
         // Historical flat attachments may be referenced by filename without a catalog row.
         let path = self.asset_path(&relative)?;
@@ -940,6 +949,7 @@ pub fn mime_for(path: &Path) -> &'static str {
 
 fn safe_asset_mime(raw: &str) -> &str {
     match raw {
+        "image/jpg" => "image/jpeg",
         "image/svg+xml" | "image/png" | "image/jpeg" | "image/gif" | "image/webp"
         | "image/avif" | "image/heic" | "image/tiff" | "image/bmp" | "image/x-icon"
         | "application/pdf" | "audio/mpeg" | "audio/wav" | "audio/x-wav" | "audio/ogg"

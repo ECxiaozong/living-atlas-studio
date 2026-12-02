@@ -42,7 +42,15 @@ struct LocalizationTests {
       #expect(String(format: group, locale: locale, "Design", 3) == "Group: Design · Cards: 3")
       #expect(String(format: hit, locale: locale, 80) == "Cache hit rate: 80%")
       #expect(chinese["collaborator.open"] == "打开噗噗")
+      #expect(english["outline.title"] == "Board Outline")
+      #expect(chinese["outline.title"] == "画板大纲")
+      let counts = try #require(english["outline.totals"])
+      #expect(String(format: counts, locale: locale, 2, 7) == "Regions 2 · Cards 7")
     } else {
+      if target == "AtlasCore" {
+        #expect(english["outline.looseCards"] == "Loose Cards")
+        #expect(chinese["outline.looseCards"] == "未分组卡片")
+      }
       let manifest = try #require(english["plugins.doctorManifestID"])
       #expect(String(format: manifest, locale: locale, "abc", "xyz") == "The manifest ID is abc and the folder name is xyz.")
       #expect(english["cli.layoutHelp"]?.hasPrefix("auto arranges groups") == true)

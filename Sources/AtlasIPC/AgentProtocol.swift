@@ -150,6 +150,28 @@ public struct AgentWidgetOpen: Sendable {
   }
 }
 
+public struct AgentObsidianExport: Sendable {
+  public static let method = "board.export-obsidian"
+  public enum Scope: String, Sendable { case workspace, current }
+  public let output: String
+  public let scope: Scope
+  public let noCards, noReviews: Bool
+
+  public init(params: [String: AgentValue]) throws {
+    guard Set(params.keys).isSubset(of: ["output", "scope", "no-cards", "no-reviews"]),
+      let output = params["output"]?.text, output.hasPrefix("/"), !output.utf8.contains(0),
+      let scope = Scope(rawValue: (params["scope"] ?? .string("workspace")).text ?? "") else { throw AgentFault.invalid }
+    func flag(_ key: String) throws -> Bool {
+      guard case .bool(let enabled) = params[key] ?? .bool(false) else { throw AgentFault.invalid }
+      return enabled
+    }
+    self.output = output
+    self.scope = scope
+    noCards = try flag("no-cards")
+    noReviews = try flag("no-reviews")
+  }
+}
+
 public struct AgentCanvasSnapshot: Sendable {
   public static let method = "canvas.snapshot"
 

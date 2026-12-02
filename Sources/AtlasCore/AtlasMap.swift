@@ -40,7 +40,13 @@ public struct MapEntry: Codable, Identifiable, Equatable, Sendable {
     get { boardStorage?.value }
     set { boardStorage = newValue.map(BoardStorage.init) }
   }
-  public var statusTags: [BoardTag] { (board?.tags ?? standaloneTags ?? []).filter(\.isStatus) }
+  var placementTags: [BoardTag] { board?.tags ?? standaloneTags ?? [] }
+  public var statusTags: [BoardTag] { placementTags.filter(\.isStatus) }
+
+  public var primaryStatusTag: BoardTag? {
+    let tags = statusTags
+    return tags.first { $0.name == "风险" } ?? tags.first(where: \.isLifecycleStatus) ?? tags.first
+  }
 
   enum CodingKeys: String, CodingKey {
     case id, kind, target, topic, x, y, readingWidth, readingHeight, page, expanded

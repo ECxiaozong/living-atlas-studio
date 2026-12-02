@@ -1,0 +1,240 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { words } from '../logic.js';
+import { applyWikiLinkInsertion, attachWikiLinkAutocomplete, findWikiLinkQuery, rankWikiLinkCandidates } from '../wikilink-autocomplete.js';
+import { buildBoardOutline, renderBoardOutline } from '../board-outline.js';
+
+const board = {
+  regions: [
+    { id: 'east', title: 'Eastern ridge', x: 40, y: 10, parent_region_id: 'north' },
+    { id: 'north', title: 'North', x: 0, y: 0 },
+    { id: 'west', title: 'West', x: 0, y: 10 },
+  ],
+  cards: [
+    { id: 'edge', title: 'Northern edge', x: 10, y: 4, parent_region_id: 'east', tags: [{ name: '待确认' }] },
+    { id: 'peak', title: '山峰', x: 0, y: 4, parent_region_id: 'east', tags: [{ name: '已确认' }] },
+    { id: 'loose', title: 'Facing North', x: 0, y: 0 },
+    { id: 'orphan', title: 'Footpath', x: 1, y: 1, parent_region_id: 'gone', tags: [{ name: '风险' }] },
+  ],
+  marks: [
+    { target_id: 'west', resolved: false }, { target_id: 'edge', resolved: false },
+    { target_id: 'edge', resolved: false }, { target_id: 'east', resolved: false },
+    { target_id: 'peak', resolved: true }, { target_id: 'loose', resolved: false },
+    { target_id: 'gone', resolved: false },
+  ],
+};
+
+test('detects only a live same-line opener at the UTF-16 caret', () => {
+  for (const [before, after, expected] of [
+    ['[[', '', ''], ['See [[North', ' later', 'North'], ['⛰️ 链接[[山', ']]。', '山'],
+    ['[[old]] then [[new', '', 'new'], ['[[old\n[[山', '', '山'], ['\\\\[[pair', '', 'pair'],
+    ['[', '[', null], ['[[x]]', '', null], ['[[x]] words', '', null], ['\\[[literal', '', null],
+    ['[[old]] \\[[new', '', null], ['[[x\nnext', '', null], ['[[x\rnext', '', null],
+  ]) {
+    const result = findWikiLinkQuery(before + after, before.length);
+    assert.deepEqual(result, expected === null ? null : { start: before.lastIndexOf('[['), query: expected }, before);
+  }
+});
+
+test('ranks all titles before capping eight, preserves ties and localizes kind stamps', () => {
+  const noisy = Array.from({ length: 12 }, (_, i) => ({ title: 'Far north ' + i, id: 'r' + i }));
+  const ranked = rankWikiLinkCandidates({ ...board, regions: [...noisy, ...board.regions] }, 'nOrTh');
+  assert.deepEqual(ranked.map(item => item.id), ['north', 'edge', 'r0', 'r1', 'r2', 'r3', 'r4', 'r5']);
+  assert.deepEqual(ranked[0], { id: 'north', title: 'North', kind: 'region', subtitle: 'Region' });
+  assert.equal(ranked[1].subtitle, 'Card');
+  assert.deepEqual(rankWikiLinkCandidates(board, '峰', words.zh), [
+    { id: 'peak', title: '山峰', kind: 'card', subtitle: '卡片' },
+  ]);
+  assert.equal(rankWikiLinkCandidates(board, '', words.zh)[0].subtitle, '区域');
+  assert.deepEqual(rankWikiLinkCandidates(null, ''), []);
+  assert.deepEqual(rankWikiLinkCandidates(board, 'absent'), []);
+});
+
+test('inserts at the caret, reuses closing brackets, and preserves surrounding prose', () => {
+  const candidate = { title: '山峰🌄' };
+  for (const tail of [' after', ']] after']) {
+    const before = '🗺 [[山';
+    const result = applyWikiLinkInsertion(before + tail, before.length, candidate);
+    assert.deepEqual(result, { text: '🗺 [[山峰🌄]] after', caret: '🗺 [[山峰🌄]]'.length });
+  }
+  assert.deepEqual(applyWikiLinkInsertion('closed [[x]]', 12, candidate), { text: 'closed [[x]]', caret: 12 });
+});
+
+// Minimal DOM for the two components, using the runtime's real event cancellation and listener cleanup.
+class Element extends EventTarget {
+  constructor(tag) {
+    super();
+    this.tag = tag;
+    this.children = [];
+    this.attributes = new Map();
+    this.style = {};
+  }
+  append(...nodes) {
+    for (const node of nodes) { node.parent = this; this.children.push(node); }
+  }
+  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  remove() { this.parent.children = this.parent.children.filter(node => node !== this); }
+  closest(tag) { return this.tag === tag ? this : this.parent?.closest(tag); }
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  removeAttribute(name) { this.attributes.delete(name); }
+  getAttribute(name) { return this.attributes.get(name); }
+  getBoundingClientRect() { return { top: 80, bottom: 180, left: 185 }; }
+  get offsetWidth() { return Math.min(286, parseFloat(this.style.maxWidth) || 286); }
+  get offsetHeight() { return 124; }
+  setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
+  focus() { document.activeElement = this; this.fire('focus'); }
+  fire(name, fields = {}) {
+    const event = Object.assign(new Event(name, { cancelable: true }), fields);
+    this.dispatchEvent(event);
+    return event;
+  }
+  descendants(className) {
+    return this.children.flatMap(child => [
+      ...(child.className?.split(' ').includes(className) ? [child] : []), ...child.descendants(className),
+    ]);
+  }
+}
+
+function setup() {
+  globalThis.document = { body: new Element('body'), createElement: tag => new Element(tag) };
+  globalThis.window = Object.assign(new EventTarget(), { innerWidth: 320, innerHeight: 530 });
+}
+
+function editor() {
+  setup();
+  const dialog = new Element('dialog');
+  const input = new Element('textarea');
+  document.body.append(dialog);
+  dialog.append(input);
+  input.value = '';
+  input.setSelectionRange(0, 0);
+  const detach = attachWikiLinkAutocomplete(input, () => board, words.en);
+  input.focus();
+  const type = (value, caret = value.length) => {
+    input.value = value;
+    input.setSelectionRange(caret, caret);
+    input.fire('input');
+  };
+  const key = (key, other) => input.fire('keydown', { key, ...other });
+  return { dialog, input, detach, type, key, popup: dialog.descendants('wikilink-popover')[0] };
+}
+
+test('keyboard selection wraps, Enter and Tab insert, and Escape dismisses only the popup', () => {
+  const { input, popup, type, key, detach } = editor();
+  type('See [[n]]!', 7);
+  const rows = popup.descendants('wikilink-row');
+  assert.equal(rows[0].getAttribute('aria-selected'), 'true');
+  assert.ok(key('ArrowDown').defaultPrevented);
+  assert.equal(rows[1].getAttribute('aria-selected'), 'true');
+  assert.equal(input.getAttribute('aria-activedescendant'), rows[1].id);
+  assert.ok(key('Enter').defaultPrevented);
+  assert.equal(input.value, 'See [[Northern edge]]!');
+  assert.equal(input.selectionStart, input.value.length - 1);
+  assert.ok(popup.hidden);
+  type('[[n');
+  key('ArrowUp');
+  assert.ok(key('Tab').defaultPrevented);
+  assert.equal(input.value, '[[Facing North]]');
+  type('[[峰');
+  assert.ok(key('Escape').defaultPrevented);
+  input.fire('selectionchange');
+  assert.ok(popup.hidden);
+  assert.equal(key('Enter').defaultPrevented, false);
+  assert.equal(input.value, '[[峰');
+  type('[[no match');
+  assert.equal(key('Tab').defaultPrevented, false);
+  detach();
+});
+
+test('pointer tap keeps editor focus, inserts once, and fits a narrow visual viewport', () => {
+  const { input, popup, detach, dialog, type } = editor();
+  window.visualViewport = { width: 240, height: 300, offsetLeft: 18, offsetTop: 10 };
+  type('[[山');
+  assert.equal(popup.style.left, '32px');
+  assert.ok(parseFloat(popup.style.left) + popup.offsetWidth <= 258);
+  const [row] = popup.descendants('wikilink-row');
+  assert.ok(row.fire('pointerdown', { pointerType: 'touch' }).defaultPrevented);
+  let edits = 0;
+  input.addEventListener('input', () => edits++);
+  row.fire('click');
+  assert.equal(input.value, '[[山峰]]');
+  assert.equal(input.selectionEnd, input.value.length);
+  assert.equal(document.activeElement, input);
+  assert.equal(edits, 1);
+  type('[[');
+  popup.descendants('wikilink-row')[0].fire('click');
+  assert.equal(input.value, '[[Eastern ridge]]');
+  detach();
+  type('[[');
+  assert.equal(dialog.descendants('wikilink-popover').length, 0);
+  assert.equal(input.getAttribute('aria-controls'), undefined);
+});
+
+test('composition, selection and blur defer to native editing', () => {
+  const { input, popup, type, key, detach } = editor();
+  type('[[');
+  input.fire('compositionstart');
+  type('[[山');
+  assert.ok(popup.hidden);
+  assert.equal(key('Enter', { isComposing: true }).defaultPrevented, false);
+  input.fire('compositionend');
+  assert.equal(popup.hidden, false);
+  input.setSelectionRange(0, 3);
+  input.fire('selectionchange');
+  assert.ok(popup.hidden);
+  input.setSelectionRange(3, 3);
+  input.fire('selectionchange');
+  assert.equal(popup.hidden, false);
+  input.fire('blur');
+  assert.ok(popup.hidden);
+  detach();
+});
+
+test('outline sorts regions and direct members, groups loose cards, counts only open reviews', () => {
+  const snapshot = structuredClone(board);
+  const { groups, loose } = buildBoardOutline(board);
+  assert.deepEqual(groups.map(({ region, cards, cardCount, openReviewCount, hasTour }) =>
+    [region.id, cards.map(c => c.id), cardCount, openReviewCount, hasTour]), [
+    ['north', [], 0, 0, true], ['west', [], 0, 1, false], ['east', ['peak', 'edge'], 2, 3, true],
+  ]);
+  assert.deepEqual(loose.cards.map(c => c.id), ['loose', 'orphan']);
+  assert.equal(loose.cardCount, 2);
+  assert.equal(loose.openReviewCount, 1);
+  assert.deepEqual(board, snapshot);
+  assert.equal(buildBoardOutline(null).loose.cardCount, 0);
+});
+
+test('outline filters region and card titles in place and routes each action to its own ID', () => {
+  setup();
+  const visits = [];
+  const root = renderBoardOutline(board, { copy: words.zh, activeId: 'peak',
+    onJumpRegion: id => visits.push(['region', id]), onJumpCard: id => visits.push(['card', id]),
+    onStartRegionTour: id => visits.push(['tour', id]),
+  });
+  const find = name => root.descendants(name);
+  assert.deepEqual(find('outline-count').map(node => Number(node.textContent)), [0, 0, 2, 2]);
+  assert.equal(find('outline-tour')[1].disabled, true);
+  const input = find('outline-filter')[0];
+  const filter = value => { input.value = value; input.fire('input'); };
+  filter('EAST');
+  assert.equal(find('outline-group').length, 1);
+  assert.equal(find('outline-card').length, 2);
+  assert.equal(find('outline-card')[0].getAttribute('aria-current'), 'location');
+  assert.deepEqual(find('outline-dot').map(node => node.className), [
+    'outline-dot terracotta', 'outline-dot sage', 'outline-dot brass',
+  ]);
+  find('outline-region')[0].fire('click');
+  find('outline-tour')[0].fire('click');
+  filter('峰');
+  assert.deepEqual(find('outline-title').map(node => node.textContent), ['Eastern ridge', '山峰']);
+  find('outline-card')[0].fire('click');
+  filter('FOOT');
+  assert.deepEqual(find('outline-title').map(node => node.textContent), ['未分组', 'Footpath']);
+  assert.equal(find('outline-tour').length, 0);
+  find('outline-card')[0].fire('click');
+  assert.deepEqual(visits, [['region', 'east'], ['tour', 'east'], ['card', 'peak'], ['card', 'orphan']]);
+  filter('absent');
+  assert.equal(find('empty')[0].textContent, words.zh.noOutlineMatches);
+  filter('');
+  assert.equal(find('outline-group').length, 4);
+});

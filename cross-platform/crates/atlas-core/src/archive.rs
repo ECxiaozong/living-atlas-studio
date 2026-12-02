@@ -209,38 +209,65 @@ fn transfer(mut reader: impl Read, writer: impl Write) -> Result<(u64, u32)> {
 }
 
 fn write_zip(files: &[(String, PathBuf)], output: &Path) -> Result<()> {
-    if files.len() > MAX_FILES {
-        return Err(invalid());
-    }
-    let mut archive = File::options().write(true).create_new(true).open(output)?;
-    let mut central = Vec::new();
-    let mut unique = HashSet::new();
+    let mut zip = ZipWriter::new(File::create_new(output)?);
     for (name, path) in files {
+        let source = (!name.ends_with('/'))
+            .then(|| File::open(path))
+            .transpose()?;
+        let length = source
+            .as_ref()
+            .map(File::metadata)
+            .transpose()?
+            .map_or(0, |m| m.len());
+        zip.entry(name, source, length)?;
+    }
+    zip.finish()?.sync_all()?;
+    Ok(())
+}
+
+pub(crate) struct ZipWriter<W> {
+    archive: W,
+    central: Vec<u8>,
+    names: HashSet<String>,
+}
+
+impl<W: Write + Seek> ZipWriter<W> {
+    pub(crate) fn new(archive: W) -> Self {
+        Self {
+            archive,
+            central: Vec::new(),
+            names: HashSet::new(),
+        }
+    }
+
+    pub(crate) fn entry(
+        &mut self,
+        name: &str,
+        source: Option<impl Read>,
+        length: u64,
+    ) -> Result<()> {
         let directory = name.ends_with('/');
-        if !package_path(name.trim_end_matches('/')) || !unique.insert(name.to_lowercase()) {
+        if self.names.len() == MAX_FILES
+            || !package_path(name.trim_end_matches('/'))
+            || !self.names.insert(name.to_lowercase())
+        {
             return Err(invalid());
         }
         let name = name.as_bytes();
-        let mut source = (!directory).then(|| File::open(path)).transpose()?;
-        let length = source
-            .as_ref()
-            .map(|file| file.metadata().map(|m| m.len()))
-            .transpose()?
-            .unwrap_or(0);
-        let offset = archive.stream_position()?;
-        if offset + length > LIMIT || name.len() > u16::MAX as usize {
+        let offset = self.archive.stream_position()?;
+        if length > LIMIT.saturating_sub(offset) || name.len() > u16::MAX as usize {
             return Err(invalid());
         }
         write_header(
-            &mut archive,
+            &mut self.archive,
             b"PK\x03\x04",
             &[20, 0x0800, 0, 0, 33],
             &[0, length as u32, length as u32],
             &[name.len() as u16, 0],
         )?;
-        archive.write_all(name)?;
-        let (size, crc) = if let Some(source) = &mut source {
-            transfer(source.take(length + 1), &mut archive)?
+        self.archive.write_all(name)?;
+        let (size, crc) = if let Some(source) = source {
+            transfer(source.take(length + 1), &mut self.archive)?
         } else {
             (0, 0)
         };
@@ -249,36 +276,39 @@ fn write_zip(files: &[(String, PathBuf)], output: &Path) -> Result<()> {
                 "Workspace file changed while exporting".into(),
             ));
         }
-        let next = archive.stream_position()?;
-        archive.seek(SeekFrom::Start(offset + 14))?;
-        archive.write_all(&crc.to_le_bytes())?;
-        archive.seek(SeekFrom::Start(next))?;
+        let next = self.archive.stream_position()?;
+        self.archive.seek(SeekFrom::Start(offset + 14))?;
+        self.archive.write_all(&crc.to_le_bytes())?;
+        self.archive.seek(SeekFrom::Start(next))?;
         write_header(
-            &mut central,
+            &mut self.central,
             b"PK\x01\x02",
             &[20, 20, 0x0800, 0, 0, 33],
             &[crc, size as u32, size as u32],
             &[name.len() as u16, 0, 0, 0, 0],
         )?;
-        central.extend(if directory { 16_u32 } else { 0 }.to_le_bytes());
-        central.extend((offset as u32).to_le_bytes());
-        central.extend(name);
+        self.central
+            .extend(if directory { 16_u32 } else { 0 }.to_le_bytes());
+        self.central.extend((offset as u32).to_le_bytes());
+        self.central.extend(name);
+        Ok(())
     }
-    let start = archive.stream_position()?;
-    if start + central.len() as u64 + 22 > LIMIT {
-        return Err(invalid());
+    pub(crate) fn finish(mut self) -> Result<W> {
+        let start = self.archive.stream_position()?;
+        if start + self.central.len() as u64 + 22 > LIMIT {
+            return Err(invalid());
+        }
+        self.archive.write_all(&self.central)?;
+        let count = self.names.len() as u16;
+        write_header(
+            &mut self.archive,
+            b"PK\x05\x06",
+            &[0, 0, count, count],
+            &[self.central.len() as u32, start as u32],
+            &[0],
+        )?;
+        Ok(self.archive)
     }
-    archive.write_all(&central)?;
-    let count = files.len() as u16;
-    write_header(
-        &mut archive,
-        b"PK\x05\x06",
-        &[0, 0, count, count],
-        &[central.len() as u32, start as u32],
-        &[0],
-    )?;
-    archive.sync_all()?;
-    Ok(())
 }
 
 fn write_header(
@@ -305,7 +335,7 @@ const DATABASE: &str = "workspace.sqlite";
 const MANIFEST: &str = "manifest.json";
 const MANIFEST_LIMIT: u64 = 16 * 1024 * 1024;
 
-struct Stage(PathBuf);
+pub(crate) struct Stage(pub(crate) PathBuf);
 
 impl Drop for Stage {
     fn drop(&mut self) {
@@ -323,7 +353,7 @@ fn private_dir(path: &Path) -> io::Result<()> {
     builder.create(path)
 }
 
-fn stage(parent: &Path) -> Result<Stage> {
+pub(crate) fn stage(parent: &Path) -> Result<Stage> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
     loop {
@@ -459,20 +489,24 @@ fn export_package(store: &Store, output: &Path, studio_zip: bool) -> Result<()> 
         extract(&zip, &verify)?;
         validate_workspace(&verify, true)?;
     }
-    match fs::hard_link(&zip, &output) {
+    publish_file(&zip, &output)
+}
+
+pub(crate) fn publish_file(zip: &Path, output: &Path) -> Result<()> {
+    match fs::hard_link(zip, output) {
         Ok(()) => return Ok(()),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Err(error.into()),
         // A removable drive may not support hard links.
         Err(_) => {}
     }
-    let mut target = File::options().write(true).create_new(true).open(&output)?;
+    let mut target = File::options().write(true).create_new(true).open(output)?;
     let result = (|| {
         io::copy(&mut File::open(zip)?, &mut target)?;
         target.sync_all()
     })();
     drop(target);
     if result.is_err() {
-        let _ = fs::remove_file(&output);
+        let _ = fs::remove_file(output);
     }
     Ok(result?)
 }

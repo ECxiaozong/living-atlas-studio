@@ -3,8 +3,18 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Outline {
+    static let title = tr("outline.title")
+    static let filter = tr("outline.filter")
+    static let empty = tr("outline.empty")
+    static let keys = tr("outline.keys")
+    static func totals(_ regions: Int, _ cards: Int) -> String { tr("outline.totals", regions, cards) }
+    static func reviews(_ count: Int) -> String { tr("outline.reviews", count) }
+  }
+
   enum LAN {
     static let entry = tr("lan.entry")
+    static let previewDetail = tr("lan.previewDetail")
     static let scan = tr("lan.scan")
     static let network = tr("lan.network")
     static let copy = tr("lan.copy")
@@ -260,6 +270,7 @@ enum AtlasL10n {
 
   enum Share {
     static let vault = tr("share.vault")
+    static let vaultDetail = tr("share.vaultDetail")
     static func vaultName(_ title: String) -> String { tr("share.vaultName", title) }
     static let vaultWorkspace = tr("share.vaultWorkspace")
     static let vaultCurrent = tr("share.vaultCurrent")

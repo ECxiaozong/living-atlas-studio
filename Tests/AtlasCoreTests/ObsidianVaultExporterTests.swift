@@ -153,6 +153,23 @@ struct ObsidianVaultExporterTests {
     #expect(try f.files("") == [".keep"])
   }
 
+  @Test func refusesAnEmptyLinkedDestinationAndCleansUpAfterRevocation() throws {
+    let f = try Fixture()
+    let fm = FileManager.default
+    let empty = f.root.appendingPathComponent("Empty")
+    try fm.createDirectory(at: empty, withIntermediateDirectories: false)
+    try fm.createSymbolicLink(at: f.vault, withDestinationURL: empty)
+    #expect(throws: (any Error).self) { try f.export() }
+    #expect(try fm.contentsOfDirectory(atPath: empty.path).isEmpty)
+    try fm.removeItem(at: f.vault)
+
+    enum Revoked: Error { case grant }
+    #expect(throws: Revoked.grant) {
+      try ObsidianVaultExporter.export(store: f.store, to: f.vault, options: .init()) { _ in throw Revoked.grant }
+    }
+    #expect(try fm.contentsOfDirectory(atPath: f.root.path).sorted() == ["Atlas", "Empty"])
+  }
+
   @Test func failedAssetVerificationNeverPublishes() throws {
     let f = try Fixture()
     let fm = FileManager.default

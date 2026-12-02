@@ -113,6 +113,7 @@ public final class AtlasAgentService: @unchecked Sendable {
     guard server == nil else { return }
     let listener = AgentSocketServer(paths: paths) { [weak self] req in
       guard let self else { return AgentReply(req.requestID, error: .absent) }
+      if req.method == AgentObsidianExport.method { return self.obsidianExportReply(req) }
       if req.method == "board.export" { return self.exportReply(req) }
       if req.method == AgentCanvasSnapshot.method { return self.snapshotReply(req) }
       return self.worker.sync { self.handle(req) }
@@ -159,7 +160,9 @@ public final class AtlasAgentService: @unchecked Sendable {
     guard req.protocolVersion == 1 else {
       throw AgentFault("PROTOCOL_UNSUPPORTED", CoreL10n.Errors.本机接口支持版本1)
     }
-    guard let store, let current, req.workspace == store.workspaceID,
+    guard let store, let current,
+      req.workspace == store.workspaceID || (req.method == AgentObsidianExport.method
+        && req.workspace == store.directory.resolvingSymlinksInPath().standardizedFileURL.path),
       current.workspace == store.workspaceID,
       FileManager.default.fileExists(atPath: store.directory.path),
       atlasHash(Data(req.capability.utf8)) == current.digest
@@ -178,6 +181,26 @@ public final class AtlasAgentService: @unchecked Sendable {
       guard try store.canvasViews().contains(where: { $0.id == id }) else { throw AgentFault.invalid }
       return store.canvas(id)
     }
+  }
+
+  private func obsidianExportReply(_ req: AgentRequest) -> AgentReply {
+    do {
+      let request = try AgentObsidianExport(params: req.params)
+      let canvas = try readableCanvas(req)
+      let options = ObsidianVaultExportOptions(scope: request.scope == .current ? .currentBoard : .entireWorkspace,
+        splitCardNotes: !request.noCards, includeReviewCallouts: !request.noReviews)
+      let report = try ObsidianVaultExporter.export(store: canvas, to: URL(fileURLWithPath: request.output), options: options) { publish in
+        try worker.sync {
+          _ = try authorized(req)
+          try publish()
+        }
+      }
+      return AgentReply(req.requestID, result: .object([
+        "output": .string(report.destination.path), "scope": .string(request.scope.rawValue),
+        "boardCount": .number(Double(report.boardCount)), "cardCount": .number(Double(report.cardNoteCount)),
+        "assetCount": .number(Double(report.assetCount)),
+      ]))
+    } catch { return AgentReply(req.requestID, error: error as? AgentFault ?? AgentFault("EXPORT_FAILED", error.localizedDescription)) }
   }
 
   private func exportReply(_ req: AgentRequest) -> AgentReply {

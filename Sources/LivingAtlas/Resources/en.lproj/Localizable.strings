@@ -1939,6 +1939,7 @@
 "boardJump.region" = "Region";
 
 "share.vault" = "Export as Obsidian Vault…";
+"share.vaultDetail" = "Linked Markdown notes";
 "share.vaultName" = "%@ Obsidian Vault";
 "share.vaultWorkspace" = "Entire atlas";
 "share.vaultCurrent" = "Current board";
@@ -1953,6 +1954,7 @@
 "gitHubSync.snapshotSize" = "Snapshot size";
 "gitHubSync.noBoardList" = "The cloud manifest lists no exported boards.";
 
+"lan.previewDetail" = "Scan on the same Wi-Fi";
 "lan.entry" = "Phone LAN Preview…";
 "lan.scan" = "Scan to open the entire board";
 "lan.network" = "Network address";
@@ -1964,3 +1966,10 @@
 "lan.received" = "Phone notes received: %ld";
 "lan.notice" = "Use only on a trusted LAN or Tailscale. Closing this window disconnects your phone immediately.";
 "lan.networkUsage" = "Share the open board and receive phone notes on your local network.";
+
+"outline.title" = "Board Outline";
+"outline.filter" = "Filter by region, card, or tag";
+"outline.empty" = "This board has no regions or cards.";
+"outline.keys" = "↑↓ Select · ↵ Jump · ⌘↵ Tour region · Esc Close";
+"outline.totals" = "Regions %ld · Cards %ld";
+"outline.reviews" = "Open reviews: %ld";

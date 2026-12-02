@@ -2759,3 +2759,204 @@ fn phase7_cli_sticker_round_trips_scene_marks_and_doctor() {
     assert_eq!(setting("canvas.sketches.v1").unwrap(), shared);
     assert_eq!(store.info().unwrap()["schema_version"].i64(), Some(1));
 }
+
+#[test]
+fn obsidian_cli_and_http_export_the_same_portable_notes() {
+    use atlas_core::archive::extract;
+    let f = Fixture::new();
+    let output = Fixture(f.0.with_extension("exports"));
+    fs::create_dir(&output.0).unwrap();
+    let db = f.db();
+    db.batch(r#"
+        INSERT INTO workspace_settings VALUES ('board.title.board1','"图 / 谱"',1,'2026-01-01'),
+            ('view.board.review.board','{"target_id":"board1","kind":"note","note":"Board review"}',1,'2026-01-01'),
+            ('view.board.review.region','{"target_id":"region","kind":"question","note":"Region review"}',1,'2026-01-01'),
+            ('view.board.review.card','{"target_id":"doc-card","kind":"question","note":"First line\nNext line"}',1,'2026-01-01'),
+            ('view.board.review.done','{"target_id":"doc-card","kind":"risk","note":"Obsolete","resolved":true}',1,'2026-01-01');
+        UPDATE canvas_view SET title='../CON:?' WHERE id='second';
+        UPDATE content_node SET title='标记 / [] | :' WHERE id IN ('n1','n2');
+        UPDATE placement SET id='12345678-1000-4000-8000-000000000001' WHERE id='card1';
+        UPDATE placement SET id='12345678-1000-4000-8000-000000000002' WHERE id='card2';
+        UPDATE workspace_settings SET value_json=json_set(value_json,'$.target_id','12345678-1000-4000-8000-000000000001')
+            WHERE key='view.board.review.mark0';
+    "#).unwrap();
+    let body = format!(
+        "![](atlas-image:{ASSET})\n![](assets/ba/{ASSET})\n![[assets/ba/{ASSET}|figure]]\n[[Journal]]\n[File](../assets/ba/{ASSET})\n`![](assets/ba/{ASSET})`\n~~~md\n![](assets/ba/{ASSET})\n~~~\n![Remote](https://example.org/assets/ba/{ASSET})"
+    );
+    db.query(
+        "UPDATE draft SET body_text=? WHERE id='draft1'",
+        &[body.into()],
+    )
+    .unwrap();
+
+    let vault = output.0.join("Vault");
+    fs::create_dir(&vault).unwrap();
+    let zip = output.0.join("Vault.ZIP");
+    for dest in [&vault, &zip] {
+        let result = f.cli(&["export-obsidian", "--output", dest.to_str().unwrap()]);
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let summary = parse(&result.stdout);
+        for (key, count) in [("board_count", 2), ("card_count", 4), ("asset_count", 1)] {
+            assert_eq!(summary[key].i64(), Some(count));
+        }
+        assert_eq!(summary["output"].text(), dest.to_str().unwrap());
+    }
+    let app = App::new(f.store(), Plugins::for_workspace(&f.0));
+    let response = app.api("GET", "/api/export/obsidian", &Json::Null).unwrap();
+    assert_eq!(response.mime, "application/zip");
+    assert!(response.headers.contains(&(
+        "Content-Disposition",
+        r#"attachment; filename="living-atlas-obsidian-vault.zip""#
+    )));
+    let http = output.0.join("download.zip");
+    fs::write(&http, response.bytes).unwrap();
+
+    for archive in [zip, http] {
+        let unpacked = archive.with_extension("extracted");
+        fs::create_dir(&unpacked).unwrap();
+        extract(&archive, &unpacked).unwrap();
+        let readme = fs::read_to_string(unpacked.join("README.md")).unwrap();
+        assert!(readme.starts_with("---\ntitle: \"Studio\"\nexported_at: \""));
+        assert!(readme.contains("Boards: 2 · Cards: 4 · Assets: 1"));
+        assert!(readme.contains("[[Boards/01-图-谱|图 / 谱]]"));
+        assert!(readme.contains("[[Boards/02-con|../CON:?]]"));
+        for (folder, count) in [("Boards", 2), ("Cards", 4), ("assets", 1)] {
+            let expected = fs::read_dir(vault.join(folder))
+                .unwrap()
+                .map(|f| f.unwrap().file_name())
+                .collect::<Vec<_>>();
+            assert_eq!(expected.len(), count);
+            assert_eq!(fs::read_dir(unpacked.join(folder)).unwrap().count(), count);
+            for name in expected {
+                assert_eq!(
+                    fs::read(vault.join(folder).join(&name)).unwrap(),
+                    fs::read(unpacked.join(folder).join(name)).unwrap()
+                );
+            }
+        }
+    }
+    let board = fs::read_to_string(vault.join("Boards/01-图-谱.md")).unwrap();
+    for fragment in [
+        "type: living-atlas-board",
+        "id: \"board1\"",
+        "## Renamed group",
+        "updated_at: \"2026-01-01\"",
+        "[[Cards/标记-12345678-1|标记 / ［］ ｜ :]]",
+        "[[Cards/标记-12345678-1-2|",
+        "> [!note]\n> Board review",
+        "> [!question]\n> Region review",
+        "> [!warning]\n> 确认边界",
+    ] {
+        assert!(board.contains(fragment), "{fragment}");
+    }
+    let first = fs::read_to_string(vault.join("Cards/标记-12345678-1.md")).unwrap();
+    for fragment in [
+        "region: \"Renamed group\"",
+        "board: \"图 / 谱\"",
+        "status: [",
+        "tags: [",
+        "## Links\n\n- [[Cards/标记-12345678-1-2|",
+    ] {
+        assert!(first.contains(fragment), "{fragment}");
+    }
+    let second = fs::read_to_string(vault.join("Boards/02-con.md")).unwrap();
+    let embed = format!("![[assets/{ASSET}.png]]");
+    assert_eq!(second.matches(&embed).count(), 3); // Two explicit references and an imported filename alias.
+    for fragment in [
+        "[[Journal]]",
+        "> [!question]\n> First line\n> Next line",
+        &format!("![[assets/{ASSET}.png|figure]]"),
+        &format!("[File](../assets/{ASSET}.png)"),
+        &format!("`![](assets/ba/{ASSET})`"),
+        &format!("~~~md\n![](assets/ba/{ASSET})\n~~~"),
+        &format!("![Remote](https://example.org/assets/ba/{ASSET})"),
+    ] {
+        assert!(second.contains(fragment), "{fragment}");
+    }
+    assert!(!second.contains("Obsolete"));
+    assert_eq!(
+        fs::read(vault.join(format!("assets/{ASSET}.png"))).unwrap(),
+        b"abc"
+    );
+}
+
+#[test]
+fn obsidian_rejects_unsafe_destinations_and_damaged_assets_without_partial_files() {
+    use atlas_core::export_obsidian::{export_obsidian_vault, export_obsidian_vault_zip};
+    let f = Fixture::new();
+    let output = Fixture(f.0.with_extension("exports"));
+    fs::create_dir(&output.0).unwrap();
+    let store = f.store();
+    for dest in [&f.0, &f.0.join("vault"), &f.0.join("vault.zip")] {
+        assert!(export_obsidian_vault(&store, dest).is_err());
+    }
+    let existing = output.0.join("existing");
+    fs::create_dir(&existing).unwrap();
+    fs::write(existing.join("keep"), b"original").unwrap();
+    assert!(export_obsidian_vault(&store, &existing).is_err());
+    assert_eq!(fs::read(existing.join("keep")).unwrap(), b"original");
+    #[cfg(unix)]
+    {
+        let alias = output.0.join("alias");
+        std::os::unix::fs::symlink(&f.0, &alias).unwrap();
+        assert!(export_obsidian_vault(&store, &alias.join("vault.zip")).is_err());
+        assert!(export_obsidian_vault(&store, &alias).is_err());
+    }
+    fs::write(f.0.join("assets/ba").join(ASSET), b"bad").unwrap();
+    for name in ["Vault", "Vault.zip"] {
+        let dest = output.0.join(name);
+        assert!(export_obsidian_vault(&store, &dest).is_err());
+        assert!(!dest.exists());
+    }
+    assert!(export_obsidian_vault_zip(&store).is_err());
+    assert!(!fs::read_dir(&output.0).unwrap().any(|f| {
+        f.unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".atlas-")
+    }));
+}
+
+#[test]
+fn obsidian_keeps_named_boards_loose_cards_and_media_on_their_own_notes() {
+    let f = Fixture::new();
+    let db = f.db();
+    db.batch(r#"
+        INSERT INTO workspace_settings VALUES ('board.title.board1','"Alpha"',1,'2026-01-01'),
+            ('board.canvas.board2','"atlas"',1,'2026-01-01'), ('board.title.board2','"Beta"',1,'2026-01-01');
+        UPDATE placement SET reader_state_json=json_set(reader_state_json,'$.board_id','board2') WHERE id='card2';
+        INSERT INTO placement(id,view_id,target_kind,content_id,x,y,width,height,display_mode)
+            VALUES ('loose','atlas','content','n3',0,0,248,116,'reading');
+    "#).unwrap();
+    let video = b"video fixture";
+    let sha = atlas_core::sha256::hex(video);
+    fs::write(f.0.join("assets/clip.mp4"), video).unwrap();
+    db.query(
+        "UPDATE draft SET body_text=? WHERE id='draft1'",
+        &["```atlas-media\nkind: video\nsrc: clip.mp4\nposter: assets/flat.png\n```".into()],
+    )
+    .unwrap();
+    let output = Fixture(f.0.with_extension("exports"));
+    let summary = atlas_core::write_obsidian_vault_dir(&f.store(), &output.0).unwrap();
+    assert_eq!(
+        (summary.board_count, summary.card_count, summary.asset_count),
+        (4, 5, 3)
+    );
+    let read = |stem: &str| fs::read_to_string(output.0.join("Boards").join(stem)).unwrap();
+    let alpha = read("01-alpha.md");
+    assert!(alpha.contains("|Card One]]") && !alpha.contains("|Card Two]]"));
+    let beta = read("02-beta.md");
+    assert!(beta.contains("|Card Two]]") && !beta.contains("|Card One]]"));
+    let loose = read("03-review.md");
+    assert!(loose.contains("## Ungrouped"));
+    assert!(loose.contains(&format!("![[assets/{sha}.mp4]]")));
+    assert!(loose.contains(&format!("src: ../assets/{sha}.mp4")));
+    assert_eq!(
+        fs::read(output.0.join(format!("assets/{sha}.mp4"))).unwrap(),
+        video
+    );
+}

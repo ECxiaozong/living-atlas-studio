@@ -225,31 +225,33 @@ fn prepare(base: &Path, store: &Store, markdown: bool) -> SyncResult<Value> {
         let mut boards = Vec::new();
         if markdown {
             fs::create_dir(stage.join("boards")).map_err(message)?;
-            let mut exports = snapshot.board_index().map_err(message)?;
-            for canvas in snapshot.canvases().map_err(message)? {
-                if !exports.iter().any(|b| b["canvas_id"] == canvas["id"]) {
-                    exports.push(Json::object([
-                        ("board_id", canvas["id"].clone()),
-                        ("canvas_id", canvas["id"].clone()),
-                        ("title", canvas["title"].clone()),
-                    ]));
-                }
+        }
+        let mut exports = snapshot.board_index().map_err(message)?;
+        for canvas in snapshot.canvases().map_err(message)? {
+            if !exports.iter().any(|b| b["canvas_id"] == canvas["id"]) {
+                exports.push(Json::object([
+                    ("board_id", canvas["id"].clone()),
+                    ("canvas_id", canvas["id"].clone()),
+                    ("title", canvas["title"].clone()),
+                ]));
             }
-            for (index, board) in exports.iter().enumerate() {
-                let title = board["title"].text();
-                let slug = title
-                    .split(|c: char| !c.is_alphanumeric())
-                    .filter(|s| !s.is_empty())
-                    .collect::<Vec<_>>()
-                    .join("-")
-                    .to_lowercase();
-                let slug: String = slug.chars().take(60).collect();
-                let file = format!(
-                    "boards/{:02}-{}.md",
-                    index + 1,
-                    if slug.is_empty() { "board" } else { &slug }
-                );
-                let id = board["board_id"].text();
+        }
+        for (index, board) in exports.iter().enumerate() {
+            let title = board["title"].text();
+            let slug = title
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join("-")
+                .to_lowercase();
+            let slug: String = slug.chars().take(60).collect();
+            let file = format!(
+                "boards/{:02}-{}.md",
+                index + 1,
+                if slug.is_empty() { "board" } else { &slug }
+            );
+            let id = board["board_id"].text();
+            if markdown {
                 fs::write(
                     stage.join(&file),
                     snapshot
@@ -257,9 +259,10 @@ fn prepare(base: &Path, store: &Store, markdown: bool) -> SyncResult<Value> {
                         .map_err(message)?,
                 )
                 .map_err(message)?;
-                boards.push(json!({"id":id,"title":title,"file":file}));
             }
+            boards.push(json!({"id":id,"title":title,"file":file}));
         }
+
         let assets: Vec<_> = catalog(&database(&stage)?)?
             .into_values()
             .map(|(a, _)| a)
@@ -273,7 +276,7 @@ fn prepare(base: &Path, store: &Store, markdown: bool) -> SyncResult<Value> {
         encoder.finish().map_err(message)?;
         let (gzip_bytes, gzip_sha256) = digest(&stage.join(GZIP))?;
         Ok(
-            json!({"stage_id":id,"workspace_id":workspace_id,"title":title,"db_sha256":db_sha256,"db_bytes":db_bytes,"gzip_sha256":gzip_sha256,"gzip_bytes":gzip_bytes,"assets":assets,"boards":boards}),
+            json!({"stage_id":id,"workspace_id":workspace_id,"title":title,"db_sha256":db_sha256,"db_bytes":db_bytes,"gzip_sha256":gzip_sha256,"gzip_bytes":gzip_bytes,"assets":assets,"board_inventory":boards,"boards":if markdown { &boards[..] } else { &[] }}),
         )
     })();
     if result.is_err() {
@@ -382,11 +385,7 @@ struct Database {
 }
 #[derive(Deserialize)]
 struct ManifestBoard {
-    #[serde(rename = "id")]
-    _id: String,
-    #[serde(rename = "title")]
-    _title: String,
-    file: String,
+    file: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -422,11 +421,12 @@ fn validate(stage: &Path, m: &Manifest) -> SyncResult<(Store, AssetCatalog)> {
     }
     let mut files = std::collections::HashSet::new();
     for board in &m.boards {
-        if !safe_relative(&board.file)
-            || !board.file.starts_with("boards/")
-            || !board.file.ends_with(".md")
-            || board.file.split('/').count() != 2
-            || !files.insert(&board.file)
+        let Some(file) = &board.file else { continue };
+        if !safe_relative(file)
+            || !file.starts_with("boards/")
+            || !file.ends_with(".md")
+            || file.split('/').count() != 2
+            || !files.insert(file)
         {
             return Err("invalidManifest".into());
         }
@@ -829,6 +829,20 @@ mod tests {
         copy.rollback_batch(edited["batch_id"].text()).unwrap();
         assert_eq!(card()["version_id"], original["version_id"]);
         assert_eq!(copy.info().unwrap()["schema_version"].i64(), Some(1));
+    }
+
+    #[test]
+    fn disabling_readable_files_preserves_the_local_conflict_inventory() {
+        let f = Fixture::new();
+        let staged = prepare(&f.base, &f.store, false).unwrap();
+        assert_eq!(staged["board_inventory"], f.snapshot["boards"]);
+        assert!(!staged["board_inventory"].as_array().unwrap().is_empty());
+        assert_eq!(staged["boards"], json!([]));
+        let stage = f
+            .base
+            .join("staging")
+            .join(staged["stage_id"].as_str().unwrap());
+        assert!(!stage.join("boards").exists());
     }
 
     #[test]

@@ -15,6 +15,12 @@ extension Session {
 extension MapOverview {
   // MARK: - Command palette
 
+  func openBoardOutline() {
+    guard canOpenOutline else { return }
+    if s.commandPalette { closePalette() }
+    outlineOpen = true
+  }
+
   func commandPaletteItems() -> [CanvasCommandPalette.Item] {
     var items: [CanvasCommandPalette.Item] = [
       .init(
@@ -44,6 +50,11 @@ extension MapOverview {
         run: { chooseMaterial() }
       ),
     ]
+    if canOpenOutline {
+      items.append(.init(id: "cmd.board-outline", group: .command, title: AtlasL10n.Outline.title,
+        subtitle: nil, icon: "list.bullet.indent", shortcut: "⇧⌘O", keywords: "画板大纲 board outline",
+        run: openBoardOutline))
+    }
     if allowsCardStudio {
       let entry = chosen.count == 1 && selectedRegions.isEmpty ? chosen.first : nil
       items += CanvasCommandPalette.cardStudioItems(capture: openQuickCapture,

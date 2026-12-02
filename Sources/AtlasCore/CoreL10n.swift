@@ -2,6 +2,10 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  public enum Outline {
+    public static let looseCards = tr("outline.looseCards")
+  }
+
   public enum LAN {
     public static let preview = tr("lan.preview")
     public static let tailscale = tr("lan.tailscale")

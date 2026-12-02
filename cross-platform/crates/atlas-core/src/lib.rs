@@ -8,6 +8,11 @@ pub mod board_sync;
 
 pub mod export;
 pub mod export_html;
+pub mod export_obsidian;
+pub use export_obsidian::{
+    ObsidianExportSummary, export_obsidian_vault, export_obsidian_vault_zip,
+    write_obsidian_vault_dir,
+};
 mod freehand;
 
 pub mod json;

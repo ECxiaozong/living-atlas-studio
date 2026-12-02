@@ -1,6 +1,8 @@
 import test from 'node:test';
+import { renderConflictSummary } from '../sync-conflict.js';
+import { words } from '../logic.js';
 import assert from 'node:assert/strict';
-import { createGitHubSync, normalizeRepository, readConfig, saveConfig } from '../github-sync.js';
+import { conflictDiffSummary, createGitHubSync, normalizeRepository, readConfig, saveConfig } from '../github-sync.js';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const prefix = 'workspaces/' + id + '/';
@@ -66,7 +68,10 @@ function fixture() {
     if (route === '/git/refs/heads/main') {
       assert.equal(data.force,false);
       if (racing) {
-        changeRemote(m => { m.database.sha256 = '7'.repeat(64); });
+        changeRemote(m => {
+          m.database.sha256 = '7'.repeat(64);
+          m.boards.push({ id: 'concurrent', title: 'New remote board', file: 'boards/02-new.md' });
+        });
         return response({},422);
       }
       head=data.sha; return response({});
@@ -79,7 +84,7 @@ function fixture() {
   async function nativeInvoke(command,args = {}) {
     calls.push({command,args});
     switch (command) {
-      case 'atlas_github_prepare_push': return JSON.stringify({...local,boards:args.exportMarkdown ? local.boards : []});
+      case 'atlas_github_prepare_push': return JSON.stringify({...local,board_inventory:local.boards,boards:args.exportMarkdown ? local.boards : []});
       case 'atlas_github_read_staged': return args.path === 'workspace.sqlite.gz' ? 'YWJj'.repeat(261145) : btoa('asset');
       case 'atlas_github_stage_cleanup': return true;
       case 'atlas_github_pull_begin': files.clear(); return 'pull-stage';
@@ -147,6 +152,7 @@ test('a three-way conflict leaves both versions intact until explicit resolution
   assert.equal(result.status,'conflict');
   assert.equal(result.remote.database.sha256,'4'.repeat(64));
   assert.ok(result.commitSHA);
+  assert.deepEqual(result.diffSummary, { localOnlyBoards: [], remoteOnlyBoards: [], sharedBoardCount: 1, localBoardCount: 1, remoteBoardCount: 1 });
   assert.equal(f.requests.filter(r => r.method === 'PATCH').length,1);
   assert.ok(!f.calls.some(c => c.command === 'atlas_github_pull_begin'));
   assert.equal((await f.sync('forcePush')).status,'pushed');
@@ -200,6 +206,92 @@ test('a branch advance during publication preserves the concurrent commit and th
   const result = await f.sync();
   assert.equal(result.status, 'conflict');
   assert.equal(result.remote.database.sha256, '7'.repeat(64));
+  assert.equal(result.diffSummary.sharedBoardCount, 1);
+  assert.deepEqual(result.diffSummary.remoteOnlyBoards, ['New remote board']);
   assert.equal(f.remote().database.sha256, result.remote.database.sha256);
   assert.equal(f.storage.getItem('github-sync-cursor.' + id), cursor);
+});
+
+test('divergence compares staged board IDs including when Markdown publication is disabled', async () => {
+  const f = fixture();
+  await f.sync();
+  f.changeRemote(m => {
+    m.database.sha256 = '4'.repeat(64);
+    m.boards.push({ id: 'remote', title: 'Draft', file: 'boards/02-draft.md' });
+  });
+  f.local.db_sha256 = '5'.repeat(64);
+  f.local.boards[0].title = 'Renamed locally';
+  f.local.boards.push({ id: 'local', title: 'Draft', file: 'boards/02-draft.md' });
+  const result = await f.sync('smart', { ...config, exportMarkdownBoards: false });
+  assert.deepEqual(result.diffSummary, {
+    localOnlyBoards: ['Draft'], remoteOnlyBoards: ['Draft'], sharedBoardCount: 1,
+    localBoardCount: 2, remoteBoardCount: 2,
+  });
+});
+
+test('legacy snapshots compare readable filenames from the pinned workspace and tolerate absent titles', async () => {
+  const f = fixture();
+  await f.sync();
+  for (const metadata of [undefined, [{ file: 'boards/01-board.md' }], [{ id: 'canvas', file: 'boards/01-board.md' }]]) {
+    f.changeRemote(m => { m.database.sha256 = '4'.repeat(64); m.boards = metadata; });
+    f.local.db_sha256 = '5'.repeat(64);
+    const { diffSummary } = await f.sync();
+    assert.deepEqual(diffSummary, {
+      localOnlyBoards: [], remoteOnlyBoards: [], sharedBoardCount: 1, localBoardCount: 1, remoteBoardCount: 1,
+    });
+  }
+  const tree = new Map([
+    [prefix + 'boards/01-Field-notes.md', {}], [prefix + 'boards/02-其他.md', {}],
+    [prefix + 'boards/nested/skip.md', {}], ['workspaces/elsewhere/boards/03-other.md', {}],
+  ]);
+  assert.deepEqual(conflictDiffSummary([{ title: 'Field notes' }], {}, tree, prefix),
+    { localOnlyBoards: [], remoteOnlyBoards: ['其他'], sharedBoardCount: 1, localBoardCount: 1, remoteBoardCount: 2 });
+});
+
+test('count-only snapshots keep unknown membership explicit and reject unsafe metadata paths', async () => {
+  const f = fixture();
+  const cfg = { ...config, exportMarkdownBoards: false };
+  await f.sync('smart', cfg);
+  assert.deepEqual(f.remote().boards, []);
+  assert.equal(f.remote().board_count, 1);
+  f.changeRemote(m => { m.database.sha256 = '4'.repeat(64); m.board_count = 3; });
+  f.local.db_sha256 = '5'.repeat(64);
+  const result = await f.sync('smart', cfg);
+  assert.deepEqual(result.diffSummary, {
+    localOnlyBoards: [], remoteOnlyBoards: [], sharedBoardCount: null, localBoardCount: 1, remoteBoardCount: 3,
+  });
+  f.changeRemote(m => { m.boards = [{ file: 'boards/../outside.md' }]; });
+  await assert.rejects(f.sync(), /invalidManifest/);
+});
+
+test('the conflict panel renders totals, five text-only titles per side, overflow, shared count and short SHA', () => {
+  const node = tag => ({ tag, children: [], append(...children) { this.children.push(...children); } });
+  globalThis.document = { createElement: node };
+  const titles = ['<untrusted>', '二', 'Three', 'Four', 'Five', 'Six'];
+  const commitSHA = '0123456789ab';
+  for (const copy of [words.en, words.zh]) {
+    const summary = renderConflictSummary({ commitSHA, diffSummary: {
+      localOnlyBoards: titles, remoteOnlyBoards: titles.slice(1, 2), sharedBoardCount: 3, localBoardCount: 9, remoteBoardCount: 4,
+    } }, copy);
+    const [grid, footer] = summary.children;
+    assert.equal(grid.className, 'conflict-diff-grid');
+    const [local, cloud] = grid.children;
+    assert.equal(local.className, 'conflict-diff-col');
+    assert.equal(local.children[0].textContent, copy.localBoards);
+    assert.equal(local.children[0].children[0].textContent, 9);
+    assert.deepEqual(local.children[2].children.map(n => n.textContent), titles.slice(0, 5));
+    assert.equal(local.children[3].textContent, '+1');
+    assert.equal(cloud.children[0].textContent, copy.cloudBoards);
+    assert.equal(cloud.children[0].children[0].textContent, 4);
+    assert.equal(cloud.children.length, 3);
+    assert.equal(footer.children[0], copy.sharedBoards.replace('{count}', '3'));
+    assert.equal(footer.children[1].textContent, '0123456');
+    assert.equal(footer.children[1].className, 'commit-sha');
+    assert.equal(footer.children[1].title, commitSHA);
+    const unknown = renderConflictSummary({ diffSummary: {
+      localOnlyBoards: [], remoteOnlyBoards: [], sharedBoardCount: null, localBoardCount: 1, remoteBoardCount: null,
+    } }, copy);
+    assert.equal(unknown.children[0].children[1].children[0].children[0].textContent, '—');
+    assert.deepEqual(unknown.children[1].children, [copy.boardListUnavailable]);
+  }
 });

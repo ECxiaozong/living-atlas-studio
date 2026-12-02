@@ -478,6 +478,12 @@ extension MapOverview {
       Button { adjustZoom(1.25, available: available) } label: { Image(systemName: "plus") }
         .buttonStyle(AtlasChipButtonStyle()).accessibilityLabel(AtlasL10n.Canvas.放大)
       Divider().frame(height: 15)
+      if canOpenOutline {
+        Button(action: openBoardOutline) { Image(systemName: "list.bullet.indent") }
+          .buttonStyle(AtlasChipButtonStyle())
+          .keyboardShortcut("o", modifiers: [.command, .shift])
+          .help("\(AtlasL10n.Outline.title) (⇧⌘O)").accessibilityLabel(AtlasL10n.Outline.title)
+      }
       Button {
         withAnimation(AtlasMotion.surface(reduceMotion)) {
           if sketchBarOpen {
@@ -520,10 +526,8 @@ extension MapOverview {
       CGPoint(x: (screen.minX - camera.x) / camera.zoom, y: (screen.minY - camera.y) / camera.zoom)
     }
     let cards: [BoardMinimapView.Card] = entries.map { entry in
-      let tags = entry.statusTags
-      let status = tags.first { $0.name == "风险" } ?? tags.first(where: \.isLifecycleStatus) ?? tags.first
       let origin = movingObjects ? worldOrigin(frame(entry)) : CGPoint(x: entry.x, y: entry.y)
-      return .init(frame: CGRect(origin: origin, size: size(entry)), selected: selected.contains(entry.id), status: status)
+      return .init(frame: CGRect(origin: origin, size: size(entry)), selected: selected.contains(entry.id), status: entry.primaryStatusTag)
     }
     let areas: [BoardMinimapView.Region] = regions.map { region in
       var worldFrame = region.frame

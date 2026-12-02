@@ -27,7 +27,7 @@ do {
     let info: [String: [String]] = [
       "commands": [
         "mcp", "workspace list", "canvas list", "canvas create", "read", "search", "content create", "proposal submit", "batch diff",
-        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "canvas snapshot", "board list", "board doctor", "board templates", "board submit", "board create", "board sync", "board diff", "board marks", "board mark-resolve", "board link list", "board link add", "board link remove", "widget open", "widget spec", "widget doctor", "widget install",
+        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "board export-obsidian", "canvas snapshot", "board list", "board doctor", "board templates", "board submit", "board create", "board sync", "board diff", "board marks", "board mark-resolve", "board link list", "board link add", "board link remove", "widget open", "widget spec", "widget doctor", "widget install",
       ],
       "options": [
         "--workspace ID", "--request-id ID", "--id ID", "--version ID", "--query WORDS",
@@ -48,6 +48,7 @@ do {
         "board move --board BOARD_ID --key REGION_KEY_OR_ID --x X --y Y",
         "board delete-region --board BOARD_ID --key REGION_KEY_OR_ID [--workspace ID] [--canvas ID] [--force]",
         "board export [--canvas ID] --format atlas|pdf|html|markdown --output PATH",
+        "board export-obsidian [--workspace <path>] --output <directory> [--scope workspace|current] [--no-cards] [--no-reviews]",
         "canvas snapshot [--canvas ID] --output FILE.png [--region QUERY | --card QUERY] [--width PX]",
         "board marks [--canvas ID] [--board BOARD_ID] [--unresolved] [--kind question|risk|todo|approved] [--offset N] [--limit N]",
         "board mark-resolve --id MARK_ID --resolution TEXT",
@@ -86,7 +87,7 @@ do {
       "board link remove": [CoreL10n.CardLinks.help]]
     var response = info
     if args.count > 1 {
-      response = ["usage": (info["board_usage"] ?? []).filter { $0.hasPrefix(command) }, "notes": details[command] ?? []]
+      response = ["usage": (info["board_usage"] ?? []).filter { $0.hasPrefix(command) && !$0.hasPrefix(command + "-") }, "notes": details[command] ?? []]
       if response["usage"]?.isEmpty == true {
         response["usage"] = (info["commands"] ?? []).filter { $0.hasPrefix(command) }
       }
@@ -164,6 +165,7 @@ do {
   var params: [String: AgentValue] = [:]
   let boardWrite = ["board.create", "board.sync"].contains(method)
   let switches: [String: Set<String>] = [
+    AgentObsidianExport.method: ["--no-cards", "--no-reviews"],
     "canvas.create": ["--focus"], "board.sync": ["--apply", "--focus", "--prune-protected"], "board.delete-region": ["--force"],
     "board.create": ["--apply", "--focus", "--into-current", "--new-canvas"], "board.marks": ["--unresolved"],
     "board.link.add": ["--apply"], "board.link.remove": ["--apply"]
@@ -179,6 +181,7 @@ do {
     }
     guard !args.isEmpty else { throw AgentFault.invalid }
     let value = args.removeFirst()
+    if method == AgentObsidianExport.method, value.isEmpty || value.hasPrefix("--") { throw AgentFault.invalid }
     switch flag {
     case "--batch", "--since":
       guard method == "board.diff", !value.isEmpty, !value.hasPrefix("--"),
@@ -193,6 +196,11 @@ do {
          "--relation" where method == "board.link.add", "--note" where method == "board.link.add":
       guard !value.hasPrefix("--"), params[String(flag.dropFirst(2))] == nil else { throw AgentFault.invalid }
       params[String(flag.dropFirst(2))] = .string(value)
+    case "--workspace" where method == AgentObsidianExport.method:
+      // Workspace IDs use the usual credential lookup. Resolve directory arguments in the caller’s cwd.
+      if value.contains("/") || FileManager.default.fileExists(atPath: value) {
+        workspace = URL(fileURLWithPath: value).resolvingSymlinksInPath().standardizedFileURL.path
+      } else { workspace = value }
     case "--workspace": workspace = value
     case "--request-id": id = value
     case "--template" where method == "board.create":
@@ -205,6 +213,11 @@ do {
     case "--json":
       let data = value == "-" ? try readInput(value) : Data(value.utf8)
       params = try JSONDecoder().decode([String: AgentValue].self, from: data)
+    case "--scope" where method == AgentObsidianExport.method:
+      params["scope"] = .string(value)
+    case "--output" where method == AgentObsidianExport.method:
+      // Preserve the final path component so the exporter can reject symlink destinations.
+      params["output"] = .string(URL(fileURLWithPath: value).path)
     case "--scope":
       params["scope"] = try .encoded(JSONDecoder().decode([String].self, from: Data(value.utf8)))
     case "--output":
@@ -234,6 +247,7 @@ do {
     }
   }
   if method == AgentWidgetOpen.method { _ = try AgentWidgetOpen(params: params) }
+  if method == AgentObsidianExport.method { _ = try AgentObsidianExport(params: params) }
   if method == AgentCanvasSnapshot.method { _ = try AgentCanvasSnapshot(params: params) }
   let paths =
     ProcessInfo.processInfo.environment["LIVING_ATLAS_IPC_DIR"].map {

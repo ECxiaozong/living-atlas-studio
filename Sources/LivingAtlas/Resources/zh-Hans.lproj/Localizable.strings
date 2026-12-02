@@ -1948,6 +1948,7 @@
 "boardJump.region" = "区域";
 
 "share.vault" = "导出为 Obsidian 知识库…";
+"share.vaultDetail" = "带双向链接的 Markdown 笔记";
 "share.vaultName" = "%@ Obsidian 知识库";
 "share.vaultWorkspace" = "整个图谱";
 "share.vaultCurrent" = "当前画板";
@@ -1962,6 +1963,7 @@
 "gitHubSync.snapshotSize" = "快照大小";
 "gitHubSync.noBoardList" = "云端清单中没有已导出的画板。";
 
+"lan.previewDetail" = "在同一无线网络下扫码查看";
 "lan.entry" = "手机扫码直连…";
 "lan.scan" = "扫码打开整张画板";
 "lan.network" = "网络地址";
@@ -1973,3 +1975,10 @@
 "lan.received" = "已收到 %ld 条手机速记";
 "lan.notice" = "仅在可信局域网或 Tailscale 下使用，关闭本窗口后立即断开连接。";
 "lan.networkUsage" = "在本地网络分享当前画板并接收手机速记。";
+
+"outline.title" = "画板大纲";
+"outline.filter" = "筛选分组、卡片或标签";
+"outline.empty" = "此画板还没有分组或卡片。";
+"outline.keys" = "↑↓ 选择 · ↵ 定位 · ⌘↵ 导览分组 · Esc 关闭";
+"outline.totals" = "%ld 个分组 · %ld 张卡片";
+"outline.reviews" = "待处理评审 %ld";

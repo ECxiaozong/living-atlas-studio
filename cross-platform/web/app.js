@@ -1,6 +1,9 @@
 import { inlineJumps, cardsByRegion, regionTour, resolveJump, returnStack } from './atlas-jump.js';
+import { renderConflictSummary } from './sync-conflict.js';
 import * as github from './github-sync.js';
 import { createPalette, paletteEntries, paletteWords } from './palette.js';
+import { attachWikiLinkAutocomplete } from './wikilink-autocomplete.js';
+import { renderBoardOutline } from './board-outline.js';
 import { cardLinks, linkWords } from './card-links.js';
 import { addTextSticker, deleteTextSticker, screenToWorld, submitCardBatch, toggleCardSelection } from './board-edits.js';
 import { createMinimap } from './minimap.js';
@@ -40,6 +43,9 @@ workbench.hidden = true;
 nodes.page.after(workbench);
 const workbenches = createWorkbenches(mountWorkbench, session => session.panel.remove(),
   (session, visible) => { session.panel.hidden = !visible; });
+const outlineButton = button(t.outline, toggleOutline, 'pill outline-toggle');
+outlineButton.setAttribute('aria-controls', 'drawer');
+nodes.boards.after(outlineButton);
 const tools = nodes['camera-controls'];
 const zoomText = element('output', 'zoom-value');
 let minimap;
@@ -340,6 +346,8 @@ function render() {
     header.append(more);
     options.addEventListener('click', event => { if (event.target.closest('button')) more.open = false; });
   }
+  outlineButton.hidden = page !== 'board' || !currentCanvas();
+  pressed(outlineButton, drawer === 'outline');
   nodes.boards.replaceChildren(...(scene?.canvases ?? []).map(tab => {
     const control = button(title(tab), () => switchCanvas(tab.id), 'tab');
     control.setAttribute('role', 'tab');
@@ -542,6 +550,7 @@ async function saveCardBatch(cards, action) {
     for (const card of cards) pendingCards.delete(card.id);
     if (page === 'board' && scene === originalScene) {
       renderBoard();
+      if (drawer === 'outline') renderDrawer();
       if (drawer === 'reviews') { reviewScene = undefined; renderDrawer(); }
     }
   }
@@ -725,7 +734,14 @@ function reviewButton(count, fn) {
   return control;
 }
 
+let detachWikiLinks;
+function clearSheetEditor() {
+  detachWikiLinks?.();
+  detachWikiLinks = undefined;
+}
+
 function openSheet(label, body, widget = false) {
+  clearSheetEditor();
   if (currentWidget?.presentation === 'sheet') closeWidget();
   camera.cancelStroke();
   camera.cancelTouch();
@@ -746,6 +762,7 @@ function openSheet(label, body, widget = false) {
 function closeSheet() { if (nodes.sheet.open) nodes.sheet.close(); }
 nodes.sheet.addEventListener('close', () => {
   if (nodes.sheet.open) return;
+  clearSheetEditor();
   if (currentWidget?.presentation === 'sheet') closeWidget();
   for (const audio of nodes.sheet.querySelectorAll('audio')) audio.pause();
   nodes.sheet.replaceChildren();
@@ -770,6 +787,7 @@ async function moveCard(card, position) {
     if (page === 'board' && scene === originalScene) {
       const keepFocus = focused && document.activeElement?.dataset.placementId === card.id;
       renderBoard();
+      if (drawer === 'outline') renderDrawer();
       if (keepFocus) focusMoveHandle(card);
     }
   }
@@ -887,6 +905,7 @@ function openCardEditor(card) {
     }
   });
   openSheet(t.editCard, form);
+  detachWikiLinks = attachWikiLinkAutocomplete(body, () => currentCanvas() === canvas ? scene : null, t);
 }
 
 function openReader(card) {
@@ -952,7 +971,10 @@ async function saveStatus(card, tag) {
     return false;
   } finally {
     pendingCards.delete(card.id);
-    if (page === 'board') renderBoard();
+    if (page === 'board') {
+      renderBoard();
+      if (drawer === 'outline') renderDrawer();
+    }
   }
 }
 
@@ -1164,13 +1186,41 @@ async function openReviewAnchor(mark) {
   else hint(t.missingPlugin);
 }
 
+function toggleOutline() {
+  drawer = drawer === 'outline' ? '' : 'outline';
+  render();
+  if (drawer) nodes.drawer.querySelector(narrowHeader.matches ? '.drawer-head button' : '.outline-filter')?.focus();
+  else outlineButton.focus();
+}
+
+function jumpFromOutline(id) {
+  filter = 'all';
+  if (narrowHeader.matches) drawer = '';
+  void locate(id, currentCanvas(), true);
+}
+
 function renderDrawer() {
   const head = element('header', 'drawer-head');
-  head.append(element('h2', '', drawer === 'history' ? t.history : drawer === 'pupu' ? t.pupu : t.reviewHealth),
+  const titles = { history: t.history, pupu: t.pupu, outline: t.outline, reviews: t.reviewHealth };
+  head.append(element('h2', '', titles[drawer]),
     icon('×', t.close, () => {
       if (drawer === 'reviews') toggleReviews();
+      else if (drawer === 'outline') toggleOutline();
       else { drawer = ''; render(); }
     }));
+  if (drawer === 'outline') {
+    const previous = nodes.drawer.querySelector('.board-outline');
+    const input = previous?.querySelector('input');
+    const panel = renderBoardOutline(scene, {
+      copy: t, activeId: focusId, onJumpRegion: jumpFromOutline, onJumpCard: jumpFromOutline,
+      onStartRegionTour: startTour, initialFilter: previous?.dataset.canvasId === currentCanvas() ? input?.value : '',
+    });
+    panel.dataset.canvasId = currentCanvas();
+    const typing = input && input === document.activeElement;
+    nodes.drawer.replaceChildren(head, panel);
+    if (typing) panel.querySelector('input').focus({ preventScroll: true });
+    return;
+  }
   if (drawer === 'history') {
     nodes.drawer.replaceChildren(head, historyPanel);
     return;
@@ -1529,7 +1579,8 @@ function exportMenu() {
   const choices = element('div', 'export-options');
   for (const choice of exportChoices(t, currentCanvas())) {
     const action = bindExport(choice, {
-      request, save: saveDownload, close: () => { menu.open = false; }, fail: () => hint(t.exportError),
+      request, save: saveDownload, publishVault: native && (() => nativeCommand('export_obsidian_vault', { publishFile: true })),
+      close: () => { menu.open = false; }, fail: () => hint(t.exportError),
     });
     choices.append(button(choice.label, action));
   }
@@ -1662,7 +1713,7 @@ function cloudSettings() {
   const markdown = element('input'); markdown.type = 'checkbox'; markdown.checked = config.exportMarkdownBoards;
   const checkbox = element('label','settings-check');
   checkbox.append(markdown, t.includeMd);
-  const conflict = element('div','settings-conflict');
+  const conflict = element('div','settings-conflict sync-conflict-box');
   const remoteList = element('div','settings-list');
   function settings() {
     return { repository:repository.value.trim(), branch:branch.value.trim() || 'main', exportMarkdownBoards:markdown.checked };
@@ -1681,12 +1732,7 @@ function cloudSettings() {
     const remote = syncConflict?.remote;
     if (!syncConflict) return;
     const message = element('p', '', t.syncConflict);
-    if (syncConflict.commitSHA) {
-      const sha = element('code', 'commit-sha', syncConflict.commitSHA.slice(0, 7));
-      sha.title = syncConflict.commitSHA;
-      message.append(' ', sha);
-    }
-    conflict.append(message, pushButton(t.preferLocal));
+    conflict.append(message, renderConflictSummary(syncConflict, t), pushButton(t.preferLocal));
     if (remote) conflict.append(pullButton(t.preferRemote), button(t.keepBoth, run(async (cfg,pat) => {
       await finishPull(await github.pullRemoteWorkspace(remote.workspace_id,cfg,pat,true,progress));
     })));

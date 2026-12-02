@@ -570,6 +570,41 @@ async fn atlas_export_archive(
 }
 
 #[tauri::command]
+async fn export_obsidian_vault(
+    app: tauri::AppHandle,
+    session: State<'_, Session>,
+    publish_file: Option<bool>,
+) -> Result<tauri::ipc::Response, String> {
+    use atlas_core::export_obsidian;
+    let store = project(&session)?.store.clone();
+    if !publish_file.unwrap_or(false) {
+        let bytes = tauri::async_runtime::spawn_blocking(move || {
+            export_obsidian::export_obsidian_vault_zip(&store)
+        })
+        .await
+        .map_err(message)?
+        .map_err(message)?;
+        return Ok(tauri::ipc::Response::new(bytes));
+    }
+    // Publish through Downloads / Android's document picker without round-tripping the ZIP through JS.
+    let filename = "living-atlas-obsidian-vault.zip";
+    let folder = unique_dir(&root(&app)?.join("staging"), "export")?;
+    let path = folder.join(filename);
+    let output = path.clone();
+    let staged = tauri::async_runtime::spawn_blocking(move || {
+        export_obsidian::export_obsidian_vault(&store, &output)
+    })
+    .await;
+    let result = match staged {
+        Ok(Ok(_)) => publish(&app, &path, filename, "application/zip").await,
+        Ok(Err(error)) => Err(message(error)),
+        Err(error) => Err(message(error)),
+    };
+    let _ = fs::remove_dir_all(folder);
+    result.map(|_| tauri::ipc::Response::new(Vec::<u8>::new()))
+}
+
+#[tauri::command]
 async fn atlas_export_text(
     app: tauri::AppHandle,
     filename: String,
@@ -710,6 +745,7 @@ pub fn run() {
                 atlas_import_chunk,
                 atlas_import_commit,
                 atlas_export_archive,
+                export_obsidian_vault,
                 atlas_export_text
             ],
         ));

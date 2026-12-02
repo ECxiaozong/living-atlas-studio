@@ -868,3 +868,5 @@
 "lan.saved" = "Added to the board.";
 "lan.refreshFailed" = "Could not refresh. Check that sharing is still on.";
 "lan.saveFailed" = "Could not confirm receipt. Refresh the board before trying again.";
+
+"outline.looseCards" = "Loose Cards";

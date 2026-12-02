@@ -874,3 +874,5 @@
 "lan.saved" = "已添加到画板。";
 "lan.refreshFailed" = "刷新失败，请检查 Mac 是否仍在分享。";
 "lan.saveFailed" = "未能确认收件，请先刷新画板再重试。";
+
+"outline.looseCards" = "未分组卡片";

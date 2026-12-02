@@ -36,6 +36,7 @@ atlas-rs widget doctor --workspace DIR
 atlas-rs widget install --workspace DIR --source FOLDER_OR_ZIP [--sha256 HEX]
 atlas-rs export --workspace DIR [--format markdown|html] [--output FILE] [--action-items-only]
 atlas-rs export-markdown --workspace DIR --output FILE
+atlas-rs export-obsidian --workspace DIR --output DIR_OR_ZIP
 atlas-rs serve --workspace DIR [--port 7788] [--host IP] [--plugin-dir DIR] [--qr]
 serve defaults to 127.0.0.1. With --qr, it defaults to the detected LAN address.";
 
@@ -100,7 +101,7 @@ fn run() -> Result<()> {
             &["--apply"],
         ),
         "board doctor" => (&["--board"], &[]),
-        "archive export" => (&["--output"], &[]),
+        "archive export" | "export-obsidian" => (&["--output"], &[]),
         "archive import" => (&["--archive", "--output"], &[]),
         "board diff" => (&["--batch", "--since", "--board"], &[]),
         "board sync" => (
@@ -275,6 +276,20 @@ fn run() -> Result<()> {
                 text("--sha256")?,
             )?;
             println!("{}", manifest.encode());
+        }
+        "export-obsidian" => {
+            let output = PathBuf::from(required("--output")?);
+            let summary = atlas_core::export_obsidian::export_obsidian_vault(&store, &output)?;
+            println!(
+                "{}",
+                atlas_core::json::Json::object([
+                    ("board_count", summary.board_count.into()),
+                    ("card_count", summary.card_count.into()),
+                    ("asset_count", summary.asset_count.into()),
+                    ("output", output.to_string_lossy().as_ref().into()),
+                ])
+                .encode()
+            );
         }
         "export" | "export-markdown" => {
             let action_items = switches.contains("--action-items-only");

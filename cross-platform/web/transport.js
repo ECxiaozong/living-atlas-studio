@@ -26,6 +26,8 @@ export function nativeCommand(command, args = {}) {
 /** @param {string} path @param {object} [body] @param {string} [method] */
 export async function request(path, body, method = body === undefined ? 'GET' : 'POST') {
   const textExport = path.split('?')[0] === '/api/export';
+  const vaultExport = method === 'GET' && path === '/api/export/obsidian';
+  if (native && vaultExport) return nativeCommand('export_obsidian_vault');
   if (native) {
     const command = mutations[method + ' ' + path];
     const encoded = JSON.stringify(body ?? null);
@@ -60,6 +62,7 @@ export async function request(path, body, method = body === undefined ? 'GET' : 
     error.status = response.status;
     throw error;
   }
+  if (vaultExport) return response.blob();
   return textExport ? response.text() : response.json();
 }
 

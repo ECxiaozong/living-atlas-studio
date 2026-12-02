@@ -56,6 +56,8 @@ export function backLayer(state) {
 
 export const STRINGS = {
   zh: {
+    outline: '大纲', filterOutline: '筛选区域或卡片', noOutlineMatches: '没有匹配的区域或卡片。',
+    region: '区域', card: '卡片', wikiSuggestions: '链接目标',
     editCard: '编辑卡片', saveCard: '保存', mediaPlay: '播放', mediaPause: '暂停', mediaOpen: '打开', desktopFile: '桌面本地文件', mediaAsset: '工作区附件', mediaUnavailable: '媒体来源不可用', playbackError: '媒体未能播放。',
     jumpBack: '返回', jumpMissing: '画板上没有找到唯一匹配的目标。', regionTour: '导览此区域',
     sketch: '手绘', pen: '画笔', eraser: '橡皮擦', ink_ink: '墨色', ink_red: '陶红', ink_ocean: '海蓝', ink_brass: '黄铜',
@@ -97,6 +99,8 @@ export const STRINGS = {
     confirmPush: '用本机版本更新云端图谱？',
     confirmPull: '备份当前图谱并用云端版本替换？',
     syncConflict: '本机和云端都有更改。请选择保留的版本。',
+    localBoards: '本机画板', cloudBoards: '云端画板', onlyHere: '仅此版本',
+    sharedBoards: '共有 {count} 个画板', boardListUnavailable: '云端画板清单不完整',
     remoteList: '云端图谱',
     loadRemote: '读取云端列表',
     pullOpen: '拉取并打开',
@@ -172,7 +176,7 @@ export const STRINGS = {
     importError: '导入失败。请选择包含 workspace.sqlite 的 ZIP 或 .latlas 文件。',
     exportError: '没能导出文件。', exported: '已导出图谱', pluginArchive: '安装插件压缩包',
     appearance: '外观', light: '暖羊皮纸', dark: '暖夜深色', system: '跟随系统',
-    exportMenu: '导出', exportHtml: '离线 HTML', pluginInstallError: '没能安装插件。请检查压缩包和插件清单。', actionBrief: '会议行动清单', newSticky: '新建便利贴', title: '标题', body: '正文',
+    exportMenu: '导出', exportHtml: '离线 HTML', exportObsidian: '导出 Obsidian 知识库 (.zip)', pluginInstallError: '没能安装插件。请检查压缩包和插件清单。', actionBrief: '会议行动清单', newSticky: '新建便利贴', title: '标题', body: '正文',
     create: '创建便利贴', move: '移动卡片', tour: '开始巡演', tourExit: '退出巡演', previousStop: '上一站', nextStop: '下一站',
     tourPosition: '第 {stop}/{total} 站',
     providerSettings: '模型设置', providerScope: '发送时，问题、近期对话和画板大纲会发给所选模型服务。',
@@ -192,6 +196,8 @@ export const STRINGS = {
     selectCard: '选择卡片', done: '完成', citation: '引用',
   },
   en: {
+    outline: 'Outline', filterOutline: 'Filter regions or cards', noOutlineMatches: 'No matching regions or cards.',
+    region: 'Region', card: 'Card', wikiSuggestions: 'Link destinations',
     editCard: 'Edit Card', saveCard: 'Save', mediaPlay: 'Play', mediaPause: 'Pause', mediaOpen: 'Open', desktopFile: 'Desktop file', mediaAsset: 'Workspace asset', mediaUnavailable: 'Media source unavailable', playbackError: 'Could not play this media.',
     jumpBack: 'Back', jumpMissing: 'No unique destination on this board.', regionTour: 'Tour this region',
     sketch: 'Draw', pen: 'Pen', eraser: 'Eraser', ink_ink: 'Ink', ink_red: 'Terracotta', ink_ocean: 'Ocean', ink_brass: 'Brass',
@@ -233,6 +239,8 @@ export const STRINGS = {
     confirmPush: 'Update the cloud workspace with this device’s version?',
     confirmPull: 'Back up this workspace and replace it with the cloud version?',
     syncConflict: 'Both versions changed. Choose which to keep.',
+    localBoards: 'Local boards', cloudBoards: 'Cloud boards', onlyHere: 'Only in this version',
+    sharedBoards: 'Shared boards · {count}', boardListUnavailable: 'Cloud board list incomplete',
     remoteList: 'Cloud workspaces',
     loadRemote: 'Load cloud workspaces',
     pullOpen: 'Download and open',
@@ -308,7 +316,7 @@ export const STRINGS = {
     importError: 'Import failed. Choose a ZIP or .latlas file containing workspace.sqlite.',
     exportError: 'Could not export the file.', exported: 'Workspace exported', pluginArchive: 'Install plugin archive',
     appearance: 'Appearance', light: 'Warm Parchment', dark: 'Warm Obsidian', system: 'Follow system',
-    exportMenu: 'Export', exportHtml: 'Offline HTML', pluginInstallError: 'Could not install the plugin. Check the ZIP and its manifest.', actionBrief: 'Meeting Action Brief', newSticky: 'New sticky note', title: 'Title', body: 'Body',
+    exportMenu: 'Export', exportHtml: 'Offline HTML', exportObsidian: 'Export Obsidian Vault (.zip)', pluginInstallError: 'Could not install the plugin. Check the ZIP and its manifest.', actionBrief: 'Meeting Action Brief', newSticky: 'New sticky note', title: 'Title', body: 'Body',
     create: 'Create note', move: 'Move card', tour: 'Start tour', tourExit: 'Exit tour', previousStop: 'Previous stop', nextStop: 'Next stop',
     tourPosition: 'Stop {stop}/{total}',
     providerSettings: 'Model settings', providerScope: 'Sending shares your question, recent conversation, and board outline with the model provider.',

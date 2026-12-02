@@ -24,6 +24,11 @@ public struct ObsidianVaultExportReport: Equatable, Sendable {
 
 public enum ObsidianVaultExporter {
   public static func export(store: AtlasStore, to destination: URL, options: ObsidianVaultExportOptions = .init()) throws -> ObsidianVaultExportReport {
+    try export(store: store, to: destination, options: options, publish: { try $0() })
+  }
+
+  static func export(store: AtlasStore, to destination: URL, options: ObsidianVaultExportOptions,
+                     publish: (() throws -> Void) throws -> Void) throws -> ObsidianVaultExportReport {
     let fm = FileManager.default
     let root = store.directory.resolvingSymlinksInPath()
     let parent = destination.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
@@ -58,7 +63,9 @@ public enum ObsidianVaultExporter {
       }
       // A single rename accepts a new or empty directory. The kernel rejects a non-empty
       // directory (including one populated after the initial check), a file, or a symlink.
-      guard Darwin.rename(stage.path, dest.path) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+      try publish {
+        guard Darwin.rename(stage.path, dest.path) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+      }
       return .init(destination: dest, boardCount: vault.boards.count, cardNoteCount: vault.cardNoteCount,
                    assetCount: vault.assets.count, indexFile: dest.appendingPathComponent("README.md"))
     }

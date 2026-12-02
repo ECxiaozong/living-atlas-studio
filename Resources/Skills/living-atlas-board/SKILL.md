@@ -113,6 +113,8 @@ Register `window.LivingAtlasWidget.onMessage` before sending `ready` through `wi
 
 Run `atlas board export --canvas CANVAS_ID --format atlas --output FOLDER` for a 2× PNG album. Choose `pdf` for the same pages in a review booklet, `html` for a searchable offline board, or `markdown` (with `.md` extension) for a lossless LLM/coding-agent engineering spec (YAML frontmatter, explicit `[砍项]` anti-scope guard, raw Mermaid code blocks, Markdown tables, relative `_assets/` images, review pins, and cross-card edges). Supply a new output path inside the authorized workspace directory, including the matching extension for PDF, HTML, or Markdown. Omitting `--canvas` exports the active board. Read the returned path and counts.
 
+For an Obsidian vault, run `atlas board export-obsidian --output FOLDER`. Choose a new or empty directory outside the atlas. The default `--scope workspace` includes all boards. Use `--scope current` for the active canvas, `--no-cards` to keep card text in board notes only, and `--no-reviews` to omit open review comments. Use `--workspace PATH` to select the authorized atlas explicitly. Read `result.output` for the destination. The result also reports board, individual card note, and asset counts.
+
 ## Review a meeting
 
 Run `atlas board marks --board BOARD_ID --unresolved` and follow `next_offset` when present. The response also includes `sketch_annotations` for freehand canvas text stickers (`T` tool) mapped to their overlapping or nearest card and coordinates (also emitted under `## 画板手绘文字标注（Sketches）` in `atlas board export --format markdown`). Use the target title, excerpt and note to discuss each issue. Sync the revised plan after the user agrees. Only resolve a specific mark when the user has agreed its issue is addressed.

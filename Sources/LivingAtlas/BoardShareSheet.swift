@@ -73,10 +73,12 @@ struct BoardShareSheet: View {
           modeButton(.html, badge: nil)
           modeButton(.all, badge: nil)
         }
-        HStack {
-          Button(AtlasL10n.Share.vault) { exportVault() }
-          Button { phoneShare = true } label: { Label(AtlasL10n.LAN.entry, systemImage: "qrcode") }
-        }.buttonStyle(PaperButton(compact: true))
+        LazyVGrid(columns: [.init(.flexible(), spacing: 9), .init(.flexible())], spacing: 9) {
+          quickTool(AtlasL10n.Share.vault, detail: AtlasL10n.Share.vaultDetail,
+                    icon: "folder.badge.plus", tint: AtlasPalette.blueInk, action: exportVault)
+          quickTool(AtlasL10n.LAN.entry, detail: AtlasL10n.LAN.previewDetail,
+                    icon: "qrcode", tint: AtlasPalette.gold) { phoneShare = true }
+        }
         Text(AtlasL10n.Share.albums).font(.headline).padding(.top, 3)
         LazyVGrid(columns: [.init(.flexible()), .init(.flexible()), .init(.flexible())], spacing: 9) {
           ForEach([Mode.album, .pdf, .single], id: \.self) { option in modeButton(option, badge: nil) }
@@ -230,6 +232,36 @@ struct BoardShareSheet: View {
       }
   }
 
+  private func quickTool(_ title: String, detail: String, icon: String, tint: Color,
+                         action: @escaping () -> Void) -> some View {
+    let surface = RoundedRectangle(cornerRadius: 9, style: .continuous)
+    let badge = RoundedRectangle(cornerRadius: 7, style: .continuous)
+    return Button(action: action) {
+      HStack(spacing: 8) {
+        Image(systemName: icon)
+          .font(.system(size: 14, weight: .medium))
+          .foregroundStyle(tint)
+          .frame(width: 30, height: 30)
+          .background(AtlasPalette.paper, in: badge)
+          .overlay { badge.strokeBorder(AtlasPalette.line, lineWidth: 0.5) }
+        VStack(alignment: .leading, spacing: 3) {
+          Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(AtlasPalette.ink)
+          Text(detail).font(.caption).foregroundStyle(AtlasPalette.umber)
+        }.lineLimit(1)
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.right")
+          .font(.caption2.weight(.semibold)).foregroundStyle(AtlasPalette.umber.opacity(0.6))
+      }
+      .padding(9)
+      .background(AtlasPalette.paperInset, in: surface)
+      .overlay { surface.strokeBorder(AtlasPalette.line, lineWidth: 0.5) }
+      .contentShape(surface)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(Text(title))
+    .accessibilityHint(Text(detail))
+  }
+
   private func modeButton(_ option: Mode, badge: String?) -> some View {
     let active = mode == option, label = option.label
     return Button {
@@ -245,7 +277,7 @@ struct BoardShareSheet: View {
               Text(badge)
                 .font(.system(size: 10.5, weight: .semibold))
                 .padding(.horizontal, 6).padding(.vertical, 2)
-                .foregroundStyle(active ? AtlasPalette.navy : AtlasPalette.blueInk)
+                .foregroundStyle(active ? AtlasPalette.shadowInk : AtlasPalette.blueInk)
                 .background(active ? AtlasPalette.gold : AtlasPalette.paperHeader, in: Capsule())
             }
           }

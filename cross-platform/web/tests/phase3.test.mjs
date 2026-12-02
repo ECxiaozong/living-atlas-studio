@@ -54,7 +54,7 @@ test('enabled sidebar plugins register independent workspaces and keep their fra
 
 test('export menu requests the selected canvas as HTML while keeping both Markdown actions', async () => {
   const choices = exportChoices(words.zh, 'review & notes');
-  assert.deepEqual(choices.map(({ filename }) => filename), ['living-atlas.html', 'living-atlas.md', 'meeting-action-brief.md']);
+  assert.deepEqual(choices.map(({ filename }) => filename), ['living-atlas.html', 'living-atlas.md', 'living-atlas-obsidian-vault.zip', 'meeting-action-brief.md']);
   const operations = [];
   await bindExport(choices[0], {
     close: () => operations.push('close'),
@@ -126,4 +126,46 @@ test('offline share switches palettes, dims non-matches and flies to the clicked
   context.document.listeners.click({ target: { closest: () => link }, preventDefault: () => { prevented = true; } });
   assert.equal(prevented, true);
   assert.notEqual(nodes['#world'].style.transform, prior);
+});
+
+test('Obsidian exports the full workspace as a binary ZIP in both languages and uses native publishing when available', async () => {
+  const blob = new Blob([Uint8Array.from([80, 75, 0, 255])], { type: 'application/zip' });
+  for (const [locale, label] of [['en', 'Export Obsidian Vault (.zip)'], ['zh', '导出 Obsidian 知识库 (.zip)']]) {
+    const choice = exportChoices(words[locale], 'one canvas').find(item => item.label === label);
+    const saved = [];
+    await bindExport(choice, {
+      close() {}, fail: assert.fail,
+      request(path) { assert.equal(path, '/api/export/obsidian'); return blob; },
+      save(...args) { saved.push(args); },
+    })();
+    assert.deepEqual(saved, [[blob, 'application/zip', 'living-atlas-obsidian-vault.zip']]);
+    let published = 0;
+    await bindExport(choice, { request: assert.fail, save: assert.fail, fail: assert.fail,
+      close() {}, publishVault() { published++; } })();
+    assert.equal(published, 1);
+  }
+});
+
+test('the ZIP transport preserves binary bytes in HTTP and authorized Tauri requests', async t => {
+  const bytes = Uint8Array.from([0x50, 0x4b, 0xff, 0, 0x80]);
+  globalThis.window = {};
+  globalThis.location = new URL('https://tauri.localhost');
+  const path = '/api/export/obsidian';
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, path);
+    return new Response(bytes, { headers: { 'Content-Type': 'application/zip' } });
+  });
+  const http = await import('../transport.js?http-export-test');
+  assert.deepEqual(new Uint8Array(await (await http.request(path)).arrayBuffer()), bytes);
+  globalThis.window = {
+    __atlasCommandKey: 'test-window',
+    __TAURI__: { core: { invoke: async (command, args, options) => {
+      assert.equal(command, 'export_obsidian_vault');
+      assert.deepEqual(args, {});
+      assert.equal(options.headers['X-Atlas-Window'], 'test-window');
+      return bytes.buffer;
+    } } },
+  };
+  const shell = await import('../transport.js?native-export-test');
+  assert.deepEqual(new Uint8Array(await shell.request(path)), bytes);
 });

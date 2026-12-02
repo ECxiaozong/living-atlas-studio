@@ -5,6 +5,7 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
 const maxAsset = 45 * 1024 * 1024;
 const manifestFile = 'sync-manifest.json';
+const boardFile = /^boards\/[^/\\]+\.md$/;
 
 export function normalizeRepository(raw) {
   const name = String(raw ?? '').trim().replace(/^https:\/\/github\.com\//i, '')
@@ -40,11 +41,65 @@ function validateManifest(m, id) {
       ![d.bytes, d.gzip_bytes].every(n => Number.isSafeInteger(n) && n > 0 && n <= 2 ** 31) ||
       ![m.title, m.device_name, m.producer_app_version].every(v => typeof v === 'string') ||
       !m.synced_at?.endsWith('Z') || !Number.isFinite(Date.parse(m.synced_at)) ||
-      !Array.isArray(m.assets) || !Array.isArray(m.boards) ||
-      m.boards.some(b => typeof b?.title !== 'string' || typeof b?.id !== 'string' || !/^boards\/[^/\\]+\.md$/.test(b.file)) ||
+      !Array.isArray(m.assets) || (m.boards != null && !Array.isArray(m.boards)) ||
+      (m.boards ?? []).some(b => !b || typeof b !== 'object' || Array.isArray(b) ||
+        (b.file != null && (typeof b.file !== 'string' || !boardFile.test(b.file))) ||
+        [b.title, b.id].some(value => value != null && typeof value !== 'string')) ||
       m.assets.some(a => !digest.test(a?.sha256) || a.path !== 'assets/' + a.sha256.slice(0, 2) + '/' + a.sha256 ||
         !Number.isSafeInteger(a.bytes) || a.bytes < 0)) throw new Error('invalidManifest');
-  return m;
+  return { ...m, boards: m.boards ?? [] };
+}
+
+function filenameTitle(file) {
+  return file?.slice('boards/'.length, -3).replace(/^\d+-/, '') || '';
+}
+
+// Prefer stable IDs. A filename or title can identify older snapshots without IDs.
+export function conflictDiffSummary(localBoards, remote, entries, prefix) {
+  const local = localBoards ?? [];
+  const inventory = remote?.boards ?? [];
+  const boardName = board => board.title || filenameTitle(board.file);
+  const nameKey = name => (name ?? '').normalize('NFC').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+  let remoteBoards = inventory;
+  if (remote && !inventory.some(board => board.file || board.title)) {
+    const files = [];
+    for (const path of entries.keys()) {
+      const file = path.slice(prefix.length);
+      if (path.startsWith(prefix) && boardFile.test(file)) files.push({ file });
+    }
+    // Only pair a filename with an unidentified row when the association is unambiguous.
+    // Tree order has no relationship to manifest order.
+    if (inventory.length === 1 && files.length === 1) remoteBoards = [{ ...inventory[0], ...files[0] }];
+    else if (!inventory.some(board => board.id) && files.length >= inventory.length) remoteBoards = files;
+  }
+  const used = new Set();
+  const shared = new Set();
+  // Resolve all exact IDs first so a fallback match cannot consume an identified board.
+  const byId = new Map(remoteBoards.filter(board => board.id).map(board => [board.id, board]));
+  for (const board of local) {
+    const other = byId.get(board.id);
+    if (other && !used.has(other)) { shared.add(board); used.add(other); }
+  }
+  for (const board of local) {
+    if (shared.has(board)) continue;
+    const name = nameKey(boardName(board));
+    const other = remoteBoards.find(row => !used.has(row) && (!board.id || !row.id) && (
+      (board.file && board.file === row.file) || (name && name === nameKey(boardName(row)))
+    ));
+    if (other) { shared.add(board); used.add(other); }
+  }
+  const count = remote?.board_count;
+  const remoteBoardCount = !remote ? 0 : Number.isSafeInteger(count) && count >= remoteBoards.length
+    ? count : remoteBoards.length || null;
+  const comparable = remoteBoardCount === remoteBoards.length &&
+    remoteBoards.every(board => board.id || board.title || board.file);
+  return {
+    localOnlyBoards: comparable ? local.filter(board => !shared.has(board)).map(boardName).filter(Boolean) : [],
+    remoteOnlyBoards: remoteBoards.filter(board => !used.has(board)).map(boardName).filter(Boolean),
+    sharedBoardCount: comparable ? shared.size : null,
+    localBoardCount: local.length, remoteBoardCount,
+  };
 }
 
 async function invokeNative(command, args) {
@@ -170,6 +225,10 @@ export function createGitHubSync({ fetchImpl = globalThis.fetch, nativeInvoke = 
       const prefix = 'workspaces/' + id + '/';
       const h = await head(c, mode !== 'forcePull');
       const remote = await manifest(c, h, id);
+      const conflict = (head, manifest) => ({
+        status: 'conflict', remote: manifest, commitSHA: head.commitSHA,
+        diffSummary: conflictDiffSummary(local.board_inventory ?? local.boards, manifest, head.entries, prefix),
+      });
       const saved = readJSON(storage, cursorKey(id));
       const cursor = saved?.repository === c.repository.toLowerCase() && saved.branch === c.branch ? saved : null;
       if (mode === 'forcePull') return await pull(c,h,remote,'replace_active',false,local.db_sha256,onProgress);
@@ -177,9 +236,9 @@ export function createGitHubSync({ fetchImpl = globalThis.fetch, nativeInvoke = 
         const same = remote?.database.sha256 === local.db_sha256;
         const localChanged = cursor?.localHash !== local.db_sha256;
         const remoteChanged = cursor?.remoteHash !== remote?.database.sha256;
-        if (!same && (remote || cursor) && localChanged && remoteChanged) return { status:'conflict',remote,commitSHA:h.commitSHA };
+        if (!same && (remote || cursor) && localChanged && remoteChanged) return conflict(h, remote);
         if (!same && cursor && remoteChanged) {
-          if (!remote) return { status:'conflict', remote, commitSHA:h.commitSHA };
+          if (!remote) return conflict(h, remote);
           return await pull(c,h,remote,'replace_active',false,local.db_sha256,onProgress);
         }
         const exportsMatch = local.boards.length === remote?.boards.length && local.boards.every((b,i) => b.file === remote.boards[i].file);
@@ -215,7 +274,7 @@ export function createGitHubSync({ fetchImpl = globalThis.fetch, nativeInvoke = 
       const next = { format_version:'1.0',schema_version:1,workspace_id:id,title:local.title,device_name:'Android',
         synced_at:new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),producer_app_version:'0.30.0',
         database:{path:'workspace.sqlite.gz',sha256:local.db_sha256,gzip_sha256:local.gzip_sha256,bytes:local.db_bytes,gzip_bytes:local.gzip_bytes},
-        assets:local.assets,boards:local.boards };
+        assets:local.assets,boards:local.boards, ...(!local.boards.length && { board_count:local.board_inventory?.length }) };
       await upload(prefix + manifestFile,encodeText(JSON.stringify(next,null,2)));
       if (!h.entries.has('README.md')) await upload('README.md',encodeText('# Living Atlas\n'));
       const created = await c.call('/git/trees','POST',{ base_tree:h.treeSHA,tree });
@@ -225,7 +284,7 @@ export function createGitHubSync({ fetchImpl = globalThis.fetch, nativeInvoke = 
         if (![409,422].includes(err.status)) throw err;
         const latest = await head(c);
         if (latest.commitSHA === h.commitSHA) throw err;
-        return { status:'conflict',remote:await manifest(c,latest,id),commitSHA:latest.commitSHA };
+        return conflict(latest, await manifest(c, latest, id));
       }
       remember(c,id,local.db_sha256,local.db_sha256,commit.sha,markdown);
       return {status:'pushed',commitSHA:commit.sha};
