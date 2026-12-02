@@ -191,7 +191,9 @@ struct WritingDesk: View {
                 }, onEdit: saveDraft, onFocus: { editorActive = $0 },
                 onComposition: { composing = $0 })
             } else {
-              AtlasPlainTextEditor(text: source, accessibilityLabel: AtlasL10n.Library.Markdown源码, onEdit: saveDraft)
+              AtlasPlainTextEditor(text: source, accessibilityLabel: AtlasL10n.Library.Markdown源码, wikiLinkTargets: {
+                try? .init(regions: store.canvasRegions(), cards: store.atlasMap().entries, titles: store.boardCards())
+              }, onEdit: saveDraft)
             }
           } else {
             WritingPreview(

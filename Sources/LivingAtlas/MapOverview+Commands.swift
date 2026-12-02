@@ -3,6 +3,15 @@ import AtlasCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension Session {
+  var githubSyncCommand: CanvasCommandPalette.Item? {
+    guard store != nil, githubPlugin != nil, githubSync.ready else { return nil }
+    return .init(id: "cmd.github.sync", group: .command, title: AtlasL10n.GitHubSync.command,
+      subtitle: nil, icon: "arrow.triangle.2.circlepath", shortcut: nil, keywords: "github",
+      run: { Task { await self.syncGitHubNow() } })
+  }
+}
+
 extension MapOverview {
   // MARK: - Command palette
 
@@ -227,6 +236,7 @@ extension MapOverview {
     let marks = CanvasCommandPalette.markItems(reviewMarks, targetTitle: targetTitle, open: jumpToReviewMark)
     let stickers = CanvasCommandPalette.sketchItems(sketches, entries: entries, regions: regions,
       cards: boardCards, targetTitle: targetTitle, open: jumpToSketch)
+    if let sync = s.githubSyncCommand { items.append(sync) }
     items += CanvasCommandPalette.workbenchItems(s.sidebarPlugins, open: s.openSidebarPlugin)
     if canUseSpotlight {
       items += CanvasCommandPalette.spotlightItems(isOpen: showsSpotlight, toggle: toggleSpotlight,

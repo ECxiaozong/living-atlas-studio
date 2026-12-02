@@ -225,6 +225,19 @@ async fn atlas_batch_update_cards(
 }
 
 #[tauri::command]
+async fn atlas_add_sketch(session: State<'_, Session>, body: String) -> Result<IpcReply, String> {
+    atlas_request(session, "POST".into(), "/api/sketches".into(), body).await
+}
+
+#[tauri::command]
+async fn atlas_delete_sketch(
+    session: State<'_, Session>,
+    body: String,
+) -> Result<IpcReply, String> {
+    atlas_request(session, "DELETE".into(), "/api/sketches".into(), body).await
+}
+
+#[tauri::command]
 async fn atlas_add_sticker(session: State<'_, Session>, body: String) -> Result<IpcReply, String> {
     atlas_request(session, "POST".into(), "/api/sketches/sticker".into(), body).await
 }
@@ -667,6 +680,8 @@ pub fn run() {
                 atlas_lan_share,
                 atlas_move_card,
                 atlas_batch_update_cards,
+                atlas_add_sketch,
+                atlas_delete_sketch,
                 atlas_add_sticker,
                 atlas_delete_sticker,
                 search_workspace,

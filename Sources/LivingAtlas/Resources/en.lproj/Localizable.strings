@@ -1932,3 +1932,8 @@
 "githubSync.noCommits" = "No commits on this branch yet.";
 "githubSync.repoExample" = "owner/repo";
 "githubSync.lastSync" = "Last synced %@";
+"githubSync.command" = "Sync to GitHub Now";
+"githubSync.openWorkbench" = "Open GitHub Cloud Sync Workbench";
+"githubSync.neverSynced" = "Sync to GitHub · No previous sync";
+"githubSync.finished" = "GitHub sync complete";
+"boardJump.region" = "Region";

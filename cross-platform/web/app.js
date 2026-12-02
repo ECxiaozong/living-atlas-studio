@@ -1,12 +1,13 @@
+import { inlineJumps, cardsByRegion, regionTour, resolveJump, returnStack } from './atlas-jump.js';
 import * as github from './github-sync.js';
 import { createPalette, paletteEntries, paletteWords } from './palette.js';
 import { cardLinks, linkWords } from './card-links.js';
 import { addTextSticker, deleteTextSticker, screenToWorld, submitCardBatch, toggleCardSelection } from './board-edits.js';
 import { createMinimap } from './minimap.js';
 import { createLanShare, lanShareWords } from './lan-share.js';
-import { applyTag, envelope, failureType, filters, languageFor, lifecycle, markKinds, matchesFilter, statuses, tagLabel, widgetMessage, words } from './logic.js';
-import { element, imageElement, markdown } from './markdown.js';
-import { cameraController, edgeLayer, enableCardDrag, setBounds, sketchLayer, tourIndex, tourStops } from './canvas.js';
+import { applyTag, envelope, failureType, filters, languageFor, lifecycle, markKinds, matchesFilter, backLayer, statuses, tagLabel, widgetMessage, words } from './logic.js';
+import { element, imageElement, inline, markdown } from './markdown.js';
+import { cameraController, edgeLayer, enableCardDrag, regionTourButton, setBounds, sketchLayer, tourIndex, tourStops } from './canvas.js';
 import { bindBoardLightbox, createLightbox } from './lightbox.js';
 import { appearanceKey, appearances, hostTheme, postWidget, pushWidgetTheme } from './theme.js';
 import { appendExchange, askPupu, chatEndpoint, modelMessages, providerKey, readProvider } from './pupu.js';
@@ -41,9 +42,16 @@ const workbenches = createWorkbenches(mountWorkbench, session => session.panel.r
 const tools = nodes['camera-controls'];
 const zoomText = element('output', 'zoom-value');
 let minimap;
+let sketchMode = '';
+let sketchInk = 'ink';
+const jumps = returnStack();
 const camera = cameraController(nodes.viewport, nodes.world, value => {
   zoomText.textContent = Math.round(value * 100) + '%';
   minimap?.paint();
+}, {
+  mode: () => sketchMode, ink: () => sketchInk,
+  add: (points, ink, strokeWidth) => editSketches([{ points, ink, strokeWidth }], 'POST'),
+  erase: ids => editSketches(ids.map(id => ({ id })), 'DELETE'),
 });
 minimap = createMinimap({ view: nodes.viewport, camera, text: t.minimap });
 const batchBar = element('div', 'batch-bar');
@@ -78,6 +86,9 @@ let pupuWaiting = false;
 const pupuSaves = new Map();
 let workspaceEpoch = 0;
 let tour = null;
+let syncConflict = null;
+let syncing = false;
+let hasSyncToken = false;
 const narrowHeader = matchMedia('(max-width: 839px)');
 narrowHeader.addEventListener('change', () => render());
 const systemAppearance = matchMedia('(prefers-color-scheme: dark)');
@@ -155,6 +166,7 @@ function nav(target) {
   page = target;
   if (target !== 'board') {
     drawer = '';
+    setSketchMode('');
     setStickerPlacement(false);
   }
   render();
@@ -190,6 +202,8 @@ async function load(id, { reset = false, fallback = false, animate = false } = {
         cameras.clear();
         pupuSaves.clear();
       }
+      jumps.clear();
+      setSketchMode('');
       filter = 'all';
       markFilter = 'all';
       focusId = '';
@@ -200,7 +214,7 @@ async function load(id, { reset = false, fallback = false, animate = false } = {
     scene = fresh;
     render();
     if (tour) {
-      const stops = tourStops(scene);
+      const stops = tour.regionId ? regionTour(scene, tour.regionId) : tourStops(scene);
       if (stops.length) {
         tour.stops = stops;
         tour.index = tourIndex(tour.index, 0, stops.length);
@@ -260,6 +274,7 @@ function openPupu(toggle = false) {
 }
 
 function render() {
+  if (page !== 'board' && sketchMode) setSketchMode('');
   nodes['workspace-title'].textContent = scene?.workspace?.title || 'Living Atlas';
   const navItems = { board: '▧', marks: '⌁', plugins: '◇', settings: '⚙' };
   if (page !== 'workbench') workbenches.leave();
@@ -292,6 +307,7 @@ function render() {
     search.setAttribute('aria-keyshortcuts', 'Meta+K Control+K');
     search.title = searchText.search + ' · ' + (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K');
     header.prepend(search);
+    if (page === 'board' && native) mountQuickSync(header);
     header.append(icon('↻', t.refresh, async () => { await fetchPlugins(); await load(currentCanvas()); }));
     const pupu = pressed(button(t.pupu, () => openPupu(true)), drawer === 'pupu');
     const history = pressed(button(t.history, openHistory), drawer === 'history');
@@ -349,6 +365,7 @@ function renderBoard() {
   nodes.filters.replaceChildren();
   nodes.world.replaceChildren();
   tools.hidden = !scene?.canvas;
+  updateReturn();
   minimap.setScene(scene);
   renderBatchBar();
   if (!scene) { boardMessage(workspaceReady ? t.loading : t.noWorkspace); return; }
@@ -357,19 +374,36 @@ function renderBoard() {
   tourButton.disabled = !tourStops(scene).length;
   const sticker = pressed(button(t.newSticker, () => setStickerPlacement(!placingSticker)), placingSticker);
   sticker.dataset.stickerTool = '';
-  nodes.filters.append(button(t.newSticky, openSticky), sticker);
-  for (const key of filters) {
+  if (sketchMode) {
+    nodes.filters.append(pressed(button(t.pen, () => chooseSketchTool('pen')), sketchMode === 'pen'));
+    for (const ink of ['ink', 'red', 'ocean', 'brass']) {
+      const dot = pressed(icon('●', t['ink_' + ink], () => {
+        sketchInk = ink;
+        chooseSketchTool('pen');
+      }), sketchMode === 'pen' && sketchInk === ink);
+      dot.classList.add('ink-dot');
+      dot.dataset.ink = ink;
+      nodes.filters.append(dot);
+    }
+    nodes.filters.append(pressed(button(t.eraser, () => chooseSketchTool('eraser')), sketchMode === 'eraser'),
+      button(t.done, () => chooseSketchTool('')));
+  } else nodes.filters.append(button(t.newSticky, openSticky), sticker,
+    button(t.sketch, () => chooseSketchTool('pen'), 'button sketch-toggle'));
+  for (const key of sketchMode ? [] : filters) {
     nodes.filters.append(pressed(button(t[key], () => { filter = key; renderBoard(); }, 'pill'), key === filter));
   }
   const reviewCounts = new Map();
   for (const mark of scene.marks) if (!mark.resolved) reviewCounts.set(mark.target_id, (reviewCounts.get(mark.target_id) ?? 0) + 1);
   const matching = new Set(scene.cards.filter(card => tour || matchesFilter(card, filter, scene.marks, scene.sketch_annotations)).map(card => card.id));
   const fragment = document.createDocumentFragment();
+  const members = cardsByRegion(scene);
   scene.regions.forEach((region, index) => {
     const box = element('section', 'region' + (focusId === region.id ? ' focused' : ''));
+    box.dataset.regionId = region.id;
     setBounds(box, region);
     const header = element('header');
     header.append(element('span', 'region-badge', String(index + 1)), element('h2', '', region.title ?? t.ungrouped));
+    if (!tour && members.has(region.id)) header.append(regionTourButton(t.regionTour, () => startTour(region.id)));
     const count = reviewCounts.get(region.id);
     if (count) header.append(reviewButton(count, () => openReviewTarget(region)));
     fragment.append(box);
@@ -389,7 +423,13 @@ function renderBoard() {
     const head = element('div', 'card-head');
     const heading = button(title(card), () => openReader(card), 'card-title');
     heading.title = t.read;
-    head.append(heading);
+    if ([...inlineJumps(title(card))].length) {
+      const titleRow = element('div', 'linked-card-title');
+      const label = element('span');
+      inline(label, title(card), t.assetUnavailable);
+      titleRow.append(label, icon('↗', t.read, () => openReader(card)));
+      head.append(titleRow);
+    } else head.append(heading);
     if (!tour) {
       const move = icon('⠿', t.move, null);
       move.classList.add('card-move');
@@ -433,13 +473,14 @@ function renderBoard() {
     }
     fragment.append(box);
   }
-  fragment.append(...sketchLayer(scene.sketches, focusId, tour ? undefined : openStickerActions));
+  fragment.append(...sketchLayer(scene.sketches, focusId, tour ? undefined : openStickerActions, sketchMode === 'eraser'));
   nodes.world.append(fragment);
+  camera.restorePreview();
 }
 
 function renderBatchBar() {
   const cards = scene?.cards?.filter(card => selectedCards.has(card.id)) ?? [];
-  batchBar.hidden = Boolean(tour) || cards.length === 0;
+  batchBar.hidden = Boolean(tour || sketchMode) || cards.length === 0;
   if (batchBar.hidden) { batchBar.replaceChildren(); return; }
   const count = element('output', 'batch-count', t.selectedCards.replace('{count}', cards.length));
   const status = element('select', 'button');
@@ -495,7 +536,70 @@ async function saveCardBatch(cards, action) {
   }
 }
 
+function setSketchMode(mode) {
+  camera.cancelStroke();
+  sketchMode = mode;
+  nodes.viewport.dataset.sketchMode = mode;
+  if (mode) setStickerPlacement(false);
+}
+
+function chooseSketchTool(mode) {
+  setSketchMode(mode);
+  renderBoard();
+}
+
+async function editSketches(edits, method) {
+  const canvas = currentCanvas(), epoch = workspaceEpoch;
+  try {
+    for (const edit of edits) {
+      if (workspaceEpoch !== epoch || currentCanvas() !== canvas) break;
+      await request('/api/sketches', { canvas_id: canvas, ...edit }, method);
+    }
+  } catch { hint(t.saveError); }
+  if (workspaceEpoch === epoch && currentCanvas() === canvas) await load(canvas);
+}
+
+const returnPill = button('← ' + t.jumpBack, returnToSource, 'button');
+returnPill.id = 'jump-return-pill';
+returnPill.hidden = true;
+nodes.viewport.append(returnPill);
+function updateReturn() {
+  returnPill.hidden = !jumps.peek() || Boolean(tour || sketchMode);
+  returnPill.title = jumps.peek()?.label || t.jumpBack;
+}
+function returnToSource() {
+  const previous = jumps.pop();
+  if (previous) camera.moveTo(previous, true);
+  updateReturn();
+}
+document.addEventListener('click', event => {
+  const pill = event.target.closest('.atlas-jump-pill');
+  if (!pill || !scene || sketchMode) return;
+  const target = resolveJump(scene, pill.dataset.atlasTarget);
+  if (!target) { hint(t.jumpMissing); return; }
+  if (tour) exitTour();
+  const sourceId = pill.closest('[data-card-id]')?.dataset.cardId;
+  jumps.push(camera.get(), title(scene.cards.find(c => c.id === sourceId) || scene.canvas));
+  closeSheet();
+  page = 'board';
+  drawer = '';
+  filter = 'all';
+  render();
+  camera.focus(target, true);
+  const box = nodes.world.querySelector('[data-card-id="' + CSS.escape(target.id) + '"], [data-region-id="' + CSS.escape(target.id) + '"]');
+  box?.classList.add('jump-focus');
+  nodes.viewport.focus({ preventScroll: true });
+});
+document.addEventListener('keydown', event => {
+  if (page !== 'board' || returnPill.hidden || lightbox.isOpen || palette.isOpen || nodes.sheet.open ||
+      event.target.closest('input,textarea,[contenteditable]')) return;
+  if ((event.metaKey && event.key === '[') || (event.altKey && event.key === 'ArrowLeft')) {
+    event.preventDefault();
+    returnToSource();
+  }
+});
 function setStickerPlacement(active) {
+  if (active && sketchMode) chooseSketchTool('');
   placingSticker = active && Boolean(currentCanvas()) && page === 'board' && !tour;
   spotHint.hidden = !placingSticker;
   nodes.viewport.classList.toggle('placing-sticker', placingSticker);
@@ -580,7 +684,7 @@ nodes.viewport.addEventListener('click', event => {
 }, true);
 
 nodes.viewport.addEventListener('contextmenu', event => {
-  if (!currentCanvas() || tour || event.target.closest('.sketch-text, .card, .batch-bar, button, a')) return;
+  if (!currentCanvas() || tour || sketchMode || event.target.closest('.sketch-text, .card, .batch-bar, button, a')) return;
   event.preventDefault();
   openTextSticker(stickerPoint(event));
 });
@@ -611,6 +715,7 @@ function reviewButton(count, fn) {
 
 function openSheet(label, body, widget = false) {
   if (currentWidget?.presentation === 'sheet') closeWidget();
+  camera.cancelStroke();
   const heading = element('header', 'sheet-head');
   const name = element('h2', '', label);
   name.id = 'sheet-label';
@@ -691,11 +796,13 @@ function openSticky() {
   openSheet(t.newSticky, form);
 }
 
-function startTour() {
-  const stops = tourStops(scene);
+function startTour(regionId) {
+  regionId = typeof regionId === 'string' ? regionId : null;
+  const stops = regionId ? regionTour(scene, regionId) : tourStops(scene);
   if (!stops.length || tour) return;
   setStickerPlacement(false);
-  tour = { stops, index: 0, camera: camera.get(), drawer };
+  setSketchMode('');
+  tour = { stops, regionId, index: 0, camera: camera.get(), drawer };
   drawer = '';
   render();
   showTourStop();
@@ -762,8 +869,15 @@ function openReader(card) {
     links.root.scrollIntoView({ block: 'start' });
     links.root.focus({ preventScroll: true });
   }, 'button reader-links-shortcut'));
+  layout.dataset.cardId = card.id;
   layout.append(body, links.root);
   openSheet(title(card), layout);
+  if ([...inlineJumps(title(card))].length) {
+    const heading = nodes.sheet.querySelector('#sheet-label');
+    heading.replaceChildren();
+    heading.dataset.cardId = card.id;
+    inline(heading, title(card), t.assetUnavailable);
+  }
   nodes.sheet.classList.add('card-reader-sheet');
   void links.load();
 }
@@ -1389,14 +1503,64 @@ function settingsAction(status, task, fallback) {
     status.textContent = t.working;
     try { status.textContent = await task() || ''; }
     catch (err) {
-      status.textContent = err?.status ? t.githubHttp.replace('{status}', err.status) :
-        Object.hasOwn(t, err?.message ?? err) ? t[err.message ?? err] : fallback;
+      status.textContent = settingsError(err, fallback);
     } finally { navPending = false; }
   };
 }
 
+function settingsError(error, fallback) {
+  return error?.status ? t.githubHttp.replace('{status}', error.status) :
+    (Object.hasOwn(t, error?.message ?? error) ? t[error.message ?? error] : fallback);
+}
+
+async function finishPull(result) {
+  if (result.dir?.startsWith('workspaces/')) await openManagedWorkspace();
+  else { ++workspaceEpoch; await openedWorkspace(); }
+  hint(result.backup_path ? t.backupSaved.replace('{path}', result.backup_path) : t.pulled);
+}
+
+function mountQuickSync(header) {
+  const config = github.readConfig(localStorage);
+  if (!config.repository || !hasSyncToken || !workspaceReady) return;
+  const control = icon('☁', syncConflict ? t.reviewSyncConflict : t.syncNow, async () => {
+    if (navPending || syncing || pupuBusy) return;
+    if (syncConflict) { openSyncConflict(); return; }
+    syncing = navPending = true;
+    const epoch = workspaceEpoch;
+    control.disabled = true;
+    control.classList.add('sync-busy');
+    try {
+      const token = await nativeCommand('atlas_github_token_get');
+      if (!token) throw new Error('tokenRequired');
+      const result = await github.syncActiveWorkspace(config, token, 'smart');
+      if (epoch !== workspaceEpoch) return;
+      const latest = github.readConfig(localStorage);
+      if (result.status === 'conflict' && (config.repository !== latest.repository || config.branch !== latest.branch)) return;
+      if (result.status === 'conflict') { syncConflict = result; openSyncConflict(); }
+      else if (result.status === 'pulled') await finishPull(result);
+      else hint(t[result.status]);
+    } catch (err) { hint(settingsError(err, t.syncFailure)); }
+    finally {
+      syncing = navPending = false;
+      const active = header.querySelector('.quick-sync');
+      active?.classList.remove('sync-busy');
+      if (active) active.disabled = false;
+    }
+  });
+  function openSyncConflict() {
+    nav('settings');
+    document.getElementById('github-sync-settings')?.scrollIntoView({ block: 'start' });
+  }
+  control.classList.add('quick-sync');
+  control.classList.toggle('sync-busy', syncing);
+  control.classList.toggle('sync-conflict', Boolean(syncConflict));
+  control.disabled = syncing;
+  header.append(control);
+}
+
 function cloudSettings() {
   const card = settingsCard(t.cloudSync);
+  card.id = 'github-sync-settings';
   const config = github.readConfig(localStorage);
   const token = element('input');
   token.type = 'password';
@@ -1405,13 +1569,20 @@ function cloudSettings() {
   token.disabled = true;
   const status = element('p', 'form-message');
   status.setAttribute('role', 'status');
-  nativeCommand('atlas_github_token_get').then(value => { token.value = value; token.disabled = false; })
+  nativeCommand('atlas_github_token_get').then(value => { token.value = value; hasSyncToken = Boolean(value); token.disabled = false; })
     .catch(() => { status.textContent = t.syncFailure; });
   let savingToken = Promise.resolve();
   const persistToken = () => {
     const value = token.value.trim();
     savingToken = savingToken.catch(() => {}).then(() => nativeCommand('atlas_github_token_set', { token: value }));
-    return savingToken;
+    return savingToken.then(() => {
+      hasSyncToken = Boolean(value);
+      if (page === 'board') {
+        const header = nodes['header-actions'];
+        header.querySelector('.quick-sync')?.remove();
+        mountQuickSync(header);
+      }
+    });
   };
   token.addEventListener('change', () => persistToken().then(() => { status.textContent = t.tokenSaved; })
     .catch(() => { status.textContent = t.syncFailure; }));
@@ -1444,7 +1615,7 @@ function cloudSettings() {
     return { repository:repository.value.trim(), branch:branch.value.trim() || 'main', exportMarkdownBoards:markdown.checked };
   }
   for (const input of [repository,branch,markdown]) input.addEventListener('input', () => {
-    github.saveConfig(localStorage,settings()); conflict.replaceChildren(); remoteList.replaceChildren();
+    github.saveConfig(localStorage,settings()); syncConflict = null; conflict.replaceChildren(); remoteList.replaceChildren();
   });
   const progress = (phase,path) => { status.textContent = t[phase] + ' · ' + path; };
   const run = task => settingsAction(status, async () => {
@@ -1452,20 +1623,19 @@ function cloudSettings() {
     await savingToken;
     return task(settings(),token.value.trim());
   }, t.syncFailure);
-  async function finishPull(result) {
-    if (result.dir?.startsWith('workspaces/')) await openManagedWorkspace();
-    else { ++workspaceEpoch; await openedWorkspace(); }
-    hint(result.backup_path ? t.backupSaved.replace('{path}',result.backup_path) : t.pulled);
+  function showConflict() {
+    conflict.replaceChildren();
+    const remote = syncConflict?.remote;
+    if (!syncConflict) return;
+    conflict.append(element('p','',t.syncConflict), pushButton(t.preferLocal));
+    if (remote) conflict.append(pullButton(t.preferRemote), button(t.keepBoth, run(async (cfg,pat) => {
+      await finishPull(await github.pullRemoteWorkspace(remote.workspace_id,cfg,pat,true,progress));
+    })));
   }
   const sync = mode => run(async (cfg,pat) => {
     const result = await github.syncActiveWorkspace(cfg,pat,mode,progress);
-    conflict.replaceChildren();
-    if (result.status === 'conflict') {
-      conflict.append(element('p','',t.syncConflict), pushButton(t.preferLocal));
-      if (result.remote) conflict.append(pullButton(t.preferRemote), button(t.keepBoth, run(async () => {
-        await finishPull(await github.pullRemoteWorkspace(result.remote.workspace_id,cfg,pat,true,progress));
-      })));
-    }
+    syncConflict = result.status === 'conflict' ? result : null;
+    showConflict();
     if (result.status === 'pulled') await finishPull(result);
     return result.status === 'conflict' ? '' : t[result.status];
   });
@@ -1477,7 +1647,7 @@ function cloudSettings() {
       const name = cfg.repository.includes('/') ? github.normalizeRepository(cfg.repository).split('/')[1] : cfg.repository;
       const repo = await github.createPrivateRepository(name,pat);
       repository.value = repo.full_name; branch.value = repo.default_branch || 'main';
-      github.saveConfig(localStorage,settings()); conflict.replaceChildren(); remoteList.replaceChildren();
+      github.saveConfig(localStorage,settings()); syncConflict = null; conflict.replaceChildren(); remoteList.replaceChildren();
       return t.repoCreated;
     })));
   if (workspaceReady) actions.append(button(t.syncNow,sync('smart'),'button primary'),pushButton(t.push),pullButton(t.pull));
@@ -1495,6 +1665,7 @@ function cloudSettings() {
     }
     if (!rows.length) remoteList.append(element('p','',t.noRemote));
   }));
+  showConflict();
   card.append(field(t.ghToken,token),credentials,field(t.ghRepo,repository),field(t.ghBranch,branch),
     checkbox,actions,conflict,status,element('h4','',t.remoteList),listButton,remoteList);
   return card;
@@ -1612,6 +1783,7 @@ async function openedWorkspace() {
   closeSheet();
   closeWidget();
   workbenches.clear();
+  syncConflict = null;
   scene = null; drawer = ''; ++loadSequence;
   await fetchPlugins();
   page = 'board';
@@ -1711,6 +1883,20 @@ const palette = createPalette({
   },
 });
 
+window.addEventListener('atlas-system-back', event => {
+  const more = nodes['header-actions'].querySelector('.header-more[open]');
+  const layer = backLayer({ lightbox: lightbox.isOpen, palette: palette.isOpen, sheet: nodes.sheet.open,
+    drawer: page === 'board' && drawer, more, sketch: sketchMode, tour, page });
+  if (!layer) return;
+  event.preventDefault();
+  const dismiss = {
+    lightbox: lightbox.close, palette: palette.dismiss, sheet: closeSheet,
+    drawer: () => { drawer = ''; render(); }, more: () => { more.open = false; },
+    sketch: () => chooseSketchTool(''), tour: exitTour, page: () => nav('board'),
+  };
+  dismiss[layer]();
+});
+
 const tourButton = icon('▷', t.tour, startTour);
 const tourControls = element('div', 'tour-controls');
 const tourPrevious = icon('←', t.previousStop, () => stepTour(-1));
@@ -1756,6 +1942,9 @@ async function start() {
       const directory = localStorage.getItem('workspace-dir');
       workspaceReady = directory && !android ? await nativeCommand('atlas_open', { directory }) : await nativeCommand('atlas_open_recent');
     } catch { workspaceReady = false; }
+    if (github.readConfig(localStorage).repository) {
+      hasSyncToken = Boolean(await nativeCommand('atlas_github_token_get').catch(() => ''));
+    }
     if (!workspaceReady) page = 'settings';
   }
   render();

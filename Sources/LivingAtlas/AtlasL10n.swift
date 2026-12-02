@@ -144,6 +144,7 @@ enum AtlasL10n {
   }
 
   enum BoardJump {
+    static let region = tr("boardJump.region")
     static let back = tr("boardJump.back")
     static func backTo(_ title: String) -> String { tr("boardJump.backTo", title) }
     static func missing(_ target: String) -> String { tr("boardJump.missing", target) }
@@ -380,6 +381,10 @@ enum AtlasL10n {
     static let v0260Integrations = tr("changelog.0.26.0.integrations")
   }
   enum GitHubSync {
+    static let finished = tr("githubSync.finished")
+    static let neverSynced = tr("githubSync.neverSynced")
+    static let openWorkbench = tr("githubSync.openWorkbench")
+    static let command = tr("githubSync.command")
     static let current = tr("githubSync.current")
     static let connection = tr("githubSync.connection")
     static let remote = tr("githubSync.remote")

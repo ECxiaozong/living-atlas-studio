@@ -205,7 +205,7 @@ struct PluginMarketplaceTests {
     let defaults = try #require(UserDefaults(suiteName: domain))
     defer { defaults.removePersistentDomain(forName: domain) }
     defaults.set(false, forKey: "updater.autoCheck")
-    let session = Session(defaults: defaults)
+    let session = Session(defaults: defaults, githubTokenStore: EmptyVault())
     session.store = try AtlasStore(directory: f.root.appendingPathComponent("atlas"))
     let plugin = try LocalPluginRegistry.installGitHubSyncPlugin(in: f.plugins)
     session.refreshSidebarPlugins(in: f.plugins)
@@ -215,6 +215,54 @@ struct PluginMarketplaceTests {
     host.setFrameSize(NSSize(width: 860, height: 640))
     host.layoutSubtreeIfNeeded()
     #expect(host.fittingSize.height > 36)
+  }
+
+  @MainActor @Test func sessionSchedulesGitHubSyncWithoutMountingTheWorkbench() throws {
+    struct TestVault: GitHubTokenStore {
+      func readToken() throws -> String? { "offline-test-token" }
+      func writeToken(_ token: String?) throws {}
+    }
+    let fixture = try Fixture()
+    let domain = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: domain))
+    defer { defaults.removePersistentDomain(forName: domain) }
+    defaults.set(false, forKey: "updater.autoCheck")
+    GitHubSyncConfig(repository: "example/atlas", autoSyncEnabled: true).save(to: defaults)
+    let session = Session(defaults: defaults, githubTokenStore: TestVault())
+    try session.open(fixture.root.appendingPathComponent("first"), creating: true)
+    #expect(session.githubSync.ready)
+    #expect(session.githubSyncCommand == nil && session.githubAutoSyncTask == nil)
+
+    let plugin = try LocalPluginRegistry.installGitHubSyncPlugin(in: fixture.plugins)
+    session.refreshSidebarPlugins(in: fixture.plugins)
+    let original = try #require(session.githubAutoSyncTask)
+    let command = try #require(session.githubSyncCommand)
+    #expect(command.id == "cmd.github.sync" && command.title == AtlasL10n.GitHubSync.command)
+    #expect(session.workbenches.isEmpty)
+    session.githubSync.config.autoSyncIntervalMinutes = 30
+    #expect(original.isCancelled)
+    let restarted = try #require(session.githubAutoSyncTask)
+    session.githubSync.config.autoSyncEnabled = false
+    #expect(restarted.isCancelled && session.githubAutoSyncTask == nil)
+    #expect(session.githubSyncCommand != nil)
+    session.githubSync.config.autoSyncEnabled = true
+    session.githubSync.editToken("")
+    #expect(!session.githubSync.ready && session.githubSyncCommand == nil && session.githubAutoSyncTask == nil)
+
+    session.githubSync.problem = "first workspace"
+    try session.open(fixture.root.appendingPathComponent("second"), creating: true)
+    #expect(session.githubSync.ready && session.githubSync.problem == nil)
+    #expect(session.githubSync.summary?.workspaceID == session.store?.workspaceID)
+    let second = try #require(session.githubAutoSyncTask)
+    LocalPluginRegistry.setEnabled(false, pluginID: plugin.id, defaults: defaults)
+    session.refreshSidebarPlugins(in: fixture.plugins)
+    #expect(second.isCancelled && session.githubSyncCommand == nil)
+    LocalPluginRegistry.setEnabled(true, pluginID: plugin.id, defaults: defaults)
+    session.refreshSidebarPlugins(in: fixture.plugins)
+    let last = try #require(session.githubAutoSyncTask)
+    session.store = nil
+    #expect(last.isCancelled && session.githubAutoSyncTask == nil && session.githubSyncCommand == nil)
+    #expect(session.githubSync.summary == nil)
   }
 
   @Test func cliInstallsZipAndFolderOffline() throws {

@@ -1315,5 +1315,8 @@ struct MapOverview: View {
           edgePulse = 0
         }
       }
+      .environment(\.boardWikiLinkTargets, {
+        .init(regions: regions, cards: entries, titles: boardCards)
+      })
   }
 }

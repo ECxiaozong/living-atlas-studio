@@ -108,7 +108,7 @@
   }
   cards.forEach(card=>{
     card.onclick=e=>{ if (!dragged && !e.target.closest('a')) read(card); };
-    card.onkeydown=e=>{ if (e.key==='Enter') read(card); };
+    card.onkeydown=e=>{ if (e.key==='Enter' && e.target === card) read(card); };
   });
   $('#close').onclick = () => $('dialog').close();
   $('dialog').onclick = e => { if (e.target === $('dialog')) $('dialog').close(); };
@@ -121,5 +121,23 @@
       result.onclick=()=>{focus(card);read(card)}; results.append(result);
     });
   };
-  fit(); window.addEventListener('resize',fit);
+  function follow(fragment) {
+    if (!/^#atlas-(card|region)-/.test(fragment)) return false;
+    let id;
+    try { id = decodeURIComponent(fragment.slice(1)); } catch { return false; }
+    const target = document.getElementById(id);
+    if (!target) return false;
+    if ($('dialog').open) $('dialog').close();
+    focus(target);
+    return true;
+  }
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a.atlas-jump');
+    if (!link) return;
+    event.preventDefault();
+    if (!dragged || !event.detail || link.closest('dialog')) follow(link.hash);
+  });
+  window.addEventListener('hashchange', () => follow(location.hash));
+  if (!follow(location.hash)) fit();
+  window.addEventListener('resize',fit);
 })();

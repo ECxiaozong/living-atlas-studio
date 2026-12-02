@@ -1,267 +1,111 @@
-<p align="center">
-  <img src="docs/images/living-atlas-cover.jpg" alt="Living Atlas 封面插画：一本展开的地图集，一行朱红色的划线沿折页分出两条路径" width="100%" />
-</p>
+# Living Atlas · macOS 原生客户端
 
-<h1 align="center">Living Atlas Studio</h1>
+[English](README.en.md)
 
-<p align="center">
-  <strong>本地优先的空间画板、富媒体创作与 AI 协作工作室</strong><br/>
-  在同一张可缩放的暖羊皮纸（或暖夜深色）无限画板上读 PDF、分叉追问、将整份 Markdown 设计稿展开为空间画板，内置原图灯箱与视频/音频/本地网页预览，并让「噗噗」或外部 Coding Agent 与你无缝协作。
-</p>
+## v0.30.0 画板与云同步
 
-<p align="center">
-  <a href="https://github.com/ECxiaozong/living-atlas-studio/releases/latest">
-    <img src="https://img.shields.io/github/v/release/ECxiaozong/living-atlas-studio?style=flat-square&color=2A4C5D&label=Download" alt="Latest Release" />
-  </a>
-  <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-4A6070?style=flat-square" alt="macOS 14+ Apple Silicon" />
-  <img src="https://img.shields.io/badge/Windows%20%26%20Android-Rust%20%2B%20Tauri%202-8B6B4A?style=flat-square" alt="Windows & Android Rust + Tauri 2" />
-  <img src="https://img.shields.io/badge/Swift-6.1%2B-C68B46?style=flat-square" alt="Swift 6.1+" />
-  <img src="https://img.shields.io/badge/Locale-简体中文%20%7C%20English-2A4C5D?style=flat-square" alt="Bilingual Chinese & English" />
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-4E7061?style=flat-square" alt="MIT License" />
-  </a>
-</p>
+- **阅读媒体卡片。** 画板支持视频、音频、网页和本地 HTML。可在媒体剧场中展开查看，也可用 `kind: file` 卡片在内置全窗口 PDF 阅读器里翻页。打开图片可查看原始分辨率，播放 GIF、APNG 或动态 WebP，放大后用触控板双指平移。
+- **链接与演示。** 在卡片正文、快速捕捉或 Markdown 笔记里输入 `[[`，用方向键选中区域或卡片，再按 Tab 或 Return 插入标题。阅读时点击 `[[WikiLinks]]` 或 `#atlas:` 跳转胶囊，按 ⌘[ 沿访问记录返回。点击区域的 ▶ 开始分区演示，也可用 ⇧⌘P 启动巡览。
+- **排字与手写。** 内置霞鹜文楷（LXGW WenKai Lite）与 Excalifont，分别呈现中文笔形和手绘拉丁字母、数字，两款字体均采用 SIL OFL-1.1。兼容的数位笔支持随压感变宽的笔迹、翻转笔尾擦除和悬停笔尖预览。
+- **GitHub 云同步。** 在插件设置中安装并启用首款官方插件 `atlas-github-sync`，配置仓库、分支和个人访问令牌（PAT）。令牌存入 macOS 钥匙串。同步通过一次 Git 提交发布 gzip 快照、去重附件和可选的 `boards/*.md`。三方比较会标出两端各自修改的冲突，拉取替换前先保存本地 `.latlas` 备份。点击顶栏同步按钮，或在 ⌘K 选择「GitHub 立即同步」。开启自动同步后，打开图谱即可按设定间隔同步。
+- **跨平台。** 配套客户端提供 Android v0.30.0 的 `arm64-v8a` APK，可与 Mac 使用同一 GitHub 仓库同步图谱。
 
-<p align="center">
-  <strong>简体中文</strong> ·
-  <a href="README.en.md">English</a> ·
-  <a href="#快速下载与首次打开">快速下载</a> ·
-  <a href="#多端架构与跨平台支持">Windows &amp; Android 跨平台</a> ·
-  <a href="#核心亮点一览">核心亮点</a> ·
-  <a href="#cli-与-mcp">CLI &amp; MCP</a> ·
-  <a href="CHANGELOG.md">更新日志</a>
-</p>
+[v10 画布缩放、阅读图版与界面精修实机验收](验证/核心画布体验打磨_v10_缩放性能与细节精修/README.md)
 
----
+选中入口后，按 ⌥⌘F 或从 ⌘K 选择「聚焦当前脉络」。卡片边缘可折叠下游追问，也可「由此分叉」。追问框中的快捷词条可编辑并保存在本机。[v9 实机验收](验证/核心画布体验打磨_v9_吸收Synapse精华/README.md)
 
-## 多端架构与跨平台支持
+[Beta 就绪评审、候选构建与执行结果](验证/Beta就绪评审_2026-11-25/README.md)
 
-Living Atlas Studio 采用**单文件夹本地优先架构（`workspace.sqlite` `schema_version = 1` + `assets/`）**，所有端共用完全同构的数据库与 `atlas-widget-v1` 插件协议：
+[日常使用复核 · 撤销、生成、整理与项目聊天样本](验证/日常使用复核/README.md)
 
-| 平台 | 技术栈 | 仓库路径 | 当前状态 |
-| :--- | :--- | :--- | :--- |
-| **macOS（主力旗舰端）** | 原生 Swift 6 / SwiftUI / AppKit / GRDB / AVKit | 仓库根目录（`Sources/`） | ✅ **正式发布签名 `.app`**（[下载最新版](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)） |
-| **Windows / Linux / Android（跨平台端）** | 零外部依赖 Rust 核心 + `atlas-rs` CLI & stdio MCP + 暖纸/暖夜 Web 画板 + Tauri 2 | [`cross-platform/`](cross-platform/README.md) | 🚧 **源码与自动化测试就绪**（31 项 Rust/Tauri + 49 项 Node 测试通过，支持局域网手机扫码直连；预编译 `.msi` / `.apk` 随目标环境打包补齐） |
+[首次回答的原地追问与 300 对象全图平移复测](验证/首次追问与全图平移.md)
 
----
+[核心画布整改的使用入口、源码构建和复核方法](验证/原生综合整改.md)
 
-## 快速下载与首次打开（macOS）
+按 ⌘K 可搜索画布命令、地域和入口。同名文档会列出各入口的页码和版本。直接拖选 PDF 原文或回答中的文字，即可带着所选片段追问。拖动图版或地域后，点左下角「撤销移动 ⌘Z」可以恢复位置。
 
-1. **下载最新版**：前往 [GitHub Releases](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) 下载 `Living-Atlas-x.y.z-arm64.zip`（支持 **Apple Silicon Mac，macOS 14 或更高版本**）。
-2. **安装到应用程序**：解压后将 **`Living Atlas.app`** 拖入「应用程序（`/Applications`）」文件夹。
-3. **首次打开解除拦截**（预览版采用本机签名、尚未购买 Apple 开发者公证，直接双击可能会被 macOS 提示“已损坏”或“无法验证开发者”，在终端执行一次即可正常打开）：
+在任一主页面点顶栏「噗噗」或按 ⌥⌘K。输入「打开《状态恢复笔记》」可定位画布入口，同名时可按版本、页码、地域选定。输入「把这个节点移到《学习笔记》下面」可确认移动并撤销。「整理这篇文章」先显示所选材料，点击「生成整理预览」才向当前模型发送该版本正文。原文可直接查看梳理结果，可修改的笔记会先显示差异供你决定是否应用。上述打开与移动指令也支持离线使用。
 
-```sh
-xattr -cr "/Applications/Living Atlas.app"
-open "/Applications/Living Atlas.app"
+在画布搜索里可以输入记得的大意。中文完整句会优先匹配实词，并在系统提供对应词向量时补入相近词；结果仍能定位到获准材料的具体版本。短词和代码保留精确查找。[冻结样本复核](验证/R5本地检索/README.md)
+
+画布 Markdown 笔记和追问框共用「画布 → 平滑输入光标（笔记与追问）」开关。中文拼音组字和系统减弱动态效果使用原生光标。笔记预览与回答支持 Obsidian 的 `> [!tip] 标题` 引用块和带 `title:` 的 `ad-tip` 围栏块，也可使用 `note`、`warning`、`question`。早期发布的笔记继续按当时的渲染版本定位选句。
+
+本机可选阅读主题放在 `~/Library/Application Support/Living Atlas/theme.json`，重新打开 App 后生效。删掉文件即可恢复默认外观。以下示例给工作纸面、正文、选区和代码字体换色或换字；省略的字段沿用默认值。
+
+```json
+{
+  "version": 1,
+  "colors": { "paper": "#F5F5F3", "ink": "#272727", "selection": "#BBD2E5" },
+  "fonts": { "code": "Menlo-Regular" }
+}
 ```
 
-4. **开始使用**：
-   - 按 `⌘N` 新建图谱并选择本机文件夹（全部内容保存在 `workspace.sqlite` 与 `assets/` 中），或按 **`⌥⌘N`** 从 5 套双语精装模板一键开板；
-   - 拖入 PDF、Markdown、图片、视频（`.mp4`/`.mov`/`.webm`）、音频（`.mp3`/`.wav`/`.m4a`/`.ogg`/`.flac`）或本地 `index.html`，或按 **`⌥⌘C`** 快速捕获卡片；
-   - 按 **`⌘L`** 呼出右侧 **「噗噗」**；如需接入大模型，按 `⌘,` 打开「模型与 AI」，支持 OpenAI 兼容 API、本机 **Codex CLI** 或 **ChatGPT 账户**；不配模型也能完整使用画板编辑、富媒体预览、手绘和离线无损导出。
+颜色支持 `paper`、`inset`、`ink`、`secondaryInk`、`line`、`accent`、`selection`，格式为 `#RRGGBB`。字体支持 `reading` 和 `code`，填写已安装字体的 PostScript 名称。此版范围为共享纸板、文本输入和 Markdown 阅读样式；地图插画与应用外框沿用内置设计。
 
-> **完整中英双语 & 自动更新**：应用内置简体中文与完整英文界面（跟随系统语言，亦可用 `-AppleLanguages '(en)'` 单独指定），内置 SHA-256 校验更新与版本更新说明（完整记录见 [CHANGELOG.md](CHANGELOG.md)）。
+画布右下角的「诊断」默认关闭。点击开始记录，再点「诊断中」结束。右键可在访达显示最近一次日志。日志只留在本机的 `~/Library/Logs/Living Atlas/试用诊断/`，记录手势起点类别、滚动方向与惯性、实际响应及窗口出帧间隔。文章、问题、回答、按键内容和屏幕图像均不写入日志。
 
----
+触控板双指从图版标题、连线、空白或单页 PDF 起手可以平移。定高回答和宽表格在还有内容可滚动的方向优先阅读，滚到边界后再次起手可以移动画布。
 
-## 核心亮点一览
+从画布右下角的问号或系统「帮助」菜单可重看画布操作说明。首用提示和异常生成后的镜头已在签名应用中走查。[首用与终态镜头记录](验证/体验原则_v1.0/首用与终态镜头.json)
 
-| 模块 | Living Atlas 能做什么 |
-| :--- | :--- |
-| **暖纸浅色 & 暖夜深色外观** | 「设置 → 通用与操控」一键切换**经典暖纸（浅色）/ 暖夜深色（Warm Obsidian）/ 跟随系统**，全窗口、阅读器、画板切片与插件 `hostTheme` 实时同步（深色正文对比度达 12.29:1） |
-| **富媒体画板与原图灯箱** | 双击画板图片、插件缩略图或 Mermaid 图表弹出**全分辨率灯箱**（捏合/滚轮 `25%–800%`、拖拽、复制原图、多图翻页，绝不改画板尺寸）；原生支持**视频卡**（`AVPlayer` 播放 + 首帧封面与导出降级）、**音频卡**（波形试听条、单实例防串音）与**网页 / 本地 `index.html` 只读预览卡**（免 `manifest.json`、收起零内存占用） |
-| **画板效率工作流** | **聚焦筛选**（`⇧⌘L`，按状态/批注/关键词高亮）、**巡演演示模式**（`⇧⌘P`，自定义路线与讲述备注 HUD）、**评审与健康体检中心**（`⇧⌘R`，待拍板一键定稿、批注贴纸汇总、重叠/缺失资源体检）、**交互小地图**（`⇧⌘M`）、**多选原子批量状态/对齐**（单次 `⌘Z` 撤销）、**卡片语义连线与反链透视**、**快速捕获**（`⌥⌘C`）、**历史变更 Diff 透视镜**与全域 **`⌘K`** |
-| **「噗噗」v2 高缓存真 Agent** | 4 层冻结前缀架构大幅提升 Prompt Cache 命中率；内置长卡分段读、PDF 逐页深读、跨画板检索、批注贴纸读取、改板与跨卡连线提案（`⌘Z` 撤销），支持按画板持久化的多轮历史对话（最多 30 条）与暖纸卡片气泡 |
-| **通用插件生态与插件商店** | `atlas-widget-v1` 完整支持命令、画板原位试玩、弹窗舞台与**左侧常驻全屏工作台**（`keepAlive` 秒切不销毁）；内置**插件商店**、本地 `.zip`/HTTPS 安全安装（SHA-256 校验 + Zip Slip 防护 + 安装前体检 + 原子回滚）与示范「会议计时器」插件 |
-| **多格式无损分享与一键全包** | 单独导出或「全部格式打包」（文件夹 / `.zip`）：无损 Markdown（含**会议行动清单**）、**离线交互 HTML v2**（状态筛选、批注/贴纸抽屉跳转、浅深阅读切换）、2× Retina PNG 图集与多页 PDF 画册 |
-| **本地优先 & Agent 友好** | 单文件夹 SQLite 图谱，自带 `atlas` CLI 与 `atlas mcp` stdio 服务，支持 `board create/sync/diff/doctor/templates/link/delete-region`、局部高清截图与可回滚事务批次 |
+[当前体验进度与试用说明](progress.md) · [验收覆盖和未验证项](coverage.md)
 
----
+新建 Atlas 后可以直接在空白画布输入第一问，也可放入资料。从回答选中一句继续问，分支会保存当时的原句与版本。顶部「新建」用于添加材料，「目录」按标题、类型和地域区分各处入口。一般回答在固定读窗内增长，遇到空间冲突时可以临时聚焦阅读，再回到出发位置。
 
-## 快捷操作速查（macOS）
+[核心画布 v1.2 复评](验证/核心画布v1.2/README.md)含原尺寸画面、连续录屏、验收逐项结果和复现命令。历史混合样本见[同画布写作](验证/R3同画布写作/README.md)。
 
-| 快捷键 | 功能 |
-| :--- | :--- |
-| `⌘K` | 全局命令面板（跨画板、卡片、未解决批注、手绘贴纸、模板、插件工作台与全部指令） |
-| `⇧⌘L` | 画板聚焦筛选条（按状态标签 / 未解决批注 / 关键词高亮聚焦） |
-| `⇧⌘P` | 画板巡演演示模式（自定义站点、讲述备注、`←`/`→`/`Space` 飞跃翻页） |
-| `⇧⌘R` | 评审收件箱与画板健康体检中心（待拍板一键定稿 / 批注贴纸 / 结构体检） |
-| `⇧⌘M` | 交互式画板小地图（点击与拖动漫游无限画板） |
-| `⌥⌘N` | 精装双语画板模板库（5 套结构模板一键建板） |
-| `⌥⌘C` | 快速捕获卡片（`⌘↩` 落入指定大区或自由便利贴） |
-| `⌘L` | 呼出 / 收起右侧「噗噗」AI 侧栏 |
-| `双击图片` | 打开全分辨率图片灯箱查看（`Esc` / `Space` / 点遮罩关闭） |
+在阅读时点「概览视图」，地图上的「阅读位置」框标出刚才看到的范围。可以在概览里继续缩放，也可以关闭项目。点「返回阅读位置」恢复此前的倍率和位置。用 `./Tools/living-ui smoke-overview` 可在独立样本中复核历史 Markdown 阅读、概览、重开和返回。[发布窗口与恢复记录](验证/巨大画布专项/概览往返/)
 
----
+当地域距离很远，点「全图」可缩至 15% 以下。远景用点表示材料分布，密集处合成较大的点。双击单个材料点会打开对应入口，双击密集点会放大到这组材料。点击地域名可查看局部，名字重叠时可从菜单选择。「返回出发位置」回到远景，「返回阅读位置」回到先前的阅读窗。用 `./Tools/living-ui smoke-overview --distant` 可复跑远距离样本。[远景实拍与定位记录](验证/巨大画布专项/全图远景/)
 
-## 噗噗统一侧栏与评审待办
+同一视口先自动加载约六份正文，还可点「继续阅读」逐个打开更多。在 M 级样本的发布窗口里，十二个入口同时展开，关闭重开后仍能读到这十二份正文。视口移远时，带选区的 PDF 和 Markdown 保留原句，空闲正文可以释放。本机 M 级六窗在三种 PDF 倍率下的平移和缩放 p95 均低于 33 ms。L 级十二窗的缩放 p95 为 36.82 ms。[十二窗实拍](验证/R10规模与性能/十二窗重开.png) · [不同规模的实测记录](验证/R10规模与性能/README.md)
 
-右侧侧栏由吉祥物 **「噗噗」** 负责——**没有繁琐的「问答 / 改画板」模式切换**，所有讨论、本地工具、历史会话和画板改动提案都在同一条清晰的时间线里完成：
+画布与专注阅读共用 DeepSeek 流式生成、停止、重试、来源和版本历史。工程采用 SwiftUI、AppKit、PDFKit、WKWebView 和 GRDB。所选项目文件夹内的 `workspace.sqlite` 和 `assets/` 保存项目数据，模型凭据保存在此 Mac 的钥匙串。
 
-- **高缓存命中真 Agent + 多轮历史持久化**：支持按画板保存最多 30 条对话随时切换继续，点击缓存徽标查看 Token 与缓存命中明细；内置 `read_cards`、`search_workspace`、`list_documents`、`read_document_pages`、`list_marks_and_sketches`、`propose_board_edits`（含跨卡连线提案）；
-- **零幻觉原生本地工具（离线可用）**：直接输入「导出成 markdown」「导出 html / pdf / png」或「定位到核心循环」，噗噗会直接调用本地无损引擎，绝不让大模型截断胡编。
+R1 专注阅读复评见[「原文＋当前追问」运行对照](验证/原文与当前追问/运行对照.html)。默认展示同一份 PDF、问题与回答在首段前停止、生成中和完成时的同尺寸效果。历史实流截图、窄窗与跨版本回源在同页下方。点击资料菜单可调整 PDF 缩放。[上一轮执行单逐页核对与本轮结果](验证/原文与当前追问/README.md)
 
-![噗噗统一侧栏：同一时间线内的离线无损 Markdown 导出工具卡与窄栏自动换行代码块](docs/images/v0.26.2/pupu-unified.jpg)
+## 复核 R1 专注阅读
 
-<table>
-  <tr>
-    <td width="44%" valign="top">
-      <img src="docs/images/v0.26.2/pupu-export-card.jpg" alt="噗噗离线原生导出卡片" />
-      <br/><sub>输入「导出成 markdown」离线触发零幻觉原生工具卡，一键保存或复制无损文档。</sub>
-    </td>
-    <td width="56%" valign="top">
-      <img src="docs/images/v0.26.1/meeting-review.jpg" alt="评审待办与标记定位" />
-      <br/><sub>评审时可将疑问、风险和待办直接钉在卡片上，配合 ⇧⌘R 评审中心集中拍板与导出会议清单。</sub>
-    </td>
-  </tr>
-</table>
+1. 打开构建产物 `dist/Living Atlas.app`。按 ⌘O 选择项目文件夹；上轮复评包内的「阅读追问实测 Atlas」含六条实际生成记录。本机同名样本还保存了本次双栏复评的三条记录。也可按 ⌘N 新建空项目。
+2. 在「历史」中打开“根据这句原文，为什么页面旋转和进程结束要分开处理？”这一问。回答 1 在停止时保留了 80 个字符，回答 2 是点击重试后生成的 844 字符完整回答。单独的搜索词恢复问题还保留了等待首段时停止的记录。
+3. 打开“根据这句原文，进程结束后对象会怎样？”这一问，点「回到引用的原文」。项目里已有版本 2，修订时把原来的首页移到了末页；这里仍应打开版本 1 的第 1 页，高亮原句「进程结束后，ViewModel 中的对象也随之释放。」退出应用再打开，仍能从问题回到同一处。
+4. 用自己的材料实测时，从「资料」导入可选字的 PDF，选中一段后点「选句追问」。输入问题并提交（⌘↩）。模型生成期间可点停止，并重试该次回答。需要配置时，按 ⌘, 打开模型设置，测试连接、保存后可回到草稿。DeepSeek 的默认服务是 `https://api.deepseek.com`，本轮实测模型为 `deepseek-flash`。
 
----
+## 画布追问的模型连接
 
-## 从同一句话分头追问
+按 ⌘, 打开「模型与 AI」。选择「ChatGPT 账户」可在系统浏览器授权套餐用量，凭证保存在本机钥匙串。「API 密钥」支持现有的服务地址与模型配置。「本机 Codex CLI」可检测已登录的官方命令行，也可以指定可执行文件。
 
-![分叉示意：从同一句话分出两条独立追问路径](docs/images/one-source-two-questions.jpg)
+在画布上打开已保存版本的 Markdown，拖选原句，点「追问」并提交问题。Codex CLI 在临时工作目录通过标准输入输出接收当前请求并传回回答。点「停止」封存已收到的文字，点「重试」为同一问题新增回答版本。[《状态恢复笔记》实机记录](验证/Codex画布追问/运行.json)
 
-选中材料里的任意一句，可以同时展开多条研究支线；任何一条回答里遇到新线索，都能继续向下追问，停止或重新生成也不会丢失旧分支的原始引用上下文。
+## 构建与验证
 
-![运行中的画板分叉追问效果](docs/images/v0.26.1/branching.jpg)
-
----
-
-## 阅读、旧聊天迁移与检索
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/v0.26.1/reading-desk.jpg" alt="PDF 高亮与 Markdown 并排阅读" />
-      <br/><strong>PDF 与 Markdown 并排读</strong><br/><sub>支持页内高亮、划线、墨迹与扫描页框选提问，点击引文直接回到原页选区。</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/v0.26.1/chat-import.jpg" alt="导入旧聊天记录" />
-      <br/><strong>从旧聊天接着问</strong><br/><sub>支持导入 ChatGPT 导出包或粘贴文本，保留角色顺序与原档上下文。</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/v0.26.1/local-search.jpg" alt="本地全文与语义检索" />
-      <br/><strong>本地检索与历史版本</strong><br/><sub>检索问题、回答与材料正文（含历史版本），命中片段可直接打开来源或引用追问。</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/v0.26.1/web-research.jpg" alt="外部网页研究摘录" />
-      <br/><strong>外部网页研究</strong><br/><sub>读取公开网页正文并保留原址与摘录，随时收藏入图谱继续追问。</sub>
-    </td>
-  </tr>
-</table>
-
----
-
-## 从设计稿到空间画板，编辑与手绘
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/v0.26.1/board-overview.jpg" alt="多分组空间画板总览" />
-      <br/><strong>多分组总览、小地图与 2× Retina 切片</strong><br/><sub>支持多画板标签、交互小地图（⇧⌘M）、224 MiB Retina LRU 缓存与百卡超密画板流畅缩放。</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/v0.26.1/board-detail.jpg" alt="卡片图文表格与流程图近景" />
-      <br/><strong>富文本、富媒体、自适应表格与 Mermaid</strong><br/><sub>支持原图灯箱、视频/音频/本地 HTML 预览卡、霞鹜文楷与现代黑体切换及 Fira Code 排版。</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/v0.26.1/document-sync.jpg" alt="Markdown 增量结构同步预览" />
-      <br/><strong>设计稿增量对比同步与历史 Diff</strong><br/><sub>原稿更新后按新增、修改、待核对逐条对照，支持 protected 保护态清理并在「记录」面板透视任意批次 Diff。</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/v0.26.1/sketch.jpg" alt="手绘工具条与激光笔标注" />
-      <br/><strong>对齐连线、手绘草图与激光笔</strong><br/><sub>多选原子批量改状态与对齐、`⌘V` 粘贴图文网址，以及 Excalidraw 风格单键切换（`P/X/7` 画笔、`K/L` 激光笔、`R/O/A/T/E` 图形与橡皮擦）。</sub>
-    </td>
-  </tr>
-</table>
-
----
-
-## 分享导出与完整备份
-
-| 导出格式 | 适用场景 |
-| :--- | :--- |
-| **Markdown 文档 & 会议行动清单** | 无损导出完整结构、图片目录、富媒体链接、Mermaid、表格、已砍项与评审结论；支持勾选「仅导出会议行动清单」 |
-| **单文件交互网页（HTML v2）** | 离线浏览器打开，自带状态标签筛选、评审批注/贴纸抽屉跳转与浅色/暖夜阅读模式切换 |
-| **按分组清晰图集（PNG 文件夹）** | 自动按分组输出高清 Retina 图集，超大分组自动拆页，视频/音频卡自动渲染封面与波形 |
-| **多页设计画册（PDF）** | 按分组逐页翻阅汇报 |
-| **全部格式打包（文件夹 / `.zip`）** | 一键打包上述所有格式，导出后一键在访达中显示 |
-
-<table>
-  <tr>
-    <td width="52%" valign="top">
-      <img src="docs/images/v0.26.2/export-sheet.jpg" alt="重塑后的分享与导出画板弹窗" />
-      <br/><sub>统一暖纸卡片、支持按分组筛选并显示卡片数，支持会议行动清单与全格式 ZIP 打包。</sub>
-    </td>
-    <td width="48%" valign="top">
-      <img src="docs/images/v0.26.2/whats-new.jpg" alt="升级后自动更新说明卡" />
-      <br/><sub>升级重启后首次打开自动展示本次更新要点，随时可在设置中回看更新日志。</sub>
-    </td>
-  </tr>
-</table>
-
-完整数据始终保存在本机文件夹中（`workspace.sqlite` + `assets/`），可通过「图谱与备份」导出完整项目副本，并在 macOS、Windows 与 Android 之间无缝共享。
-
----
-
-## CLI 与 MCP
-
-Living Atlas 随安装包附带本地命令行 `atlas` 与 `atlas mcp` stdio 服务（Windows/Linux 跨平台端另提供独立免 macOS 的 Rust 原生 `atlas-rs` 与 `atlas-rs mcp`，详见 [`cross-platform/README.md`](cross-platform/README.md)）：
-
-1. **直接安装 `.zip` 发行版的用户（推荐）**：
-   - 打开应用后进入 **`设置 (⌘,) → 外部 Agent 与 CLI`**，一键开启本地授权、复制现成的 MCP 客户端配置，并同步 `SKILL.md` 到 `~/.agents/skills/living-atlas-board/`。
-   - 终端常用命令示例：
-     ```sh
-     atlas board list
-     atlas board templates
-     atlas board create --title "架构评审" --template system-design --apply
-     atlas board sync --board <ID> --markdown spec.md --prune-protected --apply
-     atlas board doctor
-     atlas board diff --since <BATCH_ID>
-     atlas board link list
-     atlas widget install ./my-plugin.zip
-     ```
-2. **从源码仓库安装软链接与 Skill**：
-   - 运行 `./Tools/安装外部CLI与Skill.sh "/Applications/Living Atlas.app"` 将 `atlas` 装入 `PATH`。
-
-更多说明见 [画板 Agent 工作流 (SKILL.md)](Resources/Skills/living-atlas-board/SKILL.md) 与 [MCP 配置与插件开发](Resources/Plugins/README.md)。
-
----
-
-## 从源码运行
-
-### macOS 原生版（Swift 6.1+ / macOS 14+）
+在本目录使用含 Swift 6.1 或更新版本的 macOS 工具链。首次构建由 SwiftPM 下载锁定版本的 GRDB。
 
 ```sh
-git clone https://github.com/ECxiaozong/living-atlas-studio.git
-cd living-atlas-studio
+./Tools/运行测试.sh
 ./Tools/构建应用.sh
-open "dist/Living Atlas.app"
+open 'dist/Living Atlas.app'
 ```
 
-- 运行测试：`./Tools/运行测试.sh`
-- 核心模块：[图谱与存储 (`Sources/AtlasCore`)](Sources/AtlasCore) · [原生界面 (`Sources/LivingAtlas`)](Sources/LivingAtlas) · [CLI 与 MCP (`Sources/AtlasCLI`)](Sources/AtlasCLI)
+[云端实测记录](验证/DeepSeek原生闭环.json)包含两次实测的六条持久化记录。第一次用两个独立测试进程验证终止及重开；第二次在正式 .app 里输入问题，点击停止、重试、回源，真正退出并重启应用后再次确认。正式客户端通过 URLSession 接收增量，用户主动停止时取消网络任务并封存已有内容。重试新增记录。PDF 引用保存提交时的文件版本、页码、位置和原句，回源读取该版本的 PDF 副本。
 
-### Windows / Android / Linux 跨平台版（Rust + Web + Tauri 2）
+默认测试在临时项目中运行。显式联调使用 `ATLAS_REVIEW_PROJECT`（新项目路径）、`ATLAS_REVIEW_PDF`（含测试原句的 PDF）和进程环境中的 `DEEPSEEK_API_KEY`，执行 `./Tools/运行测试.sh --filter liveRoundTrip`。退出后，在保留项目路径的另一个进程中设置 `ATLAS_REOPEN=1` 再执行同一命令，即可单独复核重开和定位。复开验证可离线运行。
 
-```sh
-cd cross-platform
-bash scripts/verify-all.sh
-cargo run -p atlas-cli -- serve --workspace /path/to/atlas --qr
-```
+本轮在 Apple Silicon、macOS 27.0.1 上实测。构建目标从 macOS 14 起，较早系统和其他机器仍待实测。应用采用本机临时签名。聊天导入、画布写作与批注、整理对照的原生进度可分别查看对应记录。[聊天迁移](验证/R4聊天迁移/) · [同画布写作](验证/R3同画布写作/README.md) · [整理对照](验证/R6整理对照/README.md)
 
-完整架构、Windows/Android 构建步骤、14 个原生 MCP 工具与 21 条 CLI 子命令见 [`cross-platform/README.md`](cross-platform/README.md)（[English](cross-platform/README.en.md)）。
+## 上一轮单栏客户端的四个运行节点
 
----
+| 在窗口中做的操作 | 原尺寸效果 |
+| --- | --- |
+| 从 PDF 已选原句点「选句追问」，在自动获焦的输入框输入问题 | [问题与冻结的引文](验证/01-从原句输入问题.png) |
+| 点「提交问题」，收到输出后点「停止生成」 | [回答 1 · 已保留的片段](验证/02-停止保留80字符.png) |
+| 点「重试」，等待回答 2 完成，两版都能重新打开 | [回答 2 · 完整结果](验证/03-重试后的完整回答.png) |
+| 点「回到引用的原文」，退出应用再启动，版本 1 第 1 页仍选中原句 | [重启后的历史原句](验证/04-重开回到版本1原句.png) |
 
-## 致谢与开源协议
+窗口截图来自本机发布构建。系统窗口级输入用于复核提问、停止、重试、回源和重启。中文输入法组合确认、滚轮和标题拖动另用原生控件事件验证；真人输入法候选、触控板手势及其他 macOS 版本仍待试用。
 
-Living Atlas Studio 使用 [GRDB.swift](https://github.com/groue/GRDB.swift)、markdown-it、KaTeX 与 Mermaid，字体采用霞鹜文楷 Lite 与 Fira Code，画板手绘交互受到 Excalidraw 启发，跨平台桌面与移动壳采用 Tauri 2。
+本轮渲染回归实际执行 18 项离线与原生测试，全部通过。回答面板随应用内置 markdown-it 和 KaTeX，数学公式由 WebKit 以 MathML 排版。测试用逐字分片重放中文表格、行内和独立公式，并在未闭合的公式处停止，重新打开临时项目核对原始回答与排版。另检查已有选区、阅读位置和离线资源请求。真实 DeepSeek 联调和截图取证未在本轮重跑，先前结果见上述记录。
 
-本项目基于 [MIT License](LICENSE) 开源。
+原生窗口自动化使用 `./Tools/living-ui --help`。运行 `./Tools/living-ui smoke` 会复制隔离样本，在发布版窗口走查比较、回源与原句选区，将实拍窗口及断言写入本机临时目录。
+
+用终端操作当前图谱时，运行 `./Tools/atlas launch` 和 `./Tools/atlas workspace list`。本机访问默认随当前图谱切换。可在「设置 → 外部 Agent 与 CLI」关闭接口，或在高级选项中保存单个图谱的权限。用 `./Tools/atlas smoke-app` 可在隔离样本和签名窗口复核提案、应用和撤回。[命令、权限与复核记录](验证/R9本机接口/README.md)

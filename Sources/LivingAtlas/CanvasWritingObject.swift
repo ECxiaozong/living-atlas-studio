@@ -67,7 +67,7 @@ final class WritingUndoManager: UndoManager {
   }
 }
 
-final class CanvasTextView: AtlasTypingTextView {
+final class CanvasTextView: BoardWikiLinkTextView {
   let localUndo = WritingUndoManager()
   var placementID = ""
   var afterComposition: (() -> Void)?
@@ -120,6 +120,7 @@ final class CanvasTextView: AtlasTypingTextView {
 }
 
 struct CanvasSourceEditor: NSViewRepresentable {
+  @Environment(\.boardWikiLinkTargets) private var wikiLinkTargets
   @AppStorage("writing.smoothCaret") private var smoothCaret = true
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let text: String
@@ -227,6 +228,7 @@ struct CanvasSourceEditor: NSViewRepresentable {
   }
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     guard let field = scroll.documentView as? CanvasTextView else { return }
+    field.wikiLinkTargets = wikiLinkTargets
     field.smoothTyping = smoothCaret && !reduceMotion
     field.focusChanged = { active in
       if active { focus?.returningTo = nil }

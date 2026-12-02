@@ -1,3 +1,4 @@
+import { codeSpanEnd, inlineTokens } from './atlas-jump.js';
 import { tableWidths } from './logic.js';
 import { assetUrl } from './transport.js';
 
@@ -17,30 +18,31 @@ function localAsset(target) {
   return null;
 }
 
-function inline(node, text, fallback, refs) {
-  const tokens = /(!?)\[([^\]\n]*)\]\(([^)\n]+)\)|(`+)([^\n]+?)\4|\*\*([^*]+)\*\*|\*([^*]+)\*|~~([^~]+)~~/g;
-  let offset = 0;
-  for (const match of text.matchAll(tokens)) {
-    const [token, image, label, target, ticks, code, bold, italic, strike] = match;
-    node.append(text.slice(offset, match.index));
-    if (target) {
+export function inline(node, text, fallback, refs = {}) {
+  for (const { kind, value, target } of inlineTokens(text)) {
+    if (kind === 'text') node.append(value);
+    else if (kind === 'jump') {
+      const pill = element('button', 'atlas-jump-pill', '↗ ' + value);
+      pill.type = 'button';
+      pill.dataset.atlasTarget = target;
+      node.append(pill);
+    } else if (kind === 'image' || kind === 'link') {
       const asset = Object.hasOwn(refs, target.trim()) ? refs[target.trim()] : localAsset(target);
-      if (image) {
-        if (asset) node.append(imageElement(asset, label, fallback));
-        else node.append(label || token);
-      } else if (asset || /^https?:\/\//i.test(target)) {
-        const link = element('a', '', label);
+      if (kind === 'image' && asset) node.append(imageElement(asset, value, fallback));
+      else if (kind === 'link' && (asset || /^https?:\/\//i.test(target))) {
+        const link = element('a', '', value);
         link.href = asset ? assetUrl(asset) : target;
         link.target = '_blank';
         link.rel = 'noreferrer noopener';
         node.append(link);
-      } else node.append(label || token);
-    } else {
-      node.append(element(ticks ? 'code' : bold ? 'strong' : italic ? 'em' : 's', '', code ?? bold ?? italic ?? strike));
+      } else node.append(value);
+    } else if (kind === 'code' || kind === 'br') node.append(element(kind, '', value));
+    else {
+      const child = element(kind);
+      inline(child, value, fallback, refs);
+      node.append(child);
     }
-    offset = match.index + token.length;
   }
-  node.append(text.slice(offset));
 }
 
 export function imageElement(asset, title, fallback) {
@@ -57,7 +59,20 @@ export function imageElement(asset, title, fallback) {
 }
 
 function cells(line) {
-  return line.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map(cell => cell.trim().replaceAll('\\|', '|'));
+  const row = line.trim().replace(/^\||(?<!\\)\|$/g, '');
+  const values = [''];
+  const tokens = /\[\[[^\[\]]+\]\]|`+|\\\||\||[^|`\\\[]+|./g;
+  let match;
+  while ((match = tokens.exec(row))) {
+    let token = match[0];
+    if (token.startsWith('`')) {
+      tokens.lastIndex = codeSpanEnd(row, tokens.lastIndex, token) ?? tokens.lastIndex;
+      token = row.slice(match.index, tokens.lastIndex);
+    }
+    if (token === '|') values.push('');
+    else values[values.length - 1] += token.replaceAll('\\|', '|');
+  }
+  return values.map(value => value.trim());
 }
 
 function table(rows, fallback, refs) {
@@ -158,13 +173,12 @@ export function markdown(source, fallback, refs = {}) {
       node.append(quote);
     } else {
       const p = element('p');
-      inline(p, line, fallback, refs);
-      index++;
+      const start = index++;
       while (lines[index]?.trim() && !heading.test(lines[index]) && !fence.test(lines[index]) &&
              !list.test(lines[index]) && !/^\s*>/.test(lines[index]) && !tableStart(index)) {
-        p.append(lines[index - 1].endsWith('  ') ? element('br') : '\n');
-        inline(p, lines[index++], fallback, refs);
+        index++;
       }
+      inline(p, lines.slice(start, index).join('\n'), fallback, refs);
       node.append(p);
     }
   }

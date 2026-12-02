@@ -1,4 +1,4 @@
-import { tagLabel } from './logic.js';
+import { STRINGS, tagLabel } from './logic.js';
 import { element } from './markdown.js';
 
 export function historyDrawer({ request, button, locale, t, locate, refreshBoard, isCurrent }) {
@@ -21,7 +21,8 @@ export function historyDrawer({ request, button, locale, t, locate, refreshBoard
       control.setAttribute('data-history-focus', batch.id);
       const timestamp = new Date(batch.applied_at);
       const time = Number.isNaN(timestamp.valueOf()) ? batch.applied_at : date.format(timestamp);
-      control.append(element('strong', '', batch.summary || t.untitled),
+      const sketchAction = ['addedStroke', 'erasedSketch'].find(key => STRINGS.zh[key] === batch.summary);
+      control.append(element('strong', '', sketchAction ? t[sketchAction] : batch.summary || t.untitled),
         element('span', 'history-meta', [time, batch.status === 'rolled_back' ? t.rolledBack : ''].filter(Boolean).join(' · ')));
       control.disabled = busy;
       control.setAttribute('aria-expanded', String(selected?.batch.id === batch.id));

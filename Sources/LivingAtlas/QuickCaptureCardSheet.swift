@@ -39,9 +39,7 @@ struct QuickCaptureCardSheet: View {
       }
       VStack(alignment: .leading, spacing: 5) {
         Text(AtlasL10n.Board.正文).font(.subheadline).foregroundStyle(AtlasPalette.umber)
-        TextEditor(text: $bodyText)
-          .font(.body)
-          .scrollContentBackground(.hidden)
+        BoardTextEditor(text: $bodyText, placeholder: AtlasL10n.Board.正文, focus: false)
           .padding(5)
           .frame(height: 144)
           .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 6))

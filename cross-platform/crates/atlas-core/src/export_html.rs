@@ -72,11 +72,25 @@ fn render(store: &Store, scene: &Json) -> String {
     let regions = scene["regions"].array();
     let stickers = scene["sketch_annotations"].array();
     let marks = scene["marks"].array();
+    let strokes: Vec<_> = scene["sketches"]
+        .array()
+        .iter()
+        .filter(|s| s["kind"].text() == "freehand")
+        .collect();
     let mut left = 0.0_f64;
     let mut top = 0.0_f64;
     let mut right = 0.0_f64;
     let mut bottom = 0.0_f64;
-    if let Some(first) = cards.first().or(regions.first()).or(stickers.first()) {
+    if let Some(first) = cards
+        .first()
+        .or(regions.first())
+        .or(stickers.first())
+        .or_else(|| {
+            strokes
+                .iter()
+                .find_map(|stroke| stroke["points"].array().first())
+        })
+    {
         left = n(first, "x");
         top = n(first, "y");
         right = left;
@@ -92,6 +106,17 @@ fn render(store: &Store, scene: &Json) -> String {
         right = right.max(frame.x + frame.w);
         bottom = bottom.max(frame.y + frame.h);
     }
+    for stroke in &strokes {
+        let pad = n(stroke, "strokeWidth").max(1.0) * 2.0;
+        for p in stroke["points"].array() {
+            if let (Some(x), Some(y)) = (p["x"].f64(), p["y"].f64()) {
+                left = left.min(x - pad);
+                right = right.max(x + pad);
+                top = top.min(y - pad);
+                bottom = bottom.max(y + pad);
+            }
+        }
+    }
     let (ox, oy) = (40.0 - left, 50.0 - top);
     let (width, height) = (
         (right - left + 80.0).max(640.0),
@@ -102,7 +127,7 @@ fn render(store: &Store, scene: &Json) -> String {
     let mut nav = String::new();
     let mut world = String::new();
     for (i, region) in regions.iter().enumerate() {
-        let id = format!("region-{i}");
+        let id = h(&format!("atlas-region-{}", region["id"].text()));
         let color = COLORS[i % COLORS.len()];
         let title = h(region["title"].as_str().unwrap_or("分区"));
         targets.insert(region["id"].text(), id.clone());
@@ -122,8 +147,8 @@ fn render(store: &Store, scene: &Json) -> String {
     for card in cards {
         parents.insert(card["reader_state"]["board_parent"].text());
     }
-    for (i, card) in cards.iter().enumerate() {
-        let id = format!("card-{i}");
+    for card in cards {
+        let id = h(&format!("atlas-card-{}", card["id"].text()));
         targets.insert(card["id"].text(), id.clone());
         let frame = Frame::of(card, true);
         frames.insert(card["id"].text(), frame);
@@ -161,6 +186,7 @@ fn render(store: &Store, scene: &Json) -> String {
             .unwrap_or("未命名卡片");
         let mut media = Media {
             store,
+            scene,
             refs: &card["image_refs"],
             cache: &mut images,
         };
@@ -207,6 +233,23 @@ fn render(store: &Store, scene: &Json) -> String {
         .unwrap();
     }
     world.push_str("</svg>");
+    if !strokes.is_empty() {
+        write!(world,r#"<svg class="freehand-layer" aria-hidden="true" width="{width}" height="{height}"><g transform="translate({ox} {oy})">"#).unwrap();
+        for stroke in strokes {
+            let ink = match stroke["ink"].text() {
+                "red" => "var(--stroke-red)",
+                "ocean" => "var(--link)",
+                "brass" => "var(--accent)",
+                _ => "var(--ink)",
+            };
+            let path = crate::freehand::path(
+                stroke["points"].array(),
+                stroke["strokeWidth"].f64().unwrap_or(2.4),
+            );
+            write!(world, r#"<path class="freehand" fill="{ink}" d="{path}"/>"#).unwrap();
+        }
+        world.push_str("</g></svg>");
+    }
     let mut drawer = String::new();
     if !marks.is_empty() || !stickers.is_empty() {
         drawer.push_str("<details id=\"annotations\" open><summary>批注</summary>");
@@ -313,6 +356,7 @@ fn pill(out: &mut String, name: &str, color: &str) {
 
 struct Media<'a> {
     store: &'a Store,
+    scene: &'a Json,
     refs: &'a Json,
     cache: &'a mut HashMap<String, Option<String>>,
 }
@@ -361,24 +405,117 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+fn normalized(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+fn jump_id(scene: &Json, target: &str) -> Option<String> {
+    let target = target.trim();
+    if target.is_empty() {
+        return None;
+    }
+    let groups = [
+        ("region", scene["regions"].array()),
+        ("card", scene["cards"].array()),
+    ];
+    let anchor = |kind, item: &Json| format!("atlas-{kind}-{}", item["id"].text());
+    for (kind, items) in groups {
+        if let Some(item) = items.iter().find(|item| {
+            item["id"].text() == target || kind == "card" && item["placement_id"].text() == target
+        }) {
+            return Some(anchor(kind, item));
+        }
+    }
+    let key = normalized(target);
+    for (kind, items) in groups {
+        if let Some(item) = items
+            .iter()
+            .find(|item| normalized(item["title"].text()) == key)
+        {
+            return Some(anchor(kind, item));
+        }
+    }
+    for (kind, items) in groups {
+        let mut hits = items
+            .iter()
+            .filter(|item| normalized(item["title"].text()).contains(&key));
+        if let Some(item) = hits.next()
+            && hits.next().is_none()
+        {
+            return Some(anchor(kind, item));
+        }
+    }
+    None
+}
+
+fn jump_html(scene: &Json, target: &str, label: &str) -> String {
+    let label = h(if label.trim().is_empty() {
+        target.trim()
+    } else {
+        label.trim()
+    });
+    if let Some(id) = jump_id(scene, target) {
+        let mut fragment = String::new();
+        for byte in id.bytes() {
+            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                fragment.push(char::from(byte));
+            } else {
+                write!(fragment, "%{byte:02X}").unwrap();
+            }
+        }
+        format!(r##"<a class="atlas-jump" href="#{fragment}">↗ {label}</a>"##)
+    } else {
+        label
+    }
+}
+
 fn inline(mut text: &str, media: &mut Media<'_>, depth: usize) -> String {
     if depth >= 8 {
         return h(text);
     }
     let mut out = String::new();
-    while let Some(at) = text.find(['\\', '!', '[', '`', '*', '_', '~']) {
+    while let Some(at) = text.find(['\n', '\\', '!', '[', '`', '*', '_', '~']) {
         out.push_str(&h(&text[..at]));
         text = &text[at..];
         let first = text.as_bytes()[0];
+        if first == b'\n' {
+            out.push_str(if out.ends_with("  ") { "<br>" } else { "\n" });
+            text = &text[1..];
+            continue;
+        }
         if first == b'\\' && text.as_bytes().get(1).is_some_and(u8::is_ascii_punctuation) {
             out.push_str(&h(&text[1..2]));
             text = &text[2..];
             continue;
         }
+        if first == b'`' {
+            let len = md::backtick_run(text);
+            if let Some((code, rest)) = md::code_span(text, len) {
+                write!(out, "<code>{}</code>", h(code)).unwrap();
+                text = rest;
+            } else {
+                out.push_str(&text[..len]);
+                text = &text[len..];
+            }
+            continue;
+        }
+        if let Some(wiki) = text.strip_prefix("[[")
+            && let Some((inside, rest)) = wiki.split_once("]]")
+            && !inside.contains(['[', ']', '\n'])
+            && !inside.trim().is_empty()
+        {
+            let (target, label) = inside.split_once('|').unwrap_or((inside, inside));
+            out.push_str(&jump_html(media.scene, target, label));
+            text = rest;
+            continue;
+        }
         let image = text.starts_with("![");
         if (image || first == b'[')
             && let Some((label, tail)) = text[if image { 2 } else { 1 }..].split_once("](")
-            && !label.contains(']')
+            && !label.contains(['[', ']', '\n'])
             && let Some((reference, rest)) = tail.split_once(')')
         {
             if image {
@@ -393,13 +530,15 @@ fn inline(mut text: &str, media: &mut Media<'_>, depth: usize) -> String {
                 } else {
                     write!(out, r#"<span class="image-caption">{}</span>"#, h(label)).unwrap();
                 }
+            } else if let Some(target) = reference.strip_prefix("#atlas:") {
+                out.push_str(&jump_html(media.scene, target, label));
             } else {
                 out.push_str(&inline(label, media, depth + 1));
             }
             text = rest;
             continue;
         }
-        let marker = ["**", "__", "~~", "`", "*", "_"]
+        let marker = ["**", "__", "~~", "*", "_"]
             .into_iter()
             .find(|m| text.starts_with(m));
         if let Some(marker) = marker
@@ -409,14 +548,9 @@ fn inline(mut text: &str, media: &mut Media<'_>, depth: usize) -> String {
             let tag = match marker {
                 "**" | "__" => "strong",
                 "~~" => "del",
-                "`" => "code",
                 _ => "em",
             };
-            let body = if tag == "code" {
-                h(inside)
-            } else {
-                inline(inside, media, depth + 1)
-            };
+            let body = inline(inside, media, depth + 1);
             write!(out, "<{tag}>{body}</{tag}>").unwrap();
             text = rest;
         } else {
@@ -486,6 +620,7 @@ fn blocks(out: &mut String, lines: &[&str], media: &mut Media<'_>, width: f64, d
                     write!(out, "<{tag}>").unwrap();
                     if let Some((name, color)) =
                         md::status(cell.trim_matches(['[', ']', '【', '】']))
+                            .filter(|_| !cell.starts_with("[["))
                     {
                         pill(out, name, color);
                     } else {
@@ -548,8 +683,28 @@ fn blocks(out: &mut String, lines: &[&str], media: &mut Media<'_>, width: f64, d
             out.push_str("<hr>");
             i += 1;
         } else {
-            write!(out, "<p>{}</p>", inline(line, media, 0)).unwrap();
+            let start = i;
             i += 1;
+            while let Some(next) = lines.get(i) {
+                if next.trim().is_empty()
+                    || md::heading(next).is_some()
+                    || md::fence(next).is_some()
+                    || md::bullet(next).is_some()
+                    || next.trim_start().starts_with('>')
+                    || matches!(next.trim(), "---" | "***" | "___")
+                    || (next.contains('|')
+                        && lines.get(i + 1).is_some_and(|row| md::table_separator(row)))
+                {
+                    break;
+                }
+                i += 1;
+            }
+            write!(
+                out,
+                "<p>{}</p>",
+                inline(&lines[start..i].join("\n"), media, 0)
+            )
+            .unwrap();
         }
     }
 }

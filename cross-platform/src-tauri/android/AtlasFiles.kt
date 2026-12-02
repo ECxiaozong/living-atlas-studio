@@ -3,6 +3,9 @@ package studio.livingatlas.crossplatform
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResult
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -22,6 +25,23 @@ class AtlasExportArgs {
 
 @TauriPlugin
 class AtlasFiles(private val activity: Activity) : Plugin(activity) {
+    override fun load(webView: WebView) {
+        val host = activity as ComponentActivity
+        val dispatcher = host.onBackPressedDispatcher
+        dispatcher.addCallback(host, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new Event('atlas-system-back', {cancelable:true}))"
+                ) { unhandled ->
+                    if (unhandled != "false") {
+                        isEnabled = false
+                        try { dispatcher.onBackPressed() } finally { isEnabled = true }
+                    }
+                }
+            }
+        })
+    }
+
     @Command
     fun openTokenPage(invoke: Invoke) {
         try {

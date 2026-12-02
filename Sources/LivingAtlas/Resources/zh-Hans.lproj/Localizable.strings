@@ -1941,3 +1941,8 @@
 "githubSync.noCommits" = "此分支还没有提交。";
 "githubSync.repoExample" = "owner/repo";
 "githubSync.lastSync" = "上次同步 %@";
+"githubSync.command" = "GitHub 立即同步";
+"githubSync.openWorkbench" = "打开 GitHub 云同步工作台";
+"githubSync.neverSynced" = "同步到 GitHub · 尚未同步";
+"githubSync.finished" = "GitHub 同步完成";
+"boardJump.region" = "区域";

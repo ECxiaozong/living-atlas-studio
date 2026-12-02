@@ -1,4 +1,5 @@
 import { element } from './markdown.js';
+import { freehandPath, simplifyStroke } from './freehand.js';
 import { zoomAt } from './logic.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -62,7 +63,7 @@ export function edgeLayer(cards, edges, prominent) {
   return layer;
 }
 
-export function sketchLayer(sketches, focusId, onSticker) {
+export function sketchLayer(sketches, focusId, onSticker, erasing = false) {
   const layer = plane();
   const defs = svg('defs');
   for (const [name, color] of Object.entries(INK)) {
@@ -112,11 +113,19 @@ export function sketchLayer(sketches, focusId, onSticker) {
     else if (sketch.kind === 'arrow') {
       shape = svg('path', { d: `M${first.x} ${first.y} L${last.x} ${last.y}`, ...style, 'marker-end': `url(#sketch-arrow-${name})` });
     } else if (sketch.kind === 'freehand') {
-      const points = [first, ...rest].map(point => `${point.x},${point.y}`);
-      if (points.length === 1) points.push(points[0]);
-      shape = svg('polyline', { points: points.join(' '), ...style, fill: 'none' });
+      shape = svg('path', { d: freehandPath(sketch.points, sketch.strokeWidth || 2.4), fill: ink });
     }
-    if (shape) layer.append(shape);
+    if (shape) {
+      shape.dataset.sketchId = sketch.id;
+      layer.append(shape);
+      if (erasing) {
+        // A screen-space hit area keeps narrow strokes reachable when zoomed out.
+        const hit = shape.cloneNode(false);
+        hit.setAttribute('class', 'eraser-hit');
+        hit.removeAttribute('marker-end');
+        layer.append(hit);
+      }
+    }
   }
   return [layer, textLayer];
 }
@@ -201,12 +210,58 @@ export function pinchCamera(camera, beforeA, beforeB, afterA, afterB) {
   };
 }
 
-export function cameraController(view, world, onZoom) {
+export function regionTourButton(label, start) {
+  const control = element('button', 'button icon region-tour', '▶');
+  control.type = 'button';
+  control.title = label;
+  control.setAttribute('aria-label', label);
+  control.addEventListener('click', start);
+  return control;
+}
+
+export function cameraController(view, world, onZoom, sketch = {}) {
   let camera = { x: 24, y: 28, zoom: 0.85 };
   let frame = 0;
   let glide = 0;
   let dragged = false;
   const pointers = new Map();
+
+  let stroke;
+  let previewFrame = 0;
+  function cancelStroke() {
+    cancelAnimationFrame(previewFrame);
+    previewFrame = 0;
+    stroke?.plane?.remove();
+    stroke = null;
+  }
+  function sample(event) {
+    const { x, y } = point(event);
+    const sample = { x: (x - camera.x) / camera.zoom, y: (y - camera.y) / camera.zoom };
+    if (event.pointerType === 'pen' && event.pressure > 0) sample.p = event.pressure;
+    return sample;
+  }
+  function collect(event) {
+    if (stroke.mode === 'eraser') {
+      const x = event.clientX, y = event.clientY;
+      const last = stroke.last || { x, y };
+      const steps = Math.max(1, Math.ceil(Math.hypot(x-last.x, y-last.y) / 2));
+      for (let step = 1; step <= steps; step++) {
+        for (const node of document.elementsFromPoint(last.x+(x-last.x)*step/steps, last.y+(y-last.y)*step/steps)) {
+          if (node.dataset.sketchId && world.contains(node)) stroke.ids.add(node.dataset.sketchId);
+        }
+      }
+      stroke.last = { x, y };
+      return;
+    }
+    const p = sample(event);
+    const last = stroke.points.at(-1);
+    if (last?.x === p.x && last?.y === p.y && (last.p === p.p || p.p === undefined)) return;
+    stroke.points.push(p);
+    if (!previewFrame) previewFrame = requestAnimationFrame(() => {
+      previewFrame = 0;
+      if (stroke?.path) stroke.path.setAttribute('d', freehandPath(stroke.points, stroke.width));
+    });
+  }
 
   function draw() {
     frame = 0;
@@ -275,14 +330,30 @@ export function cameraController(view, world, onZoom) {
     }
   }, { passive: false });
   view.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || event.target.closest('.card-move, iframe') ||
-        (event.pointerType === 'mouse' && event.target.closest('button, a, input, select, textarea'))) return;
+    if (!pointers.size) dragged = false;
+    const mode = sketch.mode?.();
+    if (event.target.closest('#jump-return-pill, .batch-bar')) return;
+    if (event.button !== 0 || (!mode && event.target.closest('.card-move, iframe')) ||
+        (!mode && event.pointerType === 'mouse' && event.target.closest('button, a, input, select, textarea'))) return;
     if (pointers.size && (event.pointerType !== 'touch' ||
         [...pointers.values()].some(pointer => pointer.type !== 'touch') || pointers.size >= 2)) return;
-    if (!pointers.size) dragged = false;
     const p = point(event);
     pointers.set(event.pointerId, { ...p, initialX: p.x, initialY: p.y, type: event.pointerType });
+    if (pointers.size === 1 && mode) {
+      cancelAnimationFrame(glide);
+      dragged = true;
+      stroke = { pointer: event.pointerId, mode, points: [], ids: new Set(), width: 2.4, ink: sketch.ink() };
+      if (mode === 'pen') {
+        stroke.plane = plane();
+        stroke.path = svg('path', { fill: INK[stroke.ink] });
+        stroke.plane.append(stroke.path);
+        world.append(stroke.plane);
+      }
+      view.setPointerCapture(event.pointerId);
+      collect(event);
+    }
     if (pointers.size === 2) {
+      cancelStroke();
       dragged = true;
       for (const id of pointers.keys()) view.setPointerCapture(id);
       view.classList.add('dragging');
@@ -292,6 +363,12 @@ export function cameraController(view, world, onZoom) {
     const old = pointers.get(event.pointerId);
     if (!old) return;
     const next = { ...old, ...point(event) };
+    if (stroke?.pointer === event.pointerId) {
+      for (const e of event.getCoalescedEvents?.() || []) collect(e);
+      collect(event);
+      pointers.set(event.pointerId, next);
+      return;
+    }
     if (!dragged && Math.hypot(next.x - old.initialX, next.y - old.initialY) < 4) return;
     dragged = true;
     if (!view.hasPointerCapture(event.pointerId)) view.setPointerCapture(event.pointerId);
@@ -305,6 +382,19 @@ export function cameraController(view, world, onZoom) {
     pointers.set(event.pointerId, next);
   });
   function release(event) {
+    if (stroke?.pointer === event.pointerId) {
+      if (event.type === 'pointerup' && sketch.mode?.() === stroke.mode) {
+        collect(event);
+        if (stroke.mode === 'pen' && stroke.points.length >= 2) {
+          const points = simplifyStroke(stroke.points, 0.7 / camera.zoom);
+          const committedPreview = stroke.plane;
+          stroke.plane = null;
+          stroke.path.setAttribute('d', freehandPath(points, stroke.width));
+          Promise.resolve(sketch.add(points, stroke.ink, stroke.width)).finally(() => committedPreview.remove());
+        } else if (stroke.ids.size) sketch.erase([...stroke.ids]);
+      }
+      cancelStroke();
+    }
     pointers.delete(event.pointerId);
     if (!pointers.size) view.classList.remove('dragging');
   }
@@ -313,7 +403,7 @@ export function cameraController(view, world, onZoom) {
     if (event.target === view) release(event);
   });
   view.addEventListener('click', event => {
-    if (dragged && event.detail) { event.stopPropagation(); event.preventDefault(); }
+    if (dragged && event.detail && !event.target.closest('#jump-return-pill, .batch-bar')) { event.stopPropagation(); event.preventDefault(); }
   }, true);
   view.addEventListener('keydown', event => {
     if (event.target !== view) return;
@@ -326,5 +416,8 @@ export function cameraController(view, world, onZoom) {
     else if (event.key === '-') zoom(1 / 1.2);
   });
   draw();
-  return { fit, focus, zoom, set, moveTo, get: () => camera };
+  function restorePreview() {
+    if (stroke?.plane && !stroke.plane.isConnected) world.append(stroke.plane);
+  }
+  return { fit, focus, zoom, set, moveTo, cancelStroke, restorePreview, get: () => camera };
 }

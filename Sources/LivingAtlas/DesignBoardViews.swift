@@ -716,7 +716,8 @@ struct BoardCardDetail: View {
   }
 }
 
-private struct BoardTextEditor: NSViewRepresentable {
+struct BoardTextEditor: NSViewRepresentable {
+  @Environment(\.boardWikiLinkTargets) private var wikiLinkTargets
   @Binding var text: String
   let placeholder: String
   let focus: Bool
@@ -725,13 +726,13 @@ private struct BoardTextEditor: NSViewRepresentable {
     var text: Binding<String>
     init(_ text: Binding<String>) { self.text = text }
     func textDidChange(_ notification: Notification) {
-      if let view = notification.object as? NSTextView { text.wrappedValue = view.string }
+      if let view = notification.object as? NSTextView, !view.hasMarkedText() { text.wrappedValue = view.string }
     }
   }
 
   func makeCoordinator() -> Coordinator { .init($text) }
   func makeNSView(context: Context) -> NSScrollView {
-    let field = AtlasTypingTextView(frame: .zero)
+    let field = BoardWikiLinkTextView(frame: .zero)
     field.string = text
     field.delegate = context.coordinator
     field.drawsBackground = false
@@ -755,7 +756,12 @@ private struct BoardTextEditor: NSViewRepresentable {
     } }
     return scroll
   }
-  func updateNSView(_ scroll: NSScrollView, context: Context) { context.coordinator.text = $text }
+  func updateNSView(_ scroll: NSScrollView, context: Context) {
+    context.coordinator.text = $text
+    guard let field = scroll.documentView as? BoardWikiLinkTextView else { return }
+    field.wikiLinkTargets = wikiLinkTargets
+    if !field.hasMarkedText(), field.string != text { field.string = text }
+  }
 }
 
 struct BoardReviewOptions: View {

@@ -6,6 +6,8 @@ const mutations = {
   'POST /api/batches/rollback': 'atlas_rollback_batch',
   'POST /api/cards/move': 'atlas_move_card',
   'POST /api/cards/batch-update': 'atlas_batch_update_cards',
+  'POST /api/sketches': 'atlas_add_sketch',
+  'DELETE /api/sketches': 'atlas_delete_sketch',
   'POST /api/sketches/sticker': 'atlas_add_sticker',
   'DELETE /api/sketches/sticker': 'atlas_delete_sticker',
   'POST /api/cards/create': 'atlas_create_sticky_note',

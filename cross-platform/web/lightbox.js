@@ -284,5 +284,5 @@ export function createLightbox(text) {
     else { view = clampPan(view, image, viewport()); draw(); }
   }).observe(stage);
 
-  return { open, get isOpen() { return dialog.open; } };
+  return { open, close, get isOpen() { return dialog.open; } };
 }

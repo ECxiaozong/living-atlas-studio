@@ -1308,6 +1308,39 @@ fn local_plugin_install_validates_manifest_zip_crc_hash_and_paths_atomically() {
 }
 
 #[test]
+fn offline_jump_anchors_and_pressure_ribbons_survive_export() {
+    let fixture = Fixture::new();
+    let store = fixture.store();
+    let points = Json::parse(r#"[{"x":-10,"y":5,"p":0.1},{"x":50,"y":10,"p":0.9}]"#).unwrap();
+    store
+        .add_freehand_sketch(None, points.array(), "brass", 3.0)
+        .unwrap();
+    store.create_sticky_note("atlas","Agenda",
+        "| Stop | Link |\n| --- | --- |\n| `a|[[card1]]` | [[renamed   GROUP|Overview]] |\n| 2 | [Next](#atlas:Card Two) |\n\n``[[card1]]``\n\n~~~\n[[card1]]\n~~~\n\n[[unclosed",0.0,0.0).unwrap();
+    let html = store.export_html(None).unwrap();
+    for expected in [
+        r##"href="#atlas-region-region">↗ Overview</a></td>"##,
+        r##"href="#atlas-card-card2">↗ Next</a></td>"##,
+        r#"id="atlas-region-region""#,
+        r#"id="atlas-card-card2""#,
+        r#"<path class="freehand" fill="var(--accent)" d="M"#,
+        "<code>[[card1]]</code>",
+        "[[unclosed",
+    ] {
+        assert!(html.contains(expected), "{expected}");
+    }
+    assert!(!html.contains(r##"href="#atlas-card-card1""##));
+    let path = html
+        .split_once(r#"<path class="freehand""#)
+        .unwrap()
+        .1
+        .split_once("/>")
+        .unwrap()
+        .0;
+    assert_eq!(path.matches('Q').count(), 4);
+}
+
+#[test]
 fn offline_html_cli_and_http_include_board_reviews_stickers_and_complete_content() {
     let f = Fixture::new();
     let db = f.db();
@@ -1349,7 +1382,7 @@ fn offline_html_cli_and_http_include_board_reviews_stickers_and_complete_content
         "确认边界",
         "sketch-stickers",
         "重新校对",
-        "data-target=\"card-",
+        "data-target=\"atlas-card-",
         "<strong>原样保留</strong>",
         "<em>斜体</em>",
         "<del>旧版</del>",

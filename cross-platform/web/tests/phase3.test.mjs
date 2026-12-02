@@ -97,8 +97,9 @@ test('offline share switches palettes, dims non-matches and flies to the clicked
   });
   const root = node();
   const context = {
-    document: { querySelector: key => nodes[key], querySelectorAll: () => [],
-      documentElement: root, hidden: false, getElementById: id => id === 'card-1' ? eligible : null },
+    document: node({ querySelector: key => nodes[key], querySelectorAll: () => [],
+      documentElement: root, hidden: false, getElementById: id => id === 'atlas-card-1' ? eligible : null }),
+    location: { hash: '' },
     window: node(), performance: { now: () => 0 }, cancelAnimationFrame: () => {},
     matchMedia: () => ({ matches: true }), requestAnimationFrame: () => assert.fail('reduced motion'),
   };
@@ -116,7 +117,13 @@ test('offline share switches palettes, dims non-matches and flies to the clicked
   theme.onclick({ currentTarget: theme });
   assert.equal(root.dataset.theme, undefined);
   const prior = nodes['#world'].style.transform;
-  nodes['#annotations'].listeners.click({ target: { closest: () => ({ dataset: { target: 'card-1' } }) } });
+  nodes['#annotations'].listeners.click({ target: { closest: () => ({ dataset: { target: 'atlas-card-1' } }) } });
   assert.notEqual(nodes['#world'].style.transform, prior);
   assert.equal(eligible.attributes['data-located'], '');
+  nodes['#fit'].onclick();
+  const link = { hash: '#atlas-card-1' };
+  let prevented = false;
+  context.document.listeners.click({ target: { closest: () => link }, preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.notEqual(nodes['#world'].style.transform, prior);
 });

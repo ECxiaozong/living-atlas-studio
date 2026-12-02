@@ -32,6 +32,11 @@ mod tests {
         db.batch("INSERT INTO workspace(id,title,created_at,updated_at) VALUES('import','Studio','x','x');
             INSERT INTO canvas_view(id,title) VALUES ('atlas','Review');").unwrap();
         let store = Store::open(&workspace).unwrap();
+        let samples =
+            atlas_core::json::Json::parse(r#"[{"x":1,"y":2,"p":0.35},{"x":5,"y":7}]"#).unwrap();
+        let stroke = store
+            .add_freehand_sketch(None, samples.array(), "ocean", 2.4)
+            .unwrap();
         let archive = root.0.join("project.zip");
         export_studio_zip(&store, &archive).unwrap();
         let extracted = root.0.join("extracted");
@@ -44,6 +49,15 @@ mod tests {
         let reopened = Store::open(&extracted).unwrap();
         assert_eq!(reopened.info().unwrap()["workspace"]["id"].text(), "import");
         assert_eq!(reopened.canvases().unwrap()[0]["id"].text(), "atlas");
+        assert_eq!(reopened.info().unwrap()["schema_version"].i64(), Some(1));
+        assert_eq!(
+            reopened.scene(None).unwrap()["sketches"].array(),
+            std::slice::from_ref(&stroke)
+        );
+        assert_eq!(
+            reopened.delete_sketch(None, stroke["id"].text()).unwrap()["changed"].as_bool(),
+            Some(true)
+        );
         let mut corrupt = fs::read(&archive).unwrap();
         let first_payload = 30 + "workspace.sqlite".len();
         corrupt[first_payload] ^= 1;

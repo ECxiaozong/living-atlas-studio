@@ -324,6 +324,15 @@ struct Workspace: View {
       Spacer(minLength: 10)
       if !s.saving.isEmpty && s.saving != AtlasL10n.Navigation.已保存 {
         Text(s.saving).font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
+          .task(id: s.saving) {
+            guard s.saving == AtlasL10n.GitHubSync.finished else { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            if s.saving == AtlasL10n.GitHubSync.finished { s.saving = "" }
+          }
+      }
+      if s.store != nil, let plugin = s.githubPlugin {
+        GitHubSyncPill(model: s.githubSync, open: { s.openSidebarPlugin(plugin) },
+          sync: { Task { await s.syncGitHubNow() } })
       }
       UpdateReadyBanner(updater: s.updater, compact: narrow)
       if s.store != nil && s.area == .overview {
@@ -852,6 +861,49 @@ struct NewAtlasSheet: View {
     .background(AtlasPalette.paper)
     .onAppear {
       DispatchQueue.main.async { nameFocused = true }
+    }
+  }
+}
+
+private struct GitHubSyncPill: View {
+  private typealias Copy = AtlasL10n.GitHubSync
+  @ObservedObject var model: GitHubSyncModel
+  let open: () -> Void
+  let sync: () -> Void
+
+  private var needsAttention: Bool { model.conflict != nil || model.problem != nil }
+  private var hint: String {
+    if model.busy { return model.phase.isEmpty ? Copy.working : model.phase }
+    if needsAttention { return model.problem ?? Copy.conflict }
+    guard model.ready else { return Copy.openWorkbench }
+    return model.cursor.map { Copy.lastSync(gitHubDisplayDate($0.lastSyncedAt)) } ?? Copy.neverSynced
+  }
+
+  var body: some View {
+    Button {
+      guard !model.busy else { return }
+      if needsAttention || !model.ready { open() } else { sync() }
+    } label: {
+      ZStack(alignment: .topTrailing) {
+        if model.busy {
+          ProgressView().controlSize(.mini)
+        } else {
+          Image(systemName: model.ready ? "arrow.triangle.2.circlepath" : "icloud")
+            .font(.system(size: 12, weight: .medium))
+            .opacity(model.ready ? 1 : 0.7)
+          if needsAttention {
+            Circle().fill(AtlasPalette.terracotta).frame(width: 6, height: 6).offset(x: 3, y: -2)
+          }
+        }
+      }.frame(width: 18)
+    }
+    .buttonStyle(TopBarPillButtonStyle())
+    .help(hint)
+    .accessibilityLabel(model.ready && !needsAttention ? Copy.command : Copy.openWorkbench)
+    .accessibilityValue(hint)
+    .contextMenu {
+      Button(Copy.syncNow, action: sync).disabled(model.busy || !model.ready)
+      Button(Copy.openWorkbench, action: open)
     }
   }
 }

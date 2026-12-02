@@ -177,6 +177,12 @@ impl App {
                     .store
                     .rollback_batch(required_text(body, "batch_id")?)?,
                 "/api/cards/batch-update" => self.store.batch_update_cards(&body["updates"])?,
+                "/api/sketches" => self.store.add_freehand_sketch(
+                    optional_text(body, "canvas_id")?,
+                    body["points"].array(),
+                    required_text(body, "ink")?,
+                    coordinate(body, "strokeWidth")?,
+                )?,
                 "/api/sketches/sticker" => self.store.add_sticker(
                     optional_text(body, "canvas_id")?,
                     required_text(body, "text")?,
@@ -233,16 +239,20 @@ impl App {
             };
             return Ok(Reply::json(self.store.disconnect_card_link(id)?));
         }
-        if method == "DELETE" && route == "/api/sketches/sticker" {
-            let canvas = query.get("canvas").map(String::as_str);
-            let id = query.get("id").map(String::as_str);
-            return Ok(Reply::json(self.store.delete_sticker(
-                canvas.or(optional_text(body, "canvas_id")?),
-                match id {
-                    Some(id) => id,
-                    None => required_text(body, "id")?,
-                },
-            )?));
+        if method == "DELETE" && matches!(route, "/api/sketches/sticker" | "/api/sketches") {
+            let canvas = query
+                .get("canvas")
+                .map(String::as_str)
+                .or(optional_text(body, "canvas_id")?);
+            let id = match query.get("id") {
+                Some(id) => id,
+                None => required_text(body, "id")?,
+            };
+            return Ok(Reply::json(if route.ends_with("/sticker") {
+                self.store.delete_sticker(canvas, id)?
+            } else {
+                self.store.delete_sketch(canvas, id)?
+            }));
         }
         if method == "DELETE" && route == "/api/thread" {
             let canvas = query
@@ -466,6 +476,14 @@ fn static_file(path: &str) -> Option<Reply> {
         "/minimap.js" => (
             "application/javascript; charset=utf-8",
             include_str!("../../../web/minimap.js"),
+        ),
+        "/atlas-jump.js" => (
+            "text/javascript; charset=utf-8",
+            include_str!("../../../web/atlas-jump.js"),
+        ),
+        "/freehand.js" => (
+            "text/javascript; charset=utf-8",
+            include_str!("../../../web/freehand.js"),
         ),
         "/github-sync.js" => (
             "text/javascript; charset=utf-8",
@@ -934,6 +952,27 @@ mod tests {
             );
             assert!(batch["batch_id"].as_str().is_some());
 
+            for module in ["/atlas-jump.js", "/freehand.js"] {
+                assert_eq!(get(module).status, 200);
+            }
+            let path = "/api/sketches";
+            let payload = r#"{"canvas_id":"atlas","points":[{"x":1,"y":2},{"x":3,"y":1,"p":0.2}],"ink":"brass","strokeWidth":3}"#;
+            assert_eq!(
+                mutate("POST", path, "https://other.invalid", payload).status,
+                403
+            );
+            let stroke = parse(mutate("POST", path, origin, payload));
+            assert_eq!(stroke["points"].array()[1]["p"].f64(), Some(0.2));
+            let erase = Json::object([("canvas_id", "atlas".into()), ("id", stroke["id"].clone())])
+                .encode();
+            assert_eq!(
+                mutate("DELETE", path, "https://other.invalid", &erase).status,
+                403
+            );
+            assert_eq!(
+                parse(mutate("DELETE", path, origin, &erase))["changed"].as_bool(),
+                Some(true)
+            );
             let path = "/api/sketches/sticker";
             let payload = r#"{"canvas_id":"atlas","text":"Check the margins","x":-8.25,"y":65}"#;
             assert_eq!(

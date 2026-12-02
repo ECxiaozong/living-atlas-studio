@@ -1,146 +1,88 @@
-<p align="center">
-  <img src="docs/images/living-atlas-cover.jpg" alt="Living Atlas cover illustration: an open atlas with a crimson line splitting into two paths across the fold" width="100%" />
-</p>
+# Living Atlas Studio for macOS
 
-<h1 align="center">Living Atlas Studio</h1>
+[简体中文](README.md)
 
-<p align="center">
-  <strong>Local-first spatial design board, rich-media workspace, and AI collaboration studio</strong><br/>
-  Read PDFs, branch follow-up questions from any passage, turn full Markdown specs into zoomable spatial boards with native media previews and lightbox inspection, and collaborate with Pupu or external coding agents.
-</p>
+Living Atlas keeps questions, answers, and source material together on a board. Select a passage in a PDF, a Markdown note, or a previous answer to start a follow-up beside it. Each question keeps the quotation and document version you used, so you can return to the original passage after the document changes.
 
-<p align="center">
-  <a href="https://github.com/ECxiaozong/living-atlas-studio/releases/latest">
-    <img src="https://img.shields.io/github/v/release/ECxiaozong/living-atlas-studio?style=flat-square&color=2A4C5D&label=Download" alt="Latest Release" />
-  </a>
-  <img src="https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-4A6070?style=flat-square" alt="macOS 14+ Apple Silicon" />
-  <img src="https://img.shields.io/badge/Windows%20%26%20Android-Rust%20%2B%20Tauri%202-8B6B4A?style=flat-square" alt="Windows & Android Rust + Tauri 2" />
-  <img src="https://img.shields.io/badge/Swift-6.1%2B-C68B46?style=flat-square" alt="Swift 6.1+" />
-  <img src="https://img.shields.io/badge/Locale-简体中文%20%7C%20English-2A4C5D?style=flat-square" alt="Bilingual Chinese & English" />
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-MIT-4E7061?style=flat-square" alt="MIT License" />
-  </a>
-</p>
+## Boards and cloud sync in v0.30.0
 
-<p align="center">
-  <a href="README.md">简体中文</a> ·
-  <strong>English</strong> ·
-  <a href="#quick-download-macos">Quick Download</a> ·
-  <a href="#platform-matrix">Windows &amp; Android</a> ·
-  <a href="#highlights">Highlights</a> ·
-  <a href="#cli-and-mcp">CLI &amp; MCP</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
-</p>
+- **Read media on the board.** Cards support video, audio, web pages, and local HTML. Open Media Theater for a larger view or page through a PDF in the built-in full-window reader with a `kind: file` card. The full-resolution image lightbox plays animated GIF, APNG, and WebP. Zoom in and pan with two fingers on the trackpad.
+- **Link and present.** Type `[[` in a card body, Quick Capture, or a Markdown note. Choose a region or card with the arrow keys and insert its title with Tab or Return. Follow a `[[WikiLink]]` or `#atlas:` jump capsule and press ⌘[ to retrace your visits. Use a region’s ▶ button to start a slide tour there, or press ⇧⌘P to start a board tour.
+- **Type and draw.** Bundled LXGW WenKai Lite (霞鹜文楷) pairs Chinese text with Excalifont’s hand-drawn Latin letters and digits. Both fonts use the SIL OFL-1.1 license. Compatible drawing tablets support pressure-sensitive ink ribbons, automatic tail erasing, and a hover preview of the nib.
+- **Sync through GitHub.** Install and enable the first official plugin, `atlas-github-sync`, then set the repository, branch, and personal access token (PAT). The macOS Keychain holds the token. Each push publishes a gzip snapshot, deduplicated assets, and optional readable `boards/*.md` in one Git commit. A three-way comparison detects conflicting edits, and pulls back up the local atlas to a `.latlas` archive before replacing it. Click the top-bar sync pill or choose **Sync to GitHub Now** in ⌘K. Enable auto-sync to sync at your chosen interval whenever an atlas is open.
+- **Continue on Android.** The cross-platform companion includes a v0.30.0 `arm64-v8a` APK with Mac-compatible GitHub Cloud Sync.
 
----
+## Build and run
 
-## Platform Matrix
+Use a macOS toolchain with Swift 6.1 or later. The deployment target is macOS 14. Development and performance testing have focused on Apple Silicon. Swift Package Manager fetches the pinned GRDB dependency on the first build.
 
-Living Atlas Studio uses a **single-folder, local-first storage format (`workspace.sqlite` `schema_version = 1` + `assets/`)**. Every platform shares the exact same SQLite schema and `atlas-widget-v1` plugin protocol:
-
-| Platform | Stack | Path | Status |
-| :--- | :--- | :--- | :--- |
-| **macOS (Flagship)** | Native Swift 6 / SwiftUI / AppKit / GRDB / AVKit | Repository root (`Sources/`) | ✅ **Signed `.app` releases** ([Download Latest](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)) |
-| **Windows / Linux / Android** | Zero-external-crate Rust core + `atlas-rs` CLI & stdio MCP + Web canvas + Tauri 2 | [`cross-platform/`](cross-platform/README.en.md) | 🚧 **Source & automated tests ready** (31 Rust/Tauri + 49 Node tests passing, includes LAN QR phone sharing; prebuilt `.msi`/`.apk` packages planned) |
-
----
-
-## Quick Download (macOS)
-
-1. **Download**: Grab `Living-Atlas-x.y.z-arm64.zip` from [GitHub Releases](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) (**Apple Silicon, macOS 14+**).
-2. **Install**: Unzip and drag **`Living Atlas.app`** into `/Applications`.
-3. **First launch**: Preview builds are locally signed (not yet notarized with Apple), so clear quarantine once in Terminal:
+From the directory containing `Package.swift`, run the packaging script to build the app and its CLI helper, copy resources, sign the bundle, and check its localizations.
 
 ```sh
-xattr -cr "/Applications/Living Atlas.app"
-open "/Applications/Living Atlas.app"
-```
-
-4. **Language selection**: Both English and Simplified Chinese are bundled (follows macOS language preferences automatically). To launch in English explicitly:
-
-```sh
-open -n "/Applications/Living Atlas.app" --args -AppleLanguages '(en)'
-```
-
----
-
-## Highlights
-
-| Area | What Living Atlas Studio Offers |
-| :--- | :--- |
-| **Classic Parchment & Warm Obsidian Dark Mode** | Switch between **Classic Parchment (Light)**, **Warm Obsidian (Dark)**, and **Follow System** in Settings; synced across windows, Markdown readers, Retina board tiles, and plugin `hostTheme` (12.29:1 body contrast in dark mode). |
-| **Native Rich Media Cards & Image Lightbox** | Double-click any board image, widget thumbnail, or Mermaid diagram to open a **full-resolution read-only lightbox** (pinch/wheel zoom `25%–800%`, drag to pan, copy original, board gallery flip). Native **Video Cards** (`AVPlayer` playback + first-frame posters for export), **Audio Cards** (inline waveform player), and **Web / Local `index.html` Preview Cards** (zero `manifest.json`, zero idle WebView memory). |
-| **Spatial Productivity Suite** | **Board Spotlight** (`⇧⌘L`), **Presentation Tour** (`⇧⌘P` with custom routes & speaker notes), **Review & Health Inbox** (`⇧⌘R` with one-click Finalize & structural diagnostics), **Bilingual Templates** (`⌥⌘N`, 5 structured templates), **Interactive Minimap** (`⇧⌘M`), **Atomic Multi-Card Batch Bar**, **Card Semantic Links & Backlinks**, **Quick Capture** (`⌥⌘C`), **History Revision Diff**, and expanded **`⌘K`**. |
-| **Pupu v2 Cache-Friendly Agent** | 4-layer append-only prefix maximizes Prompt Cache hit rates; includes paged PDF deep reading, long-card chunked reading, workspace search, review/sketch inspection, undoable board & link edit proposals, and per-board persisted chat history (up to 30 threads). |
-| **Plugin Store & Persistent Workbenches** | `atlas-widget-v1` supports commands, inline mini-play, modal stages, and **persistent left-rail sidebar workbenches** (`keepAlive` instant switch); built-in **Plugin Store**, verified `.zip`/HTTPS installer (SHA-256 + Zip Slip protection + pre-install doctor + atomic rollback), and the built-in Meeting Timer plugin. |
-| **Lossless Multi-Format Export** | Export individually or bundle **All Formats** (folder or `.zip`): lossless Markdown + **Meeting Action Brief**, **Offline Interactive HTML v2** (status filter, review/sketch drawer, light/dark toggle), 2× Retina PNG albums, and multi-page PDF booklets. |
-| **Local-First CLI & MCP** | Bundled `atlas` CLI and `atlas mcp` stdio server (`board create/sync/diff/doctor/templates/link/delete-region`, `widget install/doctor/open`, `canvas snapshot`) with full `batch rollback`. |
-
----
-
-## Keyboard Shortcuts (macOS)
-
-| Shortcut | Action |
-| :--- | :--- |
-| `⌘K` | Global Command Palette (canvases, cards, marks, sketch stickers, templates, plugin workbenches, commands) |
-| `⇧⌘L` | Board Spotlight filter bar (status tags, unresolved marks, keywords) |
-| `⇧⌘P` | Board Presentation Tour mode (`←`/`→`/`Space` navigation, `Esc` exit) |
-| `⇧⌘R` | Review & Health Inbox (pending/risk decisions, marks & stickers, structural doctor) |
-| `⇧⌘M` | Toggle Interactive Board Minimap |
-| `⌥⌘N` | Open Bilingual Board Templates Gallery |
-| `⌥⌘C` | Quick Capture Card (`⌘↩` commits to a region or free sticky note) |
-| `⌘L` | Toggle the Pupu AI sidebar |
-| `Double-click image` | Open full-resolution Image Lightbox (`Esc` / `Space` / backdrop click closes) |
-
----
-
-## CLI and MCP
-
-- **Installed `.app` users**: Open **`Settings (⌘,) → External Agent & CLI`** to authorize local workspaces, copy ready-to-paste MCP client config, and install `SKILL.md` to `~/.agents/skills/living-atlas-board/`.
-- **Example CLI commands**:
-
-```sh
-atlas board list
-atlas board templates
-atlas board create --title "Architecture Review" --template system-design --apply
-atlas board sync --board <ID> --markdown spec.md --prune-protected --apply
-atlas board doctor
-atlas board diff --since <BATCH_ID>
-atlas board link list
-atlas widget install ./my-plugin.zip
-```
-
-See [Board Agent Workflow (SKILL.md)](Resources/Skills/living-atlas-board/SKILL.md) and [Plugin & MCP Developer Guide](Resources/Plugins/README.md) for details.
-
----
-
-## Build from Source
-
-### macOS Native App (Swift 6.1+ / macOS 14+)
-
-```sh
-git clone https://github.com/ECxiaozong/living-atlas-studio.git
-cd living-atlas-studio
 ./Tools/构建应用.sh
-open "dist/Living Atlas.app"
+open 'dist/Living Atlas.app'
 ```
 
-Run tests with `./Tools/运行测试.sh`. Core modules live in [`Sources/AtlasCore`](Sources/AtlasCore), [`Sources/LivingAtlas`](Sources/LivingAtlas), and [`Sources/AtlasCLI`](Sources/AtlasCLI).
-
-### Windows / Android / Linux Cross-Platform Studio (Rust + Web + Tauri 2)
+The app follows your macOS language preferences. English and Simplified Chinese are included, with Simplified Chinese as the development language. To start a new instance in English for one session, run
 
 ```sh
-cd cross-platform
-bash scripts/verify-all.sh
-cargo run -p atlas-cli -- serve --workspace /path/to/atlas --qr
+open -n 'dist/Living Atlas.app' --args -AppleLanguages '(en)'
 ```
 
-See [`cross-platform/README.en.md`](cross-platform/README.en.md) ([简体中文](cross-platform/README.md)) for architecture details, Windows/Android packaging scripts, 14 native Rust MCP tools, and 21 CLI subcommands.
+## Start an atlas
 
----
+1. Press **⌘N** to create an atlas in a folder of your choice, or **⌘O** to open an existing one.
+2. Write a question on the empty board or import a PDF or Markdown file. Select a passage and choose **Ask About Selection**. Press **⌘↩** to submit.
+3. Stop a streaming answer to keep the text received so far. Retry to create another answer version. Choose **Return to Cited Passage** to reopen the source as it was when you asked.
 
-## Acknowledgments & License
+Use **⌘K** to find a command, card, or group. Drag a card by its title bar and press **⌘Z** to undo a move. Use the overview to navigate a large board, then return to your previous reading position. The board’s Help menu lists gestures and keyboard shortcuts.
 
-Built with [GRDB.swift](https://github.com/groue/GRDB.swift), markdown-it, KaTeX, Mermaid, LXGW WenKai Lite, Fira Code, and Tauri 2. Sketch interactions are inspired by Excalidraw.
+## Models and Pupu
 
-Licensed under the [MIT License](LICENSE).
+Open **Settings → Models and AI** (**⌘,**) to choose a connection. Sign in with a ChatGPT account, enter an API key and model endpoint, or select a signed-in local Codex CLI. The CLI sends model requests to the cloud using that account’s quota. Model credentials are stored in this Mac’s keychain. The built-in Q&A and Pupu prompts currently request answers in Chinese, including when the interface is in English.
+
+Open **Pupu** with **⌘L** to ask about a board or preview changes. You can ask it to export the board as Markdown offline. When you organize materials with a model, review the selected versions and the proposed changes before applying them.
+
+## Reading, review, and sharing
+
+- **Read and annotate.** Highlight passages, add notes, and draw on a PDF page or a saved Markdown layout. Questions preserve the source version and selection. Importing chat history also keeps the original export.
+- **Review a board.** Group cards, connect related passages, and add review marks during a presentation. Record a resolution or export the meeting notes.
+- **Share a board.** Export a Markdown folder with images, an interactive HTML page, a PNG image set, or a PDF album. Choose All Formats to export them together, optionally as a ZIP archive.
+- **Back up an atlas.** Each project folder holds a SQLite database and attachments. Use **Settings → Atlases and Backups** to create a full backup or restore a separate copy with its history.
+
+## Command line and plugins
+
+```sh
+./Tools/atlas launch
+./Tools/atlas workspace list
+```
+
+Manage local client access in **Settings → External Agents and CLI**. You can install the bundled command-line tool and agent skill, disable access, or set permissions for a single atlas. **Settings → Plugins** lets you install plugins or link a development folder.
+
+## Reading theme
+
+To customize the reading surface, create `~/Library/Application Support/Living Atlas/theme.json` and reopen the app. Omitted fields use the defaults. Remove the file to restore the built-in theme.
+
+```json
+{
+  "version": 1,
+  "colors": { "paper": "#F5F5F3", "ink": "#272727", "selection": "#BBD2E5" },
+  "fonts": { "code": "Menlo-Regular" }
+}
+```
+
+Color keys include `paper`, `inset`, `ink`, `secondaryInk`, `line`, `accent`, and `selection`, using `#RRGGBB`. Use the PostScript name of an installed font for `reading` or `code`.
+
+## Development and verification
+
+The client uses SwiftUI, AppKit, PDFKit, and WebKit. AtlasCore handles persistence through GRDB. AtlasIPC shares AtlasCore’s localization source and ships its own resource bundle for the CLI.
+
+```sh
+python3 Tools/校验文案.py
+./Tools/运行测试.sh --filter LocalizationTests
+./Tools/运行测试.sh
+```
+
+The catalog check compares keys, format arguments, and escaped percent signs in both languages against the typed accessors. The packaging script launches the signed app in each language and checks the resources it actually loads.
+
+For native window smoke tests, see `./Tools/living-ui --help`. Test coverage, hardware observations, and remaining verification work are documented in the [coverage report](coverage.md) and [development notes](progress.md) (Simplified Chinese).

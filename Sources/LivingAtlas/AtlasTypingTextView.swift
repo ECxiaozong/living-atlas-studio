@@ -307,6 +307,7 @@ struct AtlasPlainTextEditor: NSViewRepresentable {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let text: String
   var accessibilityLabel: String = AtlasL10n.Canvas.Markdown源码
+  var wikiLinkTargets: (() -> BoardWikiLinkAutocomplete.Targets?)? = nil
   let onEdit: (String) -> Void
 
   final class Coordinator: NSObject, NSTextViewDelegate {
@@ -324,7 +325,7 @@ struct AtlasPlainTextEditor: NSViewRepresentable {
     scroll.hasVerticalScroller = true
     scroll.autohidesScrollers = true
     scroll.drawsBackground = false
-    let field = AtlasTypingTextView(frame: .zero)
+    let field = BoardWikiLinkTextView(frame: .zero)
     field.isVerticallyResizable = true
     field.isHorizontallyResizable = false
     field.autoresizingMask = [.width]
@@ -353,7 +354,8 @@ struct AtlasPlainTextEditor: NSViewRepresentable {
   }
 
   func updateNSView(_ scroll: NSScrollView, context: Context) {
-    guard let field = scroll.documentView as? AtlasTypingTextView else { return }
+    guard let field = scroll.documentView as? BoardWikiLinkTextView else { return }
+    field.wikiLinkTargets = wikiLinkTargets
     context.coordinator.onEdit = onEdit
     field.smoothTyping = smoothCaret && !reduceMotion
     if !field.hasMarkedText(), field.string != text {

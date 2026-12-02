@@ -430,6 +430,62 @@ impl Store {
         })
     }
 
+    pub fn add_freehand_sketch(
+        &self,
+        canvas: Option<&str>,
+        points: &[Json],
+        ink: &str,
+        stroke_width: f64,
+    ) -> Result<Json> {
+        if points.len() < 2
+            || !matches!(ink, "ink" | "red" | "ocean" | "brass")
+            || !stroke_width.is_finite()
+            || stroke_width <= 0.0
+        {
+            return Err(Error::Invalid("Invalid freehand stroke".into()));
+        }
+        let points = points
+            .iter()
+            .map(|point| {
+                let coordinate = |key: &str| {
+                    point[key]
+                        .f64()
+                        .filter(|v| v.abs() < 1e12)
+                        .ok_or_else(|| Error::Invalid("Invalid sketch coordinate".into()))
+                };
+                let mut sample = Json::object([
+                    ("x", coordinate("x")?.into()),
+                    ("y", coordinate("y")?.into()),
+                ]);
+                if let Some(p) = point.fields().and_then(|fields| fields.get("p")) {
+                    let pressure = p
+                        .f64()
+                        .filter(|v| (0.0..=1.0).contains(v))
+                        .ok_or_else(|| Error::Invalid("Invalid sketch pressure".into()))?;
+                    sample.set("p", pressure)?;
+                }
+                Ok(sample)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        self.connect()?.transaction(true, |db| {
+            let (canvas, mut sketches) = editable_sketches(db, canvas)?;
+            let sketch = Json::object([
+                ("id", uuid(db)?.into()),
+                ("kind", "freehand".into()),
+                ("points", points.into()),
+                ("ink", ink.into()),
+                ("strokeWidth", stroke_width.into()),
+                ("filled", false.into()),
+                ("fillStyle", "none".into()),
+                ("revision", 1_i64.into()),
+                ("seed", sketch_seed(db)?),
+            ]);
+            sketches.push(sketch.clone());
+            save_sketches(db, &canvas, sketches, "添加手绘笔迹")?;
+            Ok(sketch)
+        })
+    }
+
     pub fn add_sticker(&self, canvas: Option<&str>, text: &str, x: f64, y: f64) -> Result<Json> {
         let text = text.trim();
         if text.is_empty() || text.contains('\0') {
@@ -441,9 +497,6 @@ impl Store {
         self.connect()?.transaction(true, |db| {
             let (canvas, mut sketches) = editable_sketches(db, canvas)?;
             let id = uuid(db)?;
-            let seed = db
-                .one("SELECT 1 + (random() & 0x000FFFFFFFFFFFFF) AS seed", &[])?
-                .ok_or_else(|| Error::Invalid("Could not create a sketch seed".into()))?;
             let sticker = Json::object([
                 ("id", id.as_str().into()),
                 ("kind", "text".into()),
@@ -456,7 +509,7 @@ impl Store {
                 ("filled", false.into()),
                 ("text", text.into()),
                 ("fontSize", 17_i64.into()),
-                ("seed", seed["seed"].clone()),
+                ("seed", sketch_seed(db)?),
                 ("revision", 1_i64.into()),
             ]);
             sketches.push(sticker.clone());
@@ -466,17 +519,36 @@ impl Store {
     }
 
     pub fn delete_sticker(&self, canvas: Option<&str>, id: &str) -> Result<Json> {
+        self.remove_sketch(canvas, id, true)
+    }
+
+    pub fn delete_sketch(&self, canvas: Option<&str>, id: &str) -> Result<Json> {
+        self.remove_sketch(canvas, id, false)
+    }
+
+    fn remove_sketch(&self, canvas: Option<&str>, id: &str, sticker_only: bool) -> Result<Json> {
         if id.trim().is_empty() || id.contains('\0') {
-            return Err(Error::Invalid("Sticker ID is required".into()));
+            return Err(Error::Invalid("Sketch ID is required".into()));
         }
         self.connect()?.transaction(true, |db| {
             let (canvas, mut sketches) = editable_sketches(db, canvas)?;
             let count = sketches.len();
-            sketches.retain(|sketch| sketch["kind"].text() != "text" || sketch["id"].text() != id);
+            sketches.retain(|sketch| {
+                sketch["id"].text() != id || (sticker_only && sketch["kind"].text() != "text")
+            });
             let batch = if sketches.len() == count {
                 None
             } else {
-                save_sketches(db, &canvas, sketches, "删除文字贴纸")?
+                save_sketches(
+                    db,
+                    &canvas,
+                    sketches,
+                    if sticker_only {
+                        "删除文字贴纸"
+                    } else {
+                        "擦除手绘"
+                    },
+                )?
             };
             Ok(Json::object([
                 ("id", id.into()),
@@ -552,6 +624,12 @@ fn pin_layout(state: &mut Json) -> Result<()> {
         state.set("layout_pin_only", true)?;
     }
     Ok(())
+}
+
+fn sketch_seed(db: &Connection) -> Result<Json> {
+    db.one("SELECT 1 + (random() & 0x000FFFFFFFFFFFFF) AS seed", &[])?
+        .map(|row| row["seed"].clone())
+        .ok_or_else(|| Error::Invalid("Could not create a sketch seed".into()))
 }
 
 fn editable_sketches(db: &Connection, canvas: Option<&str>) -> Result<(String, Vec<Json>)> {
@@ -1000,4 +1078,68 @@ pub(crate) fn history(
     log.set("applied", applied)?;
     log.set("undone", Vec::new())?;
     put_setting(db, &key, &log.encode(), &now)
+}
+
+#[cfg(test)]
+mod sketch_tests {
+    use super::*;
+
+    #[test]
+    fn pressure_is_optional_and_schema_one_sketch_deletion_is_undoable() {
+        let root = std::env::temp_dir().join(Store::new_id().unwrap());
+        let store = Store::create(&root, "Sketchbook").unwrap();
+        store
+            .connect()
+            .unwrap()
+            .batch("INSERT INTO canvas_view(id,title) VALUES ('atlas','Drawing'),('other','Other')")
+            .unwrap();
+        let samples = Json::parse(r#"[{"x":4,"y":6},{"x":9,"y":8,"p":0.75}]"#).unwrap();
+        let sketch = store
+            .add_freehand_sketch(Some("atlas"), samples.array(), "ocean", 2.4)
+            .unwrap();
+        let mut expected = Json::parse(r#"{"kind":"freehand","points":[],"ink":"ocean","strokeWidth":2.4,"filled":false,"fillStyle":"none","revision":1}"#).unwrap();
+        assert_eq!(sketch["id"].text().len(), 36);
+        assert!(sketch["seed"].i64().unwrap() > 0);
+        expected.set("id", sketch["id"].clone()).unwrap();
+        expected.set("seed", sketch["seed"].clone()).unwrap();
+        expected.set("points", samples).unwrap();
+        assert_eq!(sketch, expected);
+        let store = Store::open(&root).unwrap();
+        assert_eq!(store.info().unwrap()["schema_version"].i64(), Some(1));
+        assert_eq!(
+            store.scene(Some("atlas")).unwrap()["sketches"].array(),
+            std::slice::from_ref(&expected)
+        );
+        let invalid = Json::parse(r#"[{"x":0,"y":1,"p":2}]"#).unwrap();
+        assert!(
+            store
+                .add_freehand_sketch(Some("atlas"), invalid.array(), "ink", 2.0)
+                .is_err()
+        );
+        let id = sketch["id"].text();
+        assert_eq!(
+            store.delete_sketch(Some("other"), id).unwrap()["changed"].as_bool(),
+            Some(false)
+        );
+        assert_eq!(
+            store.delete_sticker(Some("atlas"), id).unwrap()["changed"].as_bool(),
+            Some(false)
+        );
+        let deleted = store.delete_sketch(Some("atlas"), id).unwrap();
+        assert!(
+            store.scene(Some("atlas")).unwrap()["sketches"]
+                .array()
+                .is_empty()
+        );
+        assert_eq!(
+            store.delete_sketch(Some("atlas"), id).unwrap()["changed"].as_bool(),
+            Some(false)
+        );
+        store.rollback_batch(deleted["batch_id"].text()).unwrap();
+        assert_eq!(
+            store.scene(Some("atlas")).unwrap()["sketches"].array(),
+            &[expected]
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

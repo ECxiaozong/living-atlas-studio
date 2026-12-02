@@ -211,7 +211,46 @@ final class Session: ObservableObject {
   @Published var assistantSelectedEntrances = Set<String>()
   var assistantVisibleRuns: [String: String] = [:]
   var assistantNote: (id: String?, version: String?) = (nil, nil)
-  @Published var sidebarPlugins: [LocalPlugin] = []
+  let githubSync: GitHubSyncModel
+  private(set) var githubAutoSyncTask: Task<Void, Never>?
+  var githubPlugin: LocalPlugin? { sidebarPlugins.first { $0.id == GitHubSyncPlugin.pluginID } }
+
+  @Published var sidebarPlugins: [LocalPlugin] = [] {
+    didSet {
+      let wasEnabled = oldValue.contains { $0.id == GitHubSyncPlugin.pluginID }
+      if wasEnabled != (githubPlugin != nil) { restartGitHubAutoSync() }
+    }
+  }
+
+  private func restartGitHubAutoSync() {
+    githubAutoSyncTask?.cancel()
+    githubAutoSyncTask = nil
+    guard store != nil, githubPlugin != nil, githubSync.ready, githubSync.config.autoSyncEnabled else { return }
+    let minutes = githubSync.config.autoSyncIntervalMinutes
+    githubAutoSyncTask = Task { [weak self] in
+      while !Task.isCancelled {
+        do { try await Task.sleep(for: .seconds(minutes * 60)) } catch { return }
+        guard let self, !Task.isCancelled else { return }
+        if !githubSync.busy && githubSync.conflict == nil {
+          await githubSync.sync(.smart, session: self)
+        }
+      }
+    }
+  }
+
+  deinit { githubAutoSyncTask?.cancel() }
+
+  func syncGitHubNow() async {
+    guard let plugin = githubPlugin, let store, githubSync.ready, !githubSync.busy else { return }
+    await githubSync.sync(.smart, session: self)
+    guard store.sharesWorkspace(with: self.store), githubPlugin == plugin else { return }
+    if githubSync.conflict != nil || githubSync.problem != nil {
+      openSidebarPlugin(plugin)
+    } else if githubSync.result != nil {
+      saving = AtlasL10n.GitHubSync.finished
+    }
+  }
+
   @Published var workbenches: [PluginWorkbench] = []
   @Published var activeWorkbenchID: UUID?
   @Published var workbenchHighlight: String?
@@ -226,6 +265,10 @@ final class Session: ObservableObject {
   }
   @Published var store: AtlasStore? {
     didSet {
+      if oldValue?.sharesWorkspace(with: store) != true {
+        githubSync.load(store: store)
+        restartGitHubAutoSync()
+      }
       if let oldValue, !oldValue.sharesWorkspace(with: store) {
         workbenches.removeAll()
         workbenchHighlight = nil
@@ -321,16 +364,19 @@ final class Session: ObservableObject {
     defaults: UserDefaults = .standard,
     application: NSApplication? = nil,
     agentAccess: AtlasAgentService? = nil,
+    githubTokenStore: any GitHubTokenStore = KeychainGitHubTokenStore(),
     credential: @escaping (ProviderProfile) throws -> String? = Credentials.read
   ) {
     self.agentAccess = agentAccess ?? AtlasAgentService(preferences: defaults, snapshot: BoardSnapshotRenderer.render, export: BoardShareExporter.export)
     self.credential = credential
     self.defaults = defaults
+    self.githubSync = GitHubSyncModel(defaults: defaults, vault: githubTokenStore)
     self.boardMinimapVisible = defaults.bool(forKey: Self.boardMinimapKey)
     self.application = application
     self.appearancePreference = AtlasAppearancePreference(defaults: defaults)
     self.updater = AppUpdateController(defaults: defaults)
     if let application { appearancePreference.apply(to: application) }
+    githubSync.schedulingChanged = { [weak self] in self?.restartGitHubAutoSync() }
     self.updater.startAutomaticChecksIfNeeded()
     if let data = defaults.data(forKey: "modelProfile") {
       let saved = try? JSONDecoder().decode(ProviderProfile.self, from: data)

@@ -43,7 +43,7 @@ enum BoardAtlasJumpResolver {
     return nil
   }
 
-  private static func normalized(_ value: String) -> String {
+  static func normalized(_ value: String) -> String {
     let folded = value.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     return String(String.UnicodeScalarView(folded.unicodeScalars.filter(CharacterSet.alphanumerics.contains)))
   }

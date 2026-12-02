@@ -652,3 +652,43 @@ button.sketch-text:hover { text-decoration: underline; text-underline-offset: .2
   .minimap:has([aria-expanded="false"]) { padding: 0; border-radius: 18px; }
   .settings-card select { max-width: none; }
 }
+
+.atlas-jump-pill, #jump-return-pill, .sketch-toggle {
+  background: var(--surface); color: var(--accent); border: 1px solid var(--brass); border-radius: 999px;
+  font-family: var(--sans); font-weight: 650;
+}
+.atlas-jump-pill { padding: .12em .55em; font-size: .92em; line-height: 1.35; vertical-align: baseline; overflow-wrap: anywhere; }
+.atlas-jump-pill:hover { border-color: currentColor; }
+#jump-return-pill { position: absolute; top: 10px; right: 12px; z-index: 2; }
+.linked-card-title { display: flex; align-items: center; min-width: 0; gap: 4px; }
+.linked-card-title > span { font: 650 18px/1.18 var(--serif); overflow-wrap: anywhere; }
+.region-tour { flex: none; }
+.jump-focus { animation: jump-pulse 1.5s ease-out; }
+@keyframes jump-pulse {
+  0%, 40% { outline: 3px solid var(--brass); box-shadow: 0 0 0 5px var(--accent); }
+  100% { outline: 2px solid transparent; }
+}
+.viewport:is([data-sketch-mode="pen"], [data-sketch-mode="eraser"]) {
+  cursor: crosshair; user-select: none; -webkit-user-select: none;
+}
+.viewport:is([data-sketch-mode="pen"], [data-sketch-mode="eraser"]) .world * { pointer-events: none; }
+.viewport[data-sketch-mode="eraser"] .world [data-sketch-id] { pointer-events: visiblePainted; }
+.filters .ink-dot { --swatch: var(--drawing-ink); background: var(--surface); color: var(--swatch); border-radius: 50%; margin: 0; }
+.ink-dot[data-ink="ocean"] { --swatch: var(--drawing-ocean); }
+.ink-dot[data-ink="red"] { --swatch: var(--red); }
+.ink-dot[data-ink="brass"] { --swatch: var(--drawing-brass); }
+.filters .button.ink-dot[aria-pressed] { color: var(--swatch); background: var(--surface); }
+.filters .ink-dot[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: -3px; }
+.quick-sync { position: relative; border-radius: 999px; }
+.quick-sync.sync-conflict::after { content: ''; background: var(--red); border-radius: 50%; position: absolute; width: 7px; height: 7px; top: 3px; right: 3px; }
+.quick-sync.sync-busy::before { content: ''; position: absolute; inset: 3px; border: 2px solid transparent; border-top-color: var(--accent); border-radius: 50%; animation: sync-spin .9s linear infinite; }
+@keyframes sync-spin { to { transform: rotate(1turn); } }
+.settings-card, .header-options { color: var(--ink); line-height: 1.45; }
+.header-options { max-height: 70dvh; overflow-y: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .jump-focus { animation-timing-function: step-end; }
+  .quick-sync.sync-busy::before { animation: none; }
+}
+.viewport[data-sketch-mode="eraser"] .world .eraser-hit {
+  fill: none; stroke: transparent; stroke-width: 14px; vector-effect: non-scaling-stroke; pointer-events: stroke;
+}

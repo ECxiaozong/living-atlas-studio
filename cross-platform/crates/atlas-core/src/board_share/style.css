@@ -203,3 +203,7 @@ blockquote{border-left:3px solid var(--line);margin:6px 0;padding:1px 10px}
   body{height:100dvh;display:flex;flex-direction:column}
   main{flex:1;min-height:0;height:auto}
 }
+
+.freehand-layer{position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:3;--stroke-red:#a6463a}
+[data-theme="dark"] .freehand-layer{--stroke-red:#ed9c88}
+.atlas-jump{display:inline-block;padding:0 .45em;border:1px solid var(--accent);border-radius:999px;color:var(--link);background:var(--card);text-decoration:none;font-weight:600}

@@ -8,6 +8,7 @@ pub mod board_sync;
 
 pub mod export;
 pub mod export_html;
+mod freehand;
 
 pub mod json;
 pub mod mutations;

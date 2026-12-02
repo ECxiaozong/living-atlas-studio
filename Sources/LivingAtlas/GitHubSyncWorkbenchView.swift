@@ -7,13 +7,17 @@ import SwiftUI
   private let engine: GitHubSyncEngine
   private let vault: any GitHubTokenStore
   private let defaults: UserDefaults
+  var schedulingChanged: (() -> Void)?
   @Published var config: GitHubSyncConfig {
     didSet {
       config.save(to: defaults)
       if config.repository != oldValue.repository || config.branch != oldValue.branch { resetRemote() }
+      if config != oldValue { schedulingChanged?() }
     }
   }
-  @Published private(set) var token = ""
+  @Published private(set) var token = "" {
+    didSet { if token != oldValue { schedulingChanged?() } }
+  }
   @Published var info: GitHubConnectionInfo?
   @Published var summary: ProjectArchiveSummary?
   @Published var cursor: GitHubWorkspaceSyncCursor?
@@ -54,6 +58,15 @@ import SwiftUI
   }
 
   func load(store: AtlasStore?) {
+    operation?.cancel()
+    operation = nil
+    operationID = UUID()
+    busy = false
+    phase = ""
+    resetRemote()
+    summary = nil
+    token = ""
+    guard let store else { return }
     do { token = try vault.readToken() ?? ""; try loadSummary(store) }
     catch { problem = error.localizedDescription }
   }
@@ -79,16 +92,28 @@ import SwiftUI
   }
 
   private var operationID = UUID()
-  private func run(_ action: @escaping () async throws -> Void) async {
-    guard !busy else { return }
-    operationID = UUID()
+  private var operation: Task<Void, Never>?
+  private func run(_ action: @escaping @MainActor () async throws -> Void) async {
+    guard !busy, !Task.isCancelled else { return }
+    let id = UUID()
+    operationID = id
     busy = true
     phase = ""
     problem = nil
-    defer { busy = false }
-    do { try await action() }
-    catch is CancellationError {}
-    catch { problem = error.localizedDescription }
+    let task = Task {
+      do {
+        try Task.checkCancellation()
+        try await action()
+      } catch {
+        if !Task.isCancelled && operationID == id { problem = error.localizedDescription }
+      }
+    }
+    operation = task
+    await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+    if operationID == id {
+      operation = nil
+      busy = false
+    }
   }
 
   private func reporter() -> GitHubSyncEngine.Progress {
@@ -104,7 +129,9 @@ import SwiftUI
   private func lists() async throws {
     async let remote = engine.listRemoteWorkspaces(config: config, token: token)
     async let history = engine.listRecentCommits(config: config, token: token)
-    (workspaces, commits) = try await (remote, history)
+    let values = try await (remote, history)
+    try Task.checkCancellation()
+    (workspaces, commits) = values
     listed = true
   }
 
@@ -112,7 +139,9 @@ import SwiftUI
 
   func verify() async {
     await run {
-      self.info = try await self.engine.verifyConnection(config: self.config, token: self.token)
+      let info = try await self.engine.verifyConnection(config: self.config, token: self.token)
+      try Task.checkCancellation()
+      self.info = info
       try await self.lists()
     }
   }
@@ -121,6 +150,7 @@ import SwiftUI
     await run {
       let info = try await self.engine.createPrivateRepository(name: name, description: CoreL10n.Plugins.githubSyncSummary,
         token: self.token)
+      try Task.checkCancellation()
       self.config.repository = info.repoFullName
       self.config.branch = info.defaultBranch
       self.info = info
@@ -132,9 +162,10 @@ import SwiftUI
     guard let store = session.store, ready else { return }
     await run {
       self.result = nil
+      let id = self.operationID
       let outcome = try await self.engine.sync(store: store, config: self.config, token: self.token, mode: mode,
         progress: self.reporter())
-      guard store.sharesWorkspace(with: session.store) else { return }
+      guard self.operationID == id, store.sharesWorkspace(with: session.store) else { return }
       self.conflict = nil
       switch outcome {
       case .conflict(let conflict): self.conflict = conflict
@@ -146,7 +177,10 @@ import SwiftUI
         try session.refreshAfterLifecycle(session.store ?? store)
       }
       try self.loadSummary(store)
-      try await self.lists()
+      if session.area == .workbench,
+        session.workbenches.first(where: { $0.id == session.activeWorkbenchID })?.card.plugin.id == GitHubSyncPlugin.pluginID {
+        try await self.lists()
+      }
     }
   }
 
@@ -158,6 +192,7 @@ import SwiftUI
     await run {
       let local = try await self.engine.pullAsNewWorkspace(remoteWorkspaceID: id, destination: url,
         config: self.config, token: self.token, assignNewWorkspaceID: copy, progress: self.reporter())
+      try Task.checkCancellation()
       try session.open(local)
     }
   }
@@ -167,15 +202,21 @@ struct GitHubSyncWorkbenchView: View {
   private typealias Copy = AtlasL10n.GitHubSync
   @ObservedObject var session: Session
   let close: () -> Void
-  @StateObject private var model: GitHubSyncModel
+  @ObservedObject private var model: GitHubSyncModel
   @ViewState private var reveal = false
   @ViewState private var creating = false
   @ViewState private var name = "living-atlas-sync"
 
-  init(session: Session, close: @escaping () -> Void, vault: any GitHubTokenStore = KeychainGitHubTokenStore()) {
+  init(session: Session, close: @escaping () -> Void, vault: (any GitHubTokenStore)? = nil) {
     self.session = session
     self.close = close
-    _model = StateObject(wrappedValue: GitHubSyncModel(defaults: session.defaults, vault: vault))
+    if let vault {
+      let offlineModel = GitHubSyncModel(defaults: session.defaults, vault: vault)
+      offlineModel.load(store: session.store)
+      model = offlineModel
+    } else {
+      model = session.githubSync
+    }
   }
 
   var body: some View {
@@ -199,21 +240,10 @@ struct GitHubSyncWorkbenchView: View {
       }
     }
     .background(AtlasPalette.paper)
-    .task(id: session.store?.workspaceID) {
-      model.load(store: session.store)
-      if model.ready { await model.refresh() }
-    }
-    .onChange(of: session.activeWorkbenchID) {
-      if session.workbenches.first(where: { $0.id == session.activeWorkbenchID })?.card.plugin.id == GitHubSyncPlugin.pluginID {
-        model.refreshSummary(store: session.store)
-      }
-    }
-    .task(id: model.config) {
-      guard model.config.autoSyncEnabled else { return }
-      while !Task.isCancelled {
-        do { try await Task.sleep(for: .seconds(60 * model.config.autoSyncIntervalMinutes)) } catch { return }
-        if model.ready && !model.busy && model.conflict == nil { await model.sync(.smart, session: session) }
-      }
+    .task(id: session.activeWorkbenchID) {
+      guard session.workbenches.first(where: { $0.id == session.activeWorkbenchID })?.card.plugin.id == GitHubSyncPlugin.pluginID else { return }
+      model.refreshSummary(store: session.store)
+      if model.ready && model.problem == nil && model.conflict == nil { await model.refresh() }
     }
   }
 
@@ -229,7 +259,7 @@ struct GitHubSyncWorkbenchView: View {
       }
       if let cursor = model.cursor, let repo = model.repoURL {
         HStack {
-          Text(Copy.lastSync(date(cursor.lastSyncedAt)))
+          Text(Copy.lastSync(gitHubDisplayDate(cursor.lastSyncedAt)))
           Link(String(cursor.lastCommitSHA.prefix(8)), destination: repo.appendingPathComponent("commit/" + cursor.lastCommitSHA))
         }
       }
@@ -314,7 +344,7 @@ struct GitHubSyncWorkbenchView: View {
         HStack {
           VStack(alignment: .leading) {
             Text(item.title).font(.headline)
-            Text("\(item.deviceName) · \(date(item.syncedAt))")
+            Text("\(item.deviceName) · \(gitHubDisplayDate(item.syncedAt))")
             Text(Copy.counts(item.assetCount, item.boardCount))
           }
           Spacer()
@@ -336,14 +366,15 @@ struct GitHubSyncWorkbenchView: View {
           Link(String(item.sha.prefix(8)), destination: item.htmlURL).font(AtlasTypeface.code.font(11))
           VStack(alignment: .leading) {
             Text(item.message).lineLimit(2)
-            Text("\(item.author) · \(date(item.date))").font(.caption)
+            Text("\(item.author) · \(gitHubDisplayDate(item.date))").font(.caption)
           }
         }
       }
     }
   }
 
-  private func date(_ value: String) -> String {
-    ISO8601DateFormatter().date(from: value)?.formatted(date: .abbreviated, time: .shortened) ?? value
-  }
+}
+
+func gitHubDisplayDate(_ value: String) -> String {
+  ISO8601DateFormatter().date(from: value)?.formatted(date: .abbreviated, time: .shortened) ?? value
 }

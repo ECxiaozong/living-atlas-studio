@@ -133,14 +133,62 @@ pub(crate) fn closes(line: &str, marker: &str) -> bool {
     fence(line).is_some_and(|(other, tail)| tail.is_empty() && other.starts_with(marker))
 }
 
+pub(crate) fn backtick_run(text: &str) -> usize {
+    text.bytes().take_while(|b| *b == b'`').count()
+}
+
+pub(crate) fn code_span(text: &str, opening: usize) -> Option<(&str, &str)> {
+    let mut tail = &text[opening..];
+    while let Some(at) = tail.find('`') {
+        let run = backtick_run(&tail[at..]);
+        if run == opening {
+            let end = text.len() - tail.len() + at;
+            return Some((&text[opening..end], &text[end + run..]));
+        }
+        tail = &tail[at + run..];
+    }
+    None
+}
+
 pub(crate) fn cells(line: &str) -> Vec<String> {
-    let text = line.trim().replace("\\|", "\u{1f}");
-    let text = text.strip_prefix('|').unwrap_or(&text);
-    text.strip_suffix('|')
-        .unwrap_or(text)
-        .split('|')
-        .map(|cell| cell.trim().replace('\u{1f}', "|"))
-        .collect()
+    let text = line.trim();
+    let text = text.strip_prefix('|').unwrap_or(text);
+    let mut rest = text
+        .strip_suffix('|')
+        .filter(|s| !s.ends_with('\\'))
+        .unwrap_or(text);
+    let mut cells = Vec::new();
+    let mut cell = String::new();
+    while !rest.is_empty() {
+        if rest.starts_with('`') {
+            let opening = backtick_run(rest);
+            let len = code_span(rest, opening).map_or(opening, |(_, tail)| rest.len() - tail.len());
+            cell.push_str(&rest[..len].replace("\\|", "|"));
+            rest = &rest[len..];
+        } else if let Some(wiki) = rest.strip_prefix("[[")
+            && let Some((inside, tail)) = wiki.split_once("]]")
+            && !inside.contains(['[', ']'])
+        {
+            cell.push_str(&rest[..rest.len() - tail.len()].replace("\\|", "|"));
+            rest = tail;
+        } else if let Some(tail) = rest.strip_prefix("\\|") {
+            cell.push('|');
+            rest = tail;
+        } else if let Some(tail) = rest.strip_prefix('|') {
+            cells.push(cell.trim().to_owned());
+            cell.clear();
+            rest = tail;
+        } else {
+            let len = rest
+                .find(['[', '|', '`', '\\'])
+                .unwrap_or(rest.len())
+                .max(1);
+            cell.push_str(&rest[..len]);
+            rest = &rest[len..];
+        }
+    }
+    cells.push(cell.trim().to_owned());
+    cells
 }
 
 pub(crate) fn table_separator(line: &str) -> bool {

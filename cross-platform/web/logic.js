@@ -48,8 +48,17 @@ export function matchesFilter(card, filter, marks, stickers) {
   });
 }
 
-export const words = {
+/** @param {{ page: string } & Record<string, unknown>} state */
+export function backLayer(state) {
+  return ['lightbox', 'palette', 'sheet', 'drawer', 'more', 'sketch', 'tour'].find(key => state[key])
+    || (state.page !== 'board' ? 'page' : null);
+}
+
+export const STRINGS = {
   zh: {
+    jumpBack: '返回', jumpMissing: '画板上没有找到唯一匹配的目标。', regionTour: '导览此区域',
+    sketch: '手绘', pen: '画笔', eraser: '橡皮擦', ink_ink: '墨色', ink_red: '陶红', ink_ocean: '海蓝', ink_brass: '黄铜',
+    reviewSyncConflict: '处理同步冲突', addedStroke: '添加手绘笔迹', erasedSketch: '擦除手绘',
     missingAsset: '图谱中有缺失的附件，无法生成完整的同步副本。',
     openTokenError: '无法打开系统浏览器。',
     checksumMismatch: '同步文件校验失败。请重新拉取完整副本。',
@@ -182,6 +191,9 @@ export const words = {
     selectCard: '选择卡片', done: '完成', citation: '引用',
   },
   en: {
+    jumpBack: 'Back', jumpMissing: 'No unique destination on this board.', regionTour: 'Tour this region',
+    sketch: 'Draw', pen: 'Pen', eraser: 'Eraser', ink_ink: 'Ink', ink_red: 'Terracotta', ink_ocean: 'Ocean', ink_brass: 'Brass',
+    reviewSyncConflict: 'Resolve sync conflict', addedStroke: 'Added a freehand stroke', erasedSketch: 'Erased a sketch',
     missingAsset: 'An asset is missing. A complete sync copy could not be created.',
     openTokenError: 'Could not open the system browser.',
     checksumMismatch: 'A sync file failed verification. Download the cloud copy again.',
@@ -314,6 +326,7 @@ export const words = {
     selectCard: 'Select card', done: 'Done', citation: 'Reference',
   },
 };
+export const words = STRINGS;
 
 /** @param {string} language */
 export function languageFor(language) { return /^zh(?:-|$)/i.test(language) ? 'zh' : 'en'; }
