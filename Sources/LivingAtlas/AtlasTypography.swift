@@ -19,15 +19,22 @@ enum AtlasReadingFontStyle: String, CaseIterable, Identifiable, Sendable {
 enum AtlasTypeface: String, CaseIterable {
   case reading = "LXGWWenKaiLite-Regular"
   case readingMedium = "LXGWWenKaiLite-Medium"
+  case latinHand = "Excalifont-Regular"
   case code = "FiraCode-Regular"
 
   static let readingStyleKey = "appearance.readingFontStyle"
   static let wenkaiFamilyName = "LXGW WenKai Lite"
+  static let excalifontFamilyName = "Excalifont"
+
+  static func ensureRegistered() { _ = register }
 
   static func readingCSSStack(customFont: String?) -> String {
     let system = "-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif"
-    let family = customFont ?? (readingStyle == .wenkai ? wenkaiFamilyName : nil)
-    return family.map { "'\($0)', " + system } ?? system
+    if let customFont { return "'\(customFont)', " + system }
+    if readingStyle == .wenkai {
+      return "'\(excalifontFamilyName)', '\(wenkaiFamilyName)', " + system
+    }
+    return system
   }
 
   static var readingStyle: AtlasReadingFontStyle {
@@ -68,6 +75,15 @@ enum AtlasTypeface: String, CaseIterable {
   /// Annotations keep their persisted metrics across reading themes.
   func sketchFont(_ size: CGFloat) -> NSFont {
     _ = Self.register
+    if self == .reading || self == .readingMedium,
+      let latin = NSFont(name: Self.latinHand.rawValue, size: size)
+    {
+      let fallback = NSFontDescriptor(name: rawValue, size: size)
+      let cascaded = latin.fontDescriptor.addingAttributes([
+        NSFontDescriptor.AttributeName(rawValue: kCTFontCascadeListAttribute as String): [fallback]
+      ])
+      if let font = NSFont(descriptor: cascaded, size: size) { return font }
+    }
     return NSFont(name: rawValue, size: size) ?? .systemFont(ofSize: size)
   }
 
@@ -85,6 +101,9 @@ enum AtlasTypeface: String, CaseIterable {
         if let fallback = NSFont(name: Self.reading.rawValue, size: size) { return fallback }
       }
       return .systemFont(ofSize: size, weight: weight)
+    case .latinHand:
+      if let font = NSFont(name: rawValue, size: size) { return font }
+      return .systemFont(ofSize: size, weight: weight)
     case .code:
       if let font = NSFont(name: rawValue, size: size) { return font }
       return .monospacedSystemFont(ofSize: size, weight: weight)
@@ -99,19 +118,18 @@ enum AtlasTypeface: String, CaseIterable {
     switch self {
     case .reading, .readingMedium:
       if Self.readingStyle == .wenkai {
-        if self == .readingMedium || Self.isBoldish(weight),
-          let medium = NSFont(name: Self.readingMedium.rawValue, size: size)
-        {
-          return Font(medium)
+        if self == .readingMedium || Self.isBoldish(weight) {
+          return .custom(Self.readingMedium.rawValue, fixedSize: size)
         }
         // Using the registered family name allows chained `.weight(.medium/.semibold/.bold)` modifiers
         // across existing call sites to resolve automatically to LXGWWenKaiLite-Medium.
         return .custom(Self.wenkaiFamilyName, fixedSize: size)
       }
       return .system(size: size, weight: weight)
+    case .latinHand:
+      return .custom(rawValue, fixedSize: size)
     case .code:
-      if let font = NSFont(name: rawValue, size: size) { return Font(font) }
-      return .system(size: size, weight: weight, design: .monospaced)
+      return .custom(rawValue, fixedSize: size)
     }
   }
 }

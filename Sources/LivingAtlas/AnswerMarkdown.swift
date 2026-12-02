@@ -5,15 +5,16 @@ enum AnswerMarkdown {
   static var document: String { document(theme: .current, wrapCodeBlocks: false) }
   static func document(theme: AtlasTheme = .current, wrapCodeBlocks: Bool = false) -> String {
     let readingFallback = AtlasTypeface.readingStyle == .wenkai
-      ? "AtlasWenKai,\"PingFang SC\",serif"
+      ? "AtlasExcalifont,AtlasWenKai,\"PingFang SC\",serif"
       : "-apple-system,BlinkMacSystemFont,\"PingFang SC\",sans-serif"
     let headingFallback = AtlasTypeface.readingStyle == .wenkai
-      ? "AtlasWenKai,\"Songti SC\",Georgia,serif"
+      ? "AtlasExcalifont,AtlasWenKai,\"Songti SC\",Georgia,serif"
       : "-apple-system,BlinkMacSystemFont,\"PingFang SC\",sans-serif"
     return """
     <!doctype html><html lang="\(AtlasL10n.language)"\(wrapCodeBlocks ? " class=\"wrap-code\"" : "")><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src atlas-font:; base-uri 'none'; form-action 'none';">
     <style>
+      @font-face{font-family:AtlasExcalifont;src:url("atlas-font://bundle/Excalifont-Regular.ttf") format("truetype");font-weight:100 900;font-display:swap}
       @font-face{font-family:AtlasWenKai;src:url("atlas-font://bundle/LXGWWenKaiLite-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
       @font-face{font-family:AtlasWenKai;src:url("atlas-font://bundle/LXGWWenKaiLite-Medium.ttf") format("truetype");font-weight:500 900;font-display:swap}
       @font-face{font-family:AtlasFira;src:url("atlas-font://bundle/FiraCode-Regular.ttf") format("truetype");font-display:swap}
