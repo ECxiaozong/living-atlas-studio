@@ -9,6 +9,8 @@ Use the same CLI flow from Codex, Claude Code, or Antigravity. If the client nee
 
 Run `atlas workspace list`, `atlas canvas list` and `atlas board list` to identify the open workspace and any existing board. If the command is outside PATH, try `~/.local/bin/atlas`. `APP_NOT_RUNNING` means the local socket is unavailable. Ask the user to open the intended 图谱 and check 设置 → 外部 Agent 与 CLI. Respect its global switch and per-图谱 permissions.
 
+Read the active canvas with `atlas board outline [--workspace <path>] [--query <filter>]`. A matching region includes all its cards. Other matches use card titles and tags. Read `result.sections` in canvas order and use the filtered region, card, and open review counts for summaries. Loose cards have a null `regionId`. This command requires whole-workspace read access.
+
 ## Build or revise a board
 
 Run `atlas board templates` to list the built-in templates and their IDs. Create a board with `atlas board create --title TITLE --template ID --apply --focus`. Choose one input per create: `--template`, `--markdown`, or `--json`. In MCP, call `list_board_templates` then pass `title` and `template` to `create_board`.

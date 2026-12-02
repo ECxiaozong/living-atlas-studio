@@ -2960,3 +2960,147 @@ fn obsidian_keeps_named_boards_loose_cards_and_media_on_their_own_notes() {
         video
     );
 }
+
+#[test]
+fn outline_orders_direct_placements_and_aggregates_filtered_open_reviews_read_only() {
+    let fixture = Fixture::new();
+    fixture.db().batch(r#"
+        UPDATE content_node SET title='**Card** One · note_id_key' WHERE id='n1';
+        UPDATE content_node SET title='河床 Sample' WHERE id='n2';
+        UPDATE workspace_settings SET value_json='"Field 记录"' WHERE key='region.title.region';
+        INSERT INTO region(id,view_id,x,y,width,height) VALUES
+            ('outline.loose','atlas',40,10,300,200), ('ahead','atlas',-90,30,300,200);
+        INSERT INTO placement(id,view_id,target_kind,content_id,parent_region_id,x,y,width,height,display_mode,reader_state_json) VALUES
+            ('upper','atlas','content','n2','region',120,0,200,100,'overview','{}'),
+            ('left','atlas','content','n2','region',-25,100,200,100,'overview','{}'),
+            ('last','atlas','content','n2',NULL,-100,50,200,100,'overview','{}'),
+            ('first','atlas','content','n1',NULL,100,0,200,100,'overview','{"tags":[{"name":"Fieldwork"},{"name":"石英"},{"name":"ガラス"}]}');
+        UPDATE placement SET reader_state_json=json_insert(reader_state_json,'$.tags[#]',json('{"name":"风险","color":"terracotta"}'))
+            WHERE id='card1';
+        INSERT INTO workspace_settings VALUES
+            ('view.board.review.region','{"target_id":"region","resolved":false}',1,'2026'),
+            ('view.board.review.closed','{"target_id":"upper","resolved":true}',1,'2026'),
+            ('view.board.review.extra','{"target_id":"card1","resolved":false}',1,'2026'),
+            ('view.board.review.loose','{"target_id":"first","resolved":false}',1,'2026'),
+            ('view.board.review.other','{"target_id":"other","resolved":false}',1,'2026'),
+            ('view.board.review.gone','{"target_id":"gone","resolved":false}',1,'2026');
+    "#).unwrap();
+    let path = fixture.0.join("workspace.sqlite");
+    let before = fs::read(&path).unwrap();
+    let read = |query: &str| completed(fixture.cli(&["outline", "--query", query]));
+    let full = completed(fixture.cli(&["outline", "--board", "atlas"]));
+    assert_eq!(read(" \n"), full);
+    assert_eq!(full["region_count"].i64(), Some(4));
+    assert_eq!(full["card_count"].i64(), Some(6));
+    assert_eq!(full["open_review_count"].i64(), Some(4));
+    let sections = full["sections"].array();
+    let ids = |rows: &[Json]| {
+        rows.iter()
+            .map(|row| row["id"].text().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(sections),
+        [
+            "region",
+            "outline.loose",
+            "ahead",
+            "child-region",
+            "outline.loose."
+        ]
+    );
+    assert_eq!(
+        ids(sections[0]["cards"].array()),
+        ["upper", "left", "card1"]
+    );
+    assert_eq!(ids(sections[3]["cards"].array()), ["card2"]);
+    assert_eq!(ids(sections[4]["cards"].array()), ["first", "last"]);
+    assert_eq!(sections[4]["region_id"], Json::Null);
+    assert_eq!(sections[0]["open_review_count"].i64(), Some(3));
+    assert_eq!(sections[0]["cards"].array()[2], Json::parse(r#"{
+        "id":"card1", "title":"Card One · note_id_key", "status":"风险", "tags":["未定稿","核心","风险"], "open_review_count":2
+    }"#).unwrap());
+    assert_eq!(sections[4]["cards"].array()[0]["status"], Json::Null);
+
+    for (query, regions, cards, reviews, matched_ids) in [
+        ("记录", 1, 3, 3, vec!["upper", "left", "card1"]),
+        (
+            " ｆＩＥＬＤ ",
+            1,
+            4,
+            4,
+            vec!["upper", "left", "card1", "first"],
+        ),
+        ("SaMp", 2, 4, 1, vec!["upper", "left", "card2", "last"]),
+        ("河床", 2, 4, 1, vec!["upper", "left", "card2", "last"]),
+        ("石英", 0, 1, 1, vec!["first"]),
+        ("ｶﾞﾗｽ", 0, 1, 1, vec!["first"]),
+        ("ｶﾗｽ", 0, 0, 0, vec![]),
+        ("风险", 1, 1, 3, vec!["card1"]),
+        ("rIsK", 1, 1, 3, vec!["card1"]),
+        ("排除范围正文", 0, 0, 0, vec![]),
+    ] {
+        let result = read(query);
+        assert_eq!(result["region_count"].i64(), Some(regions), "{query}");
+        assert_eq!(result["card_count"].i64(), Some(cards), "{query}");
+        assert_eq!(result["open_review_count"].i64(), Some(reviews), "{query}");
+        assert_eq!(
+            result["sections"]
+                .array()
+                .iter()
+                .flat_map(|s| ids(s["cards"].array()))
+                .collect::<Vec<_>>(),
+            matched_ids,
+            "{query}"
+        );
+    }
+    assert!(
+        !fixture
+            .cli(&["outline", "--board", "missing"])
+            .status
+            .success()
+    );
+    assert!(
+        !fixture
+            .cli(&["outline", "--board", "reading"])
+            .status
+            .success()
+    );
+    assert_eq!(fs::read(path).unwrap(), before);
+}
+
+#[test]
+fn outline_defaults_to_active_canvas_and_falls_back_to_atlas() {
+    let fixture = Fixture::new();
+    fixture
+        .db()
+        .batch(
+            r#"UPDATE workspace_settings SET value_json='"second"' WHERE key='view.activeCanvas';"#,
+        )
+        .unwrap();
+    let active = completed(fixture.cli(&["outline"]));
+    assert_eq!(
+        active,
+        completed(fixture.cli(&["outline", "--board", "second"]))
+    );
+    assert_eq!(active["sections"].array().len(), 1);
+    assert_eq!(active["sections"].array()[0]["region_id"].text(), "other");
+    assert_eq!(active["open_review_count"].i64(), Some(0));
+    fixture
+        .db()
+        .batch(
+            r#"UPDATE workspace_settings SET value_json='"stale"' WHERE key='view.activeCanvas';
+        INSERT INTO canvas_view(id,title) VALUES ('empty','Empty');"#,
+        )
+        .unwrap();
+    assert_eq!(
+        completed(fixture.cli(&["outline"])),
+        completed(fixture.cli(&["outline", "--board", "atlas"]))
+    );
+    let empty = completed(fixture.cli(&["outline", "--board", "empty"]));
+    assert_eq!(
+        empty,
+        Json::parse(r#"{"region_count":0,"card_count":0,"open_review_count":0,"sections":[]}"#)
+            .unwrap()
+    );
+}

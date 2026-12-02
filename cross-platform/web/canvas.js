@@ -1,4 +1,4 @@
-import { element } from './markdown.js';
+import { element } from './dom.js';
 import { freehandPath, simplifyStroke } from './freehand.js';
 import { zoomAt } from './logic.js';
 

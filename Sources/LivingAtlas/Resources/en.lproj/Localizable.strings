@@ -1890,7 +1890,15 @@
 "githubSync.connection" = "GitHub repository connection";
 "githubSync.remote" = "Cloud atlases";
 "githubSync.commits" = "Recent cloud commits";
-"githubSync.syncNow" = "Sync now";
+"githubSync.didSync" = "Synced";
+"githubSync.noRepository" = "No repository configured";
+"githubSync.noPreviousSync" = "No previous sync";
+"githubSync.autoEvery" = "Auto-sync every %ld min";
+"githubSync.autoOff" = "Auto-sync off";
+"githubSync.uniqueBoards" = "Boards only on this Mac: %ld · Cloud only: %ld";
+"githubSync.reviewConflict" = "Review Conflict";
+"githubSync.workbenchAction" = "Open Workbench";
+"githubSync.syncNow" = "Sync Now";
 "githubSync.push" = "Push to cloud";
 "githubSync.pull" = "Pull from cloud";
 "githubSync.view" = "View on GitHub";
@@ -1938,6 +1946,8 @@
 "githubSync.finished" = "GitHub sync complete";
 "boardJump.region" = "Region";
 
+"share.copyObsidianNote" = "Copy as Obsidian Note";
+"share.copiedObsidianNote" = "Obsidian note copied";
 "share.vault" = "Export as Obsidian Vault…";
 "share.vaultDetail" = "Linked Markdown notes";
 "share.vaultName" = "%@ Obsidian Vault";
@@ -1973,3 +1983,23 @@
 "outline.keys" = "↑↓ Select · ↵ Jump · ⌘↵ Tour region · Esc Close";
 "outline.totals" = "Regions %ld · Cards %ld";
 "outline.reviews" = "Open reviews: %ld";
+
+"shortcuts.title" = "Shortcuts & Gestures";
+"shortcuts.subtitle" = "A quick reference for keyboard, trackpad, and pen.";
+"shortcuts.navigation" = "Canvas Navigation";
+"shortcuts.capture" = "Capture & Links";
+"shortcuts.review" = "Tour & Review";
+"shortcuts.sharing" = "Sync & Sharing";
+"shortcuts.palette" = "Command Palette";
+"shortcuts.back" = "Return from a WikiLink jump";
+"shortcuts.trackpad" = "Trackpad pan and zoom";
+"shortcuts.trackpadDetail" = "Scroll with two fingers to pan. Pinch to zoom.";
+"shortcuts.wikiLink" = "WikiLink autocomplete";
+"shortcuts.wikiDetail" = "While editing a card, type a card or region title after the brackets.";
+"shortcuts.pen" = "Pen pressure and tail eraser";
+"shortcuts.penDetail" = "Press harder for a wider stroke. Flip a pen with an eraser to erase.";
+"shortcuts.cardMenu" = "Right-click a single card.";
+"shortcuts.regionDetail" = "In Board Outline, click play beside a region with cards.";
+"shortcuts.marksDetail" = "Choose Reviews to see open marks.";
+"shortcuts.syncDetail" = "After connecting a repository, use the command palette.";
+"shortcuts.phoneDetail" = "Open from the command palette, then scan the QR code.";

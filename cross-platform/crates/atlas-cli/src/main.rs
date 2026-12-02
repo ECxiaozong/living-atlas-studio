@@ -3,6 +3,7 @@ mod mcp;
 use atlas_core::{
     Error, Result, archive,
     board_diff::DiffQuery,
+    board_outline::board_outline,
     plugins::{self, Plugins},
     search::parse_limit,
     store::Store,
@@ -17,6 +18,7 @@ use std::{
 };
 
 const HELP: &str = "atlas-rs info --workspace DIR
+atlas-rs outline --workspace DIR [--board ID] [--query FILTER]
 atlas-rs search --workspace DIR --query QUERY [--limit N]
 atlas-rs marks --workspace DIR [--unresolved] [--canvas ID]
 atlas-rs sticker add --workspace DIR --text TEXT --x X --y Y [--canvas ID]
@@ -87,6 +89,7 @@ fn run() -> Result<()> {
     };
     let (values, flags): (&[&str], &[&str]) = match command.as_str() {
         "info" | "mcp" | "board templates" | "widget doctor" => (&[], &[]),
+        "outline" => (&["--board", "--query"], &[]),
         "search" => (&["--query", "--limit"], &[]),
         "board link list" => (&["--card"], &[]),
         "board link add" => (&["--from", "--to", "--kind", "--explanation"], &[]),
@@ -173,6 +176,10 @@ fn run() -> Result<()> {
                     &Plugins::for_workspace(store.root())
                 )?
                 .encode()
+        ),
+        "outline" => println!(
+            "{}",
+            board_outline(&store, text("--board")?, text("--query")?)?.encode()
         ),
         "search" => println!(
             "{}",

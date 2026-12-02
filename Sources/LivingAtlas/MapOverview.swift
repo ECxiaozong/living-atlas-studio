@@ -145,7 +145,7 @@ struct MapOverview: View {
   @ViewState var regionTree = CanvasRegionTree([])
   @ViewState var externalEdgeCounts: [String: Int] = [:]
   @ViewState var selectedRegions: Set<String> = []
-  @ViewState var pluginNotice: String?
+  @ViewState var actionNotice: String?
   @ViewState var sketches: [CanvasSketchElement] = []
   @ViewState var sketchBarOpen = false
   @ViewState var sketchTool: CanvasSketchTool = .select

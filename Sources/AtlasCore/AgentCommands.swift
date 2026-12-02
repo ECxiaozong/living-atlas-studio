@@ -31,7 +31,7 @@ extension AtlasAgentService {
       "content.create": ["kind", "body"],
       "proposal.submit": ["title", "placements", "regions", "edits"],
       "canvas.list": [], "canvas.create": ["title", "focus"],
-      "board.list": ["id"],
+      "board.list": ["id"], AgentBoardOutline.method: ["query"],
       "board.templates": [],
       "board.link.list": ["card"], "board.link.add": ["from", "to", "relation", "note", "apply"],
       "board.link.remove": ["id", "apply"],
@@ -104,6 +104,11 @@ extension AtlasAgentService {
       } catch AtlasStoreError.invalid(let message) {
         throw AgentFault("BOARD_NOT_FOUND", message)
       }
+    }
+    if req.method == AgentBoardOutline.method {
+      guard grant.objects == nil else { throw AgentFault.denied }
+      let request = try AgentBoardOutline(params: params)
+      return try store.boardOutline().filtered(by: request.query).agentValue
     }
     if req.method == "board.list" {
       return try store.canvasDatabase.read { db in

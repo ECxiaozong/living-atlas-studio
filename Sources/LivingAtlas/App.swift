@@ -64,7 +64,11 @@ struct LivingAtlasApp: App {
     .defaultSize(width: initialWindow.width, height: initialWindow.height)
     .commands {
       CanvasHistoryCommands()
-      CommandGroup(replacing: .help) { Button(AtlasL10n.Navigation.画布操作帮助) { session.canvasHelp = true } }
+      CommandGroup(replacing: .help) {
+        Button(AtlasL10n.Navigation.画布操作帮助) { session.canvasHelp = true }
+        Button(AtlasL10n.Shortcuts.title, action: session.openBoardShortcuts)
+          .keyboardShortcut("/", modifiers: .command)
+      }
       CommandMenu(AtlasL10n.Navigation.画布) {
         DuplicateCanvasButton().disabled(session.store == nil || session.area != .overview)
         Button(AtlasL10n.BoardTemplates.newBoard()) { session.openBoardTemplatePicker() }

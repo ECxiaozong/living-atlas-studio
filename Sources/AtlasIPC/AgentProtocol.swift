@@ -150,6 +150,17 @@ public struct AgentWidgetOpen: Sendable {
   }
 }
 
+public struct AgentBoardOutline: Sendable {
+  public static let method = "board.outline"
+  public let query: String
+
+  public init(params: [String: AgentValue]) throws {
+    guard Set(params.keys).isSubset(of: ["query"]),
+      let query = (params["query"] ?? .string("")).text else { throw AgentFault.invalid }
+    self.query = query
+  }
+}
+
 public struct AgentObsidianExport: Sendable {
   public static let method = "board.export-obsidian"
   public enum Scope: String, Sendable { case workspace, current }

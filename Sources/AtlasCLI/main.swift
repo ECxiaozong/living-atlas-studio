@@ -27,7 +27,7 @@ do {
     let info: [String: [String]] = [
       "commands": [
         "mcp", "workspace list", "canvas list", "canvas create", "read", "search", "content create", "proposal submit", "batch diff",
-        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "board export-obsidian", "canvas snapshot", "board list", "board doctor", "board templates", "board submit", "board create", "board sync", "board diff", "board marks", "board mark-resolve", "board link list", "board link add", "board link remove", "widget open", "widget spec", "widget doctor", "widget install",
+        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "board export-obsidian", "board outline", "canvas snapshot", "board list", "board doctor", "board templates", "board submit", "board create", "board sync", "board diff", "board marks", "board mark-resolve", "board link list", "board link add", "board link remove", "widget open", "widget spec", "widget doctor", "widget install",
       ],
       "options": [
         "--workspace ID", "--request-id ID", "--id ID", "--version ID", "--query WORDS",
@@ -37,6 +37,7 @@ do {
       ],
       "board_usage": [
         "board list [--id BOARD_ID]",
+        "board outline [--workspace <path>] [--query <filter>]",
         "board doctor [--board BOARD_ID]",
         "board templates",
         "canvas create --title TITLE [--focus]",
@@ -170,8 +171,12 @@ do {
     "board.create": ["--apply", "--focus", "--into-current", "--new-canvas"], "board.marks": ["--unresolved"],
     "board.link.add": ["--apply"], "board.link.remove": ["--apply"]
   ]
+  let acceptsWorkspacePath = [AgentBoardOutline.method, AgentObsidianExport.method].contains(method)
   while !args.isEmpty {
     let flag = args.removeFirst()
+    if method == AgentBoardOutline.method, !["--query", "--workspace", "--request-id"].contains(flag) {
+      throw AgentFault.invalid
+    }
     if switches[method]?.contains(flag) == true {
       params[String(flag.dropFirst(2))] = .bool(true)
       continue
@@ -181,7 +186,7 @@ do {
     }
     guard !args.isEmpty else { throw AgentFault.invalid }
     let value = args.removeFirst()
-    if method == AgentObsidianExport.method, value.isEmpty || value.hasPrefix("--") { throw AgentFault.invalid }
+    if acceptsWorkspacePath, value.hasPrefix("--") || (value.isEmpty && flag != "--query") { throw AgentFault.invalid }
     switch flag {
     case "--batch", "--since":
       guard method == "board.diff", !value.isEmpty, !value.hasPrefix("--"),
@@ -196,7 +201,7 @@ do {
          "--relation" where method == "board.link.add", "--note" where method == "board.link.add":
       guard !value.hasPrefix("--"), params[String(flag.dropFirst(2))] == nil else { throw AgentFault.invalid }
       params[String(flag.dropFirst(2))] = .string(value)
-    case "--workspace" where method == AgentObsidianExport.method:
+    case "--workspace" where acceptsWorkspacePath:
       // Workspace IDs use the usual credential lookup. Resolve directory arguments in the caller’s cwd.
       if value.contains("/") || FileManager.default.fileExists(atPath: value) {
         workspace = URL(fileURLWithPath: value).resolvingSymlinksInPath().standardizedFileURL.path
@@ -246,6 +251,7 @@ do {
       params["structure"] = try JSONDecoder().decode(AgentValue.self, from: readInput(path))
     }
   }
+  if method == AgentBoardOutline.method { _ = try AgentBoardOutline(params: params) }
   if method == AgentWidgetOpen.method { _ = try AgentWidgetOpen(params: params) }
   if method == AgentObsidianExport.method { _ = try AgentObsidianExport(params: params) }
   if method == AgentCanvasSnapshot.method { _ = try AgentCanvasSnapshot(params: params) }

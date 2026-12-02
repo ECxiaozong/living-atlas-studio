@@ -198,7 +198,23 @@ fn asset_key<'a>(reference: &'a str, aliases: &'a Json) -> Option<&'a str> {
     store::safe_relative(key).then_some(key)
 }
 
-impl Vault<'_> {
+impl<'a> Vault<'a> {
+    fn new(
+        store: &'a Store,
+        db: &'a crate::sqlite::Connection,
+        write: &'a mut dyn FnMut(&str, &[u8]) -> Result<()>,
+    ) -> Self {
+        Self {
+            store,
+            db,
+            write,
+            asset_names: HashMap::new(),
+            card_stems: HashSet::new(),
+            board_links: Vec::new(),
+            summary: ObsidianExportSummary::default(),
+        }
+    }
+
     fn asset(&mut self, reference: &str, aliases: &Json) -> Result<Option<String>> {
         let key = asset_key(reference, aliases).or_else(|| {
             // Older workspaces kept flat attachments referenced by basename alone.
@@ -374,17 +390,17 @@ impl Vault<'_> {
         path
     }
 
-    fn add_canvas(
+    fn index_canvas<'s>(
         &mut self,
-        scene: &Json,
-        boards: &[Json],
-        marks: &[Json],
-        workspace_updated: &str,
-    ) -> Result<()> {
-        let canvas = &scene["canvas"];
+        canvas: &'s Json,
+        cards: &'s [Json],
+        regions: &'s [Json],
+        edges: &[Json],
+        boards: &'s [Json],
+    ) -> Result<CanvasIndex<'s>> {
         let id = canvas["id"].text();
-        let cards = spatial_order(&scene["cards"]);
-        let regions = spatial_order(&scene["regions"]);
+        let cards = spatial_order(cards);
+        let regions = spatial_order(regions);
         let owners = region_owners(&cards, &regions);
         let mut members = HashMap::<Option<&str>, Vec<&Json>>::new();
         let mut notes = HashMap::new();
@@ -405,7 +421,7 @@ impl Vault<'_> {
                 },
             );
         }
-        for edge in scene["edges"].array() {
+        for edge in edges {
             let from = edge["from"].text();
             let to = edge["to"].text();
             connect(&mut notes, from, to);
@@ -444,22 +460,67 @@ impl Vault<'_> {
         {
             groups.push((None, canvas["title"].text().to_owned()));
         }
-        for (board, name) in groups {
-            let title = name.as_str();
-            let board_id = board.unwrap_or(id);
-            let cards = members.remove(&board).unwrap_or_default();
+        let boards = groups
+            .into_iter()
+            .map(|(board, title)| {
+                let path = format!("Boards/{:02}-{}", self.board_links.len() + 1, slug(&title));
+                let backlink = wiki(&path, &title);
+                self.board_links.push(format!("- {backlink}"));
+                BoardNotes {
+                    board,
+                    title,
+                    path,
+                    backlink,
+                    cards: members.remove(&board).unwrap_or_default(),
+                }
+            })
+            .collect();
+        Ok(CanvasIndex {
+            boards,
+            notes,
+            owners,
+            regions,
+        })
+    }
+
+    fn add_canvas(
+        &mut self,
+        scene: &Json,
+        boards: &[Json],
+        marks: &[Json],
+        workspace_updated: &str,
+    ) -> Result<()> {
+        let canvas = &scene["canvas"];
+        let CanvasIndex {
+            boards,
+            notes,
+            owners,
+            regions,
+        } = self.index_canvas(
+            canvas,
+            scene["cards"].array(),
+            scene["regions"].array(),
+            scene["edges"].array(),
+            boards,
+        )?;
+        for BoardNotes {
+            board,
+            title,
+            path,
+            backlink,
+            cards,
+        } in boards
+        {
+            let board_id = board.unwrap_or(canvas["id"].text());
             let updated = cards
                 .iter()
                 .filter_map(|c| c["updated_at"].as_str())
                 .max()
                 .unwrap_or(workspace_updated);
-            let path = format!("Boards/{:02}-{}", self.board_links.len() + 1, slug(title));
-            let backlink = wiki(&path, title);
-            self.board_links.push(format!("- {backlink}"));
             let mut overview = format!(
                 "---\nid: {}\ntitle: {}\ntype: living-atlas-board\nupdated_at: {}\n---\n\n# {title}\n",
                 Json::from(board_id).encode(),
-                Json::from(title).encode(),
+                Json::from(title.as_str()).encode(),
                 Json::from(updated).encode()
             );
             overview += &callouts(marks, board_id);
@@ -492,7 +553,7 @@ impl Vault<'_> {
                     }
                     writeln!(overview, "\n\n{body}\n{reviews}").unwrap();
                     let content =
-                        note.render(card, title, &backlink, region_title, &body, &reviews);
+                        note.render(card, &title, &backlink, region_title, &body, &reviews);
                     (self.write)(&format!("{}.md", note.path), content.as_bytes())?;
                     self.summary.card_count += 1;
                 }
@@ -501,6 +562,21 @@ impl Vault<'_> {
         }
         Ok(())
     }
+}
+
+struct CanvasIndex<'a> {
+    boards: Vec<BoardNotes<'a>>,
+    notes: HashMap<&'a str, CardNote>,
+    owners: HashMap<&'a str, &'a str>,
+    regions: Vec<&'a Json>,
+}
+
+struct BoardNotes<'a> {
+    board: Option<&'a str>,
+    title: String,
+    path: String,
+    backlink: String,
+    cards: Vec<&'a Json>,
 }
 
 struct CardNote {
@@ -562,8 +638,8 @@ fn connect(notes: &mut HashMap<&str, CardNote>, from: &str, to: &str) {
     }
 }
 
-fn spatial_order(rows: &Json) -> Vec<&Json> {
-    let mut rows: Vec<_> = rows.array().iter().collect();
+fn spatial_order(rows: &[Json]) -> Vec<&Json> {
+    let mut rows: Vec<_> = rows.iter().collect();
     rows.sort_by(|a, b| {
         let axis = |key: &str| {
             a[key]
@@ -587,15 +663,7 @@ fn write_entries(
             .ok_or_else(|| Error::Missing("Workspace metadata is missing".into()))?;
         let boards = store::board_index(db)?;
         let marks = store::stored_marks(db)?;
-        let mut vault = Vault {
-            store,
-            db,
-            write: &mut write,
-            asset_names: HashMap::new(),
-            card_stems: HashSet::new(),
-            board_links: Vec::new(),
-            summary: ObsidianExportSummary::default(),
-        };
+        let mut vault = Vault::new(store, db, &mut write);
         for canvas in store::canvases(db)? {
             let scene = store::scene(db, Some(canvas["id"].text()))?;
             vault.add_canvas(&scene, &boards, &marks, meta["updated_at"].text())?;
@@ -654,6 +722,55 @@ fn region_owners<'a>(cards: &[&'a Json], regions: &[&'a Json]) -> HashMap<&'a st
         }
     }
     owners
+}
+
+/// Render the same note as the vault, reading attachment bytes only for this card.
+pub fn export_single_card_obsidian(store: &Store, card_id: &str) -> Result<String> {
+    store.read_only()?.transaction(false, |db| {
+        let missing = || Error::NotFound("Card not found".into());
+        let raw = store::raw_cards(db, "id", card_id)?
+            .pop()
+            .ok_or_else(missing)?;
+        let card = store::card(db, raw)?;
+        let boards = store::board_index(db)?;
+        let mut discard_asset = |_: &str, _: &[u8]| Ok(());
+        let mut vault = Vault::new(store, db, &mut discard_asset);
+        // Earlier canvases reserve numbered board paths and disambiguate card filenames.
+        for canvas in store::canvases(db)? {
+            let id = canvas["id"].text();
+            let selected = card["view_id"].text() == id;
+            let placements = store::placement_summaries(db, id)?;
+            let regions = store::regions(db, id)?;
+            let edges = if selected {
+                store::edges(db, &placements)?
+            } else {
+                Vec::new()
+            };
+            let index = vault.index_canvas(&canvas, &placements, &regions, &edges, &boards)?;
+            if selected {
+                let board = index
+                    .boards
+                    .iter()
+                    .find(|b| b.cards.iter().any(|c| c["id"].text() == card_id))
+                    .ok_or_else(missing)?;
+                let region = regions
+                    .iter()
+                    .find(|r| r["id"] == card["parent_region_id"])
+                    .map(|r| r["title"].as_str().unwrap_or("Untitled"));
+                let body = vault.body(&card)?;
+                let reviews = callouts(&store::stored_marks(db)?, card_id);
+                return Ok(index.notes[card_id].render(
+                    &card,
+                    &board.title,
+                    &board.backlink,
+                    region,
+                    &body,
+                    &reviews,
+                ));
+            }
+        }
+        Err(missing())
+    })
 }
 
 pub fn export_obsidian_vault_zip(store: &Store) -> Result<Vec<u8>> {
@@ -734,6 +851,95 @@ pub fn write_obsidian_vault_dir(store: &Store, output_dir: &Path) -> Result<Obsi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn single_card_matches_vault_frontmatter_links_assets_and_open_reviews() -> Result<()> {
+        let temp = archive::stage(&std::env::temp_dir())?;
+        let store = Store::create(temp.0.join("workspace"), "Study")?;
+        let db = store.connect()?;
+        db.batch(
+            r#"INSERT INTO canvas_view(id,title) VALUES ('atlas','First'),('later','Second');
+            INSERT INTO region(id,view_id,x,y,width,height) VALUES ('section','later',0,0,500,500);
+            INSERT INTO workspace_settings VALUES ('region.title.section','"Specimens"',1,'now'),
+                ('board.title.study','"Field notes"',1,'now');"#,
+        )?;
+        let image = b"test image";
+        fs::write(store.root().join("assets/scan.png"), image)?;
+        let card = store.create_card(
+            "later",
+            "Sample: \"A\"",
+            "See [[Index|catalogue]].\n\n![Scan](assets/scan.png)",
+            (0.0, 0.0),
+            "standard",
+            Some("section"),
+        )?;
+        let id = card["id"].text();
+        let neighbor = store.create_sticky_note("later", "Adjacent", "", 40.0, 0.0)?;
+        store.connect_cards(id, neighbor["id"].text(), "related_to", "")?;
+        db.query(r#"UPDATE placement SET reader_state_json=json_set(reader_state_json,'$.board_id','study',
+            '$.tags',json('[{"name":"待确认"},{"name":"field"}]')) WHERE id=?"#, &[id.into()])?;
+        for (kind, note) in [
+            ("todo", "Compare"),
+            ("question", "When?\nWhere?"),
+            ("risk", "Fragile"),
+        ] {
+            store.add_mark(id, kind, note, &Json::Null)?;
+        }
+        let resolved = store.add_mark(id, "todo", "Already checked", &Json::Null)?;
+        store.resolve_mark(resolved["id"].text(), None)?;
+        let note = export_single_card_obsidian(&store, id)?;
+        let frontmatter = format!(
+            "---\nid: {}\ntitle: {}\nboard: \"Field notes\"\nregion: \"Specimens\"\nstatus: [\"待确认\"]\ntags: [\"待确认\",\"field\"]\nupdated_at: {}\n---\n",
+            card["id"].encode(),
+            card["title"].encode(),
+            card["updated_at"].encode()
+        );
+        assert!(note.starts_with(&frontmatter), "{note}");
+        for fragment in [
+            "[[Boards/02-field-notes|Field notes]]",
+            "[[Index|catalogue]]",
+            "> [!note]\n> Compare",
+            "> [!question]\n> When?\n> Where?",
+            "> [!warning]\n> Fragile",
+            "## Links\n\n- [[Cards/adjacent-",
+            &format!("![[assets/{}.png]]", sha256::hex(image)),
+        ] {
+            assert!(note.contains(fragment), "{fragment}");
+        }
+        assert!(!note.contains("Already checked"));
+        let mut exported = Vec::new();
+        write_entries(&store, |path, bytes| {
+            if path.starts_with("Cards/sample-a-") {
+                exported.extend_from_slice(bytes);
+            }
+            Ok(())
+        })?;
+        assert_eq!(exported, note.as_bytes());
+        // An unrelated card's missing attachment must not prevent copying this one.
+        store.create_sticky_note("atlas", "Other", "![](assets/absent.png)", 0.0, 0.0)?;
+        assert_eq!(export_single_card_obsidian(&store, id)?, note);
+        Ok(())
+    }
+
+    #[test]
+    fn single_card_missing_or_soft_deleted_is_not_found() -> Result<()> {
+        let temp = archive::stage(&std::env::temp_dir())?;
+        let store = Store::create(&temp.0, "Study")?;
+        let db = store.connect()?;
+        db.batch("INSERT INTO canvas_view(id,title) VALUES ('atlas','Canvas')")?;
+        let card = store.create_sticky_note("atlas", "Removed", "", 0.0, 0.0)?;
+        db.query(
+            "UPDATE content_node SET deleted_at='now' WHERE id=?",
+            &[card["content_id"].clone()],
+        )?;
+        for id in [card["id"].text(), "absent", ""] {
+            assert!(matches!(
+                export_single_card_obsidian(&store, id),
+                Err(Error::NotFound(_))
+            ));
+        }
+        Ok(())
+    }
 
     #[test]
     fn note_stems_and_aliases_are_portable() {

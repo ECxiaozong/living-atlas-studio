@@ -104,6 +104,14 @@ impl App {
                     canvas.unwrap_or_default(),
                     query.get("id").map(String::as_str).unwrap_or_default(),
                 )?,
+                "/api/cards/obsidian" => {
+                    let id = query.get("id").map(String::as_str).unwrap_or_default();
+                    let note = atlas_core::export_single_card_obsidian(&self.store, id)?;
+                    return Ok(Reply::new(
+                        "text/markdown; charset=utf-8",
+                        note.into_bytes(),
+                    ));
+                }
                 "/api/export/obsidian" => {
                     let mut reply = Reply::new(
                         "application/zip",
@@ -220,12 +228,16 @@ impl App {
                         },
                     )?
                 }
-                "/api/cards/create" => self.store.create_sticky_note(
+                "/api/cards/create" => self.store.create_card(
                     body["canvas_id"].text(),
                     body["title"].text(),
                     body["body"].text(),
-                    coordinate(body, "x")?,
-                    coordinate(body, "y")?,
+                    (coordinate(body, "x")?, coordinate(body, "y")?),
+                    optional_text(body, "presentation")?.unwrap_or("sticky_note"),
+                    match &body["region_id"] {
+                        Json::Null => None,
+                        _ => Some(required_text(body, "region_id")?),
+                    },
                 )?,
                 "/api/thread" => self.store.save_pupu_thread_checked(
                     body["canvas_id"].text(),
@@ -363,7 +375,7 @@ impl Reply {
     }
     pub fn failure(error: Error) -> Self {
         let status = match &error {
-            Error::Missing(_) => 404,
+            Error::Missing(_) | Error::NotFound(_) => 404,
             Error::Invalid(_) => 400,
             Error::Conflict(_) => 409,
             Error::Io(e) if e.kind() == io::ErrorKind::NotFound => 404,
@@ -500,6 +512,10 @@ fn static_file(path: &str) -> Option<Reply> {
             "application/javascript; charset=utf-8",
             include_str!("../../../web/pupu.js"),
         ),
+        "/shortcuts-sheet.js" => (
+            "application/javascript; charset=utf-8",
+            include_str!("../../../web/shortcuts-sheet.js"),
+        ),
         "/palette.js" => (
             "application/javascript; charset=utf-8",
             include_str!("../../../web/palette.js"),
@@ -536,6 +552,14 @@ fn static_file(path: &str) -> Option<Reply> {
         "/wikilink-autocomplete.js" => (
             "application/javascript; charset=utf-8",
             include_str!("../../../web/wikilink-autocomplete.js"),
+        ),
+        "/quick-capture.js" => (
+            "application/javascript; charset=utf-8",
+            include_str!("../../../web/quick-capture.js"),
+        ),
+        "/board-filter.js" => (
+            "application/javascript; charset=utf-8",
+            include_str!("../../../web/board-filter.js"),
         ),
         "/board-outline.js" => (
             "application/javascript; charset=utf-8",
@@ -992,6 +1016,17 @@ mod tests {
             }
             assert!(APP_CSP.contains("font-src 'self'"));
             assert_eq!(get("/media-cards.js").status, 200);
+            assert_eq!(get("/shortcuts-sheet.js").status, 200);
+            let note = get(&format!("/api/cards/obsidian?id={}", card["id"].text()));
+            assert_eq!(note.status, 200);
+            assert_eq!(note.mime, "text/markdown; charset=utf-8");
+            assert!(
+                std::str::from_utf8(&note.bytes)
+                    .unwrap()
+                    .contains("Check before release")
+            );
+            assert_eq!(get("/api/cards/obsidian?id=missing").status, 404);
+            assert_eq!(get("/api/cards/obsidian").status, 404);
             let vault = get("/api/export/obsidian");
             assert_eq!(vault.status, 200);
             assert_eq!(vault.mime, "application/zip");
@@ -1084,11 +1119,29 @@ mod tests {
             );
             assert!(batch["batch_id"].as_str().is_some());
 
+            assert_eq!(card["reader_state"]["presentation"].text(), "sticky_note");
+            assert_eq!(card["parent_region_id"], Json::Null);
+            let capture = r#"{"canvas_id":"atlas","title":"Field note","body":"One line","presentation":"standard","region_id":"group","x":12,"y":48}"#;
+            let saved = parse(mutate("POST", "/api/cards/create", origin, capture));
+            assert_eq!(saved["reader_state"]["presentation"].text(), "standard");
+            assert_eq!(saved["parent_region_id"].text(), "group");
+            for invalid in [
+                capture.replace("group", "missing"),
+                capture.replace("standard", "unknown"),
+            ] {
+                assert_eq!(
+                    mutate("POST", "/api/cards/create", origin, &invalid).status,
+                    400
+                );
+            }
+
             for module in [
                 "/atlas-jump.js",
                 "/freehand.js",
                 "/wikilink-autocomplete.js",
                 "/board-outline.js",
+                "/board-filter.js",
+                "/quick-capture.js",
             ] {
                 assert_eq!(get(module).status, 200);
             }

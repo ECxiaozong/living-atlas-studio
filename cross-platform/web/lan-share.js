@@ -1,4 +1,4 @@
-import { element } from './markdown.js';
+import { copyText, element } from './dom.js';
 
 export const lanShareWords = {
   zh: {
@@ -29,24 +29,6 @@ function control(label, action) {
   return button;
 }
 
-async function copyLink(input) {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(input.value);
-      return true;
-    }
-  } catch {
-    // Clipboard API may be restricted to secure contexts.
-  }
-  input.focus();
-  input.select();
-  try {
-    return document.execCommand('copy');
-  } catch {
-    return false;
-  }
-}
-
 export function createLanShare({ text, openSheet, load, toggle }) {
   return function openLanShare() {
     const body = element('div', 'sheet-body lan-share');
@@ -70,7 +52,7 @@ export function createLanShare({ text, openSheet, load, toggle }) {
         const label = element('label', 'lan-share-label', text.url);
         const row = element('div', 'lan-share-link');
         row.append(link, control(text.copy, async () => {
-          status.textContent = (await copyLink(link)) ? text.copied : text.copyFailed;
+          status.textContent = (await copyText(link.value, () => link)) ? text.copied : text.copyFailed;
         }));
         label.htmlFor = link.id = 'lan-share-url';
         content.append(image, element('p', 'lan-share-note', text.wifi), label, row);

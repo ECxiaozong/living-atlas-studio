@@ -107,6 +107,13 @@ final class Session: ObservableObject {
     shareBoard = true
   }
   @Published var canvasHelp = false
+  @Published var boardShortcutsOpen = false
+
+  func openBoardShortcuts() {
+    commandPalette = false
+    boardShortcutsOpen = true
+  }
+
   @Published var commandPalette = false
   @Published var boardReviewHubOpen = false
   @Published var boardTemplatePicker = false
@@ -240,12 +247,12 @@ final class Session: ObservableObject {
 
   deinit { githubAutoSyncTask?.cancel() }
 
-  func syncGitHubNow() async {
+  func syncGitHubNow(openWorkbenchOnFailure: Bool = true) async {
     guard let plugin = githubPlugin, let store, githubSync.ready, !githubSync.busy else { return }
     await githubSync.sync(.smart, session: self)
     guard store.sharesWorkspace(with: self.store), githubPlugin == plugin else { return }
     if githubSync.conflict != nil || githubSync.problem != nil {
-      openSidebarPlugin(plugin)
+      if openWorkbenchOnFailure { openSidebarPlugin(plugin) }
     } else if githubSync.result != nil {
       saving = AtlasL10n.GitHubSync.finished
     }

@@ -570,6 +570,20 @@ async fn atlas_export_archive(
 }
 
 #[tauri::command]
+async fn export_card_obsidian(
+    session: State<'_, Session>,
+    query: String,
+) -> Result<IpcReply, String> {
+    atlas_request(
+        session,
+        "GET".into(),
+        format!("/api/cards/obsidian?{query}"),
+        "null".into(),
+    )
+    .await
+}
+
+#[tauri::command]
 async fn export_obsidian_vault(
     app: tauri::AppHandle,
     session: State<'_, Session>,
@@ -746,6 +760,7 @@ pub fn run() {
                 atlas_import_commit,
                 atlas_export_archive,
                 export_obsidian_vault,
+                export_card_obsidian,
                 atlas_export_text
             ],
         ));

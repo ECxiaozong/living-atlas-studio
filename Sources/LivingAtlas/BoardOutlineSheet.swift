@@ -212,7 +212,7 @@ extension MapOverview {
   var boardOutlineSheet: some View {
     let outline = BoardOutline(regions: regions, entries: entries, reviewMarks: reviewMarks) { entry in
       guard let card = boardCards[entry.target] else { return title(entry) }
-      return BoardInlineMarkdown.plainText(BoardReadingText(title: card.title, body: card.body).title)
+      return BoardOutline.title(for: card)
     }
     return BoardOutlineSheet(outline: outline, jump: { item in
       outlineOpen = false

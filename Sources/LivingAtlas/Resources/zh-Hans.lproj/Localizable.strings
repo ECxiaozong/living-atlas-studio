@@ -1899,6 +1899,14 @@
 "githubSync.connection" = "GitHub 仓库连接";
 "githubSync.remote" = "云端图谱列表";
 "githubSync.commits" = "最近云端提交";
+"githubSync.didSync" = "已同步";
+"githubSync.noRepository" = "尚未配置仓库";
+"githubSync.noPreviousSync" = "尚未同步";
+"githubSync.autoEvery" = "每 %ld 分钟自动同步";
+"githubSync.autoOff" = "自动同步已关闭";
+"githubSync.uniqueBoards" = "仅本机有 %ld 个画板 · 仅云端有 %ld 个";
+"githubSync.reviewConflict" = "查看冲突对比";
+"githubSync.workbenchAction" = "打开工作台";
 "githubSync.syncNow" = "立即同步";
 "githubSync.push" = "推送到云端";
 "githubSync.pull" = "从云端拉取";
@@ -1947,6 +1955,8 @@
 "githubSync.finished" = "GitHub 同步完成";
 "boardJump.region" = "区域";
 
+"share.copyObsidianNote" = "复制为 Obsidian 笔记";
+"share.copiedObsidianNote" = "已复制 Obsidian 笔记";
 "share.vault" = "导出为 Obsidian 知识库…";
 "share.vaultDetail" = "带双向链接的 Markdown 笔记";
 "share.vaultName" = "%@ Obsidian 知识库";
@@ -1982,3 +1992,23 @@
 "outline.keys" = "↑↓ 选择 · ↵ 定位 · ⌘↵ 导览分组 · Esc 关闭";
 "outline.totals" = "%ld 个分组 · %ld 张卡片";
 "outline.reviews" = "待处理评审 %ld";
+
+"shortcuts.title" = "快捷键与手势";
+"shortcuts.subtitle" = "键盘、触控板与数位笔操作速查";
+"shortcuts.navigation" = "画板导航";
+"shortcuts.capture" = "创作与链接";
+"shortcuts.review" = "演示与审阅";
+"shortcuts.sharing" = "同步与分享";
+"shortcuts.palette" = "命令面板";
+"shortcuts.back" = "从双链跳转处返回";
+"shortcuts.trackpad" = "触控板平移与缩放";
+"shortcuts.trackpadDetail" = "双指滑动以平移，捏合以缩放。";
+"shortcuts.wikiLink" = "双链补全";
+"shortcuts.wikiDetail" = "编辑卡片时，在括号后输入卡片或分组标题。";
+"shortcuts.pen" = "数位笔压感与笔尾橡皮";
+"shortcuts.penDetail" = "用力下笔可加粗笔迹，翻转带橡皮的笔可擦除。";
+"shortcuts.cardMenu" = "右键点按单张卡片。";
+"shortcuts.regionDetail" = "在画板大纲中，点按分组旁的播放按钮。";
+"shortcuts.marksDetail" = "在“批注与贴纸”中查看未解决的批注。";
+"shortcuts.syncDetail" = "连接 GitHub 仓库后，从命令面板同步。";
+"shortcuts.phoneDetail" = "在命令面板中打开预览，用手机扫描二维码。";

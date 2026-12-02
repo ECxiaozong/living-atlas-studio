@@ -25,7 +25,7 @@ export function nativeCommand(command, args = {}) {
 
 /** @param {string} path @param {object} [body] @param {string} [method] */
 export async function request(path, body, method = body === undefined ? 'GET' : 'POST') {
-  const textExport = path.split('?')[0] === '/api/export';
+  const textExport = method === 'GET' && ['/api/export', '/api/cards/obsidian'].includes(path.split('?')[0]);
   const vaultExport = method === 'GET' && path === '/api/export/obsidian';
   if (native && vaultExport) return nativeCommand('export_obsidian_vault');
   if (native) {
@@ -35,6 +35,7 @@ export async function request(path, body, method = body === undefined ? 'GET' : 
     const read = method === 'GET' && {
       '/api/templates': ['atlas_list_templates', {}],
       '/api/batches': ['atlas_list_batches', { limit: Number(new URLSearchParams(query).get('limit') ?? 50) }],
+      '/api/cards/obsidian': ['export_card_obsidian', { query }],
       '/api/search': ['search_workspace', { query }],
       '/api/links': ['list_card_links', { query }],
       '/api/doctor': ['board_doctor', { query }],

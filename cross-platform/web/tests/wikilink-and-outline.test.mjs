@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { Element, setup } from './editor-dom.mjs';
 import assert from 'node:assert/strict';
 import { words } from '../logic.js';
 import { applyWikiLinkInsertion, attachWikiLinkAutocomplete, findWikiLinkQuery, rankWikiLinkCandidates } from '../wikilink-autocomplete.js';
@@ -59,46 +60,6 @@ test('inserts at the caret, reuses closing brackets, and preserves surrounding p
   }
   assert.deepEqual(applyWikiLinkInsertion('closed [[x]]', 12, candidate), { text: 'closed [[x]]', caret: 12 });
 });
-
-// Minimal DOM for the two components, using the runtime's real event cancellation and listener cleanup.
-class Element extends EventTarget {
-  constructor(tag) {
-    super();
-    this.tag = tag;
-    this.children = [];
-    this.attributes = new Map();
-    this.style = {};
-  }
-  append(...nodes) {
-    for (const node of nodes) { node.parent = this; this.children.push(node); }
-  }
-  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
-  remove() { this.parent.children = this.parent.children.filter(node => node !== this); }
-  closest(tag) { return this.tag === tag ? this : this.parent?.closest(tag); }
-  setAttribute(name, value) { this.attributes.set(name, String(value)); }
-  removeAttribute(name) { this.attributes.delete(name); }
-  getAttribute(name) { return this.attributes.get(name); }
-  getBoundingClientRect() { return { top: 80, bottom: 180, left: 185 }; }
-  get offsetWidth() { return Math.min(286, parseFloat(this.style.maxWidth) || 286); }
-  get offsetHeight() { return 124; }
-  setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
-  focus() { document.activeElement = this; this.fire('focus'); }
-  fire(name, fields = {}) {
-    const event = Object.assign(new Event(name, { cancelable: true }), fields);
-    this.dispatchEvent(event);
-    return event;
-  }
-  descendants(className) {
-    return this.children.flatMap(child => [
-      ...(child.className?.split(' ').includes(className) ? [child] : []), ...child.descendants(className),
-    ]);
-  }
-}
-
-function setup() {
-  globalThis.document = { body: new Element('body'), createElement: tag => new Element(tag) };
-  globalThis.window = Object.assign(new EventTarget(), { innerWidth: 320, innerHeight: 530 });
-}
 
 function editor() {
   setup();

@@ -1,3 +1,4 @@
+import AtlasIPC
 import Foundation
 
 public struct BoardOutlineCard: Identifiable, Equatable, Sendable {
@@ -78,5 +79,42 @@ public struct BoardOutline: Equatable, Sendable {
       }
       return result.cards.isEmpty ? nil : result
     })
+  }
+}
+
+extension AtlasStore {
+  func boardOutline() throws -> BoardOutline {
+    try canvasDatabase.read { db in
+      let entries = try Self.mapEntries(db)
+      let cards = try Self.boardSnapshotCards(db, entries: entries, fullText: false)
+      return try BoardOutline(regions: Self.canvasRegions(db, viewID: canvasID), entries: entries,
+        reviewMarks: Self.boardReviewMarks(db)) { entry in
+          guard let card = cards[entry.target] else { return CoreL10n.Titles.未命名内容 }
+          if entry.board != nil { return BoardOutline.title(for: card) }
+          if let page = entry.page { return card.title + " · " + page.caption }
+          return card.title
+        }
+    }
+  }
+}
+
+extension BoardOutline {
+  public static func title(for card: BoardCard) -> String {
+    BoardInlineMarkdown.plainText(BoardReadingText(title: card.title, body: card.body).title)
+  }
+
+  var agentValue: AgentValue {
+    let sectionsJSON = sections.map { section -> AgentValue in
+      let cards = section.cards.map { card -> AgentValue in
+        .object(["id": .string(card.id), "title": .string(card.title),
+          "status": card.status.map { .string($0.name) } ?? .null,
+          "openReviewCount": .number(Double(card.openReviewCount)), "tags": .list(card.tags.map(AgentValue.string))])
+      }
+      return .object(["id": .string(section.id), "regionId": section.regionID.map(AgentValue.string) ?? .null,
+        "title": .string(section.title), "openReviewCount": .number(Double(section.openReviewCount)), "cards": .list(cards)])
+    }
+    return .object(["regionCount": .number(Double(sections.filter { $0.regionID != nil }.count)),
+      "cardCount": .number(Double(sections.reduce(0) { $0 + $1.cards.count })),
+      "openReviewCount": .number(Double(sections.reduce(0) { $0 + $1.openReviewCount })), "sections": .list(sectionsJSON)])
   }
 }

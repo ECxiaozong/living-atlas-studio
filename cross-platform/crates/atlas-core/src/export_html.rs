@@ -644,29 +644,47 @@ fn jump_html(scene: &Json, target: &str, label: &str) -> String {
     }
 }
 
-fn inline(mut text: &str, media: &mut Media<'_>, depth: usize) -> String {
+pub(crate) fn plain_title(text: &str) -> String {
+    render_inline(text, None, 0)
+}
+
+fn inline(text: &str, media: &mut Media<'_>, depth: usize) -> String {
+    render_inline(text, Some(media), depth)
+}
+
+fn render_inline(mut text: &str, mut media: Option<&mut Media<'_>>, depth: usize) -> String {
+    let html = media.is_some();
+    let literal = |s: &str| if html { h(s) } else { s.to_owned() };
     if depth >= 8 {
-        return h(text);
+        return literal(text);
     }
     let mut out = String::new();
     while let Some(at) = text.find(['\n', '\\', '!', '[', '`', '*', '_', '~']) {
-        out.push_str(&h(&text[..at]));
+        out.push_str(&literal(&text[..at]));
         text = &text[at..];
         let first = text.as_bytes()[0];
         if first == b'\n' {
-            out.push_str(if out.ends_with("  ") { "<br>" } else { "\n" });
+            out.push_str(if html && out.ends_with("  ") {
+                "<br>"
+            } else {
+                "\n"
+            });
             text = &text[1..];
             continue;
         }
         if first == b'\\' && text.as_bytes().get(1).is_some_and(u8::is_ascii_punctuation) {
-            out.push_str(&h(&text[1..2]));
+            out.push_str(&literal(&text[1..2]));
             text = &text[2..];
             continue;
         }
         if first == b'`' {
             let len = md::backtick_run(text);
             if let Some((code, rest)) = md::code_span(text, len) {
-                write!(out, "<code>{}</code>", h(code)).unwrap();
+                if html {
+                    write!(out, "<code>{}</code>", h(code)).unwrap();
+                } else {
+                    out.push_str(code);
+                }
                 text = rest;
             } else {
                 out.push_str(&text[..len]);
@@ -680,7 +698,11 @@ fn inline(mut text: &str, media: &mut Media<'_>, depth: usize) -> String {
             && !inside.trim().is_empty()
         {
             let (target, label) = inside.split_once('|').unwrap_or((inside, inside));
-            out.push_str(&jump_html(media.scene, target, label));
+            if let Some(media) = media.as_deref() {
+                out.push_str(&jump_html(media.scene, target, label));
+            } else {
+                out.push_str(label.trim());
+            }
             text = rest;
             continue;
         }
@@ -690,6 +712,11 @@ fn inline(mut text: &str, media: &mut Media<'_>, depth: usize) -> String {
             && !label.contains(['[', ']', '\n'])
             && let Some((reference, rest)) = tail.split_once(')')
         {
+            let Some(media) = media.as_deref_mut() else {
+                out.push_str(&render_inline(label, None, depth + 1));
+                text = rest;
+                continue;
+            };
             if image {
                 let reference = reference.trim().trim_matches(['<', '>']);
                 let ext = reference
@@ -733,24 +760,32 @@ fn inline(mut text: &str, media: &mut Media<'_>, depth: usize) -> String {
         let marker = ["**", "__", "~~", "*", "_"]
             .into_iter()
             .find(|m| text.starts_with(m));
+        let ascii_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
         if let Some(marker) = marker
             && let Some((inside, rest)) = text[marker.len()..].split_once(marker)
             && !inside.is_empty()
+            && (html
+                || !marker.starts_with('_')
+                || (marker == "__" && !out.ends_with(ascii_word) && !rest.starts_with(ascii_word)))
         {
             let tag = match marker {
                 "**" | "__" => "strong",
                 "~~" => "del",
                 _ => "em",
             };
-            let body = inline(inside, media, depth + 1);
-            write!(out, "<{tag}>{body}</{tag}>").unwrap();
+            let body = render_inline(inside, media.as_deref_mut(), depth + 1);
+            if html {
+                write!(out, "<{tag}>{body}</{tag}>").unwrap();
+            } else {
+                out.push_str(&body);
+            }
             text = rest;
         } else {
             out.push(char::from(first));
             text = &text[1..];
         }
     }
-    out.push_str(&h(text));
+    out.push_str(&literal(text));
     out
 }
 

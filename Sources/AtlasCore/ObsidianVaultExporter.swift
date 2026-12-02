@@ -23,6 +23,17 @@ public struct ObsidianVaultExportReport: Equatable, Sendable {
 }
 
 public enum ObsidianVaultExporter {
+  /// Renders the placement as its Cards/*.md note in a whole-workspace vault.
+  public static func exportCardNote(store: AtlasStore, cardID: String, includeReviews: Bool = true) throws -> String {
+    try store.database.read { db in
+      guard let canvasID = try String.fetchOne(db, sql: "SELECT view_id FROM placement WHERE id=?", arguments: [cardID]),
+        canvasID != "reading" else { throw AtlasStoreError.invalid(CoreL10n.Errors.画布卡片不存在) }
+      let vault = try VaultContents(db, canvasID: canvasID, options: .init(includeReviewCallouts: includeReviews), onlyCardID: cardID)
+      guard let note = vault.notes.values.first else { throw AtlasStoreError.invalid(CoreL10n.Errors.画布卡片不存在) }
+      return note
+    }
+  }
+
   public static func export(store: AtlasStore, to destination: URL, options: ObsidianVaultExportOptions = .init()) throws -> ObsidianVaultExportReport {
     try export(store: store, to: destination, options: options, publish: { try $0() })
   }
@@ -103,16 +114,23 @@ private struct VaultContents {
   var assets: [String: (file: PackageFile, name: String)] = [:]
   var cardNoteCount = 0
   private var cardStems = Set<String>()
+  private let onlyCardID: String?
 
-  init(_ db: Database, canvasID: String, options: ObsidianVaultExportOptions) throws {
-    let title = try String.fetchOne(db, sql: "SELECT title FROM workspace WHERE singleton=1") ?? CoreL10n.Titles.未命名图谱
-    let marks = try options.includeReviewCallouts ? AtlasStore.boardReviewMarks(db).filter { !$0.resolved } : []
+  init(_ db: Database, canvasID: String, options: ObsidianVaultExportOptions, onlyCardID: String? = nil) throws {
+    self.onlyCardID = onlyCardID
+    let marks = try options.includeReviewCallouts ? AtlasStore.boardReviewMarks(db).filter {
+      !$0.resolved && (onlyCardID == nil || $0.targetID == onlyCardID)
+    } : []
     let reviews = Dictionary(grouping: marks, by: \.targetID)
     for canvas in try AtlasStore.canvasViews(db) where options.scope == .entireWorkspace || canvas.id == canvasID {
       try CanvasScope.$id.withValue(canvas.id) {
         try addCanvas(canvas, db: db, reviews: reviews, split: options.splitCardNotes)
       }
+      // Earlier canvases reserve board numbers and disambiguated card filenames.
+      if onlyCardID != nil && canvas.id == canvasID { return }
     }
+    guard onlyCardID == nil else { return }
+    let title = try String.fetchOne(db, sql: "SELECT title FROM workspace WHERE singleton=1") ?? CoreL10n.Titles.未命名图谱
     notes["README.md"] = try ["---", "title: " + writingJSON(title), "exported_at: " + writingJSON(writingDate()),
       "source: living-atlas", "---", "", "# " + title, "", Copy.counts(boards.count, cardNoteCount, assets.count),
       "", boards.joined(separator: "\n"), ""].joined(separator: "\n")
@@ -148,6 +166,18 @@ private struct VaultContents {
     let updated: String?
     var links: [String] = []
     var wiki: String { VaultContents.wiki(path, title) }
+    var tags: [String] { (entry.board?.tags ?? entry.statusTags).map(\.displayName) }
+    var linkList: [String] { Set(links).sorted().map { "- " + $0 } }
+
+    func note(boardTitle: String, boardLink: String, region: CanvasRegion?, callouts: [String]) throws -> String {
+      let fields = try ["---", "id: " + writingJSON(entry.id), "title: " + writingJSON(title),
+        "board: " + writingJSON(boardTitle), "region: " + writingJSON(region?.title),
+        "status: " + writingJSON(entry.statusTags.map(\.displayName)), "tags: " + writingJSON(tags),
+        "updated_at: " + writingJSON(updated), "---"]
+      var note = [fields.joined(separator: "\n"), "# " + title, boardLink, body] + callouts
+      if !links.isEmpty { note += ["## " + Copy.links, linkList.joined(separator: "\n")] }
+      return note.joined(separator: "\n\n") + "\n"
+    }
   }
 
   private mutating func readCards(_ db: Database, map: AtlasMap, contentByTarget: [String: BoardCard],
@@ -169,6 +199,11 @@ private struct VaultContents {
     for entry in map.entries {
       let content = contentByTarget[entry.target]
       let title = content.flatMap { $0.title.isEmpty ? nil : $0.title } ?? CoreL10n.Titles.未命名内容
+      let path = "Cards/" + cardStem(entry, title: title)
+      if let onlyCardID, entry.id != onlyCardID {
+        cards[entry.id] = .init(entry: entry, title: title, body: "", path: path, updated: nil)
+        continue
+      }
       let text = content?.body ?? ""
       let version: String? = entry.board?.versionID ?? byID[entry.id]?["document_version"]
       if let version, text.contains("!["), versionImages[version] == nil {
@@ -184,7 +219,6 @@ private struct VaultContents {
         let name = try assetName(hash, db: db)
         if !body.contains("assets/" + name) { body = "![[assets/\(name)]]\n\n" + body }
       }
-      let path = "Cards/" + cardStem(entry, title: title)
       cards[entry.id] = .init(entry: entry, title: title, body: body, path: path, updated: byID[entry.id]?["updated"])
     }
     let defaults = Dictionary(map.entries.map { ($0.target, $0) }, uniquingKeysWith: { first, _ in first })
@@ -226,7 +260,17 @@ private struct VaultContents {
   private mutating func renderBoard(title boardTitle: String, regions: [CanvasRegion], grouped: [String?: [Card]],
                                     reviews: [String: [BoardReviewMark]], split: Bool) throws {
     let path = "Boards/" + String(format: "%02d", boards.count + 1) + "-" + Self.slug(boardTitle)
-    boards.append("- " + Self.wiki(path, boardTitle))
+    let boardLink = Self.wiki(path, boardTitle)
+    boards.append("- " + boardLink)
+    if let onlyCardID {
+      for (regionID, cards) in grouped {
+        guard let card = cards.first(where: { $0.entry.id == onlyCardID }) else { continue }
+        notes[card.path + ".md"] = try card.note(boardTitle: boardTitle, boardLink: boardLink,
+          region: regions.first { $0.id == regionID }, callouts: Self.callouts(reviews[card.entry.id] ?? []))
+        break
+      }
+      return
+    }
     var overview = ["# " + boardTitle]
     func section(_ region: CanvasRegion?, cards: [Card]) throws {
       if let region {
@@ -234,20 +278,12 @@ private struct VaultContents {
         overview += Self.callouts(reviews[region.id] ?? [])
       } else if !cards.isEmpty { overview.append("## " + CoreL10n.Status.未分组) }
       for card in cards {
-        let tags = (card.entry.board?.tags ?? card.entry.statusTags).map(\.displayName)
-        let suffix = tags.map { " [\($0)]" }.joined()
+        let suffix = card.tags.map { " [\($0)]" }.joined()
         let callouts = Self.callouts(reviews[card.entry.id] ?? [])
-        let links = Set(card.links).sorted().map { "- " + $0 }
         overview += ["### " + (split ? card.wiki : card.title) + suffix, card.body] + callouts
-        if !split, !links.isEmpty { overview += ["#### " + Copy.links, links.joined(separator: "\n")] }
+        if !split, !card.links.isEmpty { overview += ["#### " + Copy.links, card.linkList.joined(separator: "\n")] }
         if split {
-          let fields = try ["---", "id: " + writingJSON(card.entry.id), "title: " + writingJSON(card.title),
-            "board: " + writingJSON(boardTitle), "region: " + writingJSON(region?.title),
-            "status: " + writingJSON(card.entry.statusTags.map(\.displayName)), "tags: " + writingJSON(tags),
-            "updated_at: " + writingJSON(card.updated), "---"]
-          var note = [fields.joined(separator: "\n"), "# " + card.title, Self.wiki(path, boardTitle), card.body] + callouts
-          if !links.isEmpty { note += ["## " + Copy.links, links.joined(separator: "\n")] }
-          notes[card.path + ".md"] = note.joined(separator: "\n\n") + "\n"
+          notes[card.path + ".md"] = try card.note(boardTitle: boardTitle, boardLink: boardLink, region: region, callouts: callouts)
           cardNoteCount += 1
         }
       }

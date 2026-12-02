@@ -3,6 +3,28 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Shortcuts {
+    static let title = tr("shortcuts.title")
+    static let subtitle = tr("shortcuts.subtitle")
+    static let navigation = tr("shortcuts.navigation")
+    static let capture = tr("shortcuts.capture")
+    static let review = tr("shortcuts.review")
+    static let sharing = tr("shortcuts.sharing")
+    static let palette = tr("shortcuts.palette")
+    static let back = tr("shortcuts.back")
+    static let trackpad = tr("shortcuts.trackpad")
+    static let trackpadDetail = tr("shortcuts.trackpadDetail")
+    static let wikiLink = tr("shortcuts.wikiLink")
+    static let wikiDetail = tr("shortcuts.wikiDetail")
+    static let pen = tr("shortcuts.pen")
+    static let penDetail = tr("shortcuts.penDetail")
+    static let cardMenu = tr("shortcuts.cardMenu")
+    static let regionDetail = tr("shortcuts.regionDetail")
+    static let marksDetail = tr("shortcuts.marksDetail")
+    static let syncDetail = tr("shortcuts.syncDetail")
+    static let phoneDetail = tr("shortcuts.phoneDetail")
+  }
+
   enum Outline {
     static let title = tr("outline.title")
     static let filter = tr("outline.filter")
@@ -269,6 +291,8 @@ enum AtlasL10n {
   }
 
   enum Share {
+    static let copyObsidianNote = tr("share.copyObsidianNote")
+    static let copiedObsidianNote = tr("share.copiedObsidianNote")
     static let vault = tr("share.vault")
     static let vaultDetail = tr("share.vaultDetail")
     static func vaultName(_ title: String) -> String { tr("share.vaultName", title) }
@@ -413,6 +437,14 @@ enum AtlasL10n {
     static let v0260Integrations = tr("changelog.0.26.0.integrations")
   }
   enum GitHubSync {
+    static let didSync = tr("githubSync.didSync")
+    static let noRepository = tr("githubSync.noRepository")
+    static let noPreviousSync = tr("githubSync.noPreviousSync")
+    static func autoEvery(_ minutes: Int) -> String { tr("githubSync.autoEvery", minutes) }
+    static let autoOff = tr("githubSync.autoOff")
+    static func uniqueBoards(_ local: Int, _ cloud: Int) -> String { tr("githubSync.uniqueBoards", local, cloud) }
+    static let reviewConflict = tr("githubSync.reviewConflict")
+    static let workbenchAction = tr("githubSync.workbenchAction")
     static let localVersion = tr("gitHubSync.localVersion")
     static let cloudVersion = tr("gitHubSync.cloudVersion")
     static let localBoards = tr("gitHubSync.localBoards")

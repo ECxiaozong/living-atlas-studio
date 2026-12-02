@@ -2,7 +2,7 @@ import { cardsByRegion } from './atlas-jump.js';
 import { element } from './dom.js';
 import { matchesFilter, words } from './logic.js';
 
-function readingOrder(a, b) {
+export function readingOrder(a, b) {
   return a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : Number(a.id > b.id));
 }
 

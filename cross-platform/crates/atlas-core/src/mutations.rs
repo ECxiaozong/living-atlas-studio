@@ -7,7 +7,7 @@ use crate::{
 };
 use std::collections::{BTreeMap, HashSet};
 
-fn lifecycle(name: &str) -> bool {
+pub(crate) fn lifecycle(name: &str) -> bool {
     matches!(
         name,
         "待定" | "未定稿" | "待确认" | "已定稿" | "已确认" | "砍项"
@@ -252,11 +252,33 @@ impl Store {
         x: f64,
         y: f64,
     ) -> Result<Json> {
+        self.create_card(canvas_id, title, body, (x, y), "sticky_note", None)
+    }
+
+    pub fn create_card(
+        &self,
+        canvas_id: &str,
+        title: &str,
+        body: &str,
+        (x, y): (f64, f64),
+        presentation: &str,
+        region_id: Option<&str>,
+    ) -> Result<Json> {
+        let label = match presentation {
+            "standard" => "添加卡片",
+            "sticky_note" => "添加便签",
+            _ => return Err(Error::Invalid("Invalid card presentation".into())),
+        };
         check_coordinates(x, y)?;
         let title = title.trim();
         validate_card_content(title, body)?;
         self.connect()?.transaction(true, |db| {
             store::require_canvas(db, canvas_id)?;
+            if let Some(region) = region_id
+                && db.one("SELECT id FROM region WHERE view_id=? AND id=?", &[canvas_id.into(), region.into()])?.is_none()
+            {
+                return Err(Error::Invalid("Region does not belong to this board".into()));
+            }
             let content = uuid(db)?.to_ascii_lowercase();
             let version = uuid(db)?.to_ascii_lowercase();
             let id = uuid(db)?.to_ascii_lowercase();
@@ -274,13 +296,13 @@ impl Store {
             db.query("INSERT INTO index_outbox(entity_kind,entity_id,version_id,operation,created_at) VALUES ('content',?,?,'upsert',?)",
                 &[content.as_str().into(), version.as_str().into(), now.as_str().into()])?;
             let reader = Json::object([
-                ("presentation", "sticky_note".into()), ("role", "note".into()),
+                ("presentation", presentation.into()), ("role", "note".into()),
                 ("tags", Vec::new().into()), ("pinned_by_user", true.into()),
             ]).encode();
-            db.query("INSERT INTO placement(id,view_id,target_kind,content_id,x,y,width,height,display_mode,reader_state_json)
-                VALUES (?,?,'content',?,?,?,254,136,'overview',?)",
-                &[id.as_str().into(), canvas_id.into(), content.as_str().into(), x.into(), y.into(), reader.as_str().into()])?;
-            history(db, canvas_id, "添加便签", &[
+            db.query("INSERT INTO placement(id,view_id,target_kind,content_id,parent_region_id,x,y,width,height,display_mode,reader_state_json)
+                VALUES (?,?,'content',?,?,?,?,254,136,'overview',?)",
+                &[id.as_str().into(), canvas_id.into(), content.as_str().into(), region_id.into(), x.into(), y.into(), reader.as_str().into()])?;
+            history(db, canvas_id, label, &[
                 Edit {
                     table: "content_node", facet: "content", id: &content, revision: 1,
                     before: Some(Json::object([("title", "".into()), ("current_version_id", Json::Null), ("deleted_at", now.into())])),
@@ -291,7 +313,7 @@ impl Store {
                     after: Json::object([
                         ("id", id.as_str().into()), ("view_id", canvas_id.into()), ("target_kind", "content".into()),
                         ("content_id", content.as_str().into()), ("turn_id", Json::Null), ("document_id", Json::Null),
-                        ("parent_region_id", Json::Null), ("x", x.into()), ("y", y.into()),
+                        ("parent_region_id", region_id.into()), ("x", x.into()), ("y", y.into()),
                         ("width", 254.0.into()), ("height", 136.0.into()), ("display_mode", "overview".into()),
                         ("reader_state_json", reader.into()),
                     ]),

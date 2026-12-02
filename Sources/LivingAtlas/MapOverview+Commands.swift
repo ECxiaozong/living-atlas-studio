@@ -28,6 +28,9 @@ extension MapOverview {
         icon: "sparkles", shortcut: nil, keywords: "提问 ask question 新建",
         run: { if entries.isEmpty && regions.isEmpty { questionFocus = UUID() } else { compose() } }
       ),
+      .init(id: "cmd.board-shortcuts", group: .command, title: AtlasL10n.Shortcuts.title, subtitle: nil,
+        icon: "keyboard", shortcut: "⌘/", keywords: "快捷键与手势 键盘 数位板 shortcuts & gestures keyboard tablet",
+        run: s.openBoardShortcuts),
       .init(id: "cmd.share", group: .command, title: AtlasL10n.Share.title, subtitle: nil,
         icon: "square.and.arrow.up", shortcut: "⇧⌘E", keywords: "share export PNG PDF HTML Markdown", run: { s.openBoardShare() }),
       .init(id: "cmd.phone-preview", group: .command, title: AtlasL10n.LAN.entry, subtitle: nil,
@@ -95,10 +98,10 @@ extension MapOverview {
           Task { @MainActor in
             do {
               let result = try await LocalPluginRegistry.run(plugin, context: ctx)
-              pluginNotice = result.displayMessage
+              actionNotice = result.displayMessage
               update()
             } catch {
-              pluginNotice = error.localizedDescription
+              actionNotice = error.localizedDescription
             }
           }
         }
@@ -629,12 +632,12 @@ extension MapOverview {
           try? await Task.sleep(for: .seconds(4))
           if !Task.isCancelled { self.atlasJumpNotice = nil }
         }
-    } else if let pluginNotice {
-      Text(pluginNotice).font(.system(size: 12)).padding(.horizontal, 12).padding(.vertical, 6)
+    } else if let actionNotice {
+      Text(actionNotice).font(.system(size: 12)).padding(.horizontal, 12).padding(.vertical, 6)
         .paperSheet(cornerRadius: 9, elevated: true).padding(12)
-        .task(id: pluginNotice) {
+        .task(id: actionNotice) {
           try? await Task.sleep(for: .seconds(4))
-          if !Task.isCancelled { self.pluginNotice = nil }
+          if !Task.isCancelled { self.actionNotice = nil }
         }
     } else if let undoNotice {
       HStack(spacing: 8) {

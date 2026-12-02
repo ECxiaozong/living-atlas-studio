@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## 未发布 / Unreleased
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 导航 / Navigation | Mac 上按 ⇧⌘O 打开画板大纲并快速跳转。跨平台客户端（含 Android）也支持大纲与快速跳转，以及输入 `[[` 实时补全链接。 | Open Board Outline with ⇧⌘O on Mac. The cross-platform client, including Android, also supports outline navigation, Quick-Jump, and live `[[` WikiLink autocomplete. |
+| Obsidian | 通过 `atlas board export-obsidian` 导出整库。跨平台客户端可导出目录或 `.zip`。Mac 新增「复制为 Obsidian 笔记」，保留单卡属性、链接与评审标注。 | Export a vault with `atlas board export-obsidian` or choose a directory or `.zip` in the cross-platform client. On Mac, **Copy as Obsidian Note** preserves a card’s properties, links, and review callouts. |
+| GitHub 同步 / Sync | 跨平台客户端可并排查看本机和云端冲突。Mac 顶栏同步面板可查看最近提交、立即同步或打开工作台对比冲突。 | Compare local and cloud conflicts side by side in the cross-platform client. The Mac sync popover shows the last synced commit and offers **Sync Now** and **Review Conflict**. |
+| 构建 / Builds | 新增 Windows x64（NSIS、MSI）和 Android ARM64 APK 的 GitHub Actions 构建模板。 | Build Windows x64 NSIS and MSI installers and an Android ARM64 APK with the [GitHub Actions template](Tools/github-crossplatform-ci.yml). |
+
 ## v0.30.0
 
 | 功能 | 简体中文 | English |

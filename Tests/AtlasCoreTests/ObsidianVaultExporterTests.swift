@@ -69,6 +69,10 @@ struct ObsidianVaultExporterTests {
     let first = try #require(names.first { $0.hasPrefix("source-") })
     let second = try #require(names.first { $0.hasPrefix("result-") })
     let card = try f.read("Cards/" + first)
+    let copied = try ObsidianVaultExporter.exportCardNote(store: store, cardID: source.id)
+    #expect(copied == card)
+    #expect(copied.contains("\nstatus: [\"\(BoardTag.statuses[0].displayName)\"]\n"))
+    #expect(copied.contains("\ntags: [\"\(BoardTag.statuses[0].displayName)\"]\n"))
     #expect(card.hasPrefix("---\nid: \"\(source.id)\"\ntitle: \"Source\""))
     for key in ["board", "region", "status", "tags", "updated_at"] {
       #expect(card.contains("\n" + key + ": "))
@@ -83,6 +87,38 @@ struct ObsidianVaultExporterTests {
     for markdown in [board, card] {
       #expect(markdown.contains("![Figure](../assets/\(image.hash).png)"))
       #expect(markdown.contains("[Appendix](../assets/\(pdf.hash).pdf)"))
+    }
+  }
+
+  @Test func singleCardCanOmitReviewsAndKeepsWorkspaceBoardNumber() throws {
+    let f = try Fixture()
+    _ = try f.store.addBoardNote(at: .zero, body: "First canvas")
+    let canvas = try f.store.createCanvasView(title: "Second board")
+    let other = f.store.canvas(canvas.id)
+    let card = try other.quickCaptureCard(title: "Reading", body: "[[Reading list]]", at: .zero)
+    try other.addBoardReviewMark(targetID: card.id, kind: .risk, note: "Check sources\nVerify dates")
+
+    let withReview = try ObsidianVaultExporter.exportCardNote(store: f.store, cardID: card.id)
+    let withoutReview = try ObsidianVaultExporter.exportCardNote(store: f.store, cardID: card.id, includeReviews: false)
+    #expect(withReview.contains("> [!warning]") && withReview.contains("> Check sources\n> Verify dates"))
+    #expect(!withoutReview.contains("[!warning]") && !withoutReview.contains("Check sources"))
+    #expect(withoutReview.contains("[[Boards/02-second-board|Second board]]") && withoutReview.contains("[[Reading list]]"))
+    #expect(withoutReview.contains("\nregion: null\n") && withoutReview.contains("\ntags: []\n"))
+    _ = try f.export(.init(includeReviewCallouts: false))
+    let name = try #require(f.files("Cards").first { $0.hasPrefix("reading-") })
+    #expect(try f.read("Cards/" + name) == withoutReview)
+  }
+
+  @Test func singleCardReportsMissingPlacementAndIgnoresUnrelatedAttachments() throws {
+    let f = try Fixture()
+    let card = try f.store.addBoardNote(at: .zero, body: "Kept note")
+    let hash = String(repeating: "a", count: 64)
+    _ = try f.store.addBoardNote(at: .zero, body: "![](atlas-image:\(hash))")
+    #expect(try ObsidianVaultExporter.exportCardNote(store: f.store, cardID: card.id).contains("Kept note"))
+    #expect {
+      try ObsidianVaultExporter.exportCardNote(store: f.store, cardID: "missing")
+    } throws: { error in
+      (error as? AtlasStoreError)?.errorDescription == CoreL10n.Errors.画布卡片不存在
     }
   }
 

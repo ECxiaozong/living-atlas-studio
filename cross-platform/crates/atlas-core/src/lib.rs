@@ -4,6 +4,7 @@ pub mod board_doctor;
 mod board_history;
 
 mod board_markdown;
+pub mod board_outline;
 pub mod board_sync;
 
 pub mod export;
@@ -11,7 +12,7 @@ pub mod export_html;
 pub mod export_obsidian;
 pub use export_obsidian::{
     ObsidianExportSummary, export_obsidian_vault, export_obsidian_vault_zip,
-    write_obsidian_vault_dir,
+    export_single_card_obsidian, write_obsidian_vault_dir,
 };
 mod freehand;
 
@@ -34,6 +35,7 @@ use std::{error, fmt, io};
 pub enum Error {
     Invalid(String),
     Missing(String),
+    NotFound(String),
     Conflict(String),
     Io(io::Error),
     Sqlite { code: i32, message: String },
@@ -42,9 +44,10 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid(message) | Self::Missing(message) | Self::Conflict(message) => {
-                f.write_str(message)
-            }
+            Self::Invalid(message)
+            | Self::Missing(message)
+            | Self::NotFound(message)
+            | Self::Conflict(message) => f.write_str(message),
             Self::Io(error) => error.fmt(f),
             Self::Sqlite { code, message } => write!(f, "SQLite ({code}): {message}"),
         }

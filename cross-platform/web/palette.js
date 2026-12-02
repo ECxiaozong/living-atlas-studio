@@ -1,4 +1,4 @@
-import { element } from './markdown.js';
+import { element } from './dom.js';
 import { sidebarPlugins } from './workbench.js';
 
 export const paletteWords = {
@@ -7,6 +7,31 @@ export const paletteWords = {
   en: { search: 'Search', scope: 'Search boards, content, or commands', command: 'Command', card: 'Card',
     noResults: 'No matches.', loading: 'Searching…', failed: 'Could not search the workspace.', theme: 'Switch appearance to {theme}' },
 };
+
+export function shortcutsCommand(copy) {
+  return { id: 'shortcuts', title: copy.shortcuts };
+}
+
+export function boardEditingCommands(copy) {
+  return [
+    { id: 'quick-capture', title: copy.quickCapture }, { id: 'outline', title: copy.boardOutline },
+    { id: 'sticky', title: copy.newSticky }, { id: 'sticker', title: copy.newSticker },
+  ];
+}
+
+export function handleBoardShortcut(event, openCapture, toggleOutline) {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return false;
+  const mod = event.metaKey || event.ctrlKey;
+  const key = event.key.toLowerCase();
+  const typing = event.target.closest?.('input, select, textarea, [contenteditable]');
+  let action;
+  if (mod && event.shiftKey && key === 'o') action = toggleOutline;
+  if (key === 'n' && ((mod && event.shiftKey) || (!mod && !event.shiftKey && !typing))) action = openCapture;
+  if (!action) return false;
+  event.preventDefault();
+  if (!event.repeat) action();
+  return true;
+}
 
 export function searchPath(query, cardsOnly = false) {
   return '/api/search?' + new URLSearchParams({ q: query, limit: '30', ...(cardsOnly ? { kind: 'card' } : {}) });

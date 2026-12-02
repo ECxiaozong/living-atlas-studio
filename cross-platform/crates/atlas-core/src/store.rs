@@ -459,6 +459,26 @@ pub(crate) fn link_placements(db: &Connection) -> Result<Vec<Json>> {
     )
 }
 
+// Metadata for placement-based navigation and export, without card bodies or assets.
+pub(crate) fn placement_summaries(db: &Connection, canvas: &str) -> Result<Vec<Json>> {
+    let mut rows = db.query(
+        &format!(
+            "SELECT p.id,p.x,p.y,p.parent_region_id,p.reader_state_json,
+        coalesce(p.content_id,p.document_id,p.turn_id) AS target,{CARD_TITLE} AS title
+        {PLACEMENT_JOINS} LEFT JOIN content_version qv ON qv.id=it.question_version_id
+        WHERE p.view_id=? AND {VISIBLE} ORDER BY p.rowid"
+        ),
+        &[canvas.into()],
+    )?;
+    for row in &mut rows {
+        row.set(
+            "reader_state",
+            Json::parse(row["reader_state_json"].text())?,
+        )?;
+    }
+    Ok(rows)
+}
+
 pub(crate) fn search_placements(db: &Connection, canvas: &str) -> Result<Vec<Json>> {
     db.query(
         &format!(
@@ -770,7 +790,7 @@ pub(crate) const RELATION_VERSION_FIELDS: &str = "
     LEFT JOIN content_version y ON y.id=b.content_version_id LEFT JOIN document_version dy ON dy.id=b.document_version_id
     LEFT JOIN generation_run l ON l.answer_version_id=x.id LEFT JOIN generation_run h ON h.answer_version_id=y.id";
 
-fn edges(db: &Connection, cards: &[Json]) -> Result<Vec<Json>> {
+pub(crate) fn edges(db: &Connection, cards: &[Json]) -> Result<Vec<Json>> {
     let by_id: HashSet<_> = cards.iter().map(|c| c["id"].text()).collect();
     let mut by_target = HashMap::new();
     for card in cards {

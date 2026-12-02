@@ -17,6 +17,21 @@ import Testing
       note: note, resolution: nil, resolved: resolved, createdAt: "2026-01-01", resolvedAt: nil, anchor: anchor)
   }
 
+  @Test func findsShortcutsSheetInBothLanguages() throws {
+    let f = try BoardOfficeTests.Fixture()
+    defer { f.cleanUp() }
+    let items = MapOverview(s: f.session, store: f.store).commandPaletteItems()
+    for query in ["快捷键与手势", "shortcuts & gestures"] {
+      let item = try #require(CanvasCommandPalette.matchingItems(items, query: query)
+        .first { $0.id == "cmd.board-shortcuts" })
+      #expect(item.title == AtlasL10n.Shortcuts.title && item.shortcut == "⌘/")
+      f.session.openCanvasPalette()
+      item.run()
+      #expect(f.session.boardShortcutsOpen && !f.session.commandPalette)
+      f.session.boardShortcutsOpen = false
+    }
+  }
+
   @Test func presetsAndKeywordsMatchCurrentCardMetadata() {
     let entries = [
       card("cut", y: 360, tags: "砍项"),

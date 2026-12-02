@@ -145,6 +145,19 @@ extension MapOverview {
       Button(AtlasL10n.Canvas.复制卡片引用) {
         s.perform { try installObjects(CanvasPasteboard(workspace: store.workspaceID, references: subject.map(entranceReference)), at: materialOrigin()) }
       }
+      if subject.count == 1, let entry = subject.first {
+        Button(AtlasL10n.Share.copyObsidianNote) {
+          s.perform {
+            let note = try ObsidianVaultExporter.exportCardNote(store: store, cardID: entry.id)
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            guard pasteboard.setString(note, forType: .string) else {
+              throw AtlasStoreError.invalid(AtlasL10n.Canvas.无法写入剪贴板)
+            }
+            actionNotice = AtlasL10n.Share.copiedObsidianNote
+          }
+        }
+      }
       if subject.count == 1, let entry = subject.first, item(entry)?.kind == .markdown {
         Button(AtlasL10n.Canvas.创建独立副本) {
           s.perform {

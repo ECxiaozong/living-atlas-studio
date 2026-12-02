@@ -54,8 +54,29 @@ export function backLayer(state) {
     || (state.page !== 'board' ? 'page' : null);
 }
 
+/** @param {Event} event @param {Parameters<typeof backLayer>[0]} state @param {Record<string, () => void>} dismiss */
+export function handleSystemBack(event, state, dismiss) {
+  const layer = backLayer(state);
+  if (!layer) return;
+  event.preventDefault();
+  dismiss[layer]();
+}
+
 export const STRINGS = {
   zh: {
+    shortcuts: '快捷键与手势',
+    shortcutNavigation: '画布导航', shortcutCapture: '创作与链接', shortcutReview: '演示与审阅', shortcutSync: '同步与导出',
+    shortcutPan: '平移画布', shortcutDrag: '拖动或滚动', shortcutPinch: '双指捏合', shortcutWheel: '滚轮', shortcutFitActual: '适应画布 ↔ 100%',
+    shortcutDoubleTap: '双击空白处（触屏）', shortcutPalette: '命令面板', shortcutDismiss: '关闭弹窗', shortcutAndroidBack: 'Android 返回',
+    shortcutLongPress: '长按画布空白处', shortcutWiki: '补全卡片或区域链接', shortcutSaveCapture: '保存速记',
+    shortcutPressure: '用压感笔绘制', shortcutTourStops: '上一站 / 下一站', shortcutBoardHeader: '画板顶栏或「更多」',
+    shortcutAppSettings: '应用内设置', shortcutVault: 'Obsidian 知识库 (.zip)', shortcutPhone: '手机局域网二维码',
+    shortcutModifier: 'Mod 在 Windows 和 Android 上是 Ctrl，在 Mac 和 iPad 上是 ⌘。',
+    copyObsidian: '复制为 Obsidian 笔记', copiedObsidian: '笔记已复制。', copyNoteManually: '请手动复制选中的笔记。',
+    noteExportError: '没能读取这张笔记。', obsidianNote: 'Obsidian 笔记',
+    quickCapture: '速记卡片', boardOutline: '画板大纲', captureKind: '形式', stickyNote: '便签', freeCanvas: '自由画布',
+    captureTitleHint: '可留空，默认使用正文首行', captureEmpty: '请输入标题或正文。',
+    captureFull: '区域内没有足够空间，请选择其他区域或自由画布。',
     outline: '大纲', filterOutline: '筛选区域或卡片', noOutlineMatches: '没有匹配的区域或卡片。',
     region: '区域', card: '卡片', wikiSuggestions: '链接目标',
     editCard: '编辑卡片', saveCard: '保存', mediaPlay: '播放', mediaPause: '暂停', mediaOpen: '打开', desktopFile: '桌面本地文件', mediaAsset: '工作区附件', mediaUnavailable: '媒体来源不可用', playbackError: '媒体未能播放。',
@@ -157,6 +178,7 @@ export const STRINGS = {
     board: '画板', marks: '批注与贴纸', plugins: '插件工作台', settings: '设置',
     pupu: '噗噗 AI', reviews: '评审批注', stickers: '手绘贴纸', openReview: '添加批注',
     all: '全部', pending: '待定', risk: '风险', final: '已定稿', core: '核心', cut: '砍项', annotated: '有批注',
+    needsReview: '有待审阅', clearFilters: '清除筛选', filterMatches: '匹配 {matched} 张，共 {total} 张卡片',
     question: '待确认', todo: '待修改', approved: '已定稿', unresolved: '未解决', resolved: '已解决',
     workspace: '图谱', workspacePath: '图谱文件夹路径', openWorkspace: '打开图谱',
     chooseArchive: '导入图谱压缩包 (.latlas / .zip)', export: '导出 Markdown', archive: '导出图谱', refresh: '刷新',
@@ -196,6 +218,19 @@ export const STRINGS = {
     selectCard: '选择卡片', done: '完成', citation: '引用',
   },
   en: {
+    shortcuts: 'Shortcuts & Gestures',
+    shortcutNavigation: 'Canvas Navigation', shortcutCapture: 'Capture & Links', shortcutReview: 'Tour & Review', shortcutSync: 'Sync & Export',
+    shortcutPan: 'Pan canvas', shortcutDrag: 'Drag or scroll', shortcutPinch: 'Pinch', shortcutWheel: 'wheel', shortcutFitActual: 'Fit ↔ 100%',
+    shortcutDoubleTap: 'Double-tap empty canvas', shortcutPalette: 'Command Palette', shortcutDismiss: 'Close dialog', shortcutAndroidBack: 'Android Back',
+    shortcutLongPress: 'Long-press empty canvas', shortcutWiki: 'Complete a WikiLink', shortcutSaveCapture: 'Save Quick Capture',
+    shortcutPressure: 'Draw with stylus pressure', shortcutTourStops: 'Previous / next stop', shortcutBoardHeader: 'Board header or More',
+    shortcutAppSettings: 'App settings', shortcutVault: 'Obsidian Vault (.zip)', shortcutPhone: 'Phone LAN QR',
+    shortcutModifier: 'Mod is Ctrl on Windows and Android, and ⌘ on Mac and iPad.',
+    copyObsidian: 'Copy as Obsidian Note', copiedObsidian: 'Note copied.', copyNoteManually: 'Copy the selected note manually.',
+    noteExportError: 'Could not read this note.', obsidianNote: 'Obsidian note',
+    quickCapture: 'Quick Capture', boardOutline: 'Board Outline', captureKind: 'Presentation', stickyNote: 'Sticky Note', freeCanvas: 'Free Canvas',
+    captureTitleHint: 'Leave blank to use the first line', captureEmpty: 'Enter a title or some text.',
+    captureFull: 'There’s no room in this region. Choose another region or Free Canvas.',
     outline: 'Outline', filterOutline: 'Filter regions or cards', noOutlineMatches: 'No matching regions or cards.',
     region: 'Region', card: 'Card', wikiSuggestions: 'Link destinations',
     editCard: 'Edit Card', saveCard: 'Save', mediaPlay: 'Play', mediaPause: 'Pause', mediaOpen: 'Open', desktopFile: 'Desktop file', mediaAsset: 'Workspace asset', mediaUnavailable: 'Media source unavailable', playbackError: 'Could not play this media.',
@@ -297,6 +332,7 @@ export const STRINGS = {
     board: 'Board', marks: 'Reviews & stickers', plugins: 'Plugin workbench', settings: 'Settings',
     pupu: 'Pupu AI', reviews: 'Reviews', stickers: 'Sketch stickers', openReview: 'Add review',
     all: 'All', pending: 'Pending', risk: 'Risk', final: 'Final', core: 'Core', cut: 'Cut', annotated: 'Annotated',
+    needsReview: 'Needs Review', clearFilters: 'Clear filters', filterMatches: '{matched} of {total} cards match',
     question: 'Needs review', todo: 'Needs changes', approved: 'Approved', unresolved: 'Open', resolved: 'Resolved',
     workspace: 'Workspace', workspacePath: 'Workspace folder path', openWorkspace: 'Open workspace',
     chooseArchive: 'Import workspace archive (.latlas / .zip)', export: 'Export Markdown', archive: 'Export workspace', refresh: 'Refresh',

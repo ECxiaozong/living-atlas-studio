@@ -64,8 +64,8 @@ public struct AgentPaths: Sendable {
 enum SocketIO {
   static let maximum = 1_048_576
   static func responseLimit(for method: String?) -> Int {
-    // A board report is a single snapshot and can include every review and overlap.
-    method == "board.doctor" ? 32 * maximum : maximum
+    // These reports return a full board snapshot in a single reply.
+    method == "board.doctor" || method == AgentBoardOutline.method ? 32 * maximum : maximum
   }
   static func make() throws -> Int32 {
     let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
