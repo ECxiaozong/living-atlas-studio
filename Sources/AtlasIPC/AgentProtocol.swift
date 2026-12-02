@@ -153,6 +153,10 @@ public struct AgentWidgetOpen: Sendable {
 public enum AgentBoardReportFormat: String, Sendable {
   case json, markdown
 
+  public static let methods: Set<String> = [
+    "search", "canvas.list", "board.doctor", AgentBoardOutline.method, AgentBoardDiff.method,
+  ]
+
   public init(parameter: AgentValue?) throws {
     guard let format = Self(rawValue: (parameter ?? .string("json")).text ?? "") else {
       throw AgentFault("INVALID_REQUEST", IPCL10n.boardReportFormat)

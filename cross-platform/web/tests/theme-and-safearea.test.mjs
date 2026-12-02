@@ -76,3 +76,15 @@ test('reduced motion disables drawer, sheet, and capture button movement', () =>
   }
   assert.equal(valuesFor('.quick-capture-fab:hover', 'transform', reduced).at(-1), 'none');
 });
+
+test('reader and tour counters use tabular digits and their controls fit touch screens', () => {
+  const compact = '@media (pointer: coarse), (max-width: 839px)';
+  for (const selector of ['.reader-position', '.tour-position']) {
+    assert.equal(valuesFor(selector, 'font-variant-numeric', '').at(-1), 'tabular-nums');
+  }
+  for (const selector of ['.reader-pager .button', '.reader-toc-pill', '.tour-controls .button']) {
+    assert.equal(valuesFor(selector, 'min-height', compact).at(-1), '44px');
+    assert.equal(valuesFor(selector, 'min-width', compact).at(-1), '44px');
+  }
+  assert.match(valuesFor('.tour-controls', 'bottom', '').at(-1), /env\(safe-area-inset-bottom\)/);
+});

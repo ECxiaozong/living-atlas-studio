@@ -69,6 +69,7 @@ extension AtlasAgentService {
     -> AgentValue
   {
     var p = req.params
+    let format = try AgentBoardReportFormat(parameter: p.removeValue(forKey: "format"))
     let cursor = p.removeValue(forKey: "cursor")?.text
     let limit = p["limit"]?.integer ?? 12
     guard (1...40).contains(limit) else { throw AgentFault.invalid }
@@ -162,6 +163,9 @@ extension AtlasAgentService {
       }
       snapshot.rows = snapshot.rows.dropFirst(visible.count)
       remaining = !snapshot.rows.isEmpty
+    }
+    if format == .markdown, let query = p["query"]?.text {
+      return .string(BoardQueryMarkdown.renderSearch(query: query, results: visible))
     }
     var next: AgentValue = .null
     if remaining {

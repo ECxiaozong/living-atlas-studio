@@ -17,29 +17,30 @@ struct BoardShortcutsSheet: View {
           .buttonStyle(AtlasChipButtonStyle()).keyboardShortcut(.cancelAction)
       }
       .padding(16)
-      PaperRule()
+      hairline
       ScrollView {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
           alignment: .leading, spacing: 12) {
           group(Copy.navigation, icon: "map") {
             row(AtlasL10n.Outline.title, keys: "⇧⌘O")
-            row(Copy.palette, keys: "⌘K")
-            row(Copy.back, keys: "⌘[")
+            row(Copy.palette, keys: "⌘K", detail: Copy.paletteDetail)
+            row(Copy.title, keys: "⌘/")
             row(AtlasL10n.Canvas.放大与缩小画布, keys: "⌘+ / ⌘−")
             row(AtlasL10n.Canvas.适合全图, keys: "⌘0")
-            row(Copy.trackpad, detail: Copy.trackpadDetail)
           }
           group(Copy.capture, icon: "pencil.and.outline") {
             row(Copy.wikiLink, keys: "[[", detail: Copy.wikiDetail)
+            row(Copy.back, keys: "⌘[")
             row(Copy.pen, detail: Copy.penDetail)
-            row(AtlasL10n.Share.copyObsidianNote, detail: Copy.cardMenu)
+            row(Copy.trackpad, detail: Copy.trackpadDetail)
           }
           group(Copy.review, icon: "play.rectangle") {
             row(AtlasL10n.Tour.start, keys: "⇧⌘P")
-            row(AtlasL10n.Tour.startHere, keys: "▶", detail: Copy.regionDetail)
+            row(AtlasL10n.Tour.startHere, keys: "⌘↵", detail: Copy.regionDetail)
             row(AtlasL10n.ReviewHub.open(), keys: BoardReviewHub.shortcutLabel, detail: Copy.marksDetail)
           }
           group(Copy.sharing, icon: "square.and.arrow.up") {
+            row(AtlasL10n.Share.copyObsidianNote, detail: Copy.cardMenu)
             row(AtlasL10n.GitHubSync.command, detail: Copy.syncDetail)
             row(AtlasL10n.Share.vault, detail: Copy.palette)
             row(AtlasL10n.LAN.entry, detail: Copy.phoneDetail)
@@ -48,8 +49,12 @@ struct BoardShortcutsSheet: View {
         .padding(16)
       }
     }
-    .frame(width: 704, height: 516)
+    .frame(width: 704, height: 552)
     .background(AtlasPalette.paper)
+  }
+
+  private var hairline: some View {
+    Rectangle().fill(AtlasPalette.line.opacity(0.55)).frame(height: 0.8)
   }
 
   private func group(_ title: String, icon: String, @ViewBuilder rows: () -> some View) -> some View {
@@ -60,13 +65,13 @@ struct BoardShortcutsSheet: View {
         Text(title).foregroundStyle(AtlasPalette.umber)
       }
       .font(.caption.weight(.semibold)).accessibilityAddTraits(.isHeader)
-      PaperRule()
+      hairline
       rows()
     }
     .padding(12)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .background(AtlasPalette.paperInset, in: shape)
-    .overlay { shape.strokeBorder(AtlasPalette.line, lineWidth: 0.7) }
+    .overlay { shape.strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
   }
 
   private func row(_ title: String, keys: String? = nil, detail: String? = nil) -> some View {
@@ -79,10 +84,10 @@ struct BoardShortcutsSheet: View {
         Spacer(minLength: 0)
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         Text(verbatim: keys)
-          .font(AtlasTypeface.code.font(11)).foregroundStyle(AtlasPalette.ink)
+          .font(AtlasTypeface.code.font(11)).monospacedDigit().foregroundStyle(AtlasPalette.ink)
           .padding(.horizontal, 7).padding(.vertical, 2)
-          .background { shape.fill(AtlasPalette.paper).shadow(color: AtlasPalette.ink.opacity(0.08), radius: 1, y: 1) }
-          .overlay { shape.strokeBorder(AtlasPalette.line, lineWidth: 0.7) }
+          .background { shape.fill(AtlasPalette.paper).shadow(color: AtlasPalette.shadowInk.opacity(0.08), radius: 1, y: 1) }
+          .overlay { shape.strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
           .fixedSize()
       }
     }

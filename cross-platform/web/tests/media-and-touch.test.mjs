@@ -198,7 +198,9 @@ test('a stationary single touch places a sticky at the original world point and 
 test('packaging stages every runtime module and preserves font and license bytes', async () => {
   const web = new URL('../', import.meta.url);
   execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/stage-web.mjs', web))]);
-  const files = [...(await readdir(web)).filter(name => name.endsWith('.js')),
+  const modules = (await readdir(web)).filter(name => name.endsWith('.js'));
+  assert.ok(modules.includes('reader-toc.js'));
+  const files = ['index.html', 'studio.css', ...modules,
     'fonts/Excalifont-Regular.ttf', 'fonts/Excalifont-OFL.txt', 'fonts/FiraCode-Regular.ttf', 'fonts/FiraCode-OFL.txt'];
   for (const name of files) assert.deepEqual(await readFile(new URL('dist/' + name, web)), await readFile(new URL(name, web)));
   const config = JSON.parse(await readFile(new URL('../src-tauri/tauri.conf.json', web), 'utf8'));

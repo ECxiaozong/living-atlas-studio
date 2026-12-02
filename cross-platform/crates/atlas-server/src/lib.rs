@@ -568,6 +568,18 @@ fn static_file(path: &str) -> Option<Reply> {
             "application/javascript; charset=utf-8",
             include_str!("../../../web/board-filter.js"),
         ),
+        "/reader-pager.js" => (
+            "application/javascript; charset=utf-8",
+            include_str!("../../../web/reader-pager.js"),
+        ),
+        "/reader-toc.js" => (
+            "application/javascript; charset=utf-8",
+            include_str!("../../../web/reader-toc.js"),
+        ),
+        "/reader-stats.js" => (
+            "application/javascript; charset=utf-8",
+            include_str!("../../../web/reader-stats.js"),
+        ),
         "/board-outline.js" => (
             "application/javascript; charset=utf-8",
             include_str!("../../../web/board-outline.js"),
@@ -1147,6 +1159,9 @@ mod tests {
                 "/freehand.js",
                 "/wikilink-autocomplete.js",
                 "/board-outline.js",
+                "/reader-pager.js",
+                "/reader-toc.js",
+                "/reader-stats.js",
                 "/board-filter.js",
                 "/quick-capture.js",
             ] {

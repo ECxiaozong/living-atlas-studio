@@ -27,10 +27,10 @@ extension AtlasAgentService {
     let id = params["id"]?.text
     let supported: [String: Set<String>] = [
       "workspace.list": [], "read": ["scope", "kind", "version", "id", "limit", "cursor"],
-      "search": ["scope", "kind", "version", "query", "limit", "cursor"],
+      "search": ["scope", "kind", "version", "query", "limit", "cursor", "format"],
       "content.create": ["kind", "body"],
       "proposal.submit": ["title", "placements", "regions", "edits"],
-      "canvas.list": [], "canvas.create": ["title", "focus"],
+      "canvas.list": ["format"], "canvas.create": ["title", "focus"],
       "board.list": ["id"], AgentBoardOutline.method: ["query", "only-open-reviews", "format"],
       AgentObsidianCardExport.method: ["id", "no-reviews"],
       "board.templates": [],
@@ -68,9 +68,14 @@ extension AtlasAgentService {
     }
     if req.method == "canvas.list" {
       guard grant.objects == nil else { throw AgentFault.denied }
+      let format = try AgentBoardReportFormat(parameter: params["format"])
       return try store.database.read { db in
         let active = try AtlasStore.activeCanvasID(db)
-        return .object(["canvases": .list(try AtlasStore.canvasViews(db).map { canvas in
+        let canvases = try AtlasStore.canvasViews(db)
+        if format == .markdown {
+          return .string(BoardQueryMarkdown.renderCanvases(canvases, activeID: active))
+        }
+        return .object(["canvases": .list(canvases.map { canvas in
           .object(["id": .string(canvas.id), "title": .string(canvas.title), "is_active": .bool(canvas.id == active),
                    "card_count": .number(Double(canvas.cardCount)), "region_count": .number(Double(canvas.regionCount))])
         })])

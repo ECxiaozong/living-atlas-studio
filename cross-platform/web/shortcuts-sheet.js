@@ -15,7 +15,7 @@ export function shortcutGroups(copy) {
     ] },
     { title: copy.shortcutReview, rows: [
       [copy.regionTour, '▶'], [copy.shortcutTourStops, '←', '→'], [copy.reviewHealth, 'Shift+Mod+R'],
-      [copy.shortcuts, '?'],
+      [copy.shortcutReaderPaging, '[', ']'], [copy.shortcutReaderFocus, 'F'], [copy.shortcuts, '?'],
     ] },
     { title: copy.shortcutSync, rows: [
       [copy.cloudSync, copy.shortcutAppSettings], [copy.shortcutVault, copy.exportMenu], [copy.exportHtml, copy.exportMenu],

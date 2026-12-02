@@ -71,7 +71,7 @@ test('review and status controls update the counter and card states, and one cle
   const ui = stripFor(board, 'en', { tag: '核心' });
   const count = () => ui.badge().children[0];
   assert.equal(count().textContent, '2 / 4');
-  assert.equal(ui.pill('tag').textContent, 'Core');
+  assert.equal(ui.pill('tag:核心').textContent, '#核心');
   assert.equal(ui.pill('needsReview').textContent, 'Needs Review');
   ui.pill('needsReview').fire('click');
   ui.pill('pending').fire('click');
@@ -86,7 +86,7 @@ test('review and status controls update the counter and card states, and one cle
   assert.equal(ui.clear().getAttribute('aria-label'), 'Clear filters');
   ui.clear().fire('click');
   assert.equal(ui.badge(), undefined);
-  assert.equal(ui.pill('tag'), undefined);
+  assert.equal(ui.pill('tag:核心').getAttribute('aria-pressed'), 'false');
   assert.equal(ui.pill('all').getAttribute('aria-pressed'), 'true');
   assert.equal(ui.pill('needsReview').getAttribute('aria-pressed'), 'false');
   assert.ok(ui.boxes.every(box => !box.classList.contains('dim') && !box.classList.contains('spotlight-match')));

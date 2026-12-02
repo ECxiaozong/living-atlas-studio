@@ -908,3 +908,14 @@
 "outline.counts" = "Regions %ld · Cards %ld";
 "outline.reviews" = "Open reviews: %ld";
 "cli.boardReportFormat" = "Use --format json or --format markdown.";
+
+"boardQuery.search" = "Search: %@";
+"boardQuery.matches" = "Matches on this page: %ld";
+"boardQuery.canvases" = "Canvases";
+"boardQuery.total" = "Total: %ld";
+"boardQuery.noCanvases" = "No canvases.";
+"boardQuery.active" = "Active";
+"boardQuery.defaultCanvas" = "Default";
+"shareReader.previous" = "← Prev";
+"shareReader.next" = "Next →";
+"shareReader.headings" = "Card headings";

@@ -1,11 +1,11 @@
 import { widthOf } from './canvas.js';
 import { element } from './dom.js';
-import { lifecycle, statuses, words } from './logic.js';
+import { isCustomTag, lifecycle, statuses, words } from './logic.js';
 
 export const editableStatuses = [statuses[0], { name: '风险', color: 'terracotta' }, ...statuses.slice(1)];
 
 export function customCardTags(card) {
-  return (card?.tags ?? []).filter(tag => tag.name !== '风险' && !Object.hasOwn(lifecycle, tag.name));
+  return (card?.tags ?? []).filter(isCustomTag);
 }
 
 export function statusChip(tag, copy) {
@@ -28,7 +28,7 @@ export function readerStatusAction(card, name) {
   return active ? { remove_status: active.name } : { status: name };
 }
 
-export function renderReaderStatusStrip({ locale, getCard, isPending, save, reload }) {
+export function renderReaderStatusStrip({ locale, getCard, isPending, save, reload, closeReader, spotlightTag }) {
   const copy = words[locale];
   const root = element('div', 'reader-status-strip');
   root.setAttribute('role', 'group');
@@ -74,7 +74,18 @@ export function renderReaderStatusStrip({ locale, getCard, isPending, save, relo
         tagRow = element('div', 'reader-custom-tags');
         root.append(tagRow);
       }
-      tagRow.replaceChildren(...tags.map(tag => element('span', 'reader-tag-pill', tag.name)));
+      tagRow.replaceChildren(...tags.map(({ name }) => {
+        const pill = element('button', 'reader-tag-pill', name);
+        pill.type = 'button';
+        pill.title = copy.spotlightTag.replace('{tag}', () => name);
+        pill.setAttribute('aria-label', pill.title);
+        pill.addEventListener('click', () => {
+          if (!customCardTags(getCard()).some(tag => tag.name === name)) return;
+          closeReader();
+          spotlightTag(name);
+        });
+        return pill;
+      }));
     } else if (tagRow) {
       tagRow.remove();
       tagRow = undefined;

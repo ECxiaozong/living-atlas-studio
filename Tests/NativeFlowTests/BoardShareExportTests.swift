@@ -241,6 +241,116 @@ import WebKit
     return entry
   }
 
+  @Test func offlineReaderPagingAndHeadingJumps() async throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    let long = try taggedNote(f.store, at: 0, title: "Tide log", body: """
+      # First
+      ## **Second** <map>
+      \(String(repeating: "Field observation\n", count: 50))
+      ### First
+      \(String(repeating: "End of entry\n", count: 20))
+      """, tag: "待定")
+    _ = try f.store.createMapRegion(title: "Coast & Inlets", frame: CGRect(x: -20, y: -680, width: 400, height: 500), placementIDs: [long.id])
+    _ = try taggedNote(f.store, at: 500, title: "Soundings", body: "Tide record", tag: "风险")
+    _ = try taggedNote(f.store, at: 1000, title: "Weather", body: "Rain record", tag: "待定")
+    _ = try taggedNote(f.store, at: 1500, title: "Tide table", body: """
+      ## One
+      ###
+      ~~~text
+      # Sample
+      ~~~
+      ### Two
+      """, tag: "待定")
+    let exporter = try BoardShareExporter(f.store)
+    let html = try await exporter.htmlDocument(selected: Set(exporter.plan.sections.map(\.id)))
+    #expect(!html.contains("innerHTML"))
+    let printStart = try #require(html.range(of: "@media print {")?.upperBound)
+    let printEnd = try #require(html[printStart...].range(of: "</style>")?.lowerBound)
+    for id in ["#reader-pager", "#reader-toc"] {
+      #expect(html[printStart..<printEnd].range(of: id + #"[^{}]*\{display:none"#, options: .regularExpression) != nil)
+    }
+
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
+    let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 600), configuration: configuration)
+    web.loadHTMLString(html, baseURL: nil)
+    func js(_ script: String) async throws -> Bool {
+      try await web.evaluateJavaScript(script) as? Bool == true
+    }
+    for _ in 0..<100 {
+      if !web.isLoading { break }
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    try #require(!web.isLoading, "WebKit did not finish loading the offline export")
+    try #require(try await js("""
+      const el = s => document.querySelector(s), dialog = el('#card-reader'), toc = el('#reader-toc');
+      const pager = el('#reader-pager'), prev = el('#reader-prev'), next = el('#reader-next');
+      const position = () => el('#reader-position').textContent, title = () => el('#reader-title').textContent;
+      const key = (k, target = document.activeElement) => target.dispatchEvent(
+        new KeyboardEvent('keydown', {key:k, bubbles:true, cancelable:true}));
+      const search = text => { el('#search').value = text; el('#search').dispatchEvent(new Event('input')); };
+      el('[data-filter="pending"]').click(); search('tide'); el('#results button').click();
+      dialog.open && title() === 'Tide log' && position() === '1 / 2 · Coast & Inlets'
+      """))
+    #expect(try await js("""
+      const english = document.documentElement.lang.startsWith('en');
+      prev.textContent === (english ? '← Prev' : '← 上一张') && next.textContent === (english ? 'Next →' : '下一张 →') &&
+      prev.disabled && !next.disabled && !pager.hidden && getComputedStyle(pager).display === 'grid' &&
+      getComputedStyle(el('#reader-position')).fontVariantNumeric === 'tabular-nums' && next.offsetHeight >= 44
+      """))
+    #expect(try await js("""
+      const pills = [...toc.querySelectorAll('button.reader-toc-pill')];
+      !toc.hidden && pills.map(b => b.textContent).join('|') === 'First|Second <map>|First' &&
+      !pills.some(b => b.childElementCount) && !el('#reader-body map')
+      """))
+    // Capture the requested behavior and target, and perform the scroll synchronously for geometry checks.
+    #expect(try await js("""
+      const originalScroll = Element.prototype.scrollIntoView, originalMatch = window.matchMedia;
+      let behavior, target, reduced = false;
+      window.matchMedia = q => q.includes('reduced-motion') ? {matches:reduced} : originalMatch.call(window,q);
+      Element.prototype.scrollIntoView = function(options) {
+        behavior = options.behavior; target = this; originalScroll.call(this, {...options, behavior:'instant'});
+      };
+      pills[1].click(); behavior === 'smooth' && pills[1].getAttribute('aria-current') === 'location'
+      """))
+    #expect(try await js("""
+      reduced = true; pills[2].click();
+      Element.prototype.scrollIntoView = originalScroll; window.matchMedia = originalMatch;
+      behavior === 'instant' && target === el('#reader-body h3') && dialog.scrollTop > 0 &&
+      target.getBoundingClientRect().top < dialog.getBoundingClientRect().bottom &&
+      toc.querySelectorAll('[aria-current]').length === 1 && pills[2].getAttribute('aria-current') === 'location'
+      """))
+    #expect(try await js("""
+      next.click(); position() === '2 / 2' && title() === 'Tide table' && next.disabled && !prev.disabled &&
+      dialog.scrollTop === 0 && toc.hidden && !toc.childElementCount && !toc.offsetHeight
+      """))
+    #expect(try await js("key(']'); prev.click(); key('['); title() === 'Tide log' && prev.disabled"))
+    #expect(try await js("key(']'); title() === 'Tide table' && next.disabled"))
+    #expect(try await js("key('['); title() === 'Tide log' && prev.disabled"))
+    #expect(try await js("""
+      ['input','textarea'].every(tag => {
+        const field = document.createElement(tag); dialog.append(field); field.focus();
+        const ignored = key(']'); field.remove(); return ignored && title() === 'Tide log';
+      })
+      """))
+    #expect(try await js("""
+      const gallery = document.createElement('dialog'); document.body.append(gallery); gallery.showModal();
+      const ignored = key(']'); gallery.close(); gallery.remove(); ignored && title() === 'Tide log'
+      """))
+    #expect(try await js("search('tide log'); pager.hidden && !pager.offsetHeight && key(']') && title() === 'Tide log'"))
+    #expect(try await js("search('no matches'); pager.hidden && !pager.offsetHeight && key(']') && title() === 'Tide log'"))
+    #expect(try await js("""
+      dialog.close(); search('tide');
+      const articles = [...document.querySelectorAll('article')], dim = el('article.status-dim');
+      dim.click();
+      const index = articles.indexOf(dim);
+      position() === (index + 1) + ' / 4' && !pager.hidden
+      """))
+    #expect(try await js("prev.click(); title() === articles[index-1].querySelector('.card-head h3').textContent"))
+    #expect(try await js("dialog.close(); key(']') && !dialog.open"))
+  }
+
   private func exportV2Sample(_ f: Fixture) async throws -> (file: URL, exporter: BoardShareExporter, sticker: CanvasSketchElement) {
     let store = try seed(f, dense: false, throughCLI: false)
     let pending = try taggedNote(store, at: -700, title: "待定航线", body: "复测航线", tag: "待定")
@@ -503,7 +613,7 @@ import WebKit
       ![近岸地形草图](<\(coast.path)>)
       """.replacingOccurrences(of: "~~~", with: String(repeating: "\u{60}", count: 3))
     try f.authorize()
-    _ = try f.call(["board","create","--title","深海迷宫探索 · 开发规格","--markdown","-","--apply"], input: md)
+    _ = try f.call(["board","create","--title","海岸探索 · 开发规格","--markdown","-","--apply"], input: md)
     let store = f.store.canvas(try f.store.activeCanvasID())
     let map = try store.atlasMap()
     let floatEntry = try #require(map.entries.first { $0.board?.sourceKey == "id/float" })

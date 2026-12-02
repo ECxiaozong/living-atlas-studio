@@ -114,22 +114,90 @@
   };
   const release = () => { pointer = null; viewport.classList.remove('dragging'); };
   window.addEventListener('pointerup',release); window.addEventListener('pointercancel',release);
-  function read(card) {
-    document.querySelector('article.active')?.classList.remove('active'); card.classList.add('active');
-    $('#reader').replaceChildren(...Array.from(card.children, el=>el.cloneNode(true))); $('dialog').showModal();
+  const dialog = $('dialog'), reader = $('#reader'), pager = $('#reader-pager');
+  const toc = $('#reader-toc');
+  const previous = $('#reader-prev'), next = $('#reader-next'), position = $('#reader-pos');
+  let pages = [], pageIndex = 0, regionTitle = '';
+  function regionOf(card) {
+    return (card.dataset.region && document.getElementById('atlas-region-' + card.dataset.region)) || card.closest('.region');
   }
+  // The export positions cards in board coordinates. Match the outline's top, left, ID order.
+  const readingOrder = [...cards].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top) ||
+    parseFloat(a.style.left) - parseFloat(b.style.left) || (a.id < b.id ? -1 : Number(a.id > b.id)));
+  function updateToc() {
+    toc.replaceChildren();
+    const headings = [...reader.querySelectorAll('h1, h2, h3')]
+      .filter(heading => !heading.closest('.card-head') && heading.textContent.trim());
+    toc.hidden = headings.length < 3;
+    if (toc.hidden) return;
+    let current;
+    for (const [index, heading] of headings.entries()) {
+      heading.id = 'reader-heading-' + (index + 1);
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'reader-toc-pill';
+      pill.dataset.level = heading.tagName.slice(1);
+      pill.textContent = heading.textContent.trim();
+      pill.setAttribute('aria-controls', heading.id);
+      pill.onclick = () => {
+        current?.removeAttribute('aria-current');
+        pill.setAttribute('aria-current', 'location');
+        current = pill;
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        heading.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+      };
+      toc.append(pill);
+    }
+  }
+  function showPage(card) {
+    document.querySelector('article.active')?.classList.remove('active');
+    card.classList.add('active');
+    reader.replaceChildren(...Array.from(card.children, el => el.cloneNode(true)));
+    updateToc();
+    pager.hidden = pages.length <= 1;
+    previous.disabled = pageIndex === 0;
+    next.disabled = pageIndex === pages.length - 1;
+    position.textContent = pager.hidden ? '' : [`${pageIndex + 1} / ${pages.length}`, regionTitle].filter(Boolean).join(' · ');
+    dialog.scrollTop = 0;
+  }
+  function read(card) {
+    const region = regionOf(card);
+    regionTitle = region?.querySelector('header')?.textContent || '';
+    pages = readingOrder.filter(item => !item.hidden && !item.matches('.status-dim, .search-dim') &&
+      (!region || regionOf(item) === region));
+    pageIndex = pages.indexOf(card);
+    if (pageIndex < 0) {
+      pages = [card];
+      pageIndex = 0;
+    }
+    showPage(card);
+    dialog.showModal();
+  }
+  function turnPage(step) {
+    const card = pages[pageIndex + step];
+    if (!dialog.open || !card) return;
+    pageIndex += step;
+    focus(card);
+    showPage(card);
+  }
+  previous.onclick = () => turnPage(-1);
+  next.onclick = () => turnPage(1);
   cards.forEach(card=>{
     card.onclick=e=>{ if (!dragged && !e.target.closest('a, video, audio')) read(card); };
     card.onkeydown=e=>{ if (e.key==='Enter' && e.target === card) read(card); };
   });
-  $('dialog').addEventListener('close', () => $('#reader').replaceChildren());
+  dialog.addEventListener('close', () => {
+    reader.replaceChildren();
+    toc.replaceChildren();
+    toc.hidden = true;
+  });
   document.addEventListener('play', e => {
     if (e.target.matches('audio, video')) document.querySelectorAll('audio, video').forEach(player => {
       if (player !== e.target && !player.paused) player.pause();
     });
   }, true);
-  $('#close').onclick = () => $('dialog').close();
-  $('dialog').onclick = e => { if (e.target === $('dialog')) $('dialog').close(); };
+  $('#close').onclick = () => dialog.close();
+  dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
   const search = $('#card-search'), results = $('#search-results');
   const count = $('#search-count'), list = $('#search-list');
   const index = cards.map(card => {
@@ -185,8 +253,16 @@
   }
   search.oninput = updateSearch;
   document.addEventListener('keydown', event => {
-    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || $('dialog').open ||
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
         event.ctrlKey || event.metaKey || event.altKey) return;
+    if (dialog.open) {
+      const button = event.key === '[' ? previous : event.key === ']' ? next : null;
+      if (!button || button.disabled || event.repeat || event.shiftKey || event.target.isContentEditable ||
+          event.target.closest('input, textarea, select') || window.getSelection()?.isCollapsed === false) return;
+      event.preventDefault();
+      button.click();
+      return;
+    }
     if (event.target === search) {
       if (event.key === 'Escape') {
         event.preventDefault();

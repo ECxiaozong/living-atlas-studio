@@ -38,7 +38,11 @@
     </div>
   </main>
 
-  <dialog id="sheet" class="sheet"></dialog>
+  <dialog id="sheet" class="sheet">
+    <button id="reader-focus" class="button reader-focus" type="button" aria-pressed="false" aria-keyshortcuts="F">Focus</button>
+    <div id="reader-progress" class="reader-progress" aria-hidden="true" hidden><div class="reader-progress-fill"></div></div>
+    <nav id="reader-toc" class="reader-toc" role="navigation" hidden></nav>
+  </dialog>
   <dialog id="command-palette" class="sheet palette"></dialog>
   <p id="notice" class="notice" role="status" hidden></p>
   <script type="module" src="./app.js"></script>

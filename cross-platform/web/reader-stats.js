@@ -1,0 +1,75 @@
+import { inlineTokens } from './atlas-jump.js';
+import { languageFor, words } from './logic.js';
+
+export function countReadableUnits(markdownOrText) {
+  let cjkCount = 0;
+  let latinWordCount = 0;
+  function count(text) {
+    const normalized = text.normalize('NFC');
+    cjkCount += (normalized.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]/gu) ?? []).length;
+    latinWordCount += (normalized.match(/[\p{Script=Latin}\p{Nd}]+(?:['’][\p{Script=Latin}\p{Nd}]+)*/gu) ?? []).length;
+  }
+
+  let fence;
+  for (const line of (markdownOrText ?? '').split(/\r?\n/)) {
+    const body = line.replace(/^(?: *> ?)+/, '');
+    const marker = body.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = undefined;
+      else count(body);
+    } else if (marker) {
+      fence = marker[1];
+    } else {
+      const prose = body.replace(/^\s*(?:\d+[.)]|[-+*])\s+(?:\[[xX ]\]\s+)?/, '');
+      for (const token of inlineTokens(prose)) count(token.value);
+    }
+  }
+  const totalUnits = cjkCount + latinWordCount;
+  const minutes = totalUnits ? Math.max(1, Math.ceil(cjkCount / 300 + latinWordCount / 220)) : 0;
+  return { totalUnits, cjkCount, latinWordCount, minutes };
+}
+
+export function formatReadingMeta({ totalUnits, minutes }, lang) {
+  if (!totalUnits) return '';
+  const copy = words[languageFor(lang)];
+  return (totalUnits === 1 ? copy.readerUnit : copy.readerUnits)
+    .replace('{n}', totalUnits).replace('{minutes}', minutes);
+}
+
+export function createReadingMeta(source, lang) {
+  const text = formatReadingMeta(countReadableUnits(source), lang);
+  if (!text) return null;
+  const meta = document.createElement('span');
+  meta.className = 'reader-reading-meta';
+  meta.textContent = text;
+  return meta;
+}
+
+export function createReaderProgressTracker(scrollEl, barEl) {
+  const controller = new AbortController();
+  let editing = false;
+  function update() {
+    if (controller.signal.aborted) return;
+    const range = scrollEl.scrollHeight - scrollEl.clientHeight;
+    barEl.hidden = editing || range <= 24;
+    const ratio = barEl.hidden ? 0 : Math.min(1, Math.max(0, scrollEl.scrollTop / range));
+    barEl.style.setProperty('--progress', String(ratio));
+  }
+  scrollEl.addEventListener('scroll', update, { passive: true, signal: controller.signal });
+  // Images, links and the pager can change the scroll range after the dialog opens.
+  const resize = globalThis.ResizeObserver && new ResizeObserver(update);
+  if (resize) {
+    resize.observe(scrollEl);
+    for (const child of scrollEl.children) resize.observe(child);
+  }
+  update();
+  return {
+    update,
+    setEditing(value) { editing = value; update(); },
+    destroy() {
+      controller.abort();
+      resize?.disconnect();
+      barEl.hidden = true;
+    },
+  };
+}

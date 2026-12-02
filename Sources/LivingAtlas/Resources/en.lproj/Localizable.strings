@@ -1987,10 +1987,11 @@
 "shortcuts.title" = "Shortcuts & Gestures";
 "shortcuts.subtitle" = "A quick reference for keyboard, trackpad, and pen.";
 "shortcuts.navigation" = "Canvas Navigation";
-"shortcuts.capture" = "Capture & Links";
+"shortcuts.capture" = "Input & Links";
 "shortcuts.review" = "Tour & Review";
 "shortcuts.sharing" = "Sync & Sharing";
 "shortcuts.palette" = "Command Palette";
+"shortcuts.paletteDetail" = "Copy the outline, review summary, or meeting brief as Markdown.";
 "shortcuts.back" = "Return from a WikiLink jump";
 "shortcuts.trackpad" = "Trackpad pan and zoom";
 "shortcuts.trackpadDetail" = "Scroll with two fingers to pan. Pinch to zoom.";
@@ -1999,7 +2000,7 @@
 "shortcuts.pen" = "Pen pressure and tail eraser";
 "shortcuts.penDetail" = "Press harder for a wider stroke. Flip a pen with an eraser to erase.";
 "shortcuts.cardMenu" = "Right-click a single card.";
-"shortcuts.regionDetail" = "In Board Outline, click play beside a region with cards.";
+"shortcuts.regionDetail" = "In Board Outline, select a region with cards or click its play button.";
 "shortcuts.marksDetail" = "Choose Reviews to see open marks.";
 "shortcuts.syncDetail" = "After connecting a repository, use the command palette.";
 "shortcuts.phoneDetail" = "Open from the command palette, then scan the QR code.";

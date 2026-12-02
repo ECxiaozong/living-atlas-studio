@@ -2,6 +2,22 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  public enum ShareReader {
+    public static let previous = tr("shareReader.previous")
+    public static let next = tr("shareReader.next")
+    public static let headings = tr("shareReader.headings")
+  }
+
+  enum BoardQuery {
+    static func search(_ query: String) -> String { tr("boardQuery.search", query) }
+    static func matches(_ count: Int) -> String { tr("boardQuery.matches", count) }
+    static let canvases = tr("boardQuery.canvases")
+    static func total(_ count: Int) -> String { tr("boardQuery.total", count) }
+    static let noCanvases = tr("boardQuery.noCanvases")
+    static let active = tr("boardQuery.active")
+    static let defaultCanvas = tr("boardQuery.defaultCanvas")
+  }
+
   public enum Outline {
     public static let looseCards = tr("outline.looseCards")
     static let title = tr("outline.title")

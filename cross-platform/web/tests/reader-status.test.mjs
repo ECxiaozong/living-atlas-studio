@@ -22,7 +22,7 @@ test('custom tags retain their order and the reader creates a tag row only while
   assert.deepEqual(customCardTags(card), expected);
   strip.refresh();
   assert.deepEqual(pills().map(pill => pill.textContent), expected.map(tag => tag.name));
-  assert.ok(pills().every(pill => pill.tag === 'span' && !pill.children.length));
+  assert.ok(pills().every(pill => pill.tag === 'button' && pill.type === 'button' && !pill.children.length));
   card = cardWith(3, '风险');
   strip.refresh();
   assert.deepEqual(pills(), []);

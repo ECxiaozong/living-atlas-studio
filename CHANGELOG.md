@@ -2,6 +2,13 @@
 
 ## 未发布 / Unreleased
 
+### Wave 17–18 · macOS
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| Wave 17 · CLI / 快捷键 | 用 `atlas search --format markdown --query "潮汐"` 或 `atlas canvas list --format markdown` 输出 Markdown。按 `⌘/` 查看同步更新的「快捷键与手势」。 | Export search results with `atlas search --format markdown --query "tide"` or list boards with `atlas canvas list --format markdown`. The updated Shortcuts & Gestures sheet opens with `⌘/`. |
+| Wave 18 · 离线 HTML / Offline HTML | 用页脚按钮或 `[`、`]` 按状态和搜索筛选顺序翻页。等宽数字显示页码，旁边标出所属分组。正文有至少三个非空的一至三级标题时，可从标题栏跳到对应段落。 | Page through status and search matches with the footer buttons or `[` and `]`. A tabular counter shows the position alongside the region. Cards with at least three nonempty level 1–3 headings gain a heading jump bar. |
+
 ### Wave 15–16 · macOS
 
 | 功能 / Feature | 简体中文 | English |

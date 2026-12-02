@@ -4,7 +4,12 @@
 
 Living Atlas keeps questions, answers, and source material together on a board. Select a passage in a PDF, a Markdown note, or a previous answer to start a follow-up beside it. Each question keeps the quotation and document version you used, so you can return to the original passage after the document changes.
 
-## Recent updates (Waves 15–16 · macOS)
+## Recent updates (Waves 17–18 · macOS)
+
+- **Wave 17 · CLI and shortcuts.** Run `atlas search --format markdown --query "tide"` for search results or `atlas canvas list --format markdown` for the board list. Press `⌘/` to open Shortcuts & Gestures, now in sync with the board outline, tour, and review commands.
+- **Wave 18 · Offline HTML reader.** Click **Prev** or **Next**, or press `[` or `]`, to turn pages in the order of the current status and search results. The footer shows your position in tabular digits (for example, `2 / 5`) and the region when present. A card with at least three nonempty level 1–3 headings shows a jump bar above its body. Select a heading to scroll to it.
+
+## Earlier updates (Waves 15–16 · macOS)
 
 - **Copy a card link.** Right-click a single card and choose **Copy [[Link]]** beside **Copy as Obsidian Note** to paste `[[Card title]]` into your notes.
 - **Copy board Markdown.** Press `⌘K` and search for **Copy Board Outline (Markdown)**, **Copy Review Summary (Markdown)**, or **Copy Meeting Action Brief**. Each command copies from the current board.

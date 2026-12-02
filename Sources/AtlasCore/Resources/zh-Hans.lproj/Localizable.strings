@@ -914,3 +914,14 @@
 "outline.counts" = "%ld 个分组 · %ld 张卡片";
 "outline.reviews" = "%ld 条待审阅";
 "cli.boardReportFormat" = "请使用 --format json 或 --format markdown。";
+
+"boardQuery.search" = "搜索：%@";
+"boardQuery.matches" = "本页匹配数：%ld";
+"boardQuery.canvases" = "画板";
+"boardQuery.total" = "总数：%ld";
+"boardQuery.noCanvases" = "暂无画板。";
+"boardQuery.active" = "当前";
+"boardQuery.defaultCanvas" = "默认";
+"shareReader.previous" = "← 上一张";
+"shareReader.next" = "下一张 →";
+"shareReader.headings" = "卡片小标题";

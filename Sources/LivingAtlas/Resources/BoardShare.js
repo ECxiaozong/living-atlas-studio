@@ -43,7 +43,7 @@
     sidebar.hidden = !sidebar.hidden;
     $('#menu').setAttribute('aria-expanded', String(!sidebar.hidden));
   };
-  document.querySelectorAll('nav button').forEach(b => b.onclick = () => focus(document.getElementById(b.dataset.group)));
+  sidebar.querySelectorAll('button[data-group]').forEach(b => b.onclick = () => focus(document.getElementById(b.dataset.group)));
   const filters = [...$('#status-filters').querySelectorAll('button')];
   filters.forEach(button => button.onclick = () => {
     const status = button.dataset.filter;
@@ -56,6 +56,7 @@
     }
     $('#status-count').textContent = button.dataset.matchLabel;
     if (search.value.trim()) updateSearch();
+    else if (dialog.open) refreshOrder(currentCard);
   });
   $('#annotations')?.addEventListener('click', e => {
     const button = e.target.closest('button');
@@ -120,10 +121,62 @@
   };
   const release = () => { pointer = null; viewport.classList.remove('dragging'); };
   window.addEventListener('pointerup',release); window.addEventListener('pointercancel',release);
-  function read(card) {
-    document.querySelector('article.active')?.classList.remove('active'); card.classList.add('active');
-    $('#reader').replaceChildren(...Array.from(card.children, el=>el.cloneNode(true))); $('dialog').showModal();
+  const dialog = $('#card-reader'), body = $('#reader-body'), toc = $('#reader-toc');
+  const pager = $('#reader-pager'), previous = $('#reader-prev'), next = $('#reader-next');
+  let currentCard, readingOrder = [];
+  function refreshOrder(card) {
+    const visible = cards.filter(item => !item.matches('.status-dim, .search-dim'));
+    readingOrder = visible.length <= 1 || visible.includes(card) ? visible : cards;
+    const index = readingOrder.indexOf(card);
+    pager.hidden = readingOrder.length <= 1;
+    previous.disabled = pager.hidden || index === 0;
+    next.disabled = pager.hidden || index === readingOrder.length - 1;
+    const region = card.dataset.region;
+    $('#reader-position').textContent = pager.hidden ? '' :
+      (index + 1) + ' / ' + readingOrder.length + (region ? ' · ' + region : '');
   }
+  function updateHeadings() {
+    const headings = [...body.querySelectorAll('h1, h2, h3')].filter(h => h.textContent.trim());
+    toc.replaceChildren();
+    toc.hidden = headings.length < 3;
+    if (toc.hidden) return;
+    for (const heading of headings) {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'reader-toc-pill';
+      pill.textContent = heading.textContent.trim();
+      pill.onclick = () => {
+        toc.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        pill.setAttribute('aria-current', 'location');
+        heading.scrollIntoView({block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+      };
+      toc.append(pill);
+    }
+    toc.scrollLeft = 0;
+  }
+  function read(card) {
+    currentCard?.classList.remove('active');
+    currentCard = card;
+    card.classList.add('active');
+    const meta = $('#reader-meta');
+    meta.replaceChildren();
+    body.replaceChildren();
+    for (const child of card.children) {
+      const parent = child.matches('.card-head, .stamps-wrap') ? meta : body;
+      parent.append(child.cloneNode(true));
+    }
+    meta.querySelector('h3').id = 'reader-title';
+    updateHeadings();
+    refreshOrder(card);
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  function step(offset) {
+    const card = readingOrder[readingOrder.indexOf(currentCard) + offset];
+    if (!pager.hidden && card) read(card);
+  }
+  previous.onclick = () => step(-1);
+  next.onclick = () => step(1);
   cards.forEach(card=>{
     card.onclick=e=>{ if (!dragged && !e.target.closest('a')) read(card); };
     card.onkeydown=e=>{ if (e.key==='Enter' && e.target === card && !e.isComposing && e.keyCode !== 229) read(card); };
@@ -135,13 +188,12 @@
     if (!target) return;
     e.preventDefault();
     if (dragged && world.contains(link) && e.detail !== 0) return;
-    const dialog = $('dialog');
     if (dialog.open) dialog.close();
     focus(target);
     target.focus({preventScroll: true});
   });
-  $('#close').onclick = () => $('dialog').close();
-  $('dialog').onclick = e => { if (e.target === $('dialog')) $('dialog').close(); };
+  $('#close').onclick = () => dialog.close();
+  dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
   const search = $('#search'), results = $('#results');
   const searchIndex = cards.map(card => ({
     card, title: card.querySelector('h3').textContent, text: card.innerText
@@ -173,7 +225,7 @@
     const patterns = [...new Set(words)].map(word => new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu'));
     const searching = patterns.length > 0;
     const buttons = document.createDocumentFragment();
-    $('nav').hidden = searching;
+    sidebar.querySelector('nav').hidden = searching;
     for (const {card, title, text} of searchIndex) {
       const matches = searching && patterns.every(pattern => text.search(pattern) !== -1);
       card.classList.toggle('search-match', matches);
@@ -185,11 +237,21 @@
       buttons.append(button);
     }
     results.replaceChildren(buttons);
+    if (dialog.open) refreshOrder(currentCard);
   }
   search.oninput = updateSearch;
   document.addEventListener('keydown', e => {
-    if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || $('dialog').open ||
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229 ||
         e.ctrlKey || e.metaKey || e.altKey) return;
+    if (dialog.open) {
+      if (pager.hidden || !['[', ']'].includes(e.key) ||
+          e.target.isContentEditable || e.target.closest?.('input, textarea, select') ||
+          document.activeElement.matches('input, textarea, select') ||
+          document.querySelector(':is(dialog[open], [aria-modal="true"]:not(dialog):not([hidden]), :popover-open):not(#card-reader)')) return;
+      e.preventDefault();
+      step(e.key === '[' ? -1 : 1);
+      return;
+    }
     if (e.target === search) {
       if (e.key === 'Enter') {
         e.preventDefault();

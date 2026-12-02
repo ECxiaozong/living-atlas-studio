@@ -83,9 +83,15 @@ export function formatOutlineMarkdown(outline, { boardTitle, query = '', onlyOpe
 
 const statusColors = { risk: 'terracotta', final: 'sage', pending: 'brass', cut: 'muted', core: 'brass' };
 
+const collapsedByBoard = new Map();
+export function clearOutlineCollapseState() { collapsedByBoard.clear(); }
+
 export function renderBoardOutline(board, { copy = words.en, activeId, onJumpRegion, onJumpCard, onStartRegionTour,
   initialFilter = '', onlyOpenReviews = false }) {
   const outline = buildBoardOutline(board);
+  const boardId = board?.canvas?.id;
+  const collapsed = collapsedByBoard.get(boardId) ?? new Set();
+  if (boardId) collapsedByBoard.set(boardId, collapsed);
   const total = outline.groups.reduce((sum, group) => sum + group.openReviewCount, outline.loose.openReviewCount);
   const root = element('div', 'board-outline');
   const caption = [
@@ -115,6 +121,13 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
     onlyOpenReviews = false;
   }
   const copyButton = action(copy.copyOutline, 'outline-copy', copyOutline);
+  const allCollapsed = () => outline.groups.every(({ region }) => collapsed.has(region.id));
+  const bulk = action('', 'outline-bulk', () => {
+    if (allCollapsed()) collapsed.clear();
+    else for (const { region } of outline.groups) collapsed.add(region.id);
+    render();
+  });
+  if (outline.groups.length >= 2) controls.append(bulk);
   controls.append(copyButton);
   root.append(totals, controls, list);
   let visible;
@@ -166,12 +179,35 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
     manualCopy = undefined;
     list.replaceChildren();
     visible = filterBoardOutline(outline, { query: input.value, onlyOpenReviews, copy });
+    const filtering = Boolean(input.value.trim()) || onlyOpenReviews;
+    bulk.hidden = filtering;
+    bulk.textContent = allCollapsed() ? copy.expandAll : copy.collapseAll;
     copyButton.disabled = visible.length === 0;
     copyButton.textContent = copy.copyOutline;
     for (const group of visible) {
       const { region, title, cards, cardCount, openReviewCount } = group;
       const section = element('section', 'outline-group');
       const header = element('div', 'outline-head');
+      const members = element('div', 'outline-members');
+      if (region) {
+        members.id = 'outline-members-' + encodeURIComponent(region.id);
+        const disclosure = action('', 'outline-disclosure', () => {
+          if (members.hidden) collapsed.delete(region.id);
+          else collapsed.add(region.id);
+          syncDisclosure();
+          bulk.textContent = allCollapsed() ? copy.expandAll : copy.collapseAll;
+        });
+        function syncDisclosure() {
+          members.hidden = !filtering && collapsed.has(region.id);
+          disclosure.textContent = members.hidden ? '▸' : '▾';
+          disclosure.setAttribute('aria-expanded', String(!members.hidden));
+          disclosure.setAttribute('aria-label', (members.hidden ? copy.expandRegion : copy.collapseRegion) + ' · ' + title);
+        }
+        disclosure.setAttribute('aria-controls', members.id);
+        disclosure.disabled = filtering;
+        syncDisclosure();
+        header.append(disclosure);
+      }
       const heading = element('h3');
       const label = region ? action('', 'outline-region', () => onJumpRegion(region.id)) : element('span', 'outline-region');
       label.append(outlineTitle(title));
@@ -180,11 +216,12 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
       count.setAttribute('aria-label', copy.cardTotal.replace('{total}', cardCount));
       label.append(count);
       if (openReviewCount) {
-        const dot = element('span', 'outline-dot terracotta');
-        dot.setAttribute('role', 'img');
-        dot.setAttribute('aria-label', copy.unresolved + ' · ' + openReviewCount);
-        dot.title = copy.unresolved + ' · ' + openReviewCount;
-        label.append(dot);
+        const reviews = element('span', 'outline-review-count');
+        reviews.setAttribute('role', 'img');
+        reviews.title = countLabel(openReviewCount, copy.outlineReview, copy.outlineReviews);
+        reviews.setAttribute('aria-label', reviews.title);
+        reviews.append(element('span', 'outline-dot terracotta'), String(openReviewCount));
+        label.append(reviews);
       }
       heading.append(label);
       header.append(heading);
@@ -205,8 +242,9 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
         dot.title = copy[status ?? 'noStatus'];
         row.append(dot, outlineTitle(card.title || copy.untitled));
         if (card.id === activeId) row.setAttribute('aria-current', 'location');
-        section.append(row);
+        members.append(row);
       }
+      section.append(members);
       list.append(section);
     }
     if (!list.children.length) list.append(element('p', 'empty', input.value.trim() ? copy.noOutlineMatches : copy.noCards));

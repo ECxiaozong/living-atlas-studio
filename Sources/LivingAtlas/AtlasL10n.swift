@@ -11,6 +11,7 @@ enum AtlasL10n {
     static let review = tr("shortcuts.review")
     static let sharing = tr("shortcuts.sharing")
     static let palette = tr("shortcuts.palette")
+    static let paletteDetail = tr("shortcuts.paletteDetail")
     static let back = tr("shortcuts.back")
     static let trackpad = tr("shortcuts.trackpad")
     static let trackpadDetail = tr("shortcuts.trackpadDetail")

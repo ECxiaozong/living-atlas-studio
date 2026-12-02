@@ -27,7 +27,7 @@ export function groupCardLinks(links, cardId) {
   };
 }
 
-export function cardLinks({ cardId, request, text, labels, locate, onChange, isCurrent, delay = 130 }) {
+export function cardLinks({ cardId, request, text, labels, locate, onChange, onEditingChange, isCurrent, delay = 130 }) {
   const root = element('aside', 'card-links');
   const heading = element('h3', '', text.title);
   heading.id = 'card-links-title';
@@ -37,8 +37,7 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, isC
   const status = element('p', 'form-message');
   status.setAttribute('role', 'status');
   const add = control(text.add, () => {
-    form.hidden = !form.hidden;
-    add.setAttribute('aria-expanded', String(!form.hidden));
+    setEditing(form.hidden);
     if (!form.hidden) input.focus();
   });
   const form = element('form', 'link-form');
@@ -75,6 +74,12 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, isC
   let selected;
   let writing = false;
   let revision = 0;
+
+  function setEditing(editing) {
+    form.hidden = !editing;
+    add.setAttribute('aria-expanded', String(editing));
+    onEditingChange?.(editing);
+  }
 
   function control(label, action, className = 'button') {
     const button = element('button', className, label);
@@ -195,8 +200,7 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, isC
             input.value = '';
             reason.value = '';
             search();
-            form.hidden = true;
-            add.setAttribute('aria-expanded', 'false');
+            setEditing(false);
             add.focus({ preventScroll: true });
           }
         } else searchStatus.textContent = text.exists;

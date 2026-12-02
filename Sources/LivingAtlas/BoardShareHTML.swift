@@ -163,12 +163,40 @@ extension BoardShareExporter {
     return artwork + "<div class=\"media-info\">\(metadata)</div><div class=\"media-path\">\(escape(descriptor.source))</div>"
   }
 
+  /// Preserve local images and board links by using the same inline renderer inside headings and paragraphs.
+  private func prose(_ markdown: String, inline: (String) throws -> String) rethrows -> String {
+    guard !markdown.isEmpty else { return "" }
+    var html = "", paragraph: [Substring] = [], fence: Substring?
+    func flush() throws {
+      if !paragraph.isEmpty {
+        html += "<p>" + (try inline(paragraph.joined(separator: "\n"))) + "</p>"
+        paragraph.removeAll(keepingCapacity: true)
+      }
+    }
+    for line in markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+      if let marker = line.prefixMatch(of: #/^ {0,3}(`{3,}|~{3,})/#) {
+        if fence == nil { fence = marker.1 }
+        else if let open = fence, marker.1.hasPrefix(open), line[marker.range.upperBound...].allSatisfy(\.isWhitespace) {
+          fence = nil
+        }
+      } else if fence == nil, let heading = line.wholeMatch(of: #/ {0,3}(#{1,3})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*/#) {
+        try flush()
+        let level = heading.1.count
+        html += "<h\(level)>" + (try inline(String(heading.2 ?? ""))) + "</h\(level)>"
+        continue
+      }
+      paragraph.append(line)
+    }
+    try flush()
+    return html
+  }
+
   private func material(_ entry: MapEntry, card: BoardCard, atlasHref: @escaping (String) -> String?) async throws -> String {
     func inline(_ text: String) -> String { BoardInlineMarkdown.html(text, atlasHref: atlasHref) }
     if let media = entry.board?.media { return await richMedia(media, title: card.title) }
     let markdown = BoardWidgetDescriptor.extract(from: card.body).displayMarkdown
     if entry.board?.imageAsset != nil {
-      let caption = markdown.isEmpty ? "" : "<p class=\"caption\">\(inline(markdown))</p>"
+      let caption = markdown.isEmpty ? "" : "<div class=\"caption\">\(prose(markdown, inline: inline))</div>"
       return try imageTag(store.readBoardImage(placement: entry.id), alt: card.title) + caption
     }
     if entry.board?.role == .diagram, let svg = await BoardDiagramRenderer.shared.svg(for: markdown) {
@@ -183,22 +211,24 @@ extension BoardShareExporter {
     let matches = markdown.matches(of: BoardMarkdownMedia.image)
     if !matches.isEmpty,
       let source = try? store.boardSource(id: entry.board?.documentID ?? entry.target, version: entry.board?.versionID) {
-      var html = "", start = markdown.startIndex
-      for match in matches {
-        html += inline(String(markdown[start..<match.range.lowerBound]))
-        if let ref = match.2 ?? match.3, let hash = source.images[String(ref)] {
-          html += try imageTag(store.readBoardImage(hash: hash, documentVersion: source.version), alt: String(match.1))
-        } else { html += escape(String(match.0)) }
-        start = match.range.upperBound
+      return try prose(markdown) { text in
+        var html = "", start = text.startIndex
+        for match in text.matches(of: BoardMarkdownMedia.image) {
+          html += inline(String(text[start..<match.range.lowerBound]))
+          if let ref = match.2 ?? match.3, let hash = source.images[String(ref)] {
+            html += try imageTag(store.readBoardImage(hash: hash, documentVersion: source.version), alt: String(match.1))
+          } else { html += escape(String(match.0)) }
+          start = match.range.upperBound
+        }
+        return html + inline(String(text[start...]))
       }
-      return "<p>" + html + inline(String(markdown[start...])) + "</p>"
     }
     if let url = entry.board?.bookmarkURL {
-      let body = markdown.isEmpty ? "" : "<p>" + inline(markdown) + "</p>"
+      let body = prose(markdown, inline: inline)
       return body + "<a class=\"bookmark-url\" href=\"\(escape(url.absoluteString))\" target=\"_blank\" rel=\"noopener noreferrer\">\(escape(url.absoluteString))</a>"
     }
     let reading = BoardReadingText(title: card.title, body: markdown)
-    return reading.summary.isEmpty ? "" : "<p>" + inline(reading.summary) + "</p>"
+    return prose(reading.summary, inline: inline)
   }
 
   private func linkSVGPath(from l: CGRect, to r: CGRect, style: CanvasEdgeStyle?, offsetX: CGFloat, offsetY: CGFloat) -> String {
@@ -306,6 +336,7 @@ extension BoardShareExporter {
     var visible = Set<String>()
     for (i, group) in groups.enumerated() {
       let label = String(format: "%02d", i + 1), title = escape(group.title)
+      let region = group.id == BoardMarkdownSpecExporter.ungroupedID ? "" : " data-region=\"\(title)\""
       nav += "<button data-group=\"g\(i)\"><i>\(label)</i><span>\(title)</span><small>\(group.count)</small></button>"
       let style = "--mineral:\(colors[group.mineral]);"
       content += "<section class=\"region\" id=\"g\(i)\" tabindex=\"-1\" style=\"\(style)\(regionPosition(bounds[i]))\"><header><span class=\"region-num\">\(label)</span>\(title)</header></section>"
@@ -332,7 +363,7 @@ extension BoardShareExporter {
         let displayTitle = card.map { BoardReadingText(title: $0.title, body: $0.body).title } ?? AtlasL10n.Canvas.材料
         let classes = cardClasses(for: entry)
         let isFixedMedia = entry.board?.imageAsset != nil || entry.board?.role == .diagram || entry.board?.media != nil
-        content += "<article class=\"\(classes)\" id=\"\(escape(cardID))\" tabindex=\"0\" data-section=\"g\(i)\" data-status=\"\(statusList)\" style=\"\(style)\(cardPosition(box, fixedHeight: isFixedMedia))\"><div class=\"card-head\"><h3>\(BoardInlineMarkdown.html(displayTitle, atlasHref: atlasHref))</h3>\(inlineStamps)</div>\(extraStamps)\(body)</article>"
+        content += "<article class=\"\(classes)\" id=\"\(escape(cardID))\" tabindex=\"0\" data-section=\"g\(i)\"\(region) data-status=\"\(statusList)\" style=\"\(style)\(cardPosition(box, fixedHeight: isFixedMedia))\"><div class=\"card-head\"><h3>\(BoardInlineMarkdown.html(displayTitle, atlasHref: atlasHref))</h3>\(inlineStamps)</div>\(extraStamps)\(body)</article>"
       }
     }
     for region in emptyRegions {
@@ -405,7 +436,15 @@ extension BoardShareExporter {
       <nav>\(nav)</nav><div id="results" aria-live="polite"></div>\(annotations)</aside>
       <div id="viewport"><div id="world" style="--board-width:\(area.isNull ? 640 : area.width + 80)px;--board-height:\(area.isNull ? 400 : area.height + 100)px">
       \(content)<svg class="links">\(paths)</svg>\(sketchPaths.isEmpty ? "" : "<svg class=\"sketches\">\(sketchPaths)</svg>")</div><output></output></div></main>
-      <dialog><button id="close" aria-label="\(AtlasL10n.Center.done)">×</button><div id="reader"></div></dialog>
+      <dialog id="card-reader" aria-labelledby="reader-title"><button id="close" aria-label="\(AtlasL10n.Center.done)">×</button>
+      <div id="reader"><header id="reader-meta"></header>
+      <nav id="reader-toc" class="reader-toc" hidden aria-label="\(escape(CoreL10n.ShareReader.headings))"></nav>
+      <div id="reader-body"></div></div>
+      <footer id="reader-pager" hidden>
+      <button type="button" id="reader-prev" aria-keyshortcuts="[">\(escape(CoreL10n.ShareReader.previous))</button>
+      <span id="reader-position" role="status"></span>
+      <button type="button" id="reader-next" aria-keyshortcuts="]">\(escape(CoreL10n.ShareReader.next))</button>
+      </footer></dialog>
       <script>\(try resource("BoardShare", "js"))</script></body></html>
       """
   }

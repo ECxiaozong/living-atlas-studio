@@ -7,12 +7,15 @@ import { attachWikiLinkAutocomplete } from './wikilink-autocomplete.js';
 import { openQuickCaptureSheet } from './quick-capture.js';
 import { copyText, field, formMessage } from './dom.js';
 import { applyCardSpotlight, renderSpotlightControls, spotlightCards } from './board-filter.js';
-import { buildBoardOutline, formatOutlineMarkdown, renderBoardOutline } from './board-outline.js';
+import { buildBoardOutline, clearOutlineCollapseState, formatOutlineMarkdown, renderBoardOutline } from './board-outline.js';
+import { bindReaderFocus, createReaderSwipeController, readerLocation, readerReadingSequence, renderReaderPager } from './reader-pager.js';
+import { clearReaderToc, renderReaderToc } from './reader-toc.js';
+import { createReadingMeta, createReaderProgressTracker } from './reader-stats.js';
 import { cardLinks, linkWords } from './card-links.js';
 import { addTextSticker, deleteTextSticker, editableStatuses, renderReaderStatusStrip, screenToWorld, submitCardBatch, toggleCardSelection } from './board-edits.js';
 import { createMinimap } from './minimap.js';
 import { createLanShare, lanShareWords } from './lan-share.js';
-import { applyTag, envelope, failureType, languageFor, lifecycle, markKinds, handleSystemBack, statuses, tagLabel, widgetMessage, words } from './logic.js';
+import { applyTag, envelope, failureType, languageFor, isCustomTag, lifecycle, markKinds, handleSystemBack, spotlightStatus, statuses, tagLabel, widgetMessage, words } from './logic.js';
 import { element, imageElement, inline, markdown } from './markdown.js';
 import { cameraController, edgeLayer, enableCardDrag, regionTourButton, setBounds, sketchLayer, tourIndex, tourStops } from './canvas.js';
 import { closeTheater, stopOtherAudio, theaterOpen } from './media-cards.js';
@@ -86,7 +89,14 @@ captureDock.hidden = true;
 captureDock.append(captureButton, minimap.root);
 nodes.board.append(captureDock);
 nodes.viewport.append(batchBar, spotHint);
-let readerStatusStrip;
+let refreshOpenReader;
+const readerToc = document.getElementById('reader-toc');
+const readerProgress = document.getElementById('reader-progress');
+let progressTracker;
+const readerFocus = document.getElementById('reader-focus');
+const syncReaderFocus = bindReaderFocus(nodes.sheet, readerFocus, t, () => progressTracker?.update());
+let detachReaderSwipe;
+let previousReaderHash;
 let selectedCards = new Set();
 let placingSticker = false;
 const cameras = new Map();
@@ -404,8 +414,14 @@ document.addEventListener('keydown', event => {
   if (more && event.key === 'Escape') { more.open = false; more.querySelector('summary').focus(); }
 });
 
+function focusSpotlightControl(key) {
+  const control = nodes.filters.querySelector('[data-preset="' + CSS.escape(key) + '"]')
+    ?? nodes.filters.querySelector('[data-preset="all"]') ?? nodes.filters.querySelector('button');
+  control?.focus();
+}
+
 function renderBoard() {
-  readerStatusStrip?.refresh();
+  refreshOpenReader?.();
   nodes.filters.replaceChildren();
   for (const audio of nodes.world.querySelectorAll('audio')) audio.pause();
   nodes.world.replaceChildren();
@@ -440,7 +456,7 @@ function renderBoard() {
   nodes.filters.append(controls);
   function changeFilter(next, key) {
     filter = next;
-    const updated = spotlightCards(scene, tour ? {} : filter);
+    const updated = spotlightCards(scene, tour ? {} : filter, spotlight.options);
     for (const box of nodes.world.querySelectorAll('.card')) applyCardSpotlight(box, updated);
     for (const tag of nodes.world.querySelectorAll('[data-filter-tag]')) {
       pressed(tag, tag.dataset.filterTag === filter.tag);
@@ -449,9 +465,7 @@ function renderBoard() {
     edgePlane.replaceWith(edges);
     edgePlane = edges;
     renderSpotlightControls(controls, filter, updated, locale, changeFilter, !sketchMode);
-    const control = controls.querySelector('[data-preset="' + key + '"]')
-      ?? controls.querySelector('[data-preset="all"]') ?? nodes.filters.querySelector('button');
-    control?.focus();
+    focusSpotlightControl(key);
   }
   renderSpotlightControls(controls, filter, spotlight, locale, changeFilter, !sketchMode);
   const { reviewCounts } = spotlight;
@@ -506,6 +520,7 @@ function renderBoard() {
     box.append(head);
     const tags = element('div', 'card-tags');
     for (const tag of card.tags) {
+      if (typeof tag?.name !== 'string' || tag.internal) continue;
       if (Object.hasOwn(lifecycle, tag.name)) {
         const index = statuses.findIndex(item => lifecycle[item.name] === lifecycle[tag.name]);
         const next = statuses[(index + 1) % statuses.length];
@@ -513,10 +528,10 @@ function renderBoard() {
         toggle.title = t.status + ' · ' + tagLabel(next, locale);
         toggle.disabled = pendingCards.has(card.id);
         tags.append(toggle);
-      } else {
+      } else if (isCustomTag(tag) || spotlightStatus(tag.name)) {
         const toggle = button(tagLabel(tag, locale), () => changeFilter({
           ...filter, tag: filter.tag === tag.name ? undefined : tag.name,
-        }, 'tag'), 'tag ' + tag.color);
+        }, 'tag:' + tag.name), 'tag ' + tag.color);
         toggle.dataset.filterTag = tag.name;
         tags.append(pressed(toggle, filter.tag === tag.name));
       }
@@ -770,21 +785,24 @@ nodes.viewport.addEventListener('contextmenu', event => {
 });
 
 function cardContents(container, card, full) {
+  const headingOffset = full ? 0 : 2;
   const image = card.reader_state.image_asset ||
     (card.reader_state.presentation === 'image_card' ? card.original_asset_sha256 : null);
   if (image) container.append(imageElement(image, title(card), t.assetUnavailable));
-  if (full && card.question && card.question !== card.display_markdown) container.append(markdown(card.question, t.assetUnavailable));
+  const question = full && card.question !== card.display_markdown ? card.question : '';
+  if (question) container.append(markdown(question, t.assetUnavailable, {}, headingOffset));
   if (card.display_markdown) {
     const source = full ? card.display_markdown : card.display_markdown.slice(0, 18000);
-    container.append(markdown(source, t.assetUnavailable, card.image_refs ?? {}));
+    container.append(markdown(source, t.assetUnavailable, card.image_refs ?? {}, headingOffset));
   }
-  if (full && card.ocr) container.append(markdown(card.ocr, t.assetUnavailable));
+  if (full && card.ocr) container.append(markdown(card.ocr, t.assetUnavailable, {}, headingOffset));
   if (full && card.original_asset_sha256) {
     const link = element('a', 'button', t.download);
     link.href = assetUrl(card.original_asset_sha256);
     link.download = card.document_kind === 'pdf' ? 'document.pdf' : 'attachment';
     container.append(link);
   }
+  if (full) return [question, card.display_markdown, card.ocr].join('\n\n');
 }
 
 function reviewButton(count, fn) {
@@ -793,15 +811,33 @@ function reviewButton(count, fn) {
   return control;
 }
 
+function setReaderLocation(cardId) {
+  if (cardId && previousReaderHash === undefined) {
+    previousReaderHash = readerLocation(location.hash) ? '' : location.hash;
+  }
+  if (previousReaderHash === undefined) return;
+  const hash = cardId ? '#' + new URLSearchParams({ reader: cardId, canvas: currentCanvas() }) : previousReaderHash;
+  if (!cardId) previousReaderHash = undefined;
+  if (location.hash !== hash) history.replaceState(history.state, '', location.href.split('#')[0] + hash);
+}
+
 let detachWikiLinks;
 function clearSheetEditor() {
-  readerStatusStrip = undefined;
+  refreshOpenReader = undefined;
+  detachReaderSwipe?.();
+  detachReaderSwipe = undefined;
+  progressTracker?.destroy();
+  progressTracker = undefined;
+  clearReaderToc(readerToc);
+  readerToc.remove();
+  nodes.sheet.onkeydown = null;
   detachWikiLinks?.();
   detachWikiLinks = undefined;
 }
 
-function openSheet(label, body, widget = false) {
+function openSheet(label, body, { widget = false, readerId } = {}) {
   clearSheetEditor();
+  setReaderLocation(readerId);
   if (currentWidget?.presentation === 'sheet') closeWidget();
   camera.cancelStroke();
   camera.cancelTouch();
@@ -812,11 +848,12 @@ function openSheet(label, body, widget = false) {
   heading.append(name);
   if (widget) heading.append(appearanceSelect());
   heading.append(icon('×', t.close, () => closeSheet()));
-  nodes.sheet.classList.remove('template-sheet', 'card-reader-sheet');
+  nodes.sheet.classList.remove('template-sheet', 'card-reader-sheet', 'focus-mode');
   nodes.sheet.classList.toggle('widget', widget);
   nodes.sheet.setAttribute('aria-labelledby', name.id);
   nodes.sheet.replaceChildren(heading, body);
   if (!nodes.sheet.open) nodes.sheet.showModal();
+  return name;
 }
 
 function openShortcuts() { openSheet(t.shortcuts, renderShortcutsSheet(t)); }
@@ -832,6 +869,7 @@ function closeSheet() { if (nodes.sheet.open) nodes.sheet.close(); }
 nodes.sheet.addEventListener('close', () => {
   if (nodes.sheet.open) return;
   clearSheetEditor();
+  setReaderLocation();
   if (currentWidget?.presentation === 'sheet') closeWidget();
   for (const audio of nodes.sheet.querySelectorAll('audio')) audio.pause();
   nodes.sheet.replaceChildren();
@@ -961,6 +999,7 @@ function stepTour(change) {
 }
 
 function openCardEditor(card) {
+  progressTracker?.setEditing(true);
   const revision = card.content_revision;
   const epoch = workspaceEpoch;
   const canvas = currentCanvas();
@@ -1006,7 +1045,7 @@ function openReader(card) {
   const feedback = element('div', 'note-copy-feedback');
   const linkFeedback = element('div', 'note-copy-feedback card-wikilink-feedback');
   bindCardNoteCopy(copyNote, feedback, card.id, t, request);
-  toolbar.append(copyNote, cardWikiLinkButton(card, scene, linkFeedback, t));
+  toolbar.append(copyNote, cardWikiLinkButton(card, scene, linkFeedback, t), readerFocus);
   if (card.widget) toolbar.append(button(t.openPlugin, () => openWidgetForCard(card, plugins.find(p => p.id === card.widget.plugin_id))));
   const epoch = workspaceEpoch;
   const canvas = currentCanvas();
@@ -1017,10 +1056,24 @@ function openReader(card) {
     isPending: id => pendingCards.has(id),
     save: (current, action) => updateCardBatch([current], action),
     reload: refreshReaderBoard,
+    closeReader: closeSheet,
+    spotlightTag: tag => {
+      filter = { ...filter, tag };
+      if (sketchMode) setSketchMode('');
+      if (tour) exitTour();
+      else renderBoard();
+      focusSpotlightControl('tag:' + tag);
+    },
   });
   body.append(strip.root, toolbar, feedback, linkFeedback);
-  cardContents(body, card, true);
+  const content = element('div');
+  const readingMeta = createReadingMeta(cardContents(content, card, true), locale);
+  body.append(content);
   const layout = element('div', 'sheet-body card-reader');
+  const isCurrent = () => epoch === workspaceEpoch && canvas === currentCanvas() &&
+    nodes.sheet.open && nodes.sheet.contains(layout);
+  let pager;
+  let editingLink = false;
   const links = cardLinks({
     cardId: card.id, request, text: linkText,
     labels: { ...t, searchLoading: searchText.loading, searchFailed: searchText.failed,
@@ -1031,7 +1084,11 @@ function openReader(card) {
       return locate(id, canvasId, true);
     },
     onChange: refreshReaderBoard,
-    isCurrent: () => epoch === workspaceEpoch && nodes.sheet.open && nodes.sheet.contains(layout),
+    isCurrent,
+    onEditingChange: editing => {
+      editingLink = editing;
+      pager?.setEditing(editing);
+    },
   });
   toolbar.append(button(linkText.title, () => {
     links.root.scrollIntoView({ block: 'start' });
@@ -1039,15 +1096,48 @@ function openReader(card) {
   }, 'button reader-links-shortcut'));
   layout.dataset.cardId = card.id;
   layout.append(body, links.root);
-  openSheet(title(card), layout);
-  readerStatusStrip = strip;
+  const heading = openSheet(title(card), layout, { readerId: card.id });
+  if (readingMeta) {
+    const headerText = element('div', 'reader-header-text');
+    heading.before(headerText);
+    headerText.append(heading, readingMeta);
+  }
+  layout.before(readerProgress);
+  content.before(readerToc);
+  renderReaderToc(readerToc, content, t.readerToc);
   if ([...inlineJumps(title(card))].length) {
-    const heading = nodes.sheet.querySelector('#sheet-label');
     heading.replaceChildren();
     heading.dataset.cardId = card.id;
     inline(heading, title(card), t.assetUnavailable);
   }
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
   nodes.sheet.classList.add('card-reader-sheet');
+  syncReaderFocus();
+  let pagerScene;
+  refreshOpenReader = () => {
+    strip.refresh();
+    if (pagerScene === scene) return;
+    pagerScene = scene;
+    const hadFocus = pager?.root.contains(document.activeElement);
+    pager?.root.remove();
+    pager = renderReaderPager(isCurrent() ? readerReadingSequence(scene, card.id) : null, {
+      copy: t,
+      onNavigate: adjacent => { if (isCurrent() && !editingLink) openReader(adjacent); },
+    });
+    if (pager) {
+      pager.setEditing(editingLink);
+      nodes.sheet.append(pager.root);
+    }
+    if (hadFocus) heading.focus({ preventScroll: true });
+  };
+  refreshOpenReader();
+  progressTracker = createReaderProgressTracker(layout, readerProgress);
+  detachReaderSwipe = createReaderSwipeController(layout, {
+    isEditing: () => editingLink || !isCurrent(),
+    onNavigate: direction => pager?.turnPage(direction),
+  });
+  nodes.sheet.onkeydown = event => pager?.handleKey(event);
   void links.load();
 }
 
@@ -1580,7 +1670,7 @@ function launchWidget(plugin, card, presentation, anchor) {
     const session = widgetSession(plugin, card, presentation);
     const body = element('div', 'sheet-body');
     body.append(session.mount);
-    openSheet(session.mount.title, body, true);
+    openSheet(session.mount.title, body, { widget: true });
     session.anchor = anchor;
     currentWidget = session;
   }
@@ -1959,6 +2049,7 @@ function renderSettings() {
 }
 
 async function openedWorkspace() {
+  clearOutlineCollapseState();
   captureRegions.clear();
   workspaceReady = true;
   palette.dismiss();
@@ -2189,7 +2280,13 @@ async function start() {
   render();
   if (workspaceReady) {
     await fetchPlugins();
-    await load();
+    const route = readerLocation(location.hash);
+    await load(route?.canvasId, { fallback: true });
+    if (route && scene && !nodes.sheet.open && page === 'board') {
+      const card = currentCanvas() === route.canvasId && scene.cards.find(item => item.id === route.cardId);
+      if (card) openReader(card);
+      else history.replaceState(history.state, '', location.href.split('#')[0]);
+    }
   }
 }
 start();

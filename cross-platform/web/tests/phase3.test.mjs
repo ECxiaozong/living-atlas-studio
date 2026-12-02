@@ -75,33 +75,70 @@ test('export menu requests the selected canvas as HTML while keeping both Markdo
   assert.deepEqual(failures, [true]);
 });
 
-function offlineShare() {
+const shareScript = readFileSync(new URL('../../crates/atlas-core/src/board_share/view.js', import.meta.url), 'utf8');
+
+test('offline pager uses both export palettes, tabular digits and touch-sized buttons', () => {
+  const css = readFileSync(new URL('../../crates/atlas-core/src/board_share/style.css', import.meta.url), 'utf8');
+  const palettes = [':root', ':root[data-theme="dark"]'].map(selector => css.split(selector + '{')[1].split('}')[0]);
+  const pagerRules = [...css.matchAll(/#reader-(?:pager|pos)[^{]*\{([^}]+)\}/g)].map(match => match[1]);
+  for (const rule of pagerRules) {
+    for (const [, token] of rule.matchAll(/(?:^|;)\s*(?:color|background|border(?:-top|-color)?):([^;}]+)/g)) {
+      const color = token.match(/var\((--[\w-]+)\)$/);
+      assert.ok(color, token);
+      assert.ok(palettes.every(palette => palette.includes(color[1] + ':')), color[1]);
+    }
+  }
+  assert.match(css, /#reader-pos\s*\{[^}]*font-variant-numeric:\s*tabular-nums/);
+  assert.match(css, /@media\s*\(pointer:\s*coarse\),\s*\(max-width:\s*760px\)\s*\{\s*#reader-pager button\s*\{[^}]*min-height:\s*44px/);
+});
+
+function offlineShare(extraCards = []) {
   const node = (fields = {}) => ({
     listeners: {}, attributes: {}, dataset: {}, style: {}, hidden: false,
-    classList: { toggle(key, value) { this[key] = value; } },
+    classList: {
+      toggle(key, value) { this[key] = value; },
+      add(key) { this[key] = true; },
+      remove(key) { delete this[key]; },
+    },
     setAttribute(key, value) { this.attributes[key] = value; },
     removeAttribute(key) { delete this.attributes[key]; },
     addEventListener(type, fn) { this.listeners[type] = fn; },
-    click() { this.onclick(); },
+    click() { if (!this.disabled) this.onclick({ target: this }); },
     focus() { document.activeElement = this; },
     blur() { document.activeElement = null; },
     closest() { return null; },
     ...fields,
   });
-  const card = (status, title, body) => node({
-    dataset: { status }, querySelector: () => ({ textContent: title }),
-    children: [{ matches: () => false, innerText: body }],
-    offsetLeft: 200, offsetTop: 350, offsetWidth: 300, offsetHeight: 150,
+  const card = (status, title, body, id, x, y) => node({
+    id, dataset: { status }, querySelector: () => ({ textContent: title }),
+    children: [{ matches: () => false, innerText: body, cloneNode: () => body }],
+    matches(selectors) { return selectors.split(', ').some(s => this.classList[s.slice(1)]); },
+    style: { left: x + 'px', top: y + 'px' },
+    offsetLeft: x, offsetTop: y, offsetWidth: 300, offsetHeight: 150,
   });
-  const eligible = card('pending core', '<b>C++ Atlas</b>', '纸面设计');
-  const other = card('risk', 'Notes', 'ATLAS references');
+  const eligible = card('pending core', '<b>C++ Atlas</b>', '纸面设计', 'atlas-card-1', 200, 350);
+  const other = card('risk', 'Notes', 'ATLAS references', 'atlas-card-2', 20, 400);
+  const cards = [eligible, other, ...extraCards.map(args => card(...args))];
+  const region = node({ querySelector: () => ({ textContent: 'Field <notes>' }) });
   const all = node({ dataset: { filter: 'all', matchLabel: '2 张卡片' } });
   const pending = node({ dataset: { filter: 'pending', matchLabel: '1 张卡片' } });
   const nodes = Object.fromEntries(['aside', 'output', '#fit', '#menu', '#status-count', '#annotations',
-    '#show-resolved', '#close', '#card-search', '#search-results', 'nav', 'dialog'].map(key => [key, node()]));
+    '#show-resolved', '#close', '#card-search', '#search-results', 'nav',
+    '#reader-prev', '#reader-next', '#reader-pos', '#reader-pager'].map(key => [key, node()]));
   Object.assign(nodes, {
+    dialog: node({
+      showModal() { assert.ok(!this.open); this.open = true; },
+      close() { this.open = false; this.listeners.close(); },
+    }),
+    '#reader': Object.assign(new Element('div'), {
+      querySelectorAll(selectors) {
+        return this.children.filter(child => selectors.split(', ').includes(child.tag));
+      },
+    }),
+    '#reader-toc': new Element('nav'),
     '#viewport': node({ clientWidth: 800, clientHeight: 600 }),
-    '#world': node({ offsetWidth: 1000, offsetHeight: 1000, querySelectorAll: () => [eligible, other], querySelector: () => null }),
+    '#world': node({ offsetWidth: 1000, offsetHeight: 1000, querySelectorAll: () => cards,
+      querySelector: () => cards.find(c => 'data-located' in c.attributes) }),
     '#theme-toggle': node({ dataset: { darkLabel: '切换到暖夜深色', lightLabel: '切换到暖羊皮纸' } }),
     '#status-filters': node({ querySelectorAll: () => [all, pending] }),
     '#search-count': node({ dataset: { one: '1 match', many: '{n} matches', empty: 'No matching cards' } }),
@@ -112,18 +149,146 @@ function offlineShare() {
     firstElementChild: { get() { return this.children[0]; } },
   });
   const root = node();
-  const document = node({ ...makeDocument(), createElement: tag => Object.assign(new Element(tag), { click() { this.onclick(); } }),
-    querySelector: key => nodes[key], querySelectorAll: () => [],
-    documentElement: root, hidden: false, getElementById: id => id === 'atlas-card-1' ? eligible : null });
+  const document = node({ ...makeDocument(), createElement: tag => Object.assign(new Element(tag), { dataset: {}, click() { this.onclick(); } }),
+    querySelector: key => key === 'article.active' ? cards.find(c => c.classList.active) : nodes[key], querySelectorAll: () => [],
+    documentElement: root, hidden: false,
+    getElementById: id => id === 'atlas-region-field' ? region : cards.find(c => c.id === id) });
+  const motion = { matches: true };
   const context = {
     document,
     location: { hash: '' },
-    window: node(), performance: { now: () => 0 }, cancelAnimationFrame: () => {},
-    matchMedia: () => ({ matches: true }), requestAnimationFrame: () => assert.fail('reduced motion'),
+    window: node({ getSelection: () => ({ isCollapsed: true }) }), performance: { now: () => 0 }, cancelAnimationFrame: () => {},
+    matchMedia: () => motion, requestAnimationFrame: () => assert.fail('reduced motion'),
   };
-  runInNewContext(readFileSync(new URL('../../crates/atlas-core/src/board_share/view.js', import.meta.url), 'utf8'), context);
-  return { nodes, document, eligible, other, all, pending, root };
+  runInNewContext(shareScript, context);
+  return { nodes, document, window: context.window, cards, region, eligible, other, all, pending, root, motion };
 }
+
+test('offline heading pills follow the current body, respect reduced motion and omit the card title', () => {
+  const { nodes, eligible, other, motion } = offlineShare();
+  const jumps = [];
+  function heading(tag, label, title = false) {
+    return { cloneNode() {
+      const el = new Element(tag);
+      el.tagName = tag.toUpperCase();
+      el.textContent = label;
+      el.closest = selector => title && selector === '.card-head';
+      el.scrollIntoView = ({ behavior, block }) => jumps.push([label, behavior, block]);
+      return el;
+    } };
+  }
+  const short = [heading('h3', 'Card title', true), heading('h1', 'One'), heading('h2', 'Two'),
+    heading('h2', '  '), heading('h4', 'Aside')];
+  eligible.children = short;
+  other.children = [...short, heading('h3', '<Three>')];
+  const toc = nodes['#reader-toc'];
+  eligible.click();
+  assert.equal(toc.hidden, true);
+  assert.equal(toc.children.length, 0);
+  nodes['#reader-next'].click();
+  assert.equal(toc.hidden, false);
+  assert.deepEqual(toc.children.map(p => [p.tag, p.className, p.dataset.level, p.textContent, p.children.length]), [
+    ['button', 'reader-toc-pill', '1', 'One', 0], ['button', 'reader-toc-pill', '2', 'Two', 0],
+    ['button', 'reader-toc-pill', '3', '<Three>', 0],
+  ]);
+  const [first, , third] = toc.children;
+  first.click();
+  assert.equal(first.getAttribute('aria-current'), 'location');
+  motion.matches = false;
+  third.click();
+  assert.equal(first.getAttribute('aria-current'), undefined);
+  assert.equal(third.getAttribute('aria-current'), 'location');
+  assert.deepEqual(jumps, [['One', 'auto', 'start'], ['<Three>', 'smooth', 'start']]);
+  motion.matches = true;
+  nodes['#reader-prev'].click();
+  assert.equal(toc.hidden, true);
+  assert.equal(toc.children.length, 0);
+  nodes['#reader-next'].click();
+  assert.ok(toc.children.every(p => !p.getAttribute('aria-current')));
+  nodes.dialog.close();
+  assert.equal(toc.hidden, true);
+  assert.equal(toc.children.length, 0);
+  assert.ok(!shareScript.includes('inner' + 'HTML'));
+});
+
+test('offline reader buttons and brackets page in place in regional reading order', () => {
+  const { cards, nodes, document, window, region } = offlineShare([
+    ['pending', 'First', 'Opening', 'atlas-card-0', 200, 350],
+    ['pending', 'Loose', 'Outside the region', 'atlas-card-3', 300, 350],
+  ]);
+  const [middle, last, first] = cards;
+  middle.dataset.region = last.dataset.region = 'field';
+  first.closest = selector => selector === '.region' ? region : null;
+  const { dialog, '#reader-pager': pager, '#reader-prev': prev, '#reader-next': next } = nodes;
+  const key = (key, target = dialog, fields = {}) => {
+    let prevented = false;
+    document.listeners.keydown({ key, target, preventDefault() { prevented = true; }, ...fields });
+    return prevented;
+  };
+  function expectPage(card, page, start, end) {
+    assert.equal(dialog.open, true);
+    assert.equal(pager.hidden, false);
+    assert.equal(nodes['#reader'].textContent, card.children[0].innerText);
+    assert.equal(nodes['#reader-pos'].textContent, page + ' / 3 · Field <notes>');
+    assert.equal(document.querySelector('article.active'), card);
+    assert.equal(prev.disabled, start);
+    assert.equal(next.disabled, end);
+  }
+  middle.click();
+  expectPage(middle, 2, false, false);
+  next.click();
+  expectPage(last, 3, false, true);
+  assert.equal(last.attributes['data-located'], '');
+  assert.equal(key(']'), false);
+  prev.click();
+  expectPage(middle, 2, false, false);
+  assert.equal(key('['), true);
+  expectPage(first, 1, true, false);
+  assert.equal(key('['), false);
+  for (const flag of ['repeat', 'isComposing', 'shiftKey', 'ctrlKey', 'metaKey', 'altKey']) {
+    assert.equal(key(']', dialog, { [flag]: true }), false);
+  }
+  assert.equal(key(']', { closest: selector => selector.includes('textarea') }), false);
+  assert.equal(key(']', { isContentEditable: true }), false);
+  window.getSelection = () => ({ isCollapsed: false });
+  assert.equal(key(']'), false);
+  expectPage(first, 1, true, false);
+  window.getSelection = () => ({ isCollapsed: true });
+  assert.equal(key(']'), true);
+  expectPage(middle, 2, false, false);
+  assert.equal(middle.attributes['data-located'], '');
+  assert.equal(first.attributes['data-located'], undefined);
+  nodes['#close'].click();
+  assert.equal(nodes['#reader'].textContent, '');
+  assert.equal(key(']'), false);
+  assert.ok(!shareScript.includes('inner' + 'HTML'));
+});
+
+test('offline reader snapshots visible cards on open and hides the pager for standalone reads', () => {
+  const { cards, nodes, pending } = offlineShare([
+    ['pending', 'Field', 'Atlas paper', 'atlas-card-3', 5, 350],
+    ['pending', 'Other', 'Canvas', 'atlas-card-4', 8, 350],
+  ]);
+  const [loose, statusDim, first, searchDim] = cards;
+  first.dataset.region = 'field';
+  pending.click();
+  const search = nodes['#card-search'];
+  search.value = 'Atlas';
+  search.oninput();
+  assert.ok(searchDim.classList['search-dim']);
+  assert.ok(statusDim.classList['status-dim']);
+  loose.click();
+  assert.equal(nodes['#reader-pos'].textContent, '2 / 2');
+  nodes['#reader-prev'].click();
+  assert.equal(nodes['#reader'].textContent, 'Atlas paper');
+  nodes.dialog.close();
+  first.click();
+  assert.ok(nodes['#reader-pager'].hidden);
+  nodes.dialog.close();
+  statusDim.click();
+  assert.ok(nodes['#reader-pager'].hidden);
+  assert.ok(nodes['#reader-prev'].disabled && nodes['#reader-next'].disabled);
+});
 
 test('offline share switches palettes, dims non-matches and flies to the clicked review target', () => {
   const { nodes, document, eligible, other, all, pending, root } = offlineShare();

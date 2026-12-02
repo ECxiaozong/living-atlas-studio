@@ -1996,10 +1996,11 @@
 "shortcuts.title" = "快捷键与手势";
 "shortcuts.subtitle" = "键盘、触控板与数位笔操作速查";
 "shortcuts.navigation" = "画板导航";
-"shortcuts.capture" = "创作与链接";
+"shortcuts.capture" = "输入与链接";
 "shortcuts.review" = "演示与审阅";
 "shortcuts.sharing" = "同步与分享";
 "shortcuts.palette" = "命令面板";
+"shortcuts.paletteDetail" = "将大纲、评审摘要或会议简报复制为 Markdown。";
 "shortcuts.back" = "从双链跳转处返回";
 "shortcuts.trackpad" = "触控板平移与缩放";
 "shortcuts.trackpadDetail" = "双指滑动以平移，捏合以缩放。";
@@ -2008,7 +2009,7 @@
 "shortcuts.pen" = "数位笔压感与笔尾橡皮";
 "shortcuts.penDetail" = "用力下笔可加粗笔迹，翻转带橡皮的笔可擦除。";
 "shortcuts.cardMenu" = "右键点按单张卡片。";
-"shortcuts.regionDetail" = "在画板大纲中，点按分组旁的播放按钮。";
+"shortcuts.regionDetail" = "在画板大纲中选中有卡片的分组，也可点按分组旁的播放按钮。";
 "shortcuts.marksDetail" = "在“批注与贴纸”中查看未解决的批注。";
 "shortcuts.syncDetail" = "连接 GitHub 仓库后，从命令面板同步。";
 "shortcuts.phoneDetail" = "在命令面板中打开预览，用手机扫描二维码。";

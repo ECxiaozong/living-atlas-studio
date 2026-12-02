@@ -93,7 +93,7 @@ function table(rows, fallback, refs) {
   return wrapper;
 }
 
-export function markdown(source, fallback, refs = {}) {
+export function markdown(source, fallback, refs = {}, headingOffset = 2) {
   const node = element('div', 'markdown');
   const lines = (source ?? '').split(/\r?\n/);
   let index = 0;
@@ -132,7 +132,7 @@ export function markdown(source, fallback, refs = {}) {
       while (lines[index]?.includes('|') && lines[index].trim()) rows.push(cells(lines[index++]));
       node.append(table(rows, fallback, refs));
     } else if (title) {
-      const section = element('h' + Math.min(6, title[1].length + 2));
+      const section = element('h' + Math.min(6, title[1].length + headingOffset));
       inline(section, title[2], fallback, refs);
       node.append(section);
       index++;
@@ -163,7 +163,7 @@ export function markdown(source, fallback, refs = {}) {
       const quote = element('blockquote');
       const contents = [];
       while (/^\s*>/.test(lines[index] || '')) contents.push(lines[index++].replace(/^\s*> ?/, ''));
-      quote.append(markdown(contents.join('\n'), fallback, refs));
+      quote.append(markdown(contents.join('\n'), fallback, refs, headingOffset));
       node.append(quote);
     } else {
       const p = element('p');

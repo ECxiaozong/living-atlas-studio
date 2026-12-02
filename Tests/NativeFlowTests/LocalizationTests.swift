@@ -48,6 +48,8 @@ struct LocalizationTests {
       #expect(String(format: counts, locale: locale, 2, 7) == "Regions 2 · Cards 7")
     } else {
       if target == "AtlasCore" {
+        #expect(english["shareReader.previous"] == "← Prev" && english["shareReader.next"] == "Next →")
+        #expect(chinese["shareReader.previous"] == "← 上一张" && chinese["shareReader.next"] == "下一张 →")
         #expect(english["outline.looseCards"] == "Loose Cards")
         #expect(chinese["outline.looseCards"] == "未分组卡片")
       }

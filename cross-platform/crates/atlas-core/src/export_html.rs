@@ -153,10 +153,9 @@ fn render(store: &Store, scene: &Json) -> String {
         let frame = Frame::of(card, true);
         frames.insert(card["id"].text(), frame);
         let geometry = frame.style(ox, oy, "min-height");
-        let color = sections
-            .get(card["parent_region_id"].text())
-            .copied()
-            .unwrap_or(COLORS[0]);
+        let region = card["parent_region_id"].text();
+        let color = sections.get(region).copied().unwrap_or(COLORS[0]);
+        let region = h(region);
         let state = &card["reader_state"];
         let class = match state["role"].text() {
             "module" => "card-root",
@@ -191,7 +190,7 @@ fn render(store: &Store, scene: &Json) -> String {
             cache: &mut images,
         };
         let title_html = inline(title, &mut media, 0);
-        write!(world,r#"<article class="{class}" id="{id}" tabindex="0" data-status="{status}" style="--mineral:{color};{geometry}"><div class="card-head"><h3>{title_html}</h3></div>"#).unwrap();
+        write!(world,r#"<article class="{class}" id="{id}" tabindex="0" data-status="{status}" data-region="{region}" style="--mineral:{color};{geometry}"><div class="card-head"><h3>{title_html}</h3></div>"#).unwrap();
         if !tags.is_empty() {
             world.push_str("<div class=\"stamps-wrap\">");
             for tag in tags {
@@ -334,7 +333,14 @@ fn render(store: &Store, scene: &Json) -> String {
 <div id="search-results" hidden><p id="search-count" role="status" data-one="1 张卡片 / 1 match" data-many="{{n}} 张卡片 / {{n}} matches" data-empty="没有匹配的卡片 / No matching cards"></p><div id="search-list"></div></div>
 <p id="status-count" role="status">{} 张卡片</p><nav>{nav}</nav>{drawer}</aside>
 <div id="viewport"><div id="world" style="width:{width}px;height:{height}px">{world}</div><output></output></div></main>
-<dialog><button id="close" aria-label="关闭">×</button><div id="reader"></div></dialog>
+<dialog><button id="close" aria-label="关闭">×</button>
+<nav id="reader-toc" class="reader-toc" hidden aria-label="卡片目录 / Card contents"></nav>
+<div id="reader"></div>
+<footer id="reader-pager" hidden>
+<button id="reader-prev" type="button" aria-keyshortcuts="[" disabled>← 上一张 / Prev</button>
+<span id="reader-pos" aria-live="polite" aria-atomic="true"></span>
+<button id="reader-next" type="button" aria-keyshortcuts="]" disabled>下一张 / Next →</button>
+</footer></dialog>
 <script>{SCRIPT}</script></body></html>"#,
         counts[0]
     )
@@ -950,6 +956,100 @@ fn blocks(out: &mut String, lines: &[&str], media: &mut Media<'_>, width: f64, d
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reader_exports_region_ids_and_a_hidden_bilingual_pager_inside_the_dialog() {
+        let root = std::env::temp_dir().join(Store::new_id().unwrap());
+        let store = Store::create(&root, "Board").unwrap();
+        let scene = Json::parse(
+            r#"{"regions":[{"id":"a&b","title":"Field <notes>"}],"cards":[
+                {"id":"one","parent_region_id":"a&b"},{"id":"two"}]}"#,
+        )
+        .unwrap();
+        let html = render(&store, &scene);
+        std::fs::remove_dir_all(root).unwrap();
+        for (card, region) in [("one", "a&amp;b"), ("two", "")] {
+            let (_, article) = html
+                .split_once(&format!("id=\"atlas-card-{card}\""))
+                .unwrap();
+            assert!(
+                article
+                    .split_once('>')
+                    .unwrap()
+                    .0
+                    .contains(&format!("data-region=\"{region}\""))
+            );
+        }
+        assert!(html.contains(r#"id="atlas-region-a&amp;b""#));
+        let dialog = html
+            .split_once("<dialog>")
+            .unwrap()
+            .1
+            .split_once("</dialog>")
+            .unwrap()
+            .0;
+        let (_, pager) = dialog
+            .split_once(
+                r#"<div id="reader"></div>
+<footer id="reader-pager" hidden>"#,
+            )
+            .unwrap();
+        let (prev, rest) = pager.split_once(r#"<span id="reader-pos""#).unwrap();
+        assert!(prev.contains(r#"id="reader-prev" type="button" aria-keyshortcuts="[" disabled>← 上一张 / Prev</button>"#));
+        assert!(rest.contains(r#"id="reader-next" type="button" aria-keyshortcuts="]" disabled>下一张 / Next →</button>"#));
+        assert!(rest.trim_end().ends_with("</footer>"));
+        assert!(!html.contains(concat!("inner", "HTML")));
+        let print = STYLE.split_once("@media print").unwrap().1;
+        let dialog_rule = print
+            .split_once(",dialog,")
+            .unwrap()
+            .1
+            .split_once('}')
+            .unwrap()
+            .0;
+        assert!(dialog_rule.contains("display:none"));
+    }
+
+    #[test]
+    fn reader_exports_section_headings_and_a_screen_only_jump_bar_above_the_body() {
+        let root = std::env::temp_dir().join(Store::new_id().unwrap());
+        let store = Store::create(&root, "Board").unwrap();
+        let scene = Json::parse(
+            r##"{"cards":[{"id":"short","title":"Short","display_markdown":"# One\n## Two"},
+            {"id":"long","title":"Long","display_markdown":"# One\n## Two\n### <Three>"}]}"##,
+        )
+        .unwrap();
+        let html = render(&store, &scene);
+        std::fs::remove_dir_all(root).unwrap();
+        for (id, count) in [("short", 2), ("long", 3)] {
+            let body = html
+                .split_once(&format!(r#"id="atlas-card-{id}""#))
+                .unwrap()
+                .1
+                .split_once("</div>")
+                .unwrap()
+                .1
+                .split_once("</article>")
+                .unwrap()
+                .0;
+            assert_eq!(body.matches("</h").count(), count);
+            assert!(body.contains("<h1>One</h1><h2>Two</h2>"));
+        }
+        assert!(html.contains("<h3>&lt;Three&gt;</h3>"));
+        assert!(html.contains(
+            r#"<nav id="reader-toc" class="reader-toc" hidden aria-label="卡片目录 / Card contents"></nav>
+<div id="reader"></div>"#
+        ));
+        let print = STYLE.split_once("@media print").unwrap().1;
+        let rule = print
+            .split_once("#reader-toc")
+            .unwrap()
+            .1
+            .split_once('}')
+            .unwrap()
+            .0;
+        assert!(rule.contains("display:none"));
+    }
 
     #[test]
     fn quick_find_is_bilingual_hidden_until_used_and_omitted_from_print() {

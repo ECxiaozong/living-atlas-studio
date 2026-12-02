@@ -36,6 +36,8 @@ do {
         "--canvas ID", "--new-canvas", "--into-current", "--apply", "--focus", "--unresolved", "--kind question|risk|todo|approved", "--resolution TEXT",
       ],
       "board_usage": [
+        "search --query WORDS [--limit N] [--cursor TOKEN] [--format json|markdown]",
+        "canvas list [--format json|markdown]",
         "board list [--id BOARD_ID]",
         "board outline [--workspace <path>] [--query <filter>] [--only-open-reviews] [--format json|markdown]",
         "board doctor [--board BOARD_ID] [--format json|markdown]",
@@ -194,7 +196,7 @@ do {
     let value = args.removeFirst()
     if acceptsWorkspacePath, value.hasPrefix("--") || (value.isEmpty && flag != "--query") { throw AgentFault.invalid }
     switch flag {
-    case "--format" where [AgentBoardOutline.method, AgentBoardDiff.method, "board.doctor"].contains(method):
+    case "--format" where AgentBoardReportFormat.methods.contains(method):
       guard params["format"] == nil else { throw AgentFault.invalid }
       params["format"] = .string(value)
     case "--batch", "--since":
@@ -264,7 +266,8 @@ do {
   switch method {
   case AgentBoardOutline.method: reportFormat = try AgentBoardOutline(params: params).format
   case AgentBoardDiff.method: reportFormat = try AgentBoardDiff(params: params).format
-  case "board.doctor": reportFormat = try AgentBoardReportFormat(parameter: params["format"])
+  case _ where AgentBoardReportFormat.methods.contains(method):
+    reportFormat = try AgentBoardReportFormat(parameter: params["format"])
   default: reportFormat = nil
   }
   if method == AgentWidgetOpen.method { _ = try AgentWidgetOpen(params: params) }

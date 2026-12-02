@@ -9,7 +9,7 @@ Use the same CLI flow from Codex, Claude Code, or Antigravity. If the client nee
 
 Run `atlas workspace list`, `atlas canvas list` and `atlas board list` to identify the open workspace and any existing board. If the command is outside PATH, try `~/.local/bin/atlas`. `APP_NOT_RUNNING` means the local socket is unavailable. Ask the user to open the intended 图谱 and check 设置 → 外部 Agent 与 CLI. Respect its global switch and per-图谱 permissions.
 
-Read the active canvas with `atlas board outline [--workspace <path>] [--query <filter>]`. A matching region includes all its cards. Other matches use card titles and tags. Read `result.sections` in canvas order and use the filtered region, card, and open review counts for summaries. Loose cards have a null `regionId`. This command requires whole-workspace read access.
+Read the active canvas with `atlas board outline [--workspace <path>] [--query <filter>] [--only-open-reviews]`. A query matches region titles, card titles and tags. A region match includes its cards. Add `--only-open-reviews` to keep cards with open reviews and matching regions with their own open reviews. Read `result.sections` in canvas order and use the filtered region, card, and open review counts for summaries. Loose cards have a null `regionId`. This command requires whole-workspace read access.
 
 ## Build or revise a board
 
@@ -114,6 +114,8 @@ Register `window.LivingAtlasWidget.onMessage` before sending `ready` through `wi
 ## Share a board
 
 Run `atlas board export --canvas CANVAS_ID --format atlas --output FOLDER` for a 2× PNG album. Choose `pdf` for the same pages in a review booklet, `html` for a searchable offline board, or `markdown` (with `.md` extension) for a lossless LLM/coding-agent engineering spec (YAML frontmatter, explicit `[砍项]` anti-scope guard, raw Mermaid code blocks, Markdown tables, relative `_assets/` images, review pins, and cross-card edges). Supply a new output path inside the authorized workspace directory, including the matching extension for PDF, HTML, or Markdown. Omitting `--canvas` exports the active board. Read the returned path and counts.
+
+For a single Obsidian note, run `atlas board export-card-obsidian [--workspace <path>] --id <card-id> [--no-reviews]` with whole-workspace read access. Use a card placement ID from the outline. Read `result.id` and `result.markdown`.
 
 For an Obsidian vault, run `atlas board export-obsidian --output FOLDER`. Choose a new or empty directory outside the atlas. The default `--scope workspace` includes all boards. Use `--scope current` for the active canvas, `--no-cards` to keep card text in board notes only, and `--no-reviews` to omit open review comments. Use `--workspace PATH` to select the authorized atlas explicitly. Read `result.output` for the destination. The result also reports board, individual card note, and asset counts.
 
