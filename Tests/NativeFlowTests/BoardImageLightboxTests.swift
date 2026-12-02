@@ -1,6 +1,8 @@
 import AppKit
 import GRDB
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 @testable import AtlasCore
 @testable import LivingAtlas
 
@@ -212,6 +214,35 @@ import Testing
     #expect(original.image.cacheMode == .never)
   }
 
+  @Test func animatedGIFShowsBadgeInCacheAndDecodesAllFramesInLightbox() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = try AtlasStore(directory: root)
+    let gifData = try animatedGIF(width: 64, height: 48, frameCount: 2, delay: 0.12)
+    let photo = try store.addBoardImage(BoardImage.decode(gifData, extensionHint: "gif"), at: .zero, exact: true)
+    let hash = try #require(photo.board?.imageAsset)
+
+    let cache = BoardImageCache()
+    let staticCover = await cache.image(hash: hash, store: store)
+    #expect(staticCover != nil)
+    #expect(cache.isAnimated(hash: hash))
+
+    let original = try #require(await BoardLightboxOriginal.load(hash: hash, store: store))
+    #expect(original.isAnimated)
+    #expect(original.frames.count == 2)
+    #expect(abs(original.frames[0].duration - 0.12) < 0.03)
+    #expect(original.bytes == gifData)
+  }
+
+  @Test func trackpadTwoFingerScrollPansZoomedImageWhileCommandScrollZooms() {
+    #expect(CanvasWheelRouting.Motion(dx: -42, dy: 28, precise: true, flags: []) == .pan(-42, 28))
+    if case .zoom(let factor) = CanvasWheelRouting.Motion(dx: 0, dy: 40, precise: true, flags: [.command]) {
+      #expect(factor > 1)
+    } else {
+      Issue.record("Expected Command+scroll to zoom.")
+    }
+  }
+
   @Test func localizedCommandsAndBadgesAreCompleteInBothLanguages() throws {
     let bundleURL = Bundle.module.bundleURL.deletingLastPathComponent().appendingPathComponent("LivingAtlasMac_LivingAtlas.bundle")
     let bundle = try #require(Bundle(url: bundleURL))
@@ -249,5 +280,23 @@ import Testing
     let bytes = try #require(image.bitmapData)
     memset(bytes, 220, image.bytesPerRow * height)
     return try #require(image.representation(using: .png, properties: [:]))
+  }
+
+  private func animatedGIF(width: Int, height: Int, frameCount: Int, delay: Double) throws -> Data {
+    let data = NSMutableData()
+    let dest = try #require(CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, frameCount, nil))
+    CGImageDestinationSetProperties(dest, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+    let frameProps = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: delay]] as CFDictionary
+    for idx in 0..<frameCount {
+      let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
+        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+      let bytes = try #require(rep.bitmapData)
+      memset(bytes, idx == 0 ? 90 : 210, rep.bytesPerRow * height)
+      let cg = try #require(rep.cgImage)
+      CGImageDestinationAddImage(dest, cg, frameProps)
+    }
+    try #require(CGImageDestinationFinalize(dest))
+    return data as Data
   }
 }

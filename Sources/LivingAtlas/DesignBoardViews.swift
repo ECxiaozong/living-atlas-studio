@@ -107,6 +107,7 @@ struct BoardPaperCard: View {
   let lifted: Bool
   let selected: Bool
   let image: NSImage?
+  var isAnimated = false
   let diagram: NSImage?
   let outlineAction: (() -> Void)?
   let openSource: (() -> Void)?
@@ -398,6 +399,17 @@ struct BoardPaperCard: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .padding(5)
+      .overlay(alignment: .topTrailing) {
+        if isAnimated {
+          Text("GIF")
+            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6).padding(.vertical, 2.5)
+            .background(.black.opacity(0.66), in: Capsule())
+            .padding(8)
+            .allowsHitTesting(false)
+        }
+      }
       HStack(spacing: 5) {
         if !displayMarkdown.isEmpty {
           BoardInlineText(
@@ -1101,7 +1113,7 @@ struct BoardReviewChoices {
 
 @MainActor final class BoardImageCache {
   private enum Preview: Sendable {
-    case bitmap(CGImage), vector(Data)
+    case bitmap(CGImage, animated: Bool), vector(Data)
 
     static func load(_ hash: String, store: AtlasStore) -> Preview? {
       guard let asset = try? store.readBoardImage(hash: hash) else { return nil }
@@ -1113,15 +1125,17 @@ struct BoardReviewChoices {
           kCGImageSourceShouldCacheImmediately: true,
           kCGImageSourceThumbnailMaxPixelSize: 1600,
         ] as CFDictionary) else { return nil }
-      return .bitmap(thumbnail)
+      return .bitmap(thumbnail, animated: CGImageSourceGetCount(source) > 1)
     }
   }
 
   private let images = NSCache<NSString, NSImage>()
+  private var animatedHashes: Set<String> = []
   private var pending: [String: Task<Preview?, Never>] = [:]
   init() { images.totalCostLimit = 40_000_000; images.countLimit = 72 }
 
   func cachedImage(hash: String) -> NSImage? { images.object(forKey: hash as NSString) }
+  func isAnimated(hash: String) -> Bool { animatedHashes.contains(hash) }
 
   func image(hash: String, store: AtlasStore) async -> NSImage? {
     let key = hash as NSString
@@ -1138,7 +1152,8 @@ struct BoardReviewChoices {
     guard let preview else { return nil }
     let image: NSImage?, cost: Int
     switch preview {
-    case .bitmap(let bitmap):
+    case .bitmap(let bitmap, let animated):
+      if animated { animatedHashes.insert(hash) }
       image = NSImage(cgImage: bitmap, size: .zero)
       cost = bitmap.bytesPerRow * bitmap.height
     case .vector(let data):

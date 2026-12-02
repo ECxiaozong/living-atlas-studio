@@ -1404,9 +1404,9 @@ extension MapOverview {
         showWidget(card)
       }
     }
-    let card = { (image: NSImage?, diagram: NSImage?) in
+    let card = { (image: NSImage?, diagram: NSImage?, isAnimated: Bool) in
       BoardPaperCard(card: content, meta: meta, mineral: style, level: level, lifted: hoveredEntry == e.id,
-        selected: active, image: image, diagram: diagram,
+        selected: active, image: image, isAnimated: isAnimated, diagram: diagram,
         outlineAction: open, openSource: source,
         foldedCount: foldedThreads.contains(e.id) ? threads.descendants(of: [e.id]).count : 0,
         toggleFold: toggle, widgetPlugin: plugin,
@@ -1435,10 +1435,12 @@ extension MapOverview {
             preview: BoardMediaPreviewCache.shared.cached(.init(workspace: store.directory, descriptor: media)), selected: active)
         }
       } else if let hash = meta.imageAsset {
-        BoardImageCard(hash: hash, store: store, cache: boardImages) { card($0, nil) }
+        BoardImageCard(hash: hash, store: store, cache: boardImages) {
+          card($0, nil, $0 != nil && boardImages.isAnimated(hash: hash))
+        }
       } else if meta.role == .diagram {
-        BoardDiagramCard(markdown: widget.displayMarkdown) { card(nil, $0) }
-      } else { card(nil, nil) }
+        BoardDiagramCard(markdown: widget.displayMarkdown) { card(nil, $0, false) }
+      } else { card(nil, nil, false) }
     }
   }
 

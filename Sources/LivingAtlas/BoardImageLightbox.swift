@@ -73,14 +73,35 @@ struct BoardLightboxItem: Identifiable {
 }
 
 struct BoardLightboxOriginal {
+  struct Frame {
+    let image: NSImage
+    let duration: TimeInterval
+  }
+
   let image: NSImage
+  let frames: [Frame]
   let pixelSize: CGSize?
   let bytes: Data
   let type: NSPasteboard.PasteboardType
 
+  var isAnimated: Bool { frames.count > 1 }
+
   private enum Decoded: Sendable {
-    case bitmap(CGImage, Data, String)
+    case bitmap(CGImage, [(CGImage, TimeInterval)], Data, String)
     case vector(Data)
+  }
+
+  private static func frameDelay(source: CGImageSource, index: Int) -> TimeInterval {
+    guard let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] else { return 0.1 }
+    let dicts: [CFString] = [kCGImagePropertyGIFDictionary, kCGImagePropertyPNGDictionary, kCGImagePropertyWebPDictionary]
+    let unclampedKeys: [CFString] = [kCGImagePropertyGIFUnclampedDelayTime, kCGImagePropertyAPNGUnclampedDelayTime, kCGImagePropertyWebPUnclampedDelayTime]
+    let delayKeys: [CFString] = [kCGImagePropertyGIFDelayTime, kCGImagePropertyAPNGDelayTime, kCGImagePropertyWebPDelayTime]
+    for (i, dictKey) in dicts.enumerated() {
+      guard let dict = props[dictKey] as? [CFString: Any] else { continue }
+      if let value = dict[unclampedKeys[i]] as? Double, value > 0 { return max(0.02, value) }
+      if let value = dict[delayKeys[i]] as? Double, value > 0 { return max(0.02, value) }
+    }
+    return 0.1
   }
 
   @MainActor static func load(hash: String, store: AtlasStore) async -> Self? {
@@ -92,28 +113,46 @@ struct BoardLightboxOriginal {
         let type = CGImageSourceGetType(source),
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
         let width = properties[kCGImagePropertyPixelWidth] as? Int,
-        let height = properties[kCGImagePropertyPixelHeight] as? Int,
-        let bitmap = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-          kCGImageSourceCreateThumbnailFromImageAlways: true,
-          kCGImageSourceCreateThumbnailWithTransform: true,
-          kCGImageSourceShouldCacheImmediately: true,
-          kCGImageSourceThumbnailMaxPixelSize: max(width, height),
-        ] as CFDictionary) else { return nil }
-      return .bitmap(bitmap, asset.bytes, type as String)
+        let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
+      let maxSide = max(width, height)
+      let options: CFDictionary = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceShouldCacheImmediately: true,
+        kCGImageSourceThumbnailMaxPixelSize: maxSide,
+      ] as CFDictionary
+      guard let first = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+      let count = CGImageSourceGetCount(source)
+      var decodedFrames: [(CGImage, TimeInterval)] = []
+      if count > 1 {
+        let limit = min(count, 240)
+        decodedFrames.reserveCapacity(limit)
+        for idx in 0..<limit {
+          if Task.isCancelled { return nil }
+          let cg = idx == 0 ? first : CGImageSourceCreateThumbnailAtIndex(source, idx, options)
+          if let cg { decodedFrames.append((cg, Self.frameDelay(source: source, index: idx))) }
+        }
+      }
+      return .bitmap(first, decodedFrames, asset.bytes, type as String)
     }
     let decoded = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
     guard !Task.isCancelled, let decoded else { return nil }
     switch decoded {
-    case .bitmap(let bitmap, let bytes, let type):
+    case .bitmap(let bitmap, let rawFrames, let bytes, let type):
       let size = CGSize(width: bitmap.width, height: bitmap.height)
       let image = NSImage(cgImage: bitmap, size: size)
       image.cacheMode = .never
-      return Self(image: image, pixelSize: size,
+      let frames = rawFrames.map { cg, delay -> Frame in
+        let frameImg = NSImage(cgImage: cg, size: size)
+        frameImg.cacheMode = .never
+        return Frame(image: frameImg, duration: delay)
+      }
+      return Self(image: image, frames: frames, pixelSize: size,
         bytes: bytes, type: NSPasteboard.PasteboardType(type))
     case .vector(let bytes):
       guard let image = NSImage(data: bytes) else { return nil }
       image.cacheMode = .never
-      return Self(image: image, pixelSize: nil, bytes: bytes, type: NSPasteboard.PasteboardType(UTType.svg.identifier))
+      return Self(image: image, frames: [], pixelSize: nil, bytes: bytes, type: NSPasteboard.PasteboardType(UTType.svg.identifier))
     }
   }
 
@@ -121,7 +160,7 @@ struct BoardLightboxOriginal {
     guard let rep = preview.representations.first(where: { $0 is NSPDFImageRep }) as? NSPDFImageRep,
       let image = NSImage(data: rep.pdfRepresentation) else { return nil }
     image.cacheMode = .never
-    return Self(image: image, pixelSize: nil, bytes: rep.pdfRepresentation, type: .pdf)
+    return Self(image: image, frames: [], pixelSize: nil, bytes: rep.pdfRepresentation, type: .pdf)
   }
 
   @MainActor func pasteboardItem() -> NSPasteboardItem {
@@ -168,6 +207,12 @@ struct BoardLightboxOriginal {
     let size = CGSize(width: imageSize.width * transform.scale, height: imageSize.height * transform.scale)
     return CGRect(x: (viewport.width - size.width) / 2 + transform.offset.width,
       y: (viewport.height - size.height) / 2 + transform.offset.height, width: size.width, height: size.height)
+  }
+
+  var canPan: Bool {
+    guard viewport.width > 0, viewport.height > 0 else { return false }
+    return imageSize.width * transform.scale > viewport.width + 0.5
+      || imageSize.height * transform.scale > viewport.height + 0.5
   }
 
   func canStep(_ direction: Int) -> Bool {
@@ -281,7 +326,8 @@ struct BoardImageLightboxOverlay: View {
         toolbar(item, index: index)
         GeometryReader { proxy in
           ZStack {
-            BoardLightboxStage(image: lightbox.image, frame: lightbox.imageRect,
+            BoardLightboxStage(image: lightbox.image, frames: lightbox.original?.frames ?? [],
+              itemID: item.id, frame: lightbox.imageRect, canPan: lightbox.canPan,
               paper: lightbox.original?.type == .pdf, lightbox: lightbox, close: close)
               .accessibilityLabel(title(item))
             if lightbox.image == nil {
@@ -348,6 +394,9 @@ struct BoardImageLightboxOverlay: View {
     HStack(spacing: 8) {
       Text(title(item)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
         .truncationMode(.middle).layoutPriority(-1)
+      if lightbox.original?.isAnimated == true {
+        badge("GIF")
+      }
       if let size = lightbox.original?.pixelSize {
         badge(AtlasL10n.Lightbox.dimensions(String(Int(size.width)), String(Int(size.height))))
       }
@@ -423,7 +472,10 @@ private struct LightboxLabelStyle: LabelStyle {
 
 private struct BoardLightboxStage: NSViewRepresentable {
   let image: NSImage?
+  let frames: [BoardLightboxOriginal.Frame]
+  let itemID: String
   let frame: CGRect
+  let canPan: Bool
   let paper: Bool
   let lightbox: BoardImageLightbox
   let close: () -> Void
@@ -431,24 +483,80 @@ private struct BoardLightboxStage: NSViewRepresentable {
   func makeNSView(context: Context) -> Stage { Stage() }
 
   func updateNSView(_ view: Stage, context: Context) {
+    let panChanged = view.canPan != canPan || view.imageRect != frame
     view.image = image
     view.imageRect = frame
+    view.canPan = canPan
     view.paper = paper
     view.lightbox = lightbox
     view.dismiss = close
+    view.setAnimation(frames: frames, itemID: itemID)
+    if panChanged { view.window?.invalidateCursorRects(for: view) }
     view.needsDisplay = true
+  }
+
+  static func dismantleNSView(_ view: Stage, coordinator: ()) {
+    view.stopAnimation()
   }
 
   final class Stage: NSView {
     override var isFlipped: Bool { true }
     var image: NSImage?
     var imageRect = CGRect.zero
+    var canPan = false
     var paper = false
     weak var lightbox: BoardImageLightbox?
     var dismiss: (() -> Void)?
     private var mouseOrigin: CGPoint?
     private var previousDrag: CGPoint?
     private var startedOnImage = false
+    private var dragging = false
+    private var animatedItemID: String?
+    private var animatedFrames: [BoardLightboxOriginal.Frame] = []
+    private var frameIndex = 0
+    private var animationTimer: Timer?
+
+    deinit { animationTimer?.invalidate() }
+
+    func setAnimation(frames: [BoardLightboxOriginal.Frame], itemID: String) {
+      if frames.count <= 1 {
+        stopAnimation()
+        animatedItemID = itemID
+        return
+      }
+      if animatedItemID == itemID, animatedFrames.count == frames.count, animationTimer != nil { return }
+      stopAnimation()
+      animatedItemID = itemID
+      animatedFrames = frames
+      frameIndex = 0
+      scheduleNextFrame()
+    }
+
+    func stopAnimation() {
+      animationTimer?.invalidate()
+      animationTimer = nil
+      animatedFrames = []
+      frameIndex = 0
+    }
+
+    private func scheduleNextFrame() {
+      guard animatedFrames.count > 1 else { return }
+      let delay = animatedFrames[frameIndex].duration
+      animationTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+        MainActor.assumeIsolated {
+          guard let self, self.animatedFrames.count > 1 else { return }
+          self.frameIndex = (self.frameIndex + 1) % self.animatedFrames.count
+          self.needsDisplay = true
+          self.scheduleNextFrame()
+        }
+      }
+    }
+
+    override func resetCursorRects() {
+      super.resetCursorRects()
+      guard canPan, !imageRect.isEmpty else { return }
+      addCursorRect(imageRect.intersection(bounds), cursor: dragging ? .closedHand : .openHand)
+    }
 
     override func draw(_ dirtyRect: NSRect) {
       if paper {
@@ -456,7 +564,8 @@ private struct BoardLightboxStage: NSViewRepresentable {
         NSBezierPath(rect: imageRect).fill()
       }
       NSGraphicsContext.current?.imageInterpolation = .high
-      image?.draw(in: imageRect, from: .zero, operation: .sourceOver, fraction: 1,
+      let active = animatedFrames.indices.contains(frameIndex) ? animatedFrames[frameIndex].image : image
+      active?.draw(in: imageRect, from: .zero, operation: .sourceOver, fraction: 1,
         respectFlipped: true, hints: nil)
     }
 
@@ -465,6 +574,10 @@ private struct BoardLightboxStage: NSViewRepresentable {
       mouseOrigin = point
       previousDrag = nil
       startedOnImage = image != nil && imageRect.contains(point)
+      if startedOnImage && canPan {
+        dragging = true
+        NSCursor.closedHand.set()
+      }
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -478,7 +591,14 @@ private struct BoardLightboxStage: NSViewRepresentable {
     }
 
     override func mouseUp(with event: NSEvent) {
-      defer { mouseOrigin = nil; previousDrag = nil }
+      defer {
+        mouseOrigin = nil
+        previousDrag = nil
+        if dragging {
+          dragging = false
+          window?.invalidateCursorRects(for: self)
+        }
+      }
       guard let mouseOrigin, previousDrag == nil else { return }
       let point = convert(event.locationInWindow, from: nil)
       guard hypot(point.x - mouseOrigin.x, point.y - mouseOrigin.y) < 3 else { return }
@@ -487,10 +607,22 @@ private struct BoardLightboxStage: NSViewRepresentable {
     }
 
     override func scrollWheel(with event: NSEvent) {
+      guard event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 else { return }
+      let flags = event.modifierFlags
+      if event.hasPreciseScrollingDeltas {
+        switch CanvasWheelRouting.Motion(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+          precise: true, flags: flags) {
+        case let .pan(dx, dy):
+          lightbox?.pan(by: CGSize(width: dx, height: dy))
+        case let .zoom(factor):
+          guard event.momentumPhase.isEmpty else { return }
+          lightbox?.zoom(by: factor, at: convert(event.locationInWindow, from: nil))
+        }
+        return
+      }
       guard event.momentumPhase.isEmpty else { return }
-      let flags = event.modifierFlags.union(.command)
       if case .zoom(let factor) = CanvasWheelRouting.Motion(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
-        precise: event.hasPreciseScrollingDeltas, flags: flags) {
+        precise: false, flags: flags.union(.command)) {
         lightbox?.zoom(by: factor, at: convert(event.locationInWindow, from: nil))
       }
     }
