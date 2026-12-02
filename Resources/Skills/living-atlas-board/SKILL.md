@@ -1,6 +1,6 @@
 ---
 name: living-atlas-board
-description: Turn a design discussion into a Living Atlas board, synchronize later revisions, inspect or repair spatial layout, export paginated board albums, or bring meeting questions back into the conversation using the local atlas CLI.
+description: Turn a design discussion into a Living Atlas board, synchronize later revisions, manage card links, inspect or repair spatial layout, export paginated board albums, or bring meeting questions back into the conversation using the local atlas CLI.
 ---
 
 # Living Atlas boards
@@ -60,6 +60,19 @@ With the user’s agreement, add `--prune-protected` to a full revision to remov
 To remove a specific group and its cards, run `atlas board delete-region --board BOARD_ID --key REGION_KEY_OR_ID [--workspace ID] [--canvas ID]`. If the command reports unresolved marks, inspect them with `atlas board marks --board BOARD_ID --unresolved`. Add `--force` only when the user agrees to remove those marks with the group. Use the returned `batch_id` for rollback.
 
 Read `result.status` and keep the `canvas_id`, `canvas_title`, `board_id` and `batch_id`. `applied` means the canvas changed. `reviewable` means the proposal is awaiting approval in Living Atlas. `unchanged` means no permitted board changes were needed. If a write needs retrying after a lost response, reuse the same `--request-id` and the same input. `atlas batch diff --id BATCH_ID` inspects a proposal and `atlas batch rollback --id BATCH_ID` reverts an authorized batch when dependencies allow.
+
+## Manage card links
+
+Use placement IDs from the active canvas. Run `atlas board link list` for all links or add `--card CARD_ID` for links in both directions. Each result includes the link ID, both card IDs and titles, the relation and localized label, and the note.
+
+```bash
+atlas board link add --from CARD_ID --to CARD_ID --relation depends_on
+atlas board link remove --id LINK_ID
+```
+
+These commands preview by default. Add `--apply` for an authorized change. Omit `--relation` for `related_to`, or run `atlas board link add --help` for supported types. An existing equivalent link returns `unchanged` with its ID. Use `atlas batch rollback --id BATCH_ID` with the returned `batch_id` to reverse an applied change.
+
+MCP uses `list_card_links` with optional `card_id`, `connect_cards` with `from_card_id`, `to_card_id`, optional `relation` and `note`, and `disconnect_card_link` with `link_id`. Use `apply: true` to commit and reuse `request_id` when retrying a write.
 
 ## Inspect changes since a sync
 

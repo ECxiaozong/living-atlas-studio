@@ -91,6 +91,26 @@ enum MCPServer {
     case "list_boards":
       ipcMethod = "board.list"
       if let bid = str("board_id") { ipcParams["id"] = .string(bid) }
+    case "list_card_links":
+      guard Set(arguments.keys).isSubset(of: ["card_id", "workspace"]),
+        arguments.values.allSatisfy({ ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false })
+      else { return encodeError(id: id, code: -32602, message: AgentFault.invalid.message) }
+      ipcMethod = "board.link.list"
+      if let card = str("card_id") { ipcParams["card"] = .string(card) }
+    case "connect_cards", "disconnect_card_link":
+      let adding = name == "connect_cards"
+      let keys = adding ? ["from_card_id": "from", "to_card_id": "to", "relation": "relation", "note": "note"] : ["link_id": "id"]
+      let required = adding ? ["from_card_id", "to_card_id"] : ["link_id"]
+      guard Set(arguments.keys).isSubset(of: Set(keys.keys).union(["workspace", "request_id", "apply"])),
+        arguments.keys.allSatisfy({ $0 == "apply" ? flag($0) != nil : str($0) != nil }),
+        required.allSatisfy({ str($0)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }),
+        str("relation").map({ MapRelation(rawValue: $0) != nil }) != false
+      else { return encodeError(id: id, code: -32602, message: AgentFault.invalid.message) }
+      ipcMethod = adding ? "board.link.add" : "board.link.remove"
+      for (argument, parameter) in keys {
+        if let value = str(argument) { ipcParams[parameter] = .string(value) }
+      }
+      if let apply = flag("apply") { ipcParams["apply"] = .bool(apply) }
     case "diagnose_board_health":
       guard Set(arguments.keys).isSubset(of: ["board_id", "workspace"]),
         arguments.values.allSatisfy({ ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false })
@@ -268,6 +288,32 @@ enum MCPServer {
       "name": "list_boards",
       "description": "List boards with region bounds, pin status, and layout_warnings (overlaps, gaps, order mismatches, out_of_bounds_cards).",
       "inputSchema": schema(properties: ["board_id": ["type": "string"]]),
+    ],
+    [
+      "name": "list_card_links",
+      "description": CoreL10n.CardLinks.listHelp,
+      "annotations": ["readOnlyHint": true],
+      "inputSchema": schema(properties: ["card_id": ["type": "string", "minLength": 1], "workspace": ["type": "string"]]),
+    ],
+    [
+      "name": "connect_cards",
+      "description": CoreL10n.CardLinks.connectHelp,
+      "annotations": ["readOnlyHint": false, "destructiveHint": false, "idempotentHint": true],
+      "inputSchema": schema(properties: [
+        "from_card_id": ["type": "string", "minLength": 1], "to_card_id": ["type": "string", "minLength": 1],
+        "relation": ["type": "string", "enum": MapRelation.allCases.map(\.rawValue), "default": "related_to"],
+        "note": ["type": "string"], "apply": ["type": "boolean", "default": false],
+        "workspace": ["type": "string"], "request_id": ["type": "string"],
+      ], required: ["from_card_id", "to_card_id"]),
+    ],
+    [
+      "name": "disconnect_card_link",
+      "description": CoreL10n.CardLinks.disconnectHelp,
+      "annotations": ["readOnlyHint": false, "destructiveHint": true],
+      "inputSchema": schema(properties: [
+        "link_id": ["type": "string", "minLength": 1], "apply": ["type": "boolean", "default": false],
+        "workspace": ["type": "string"], "request_id": ["type": "string"],
+      ], required: ["link_id"]),
     ],
     [
       "name": "diagnose_board_health",

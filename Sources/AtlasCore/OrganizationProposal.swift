@@ -203,7 +203,7 @@ extension AtlasStore {
     let rows = try Row.fetchAll(
       db,
       sql: """
-        SELECT r.id,v.relation_type,v.direction,v.explanation,
+        SELECT r.id,\(MapRelation.versionTypeSQL) AS relation_type,v.direction,v.explanation,
           coalesce(a.content_version_id,a.document_version_id) AS lhs,
           coalesce(b.content_version_id,b.document_version_id) AS rhs,
           json_extract(w.value_json,'$.lhs') AS from_entrance, json_extract(w.value_json,'$.rhs') AS to_entrance
@@ -336,7 +336,7 @@ extension AtlasStore {
         facet = s.target + ":content"
       case .relate:
         guard let peer = e.peer, let p = objects[peer], scope.canEdit(p, action: .relate), p.target != s.target, !s.version.isEmpty,
-          !p.version.isEmpty, let rel = e.relation, MapRelation(rawValue: rel) != nil
+          !p.version.isEmpty, let rel = e.relation, MapRelation(rawValue: rel)?.storedType == rel
         else { throw organizationError(CoreL10n.Errors.关系需选定范围内两个不同版本) }
         facet += ":" + peer + ":" + (e.relation ?? "")
       case .addEntrance:

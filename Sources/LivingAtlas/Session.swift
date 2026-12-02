@@ -143,8 +143,16 @@ final class Session: ObservableObject {
   @Published var assistantGroup: String?
   @Published var assistantUnpinned = false
   @Published var presentationRequest: UUID?
+  @Published var quickCaptureRequest: UUID?
   @Published var boardTourRequest: UUID?
   @Published var boardTourActive = false
+  @Published private(set) var boardMinimapVisible: Bool
+  private static let boardMinimapKey = "board.minimapVisible"
+
+  func toggleBoardMinimap() {
+    boardMinimapVisible.toggle()
+    defaults.set(boardMinimapVisible, forKey: Self.boardMinimapKey)
+  }
   @Published var assistantPresentation = false
   @Published var assistantArrival: AssistantArrival?
   var assistantWidth: CGFloat = 360
@@ -315,6 +323,7 @@ final class Session: ObservableObject {
     self.agentAccess = agentAccess ?? AtlasAgentService(preferences: defaults, snapshot: BoardSnapshotRenderer.render, export: BoardShareExporter.export)
     self.credential = credential
     self.defaults = defaults
+    self.boardMinimapVisible = defaults.bool(forKey: Self.boardMinimapKey)
     self.application = application
     self.appearancePreference = AtlasAppearancePreference(defaults: defaults)
     self.updater = AppUpdateController(defaults: defaults)

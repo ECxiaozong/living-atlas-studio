@@ -792,7 +792,8 @@ extension AtlasStore {
     try db.execute(sql: """
       INSERT INTO relation_version(id,relation_id,ordinal,from_reference_id,to_reference_id,relation_type,direction,epistemic_kind,explanation,actor_kind,created_at)
       VALUES (?,?,1+coalesce((SELECT max(ordinal) FROM relation_version WHERE relation_id=?),0),?,?,?,?,'synthesis',?,?,?)
-      """, arguments: [next,id,id,a,b,relation.type.rawValue,relation.type.directed ? "directed" : "undirected",relation.explanation,actor,stamp])
+      """, arguments: [next,id,id,a,b,relation.type.storedType,relation.type.directed ? "directed" : "undirected",relation.explanation,actor,stamp])
+    try relation.type.saveQualifier(db, version: next, stamp: stamp)
     try db.execute(sql: """
       INSERT OR IGNORE INTO relation_evidence(relation_version_id,reference_id,evidence_role)
       SELECT ?,o.reference_id,'source' FROM node_origin o JOIN reference_snapshot e ON e.content_version_id=o.content_version_id

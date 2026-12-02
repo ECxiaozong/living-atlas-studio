@@ -205,7 +205,7 @@ struct BoardRevisionState {
     guard let relation = rows[.semantic_relation]?[id], !(relation["deleted_at"] is String),
       let version = relation["current_version_id"] as? String,
       let row = try Row.fetchOne(db, sql: """
-        SELECT v.relation_type,v.direction,v.explanation,
+        SELECT \(MapRelation.versionTypeSQL) AS relation_type,v.direction,v.explanation,
           coalesce(l.turn_id,x.node_id,dx.document_id) AS lhs,coalesce(h.turn_id,y.node_id,dy.document_id) AS rhs
         FROM relation_version v
         JOIN reference_snapshot a ON a.id=v.from_reference_id

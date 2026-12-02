@@ -113,8 +113,10 @@ public struct OrganizationModelEnvelope: Sendable {
       if a == .move && !layoutTargets.insert(target).inserted {
         throw organizationError(CoreL10n.Errors.每张卡片只能移动一次)
       }
-      if a == .relate && MapRelation(rawValue: rel ?? "") == nil {
-        throw organizationError(CoreL10n.Errors.关系类型无法识别)
+      if a == .relate {
+        guard let rel, MapRelation(rawValue: rel)?.storedType == rel else {
+          throw organizationError(CoreL10n.Errors.关系类型无法识别)
+        }
       }
       if a == .rewrite
         && (!source.mayRewrite

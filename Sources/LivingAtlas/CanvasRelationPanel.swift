@@ -160,7 +160,7 @@ extension MapRelation {
     case .depends_on: BoardTag.Color.ochre.ink
     case .related_to: AtlasPalette.umber
     case .supports: AtlasPalette.sage
-    case .critiques: AtlasPalette.terracotta
+    case .critiques, .contradicts: AtlasPalette.terracotta
     case .analogous_to, .reinterprets: BoardTag.Color.plum.ink
     }
   }

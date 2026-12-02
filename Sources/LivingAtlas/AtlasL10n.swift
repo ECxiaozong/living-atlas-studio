@@ -3,6 +3,48 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum BoardMinimap {
+    static let title = tr("boardMinimap.title")
+    static func toggle(isVisible: Bool, language: String? = nil) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return isVisible ? tr("boardMinimap.hide") : tr("boardMinimap.show")
+    }
+  }
+
+  enum BoardBatch {
+    static func selected(_ count: Int) -> String { tr("boardBatch.selected", count) }
+    static let clearSelection = tr("boardBatch.clearSelection")
+    static let moreAlignment = tr("boardBatch.moreAlignment")
+  }
+
+  enum CardLinks {
+    static func capture(language: String? = nil) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("cardLinks.capture")
+    }
+    static func inspect(language: String? = nil) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("cardLinks.inspect")
+    }
+    static let panel = tr("cardLinks.panel")
+    static let outgoing = tr("cardLinks.outgoing")
+    static let incoming = tr("cardLinks.incoming")
+    static let search = tr("cardLinks.search")
+    static let relation = tr("cardLinks.relation")
+    static let connect = tr("cardLinks.connect")
+    static let remove = tr("cardLinks.remove")
+    static let empty = tr("cardLinks.empty")
+    static let noMatches = tr("cardLinks.noMatches")
+    static let loadFailed = tr("cardLinks.loadFailed")
+    static let saveLinkFailed = tr("cardLinks.saveLinkFailed")
+    static let saveCardFailed = tr("cardLinks.saveCardFailed")
+    static let status = tr("cardLinks.status")
+    static let noStatus = tr("cardLinks.noStatus")
+    static let destination = tr("cardLinks.destination")
+    static let viewport = tr("cardLinks.viewport")
+    static let save = tr("cardLinks.save")
+  }
+
 
   enum ReviewHub {
     static func open(language: String? = nil) -> String {
@@ -262,6 +304,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0290Headline = tr("changelog.0.29.0.headline")
+    static let v0290MinimapBatch = tr("changelog.0.29.0.minimapBatch")
+    static let v0290LinksCapture = tr("changelog.0.29.0.linksCapture")
     static let v0280Headline = tr("changelog.0.28.0.headline")
     static let v0280ReviewHub = tr("changelog.0.28.0.reviewHub")
     static let v0280Templates = tr("changelog.0.28.0.templates")
@@ -777,12 +822,8 @@ enum AtlasL10n {
     static let 就引文追问 = tr("canvas.就引文追问")
     static let 就选句追问 = tr("canvas.就选句追问")
     static let 引文已保留 = tr("canvas.引文已保留")
-    static let 图谱缩略 = tr("canvas.图谱缩略")
-    static func 处(_ value1: String) -> String { tr("canvas.处", value1) }
     static let 全图 = tr("canvas.全图")
-    static let 收起缩略图 = tr("canvas.收起缩略图")
     static let 点击或拖动以快速漫游图谱 = tr("canvas.点击或拖动以快速漫游图谱")
-    static let 阅读尺幅缩略地图 = tr("canvas.阅读尺幅缩略地图")
     static func 移动(_ value1: String) -> String { tr("canvas.移动", value1) }
     static func 关系(_ value1: String) -> String { tr("canvas.关系", value1) }
     static func 新增张卡片(_ value1: String) -> String { tr("canvas.新增张卡片", value1) }
@@ -925,7 +966,6 @@ enum AtlasL10n {
     static let 切换到阅读视图 = tr("canvas.切换到阅读视图")
     static let 切换到概览视图 = tr("canvas.切换到概览视图")
     static let 定位当前脉络 = tr("canvas.定位当前脉络")
-    static let 显示缩略图 = tr("canvas.显示缩略图")
     static let 搜索本图谱 = tr("canvas.搜索本图谱")
     static let 全文检索问题 = tr("canvas.全文检索问题")
     static let 导入旧聊天 = tr("canvas.导入旧聊天")

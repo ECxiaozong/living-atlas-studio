@@ -1,3 +1,6 @@
+"changelog.0.29.0.headline" = "Interactive Board Minimap, atomic multi-card batch bar, Card Links inspector, and Quick Capture";
+"changelog.0.29.0.minimapBatch" = "Added the Interactive Board Minimap (⇧⌘M / ⌘K with click-and-drag panning) and a multi-selection floating bar for atomic batch status updates and alignment with single-step ⌘Z undo.";
+"changelog.0.29.0.linksCapture" = "Added the Card Links & Backlinks inspector, the ⌥⌘C Quick Capture card sheet (⌘↩ commit to a region or free sticky note), and atlas board link CLI plus MCP list_card_links / connect_cards.";
 "changelog.0.28.0.headline" = "Board Review & Health Hub, bilingual Board Templates Studio, and History Revision Diff";
 "changelog.0.28.0.reviewHub" = "Added the Review & Health Inbox (⇧⌘R) to review pending and risk cards with one-click Finalize (⌘Z undo), resolve marks and jump to sketch stickers or plugin anchors, and inspect overlaps, empty regions, or broken widgets; added atlas board doctor and MCP diagnose_board_health.";
 "changelog.0.28.0.templates" = "Added 5 bilingual board templates (System Architecture, Product Spec, Design Review, Research Matrix, Creative Prototype) via the ⌥⌘N / ⌘K gallery, atlas board templates, and board create --template.";
@@ -203,12 +206,8 @@
 "canvas.就引文追问" = "Ask About Quotation";
 "canvas.就选句追问" = "Ask About Selection";
 "canvas.引文已保留" = "The quotation was kept, but the passage couldn’t be located in this version.";
-"canvas.图谱缩略" = "Atlas Minimap";
-"canvas.处" = "Locations: %@";
 "canvas.全图" = "Entire Board";
-"canvas.收起缩略图" = "Hide Minimap";
 "canvas.点击或拖动以快速漫游图谱" = "Click or drag to navigate the atlas";
-"canvas.阅读尺幅缩略地图" = "Reading minimap. Click or drag to navigate.";
 "canvas.移动" = "Move %@";
 "canvas.关系" = "Relationship %@";
 "canvas.新增张卡片" = "Cards to add: %@";
@@ -351,7 +350,6 @@
 "canvas.切换到阅读视图" = "Switch to Reading View";
 "canvas.切换到概览视图" = "Switch to Overview";
 "canvas.定位当前脉络" = "Locate Current Thread";
-"canvas.显示缩略图" = "Show Minimap";
 "canvas.搜索本图谱" = "Search This Atlas…";
 "canvas.全文检索问题" = "Search questions, answers, PDFs, and notes";
 "canvas.导入旧聊天" = "Import Chat History…";
@@ -1799,3 +1797,30 @@
 "reviewHub.ungroupedCard" = "Ungrouped card";
 "reviewHub.missingWidgetPlugin" = "Plugin missing";
 "reviewHub.missingWidgetFile" = "Bound file missing";
+
+"cardLinks.capture" = "Quick Capture Card";
+"cardLinks.inspect" = "Inspect Card Links";
+"cardLinks.panel" = "Card Links";
+"cardLinks.outgoing" = "Outgoing";
+"cardLinks.incoming" = "Incoming / Backlinks";
+"cardLinks.search" = "Connect to a card…";
+"cardLinks.relation" = "Relation Type";
+"cardLinks.connect" = "Connect";
+"cardLinks.remove" = "Remove Link";
+"cardLinks.empty" = "No links";
+"cardLinks.noMatches" = "No matching cards";
+"cardLinks.loadFailed" = "Could not load card links.";
+"cardLinks.saveLinkFailed" = "Could not save the link change.";
+"cardLinks.saveCardFailed" = "Could not save the card.";
+"cardLinks.status" = "Status";
+"cardLinks.noStatus" = "None";
+"cardLinks.destination" = "Destination";
+"cardLinks.viewport" = "Sticky Note in Current View";
+"cardLinks.save" = "Add Card";
+
+"boardMinimap.title" = "Board Minimap";
+"boardMinimap.show" = "Show Board Minimap";
+"boardMinimap.hide" = "Hide Board Minimap";
+"boardBatch.selected" = "%ld selected";
+"boardBatch.clearSelection" = "Clear Selection";
+"boardBatch.moreAlignment" = "More Alignment Options";

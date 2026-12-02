@@ -59,6 +59,43 @@ extension AtlasStore {
     }
   }
 
+  @discardableResult
+  public func quickCaptureCard(title: String, body: String, status: BoardTag? = nil,
+                               regionID: String? = nil, at viewportCenter: CGPoint) throws -> MapEntry {
+    let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !title.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Errors.请输入有效的标题) }
+    guard viewportCenter.x.isFinite, viewportCenter.y.isFinite else {
+      throw AtlasStoreError.invalid(CoreL10n.CardLinks.invalidPosition)
+    }
+    return try canvasDatabase.write { db in
+      var meta = BoardPlacement(presentation: regionID == nil ? .stickyNote : .standard)
+      meta.role = .note
+      meta.pinnedByUser = true
+      meta.tags = status.flatMap { status in Self.quickCaptureStatuses.first { $0.name == status.name } }.map { [$0] } ?? []
+      let size = BoardReadingText(title: title, body: body).size(for: .note, tags: meta.tags)
+      if let regionID {
+        let regions = try Self.canvasRegions(db, viewID: CanvasScope.id)
+        let tree = CanvasRegionTree(regions)
+        guard let region = tree.regions[regionID] else { throw AtlasStoreError.invalid(CoreL10n.Errors.分组不存在) }
+        let members = try Self.mapEntries(db).filter { $0.regionID == regionID }.map { CanvasFootprint.reserved($0) }
+        let children = regions.filter { $0.parentID == regionID }.map(\.frame)
+        let origin = CGPoint(x: region.frame.minX + BoardLayoutEngine.padding,
+          y: region.frame.minY + BoardLayoutEngine.header)
+        let frame = CanvasFootprint.belowObstacles(CGRect(origin: origin, size: size), obstacles: members + children)
+        return try Self.addManualBoardEntry(db, meta: meta, title: title, body: body, at: frame.origin, size: size,
+          label: CoreL10n.CardLinks.capture, region: regionID, insertion: .arranged)
+      }
+      let origin = CGPoint(x: viewportCenter.x - size.width / 2, y: viewportCenter.y - size.height / 2)
+      return try Self.addManualBoardEntry(db, meta: meta, title: title, body: body, at: origin, size: size,
+        label: CoreL10n.CardLinks.capture)
+    }
+  }
+
+  public static var quickCaptureStatuses: [BoardTag] {
+    let statuses = Dictionary(uniqueKeysWithValues: BoardTag.statuses.map { ($0.name, $0) })
+    return ["核心", "待定", "风险", "已定稿"].compactMap { statuses[$0] }
+  }
+
   public func addLinkedCard(from source: MapEntry, material: MapRelationMaterial, at point: CGPoint) throws -> MapEntry {
     if case .pdf(_, let anchor?) = material { try validate(anchor) }
     return try canvasDatabase.write { db in

@@ -1,0 +1,99 @@
+import AtlasCore
+import SwiftUI
+
+extension MapOverview {
+  var quickCaptureOpen: Bool { quickCaptureID != nil }
+
+  var allowsCardStudio: Bool {
+    isVisible && !presentationMode.wrappedValue && boardTour == nil && canvasDiffPreview == nil
+  }
+
+  func inspectCardLinksAction(_ entry: MapEntry) -> some View {
+    Button(AtlasL10n.CardLinks.inspect()) { openCardLinks(entry) }
+      .disabled(!allowsCardStudio)
+  }
+
+  func openCardLinks(_ entry: MapEntry) {
+    guard allowsCardStudio, !quickCaptureOpen else { return }
+    closeReviewBubble()
+    selection = [entry.id]
+    selectedRegions.removeAll()
+    cardRelationsEntry = entry
+  }
+
+  var cardRelationsAnchor: some View {
+    Color.clear.frame(width: 1, height: 1)
+      .padding(.trailing, 22)
+      .padding(.top, 7)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+      .popover(item: $cardRelationsEntry, arrowEdge: .top) { card in
+        CardRelationsPopover(card: card, title: title(card),
+          candidates: entries.filter { $0.target != card.target }.map {
+            .init(id: $0.id, title: title($0), region: $0.regionID.flatMap { regionTree.regions[$0]?.title })
+          },
+          load: { try store.listCardLinks(cardID: card.id) },
+          connect: { target, relation in
+            try store.connectCards(fromCardID: card.id, toCardID: target, relation: relation)
+            update()
+          },
+          remove: { id in
+            try store.disconnectCardLink(linkID: id)
+            update()
+          },
+          open: { id in
+            cardRelationsEntry = nil
+            focusStudioCard(id)
+          },
+          close: { cardRelationsEntry = nil })
+          .onDisappear(perform: focusLayout)
+      }
+  }
+
+  func openQuickCapture() {
+    guard allowsCardStudio, !quickCaptureOpen else { return }
+    cardRelationsEntry = nil
+    closeReviewBubble()
+    s.commandPalette = false
+    withAnimation(AtlasMotion.surface(reduceMotion)) { quickCaptureID = UUID() }
+  }
+
+  var quickCaptureOverlay: some View {
+    ZStack {
+      if let quickCaptureID {
+        AtlasPalette.shadowInk.opacity(0.24)
+          .contentShape(Rectangle())
+          .accessibilityHidden(true)
+        quickCaptureSheet
+          .id(quickCaptureID)
+          .padding(16)
+          .transition(AtlasMotion.surfaceTransition(reduceMotion))
+      }
+    }
+    .onChange(of: s.quickCaptureRequest) { _, _ in if isVisible { openQuickCapture() } }
+  }
+
+  private var quickCaptureSheet: some View {
+    let selected = selectedRegions.count == 1 ? selectedRegions.first : nil
+    let region = selected ?? (chosen.count == 1 && selectedRegions.isEmpty ? chosen.first?.regionID : nil)
+    return QuickCaptureCardSheet(regions: regions, defaultRegionID: region, close: closeQuickCapture) {
+      title, body, status, region in
+      let center = worldPoint(CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2))
+      let entry = try store.quickCaptureCard(title: title, body: body, status: status, regionID: region, at: center)
+      update()
+      focusStudioCard(entry.id)
+    }
+  }
+
+  private func closeQuickCapture() {
+    withAnimation(AtlasMotion.surface(reduceMotion)) { quickCaptureID = nil }
+    focusLayout()
+  }
+
+  private func focusStudioCard(_ id: String) {
+    guard let entry = entries.first(where: { $0.id == id }) else { return }
+    if spotlightActive && !spotlightMatches.contains(id) { resetSpotlight() }
+    if regionTree.collapsedOwner(of: entry.regionID) != nil { revealAncestors(of: entry.regionID) }
+    focusEntry(entries.first { $0.id == id } ?? entry)
+  }
+}

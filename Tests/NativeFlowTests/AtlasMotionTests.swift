@@ -220,36 +220,6 @@ import Testing
     #expect(clamped.y >= 54 + 102)
   }
 
-  @Test func miniMapProjectionRoundTripsCoordinatesAndComputesCameraOrigin() {
-    let entries = [
-      CGRect(x: 100, y: 80, width: 248, height: 116),
-      CGRect(x: 1100, y: 740, width: 248, height: 116),
-    ]
-    let regions = [CGRect(x: 60, y: 40, width: 520, height: 340)]
-    let viewport = CGRect(x: 0, y: 0, width: 900, height: 600)
-    let projection = CanvasMiniMapProjection(
-      entryRects: entries,
-      regionRects: regions,
-      viewportWorldRect: viewport,
-      canvasSize: CGSize(width: 200, height: 126)
-    )
-
-    let sample = CGPoint(x: 780, y: 520)
-    let mini = projection.miniPoint(for: sample)
-    let roundTripped = projection.worldPoint(for: mini)
-    #expect(abs(roundTripped.x - sample.x) < 0.01)
-    #expect(abs(roundTripped.y - sample.y) < 0.01)
-
-    // Camera origin puts worldPoint exactly at viewport center.
-    let origin = CanvasMiniMapProjection.cameraOrigin(
-      centering: CGPoint(x: 500, y: 300),
-      viewportSize: CGSize(width: 1000, height: 700),
-      zoom: 0.8
-    )
-    #expect(abs(origin.x + 500 * 0.8 - 500) < 0.01)
-    #expect(abs(origin.y + 300 * 0.8 - 350) < 0.01)
-  }
-
   @Test func styledSourcePreservesExactUTF16OffsetsAndCharacters() {
     let raw = """
       材料原文：

@@ -27,7 +27,7 @@ do {
     let info: [String: [String]] = [
       "commands": [
         "mcp", "workspace list", "canvas list", "canvas create", "read", "search", "content create", "proposal submit", "batch diff",
-        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "canvas snapshot", "board list", "board doctor", "board templates", "board submit", "board create", "board sync", "board diff", "board marks", "board mark-resolve", "widget open", "widget spec", "widget doctor", "widget install",
+        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "canvas snapshot", "board list", "board doctor", "board templates", "board submit", "board create", "board sync", "board diff", "board marks", "board mark-resolve", "board link list", "board link add", "board link remove", "widget open", "widget spec", "widget doctor", "widget install",
       ],
       "options": [
         "--workspace ID", "--request-id ID", "--id ID", "--version ID", "--query WORDS",
@@ -51,6 +51,9 @@ do {
         "canvas snapshot [--canvas ID] --output FILE.png [--region QUERY | --card QUERY] [--width PX]",
         "board marks [--canvas ID] [--board BOARD_ID] [--unresolved] [--kind question|risk|todo|approved] [--offset N] [--limit N]",
         "board mark-resolve --id MARK_ID --resolution TEXT",
+        "board link list [--card CARD_ID]",
+        "board link add --from CARD_ID --to CARD_ID [--relation \(MapRelation.allCases.map(\.rawValue).joined(separator: "|"))] [--note TEXT] [--apply]",
+        "board link remove --id LINK_ID [--apply]",
         "batch diff|apply|rollback --id BATCH_ID",
         "widget open [--card QUERY] [--plugin ID] [--presentation sheet|workspace] [--mode play|edit] [--workspace ID] [--canvas ID]",
         "widget spec",
@@ -78,7 +81,9 @@ do {
       "board layout": [BoardCLIHelp.layout, BoardCLIHelp.warnings], "board move": [BoardCLIHelp.move, BoardCLIHelp.warnings],
       "canvas snapshot": [BoardCLIHelp.snapshot], "widget open": [BoardCLIHelp.openWidget],
       "board diff": [CoreL10n.RevisionDiff.help], "board doctor": [CoreL10n.BoardDoctor.help],
-      "board templates": [CoreL10n.BoardTemplates.listHelp]]
+      "board templates": [CoreL10n.BoardTemplates.listHelp],
+      "board link": [CoreL10n.CardLinks.help], "board link add": [CoreL10n.CardLinks.help],
+      "board link remove": [CoreL10n.CardLinks.help]]
     var response = info
     if args.count > 1 {
       response = ["usage": (info["board_usage"] ?? []).filter { $0.hasPrefix(command) }, "notes": details[command] ?? []]
@@ -100,6 +105,10 @@ do {
   var method = args.removeFirst()
   if ["workspace", "canvas", "content", "proposal", "batch", "board", "widget"].contains(method) {
     guard !args.isEmpty else { throw AgentFault.invalid }
+    method += "." + args.removeFirst()
+  }
+  if method == "board.link" {
+    guard let action = args.first, ["list", "add", "remove"].contains(action) else { throw AgentFault.invalid }
     method += "." + args.removeFirst()
   }
   let aliases = [
@@ -156,7 +165,8 @@ do {
   let boardWrite = ["board.create", "board.sync"].contains(method)
   let switches: [String: Set<String>] = [
     "canvas.create": ["--focus"], "board.sync": ["--apply", "--focus", "--prune-protected"], "board.delete-region": ["--force"],
-    "board.create": ["--apply", "--focus", "--into-current", "--new-canvas"], "board.marks": ["--unresolved"]
+    "board.create": ["--apply", "--focus", "--into-current", "--new-canvas"], "board.marks": ["--unresolved"],
+    "board.link.add": ["--apply"], "board.link.remove": ["--apply"]
   ]
   while !args.isEmpty {
     let flag = args.removeFirst()
@@ -177,6 +187,11 @@ do {
     case "--plugin" where method == AgentWidgetOpen.method, "--presentation" where method == AgentWidgetOpen.method,
          "--card" where [AgentWidgetOpen.method, AgentCanvasSnapshot.method].contains(method),
          "--region" where method == AgentCanvasSnapshot.method:
+      params[String(flag.dropFirst(2))] = .string(value)
+    case "--card" where method == "board.link.list",
+         "--from" where method == "board.link.add", "--to" where method == "board.link.add",
+         "--relation" where method == "board.link.add", "--note" where method == "board.link.add":
+      guard !value.hasPrefix("--"), params[String(flag.dropFirst(2))] == nil else { throw AgentFault.invalid }
       params[String(flag.dropFirst(2))] = .string(value)
     case "--workspace": workspace = value
     case "--request-id": id = value

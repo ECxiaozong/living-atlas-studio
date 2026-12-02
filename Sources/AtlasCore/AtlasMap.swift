@@ -34,20 +34,23 @@ public struct MapEntry: Codable, Identifiable, Equatable, Sendable {
   public var page: CanvasPDFPage?
   public var expanded: Bool
   private var boardStorage: BoardStorage?
+  fileprivate var standaloneTags: [BoardTag]?
 
   public var board: BoardPlacement? {
     get { boardStorage?.value }
     set { boardStorage = newValue.map(BoardStorage.init) }
   }
+  public var statusTags: [BoardTag] { (board?.tags ?? standaloneTags ?? []).filter(\.isStatus) }
 
   enum CodingKeys: String, CodingKey {
     case id, kind, target, topic, x, y, readingWidth, readingHeight, page, expanded
     case boardStorage = "board"
+    case standaloneTags
   }
 
   init(id: String, kind: String, target: String, topic: String? = nil, x: Double, y: Double,
        readingWidth: Double? = nil, readingHeight: Double? = nil, page: CanvasPDFPage? = nil,
-       expanded: Bool, board: BoardPlacement? = nil) {
+       expanded: Bool, board: BoardPlacement? = nil, standaloneTags: [BoardTag]? = nil) {
     self.id = id
     self.kind = kind
     self.target = target
@@ -59,6 +62,7 @@ public struct MapEntry: Codable, Identifiable, Equatable, Sendable {
     self.page = page
     self.expanded = expanded
     self.boardStorage = board.map(BoardStorage.init)
+    self.standaloneTags = standaloneTags
   }
 
   // Keep the metadata out of the inline footprint of the camera's entrance arrays.
@@ -119,7 +123,7 @@ public struct AtlasMap {
   }
 }
 public enum MapRelation: String, Codable, CaseIterable, Identifiable, Sendable {
-  case compares, depends_on, related_to, supports, critiques, analogous_to, reinterprets
+  case compares, depends_on, related_to, supports, critiques, analogous_to, reinterprets, contradicts
   public var id: Self { self }
   public var directed: Bool { ![Self.compares, .related_to, .analogous_to].contains(self) }
   public var label: String {
@@ -129,9 +133,25 @@ public enum MapRelation: String, Codable, CaseIterable, Identifiable, Sendable {
     case .related_to: CoreL10n.Relations.相关
     case .supports: CoreL10n.Relations.支持
     case .critiques: CoreL10n.Relations.质疑
+    case .contradicts: CoreL10n.CardLinks.contradicts
     case .analogous_to: CoreL10n.Relations.类比
     case .reinterprets: CoreL10n.Relations.重新解释
     }
+  }
+
+  // Schema v1 stores contradiction in the critique family. The qualifier follows the version.
+  var storedType: String { self == .contradicts ? Self.critiques.rawValue : rawValue }
+
+  static let versionTypeSQL = """
+    CASE WHEN v.relation_type='critiques' AND EXISTS(
+      SELECT 1 FROM workspace_settings WHERE key='relation.contradicts.'||v.id)
+    THEN 'contradicts' ELSE v.relation_type END
+    """
+
+  func saveQualifier(_ db: Database, version: String, stamp: String) throws {
+    guard self == .contradicts else { return }
+    try db.execute(sql: "INSERT INTO workspace_settings VALUES (?,'true',1,?)",
+      arguments: ["relation.contradicts." + version, stamp])
   }
 }
 private func encoded<T: Encodable>(_ value: T) throws -> String {
@@ -148,6 +168,8 @@ extension AtlasStore {
         SELECT id,target_kind,coalesce(turn_id,document_id,content_id) AS target,
         parent_region_id,x,y,width,height,json_extract(reader_state_json,'$.pdf_page') AS pdf_page,
         CASE WHEN json_type(reader_state_json,'$.presentation')='text' THEN reader_state_json END AS board,
+        CASE WHEN json_type(reader_state_json,'$.presentation') IS NULL
+          THEN json_extract(reader_state_json,'$.tags') END AS standalone_tags,
         display_mode FROM placement p WHERE view_id=atlas_canvas_id()
         AND (p.document_id IS NULL OR EXISTS(SELECT 1 FROM document d WHERE d.id=p.document_id AND d.deleted_at IS NULL))
         AND (p.content_id IS NULL OR EXISTS(SELECT 1 FROM content_node n WHERE n.id=p.content_id AND n.deleted_at IS NULL))
@@ -157,13 +179,14 @@ extension AtlasStore {
     ).map { r in
       let page = try (r["pdf_page"] as String?).map { try JSONDecoder().decode(CanvasPDFPage.self, from: Data($0.utf8)) }
       let board = (r["board"] as String?).flatMap { try? JSONDecoder().decode(BoardPlacement.self, from: Data($0.utf8)) }
+      let tags = (r["standalone_tags"] as String?).flatMap { try? JSONDecoder().decode([BoardTag].self, from: Data($0.utf8)) }
       let width: Double = r["width"], height: Double = r["height"]
       let sized = page != nil || board != nil
       return MapEntry(
         id: r["id"], kind: r["target_kind"], target: r["target"], topic: r["parent_region_id"],
         x: r["x"], y: r["y"], readingWidth: sized || width != 248 ? width : nil,
         readingHeight: sized || height != 116 ? height : nil, page: page,
-        expanded: (r["display_mode"] as String) == "reading", board: board)
+        expanded: (r["display_mode"] as String) == "reading", board: board, standaloneTags: tags)
     }
   }
 
@@ -183,6 +206,9 @@ extension AtlasStore {
       ])
     if let board = e.board {
       try Self.writeBoardState(db, entry: e.id, state: board)
+    } else if let tags = e.standaloneTags {
+      try db.execute(sql: "UPDATE placement SET reader_state_json=json_set(reader_state_json,'$.tags',json(?)) WHERE id=?",
+        arguments: [try encoded(tags), e.id])
     }
     if let page = e.page {
       try db.execute(sql: "UPDATE placement SET reader_state_json=json_set(reader_state_json,'$.pdf_page',json(?)) WHERE id=?",
@@ -369,6 +395,29 @@ extension AtlasStore {
         directed: true, history: true)
       if fromAnswer { branches.append(edge) } else { materialEdges.append(edge) }
     }
+    let relations = try semanticMapEdges(db, entries: entries)
+    let topics = try Row.fetchAll(
+      db, sql: "SELECT id,title FROM topic WHERE deleted_at IS NULL ORDER BY rowid"
+    ).map { MapTopic(id: $0["id"], title: $0["title"]) }
+    let manual = try Row.fetchAll(db, sql: """
+      SELECT w.value_json, s.quote_snapshot, coalesce(s.content_version_id,s.document_version_id,s.relation_version_id) AS version
+      FROM workspace_settings w JOIN reference_snapshot s ON s.id=json_extract(w.value_json,'$.reference')
+      WHERE w.key LIKE 'manual.question.source.%'
+      """).compactMap { row -> MapEdge? in
+        let trace = try JSONDecoder().decode([String:String].self, from: Data((row["value_json"] as String).utf8))
+        guard let parent = trace["parentTarget"], let child = trace["target"],
+              let from = trace["parent"], let to = trace["child"] else { return nil }
+        return MapEdge(id: "manual.history." + child, from: parent, to: child, label: CoreL10n.Status.追问,
+          explanation: CoreL10n.Status.从所选版本手动留下问题, fromVersion: row["version"],
+          evidence: [row["quote_snapshot"] as String?].compactMap { $0 },
+          pinnedEntrances: .init(from: byID[from], to: byID[to]), directed: true, history: true)
+    }
+    let edges = (branches + materialEdges + manual + relations).filter { byTarget[$0.from] != nil && byTarget[$0.to] != nil }
+    return AtlasMap(entries: entries, edges: edges, topics: topics, citationEdges: citationEdges)
+  }
+
+  static func semanticMapEdges(_ db: Database, entries: [MapEntry]) throws -> [MapEdge] {
+    let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
     let pins = try Row.fetchAll(db, sql: """
       SELECT coalesce(json_extract(value_json,'$.version'),json_extract(value_json,'$.relation')) AS relation,
         json_extract(value_json,'$.lhs') AS lhs,
@@ -384,10 +433,10 @@ extension AtlasStore {
         }
       }
     }
-    let relations = try Row.fetchAll(
+    return try Row.fetchAll(
       db,
       sql: """
-        SELECT json_extract(label.value_json,'$') AS custom_label,style.value_json AS style,r.id,v.id AS relation_version,v.relation_type,v.direction,v.explanation,coalesce(x.id,dx.id) AS lversion,coalesce(y.id,dy.id) AS rversion,a.quote_snapshot AS levidence,b.quote_snapshot AS revidence,coalesce(l.turn_id,x.node_id,dx.document_id) AS lhs,coalesce(h.turn_id,y.node_id,dy.document_id) AS rhs
+        SELECT json_extract(label.value_json,'$') AS custom_label,style.value_json AS style,r.id,v.id AS relation_version,\(MapRelation.versionTypeSQL) AS relation_type,v.direction,v.explanation,coalesce(x.id,dx.id) AS lversion,coalesce(y.id,dy.id) AS rversion,a.quote_snapshot AS levidence,b.quote_snapshot AS revidence,coalesce(l.turn_id,x.node_id,dx.document_id) AS lhs,coalesce(h.turn_id,y.node_id,dy.document_id) AS rhs
         FROM semantic_relation r JOIN relation_version v ON v.id=r.current_version_id
         LEFT JOIN workspace_settings style ON style.key='edge.style.'||r.id
         LEFT JOIN workspace_settings label ON label.key='edge.label.'||r.id
@@ -408,24 +457,6 @@ extension AtlasStore {
         evidence: [r["levidence"] as String?, r["revidence"] as String?].compactMap { $0 },
         pinnedEntrances: pair, directed: (r["direction"] as String) == "directed", history: false)
     }
-    let topics = try Row.fetchAll(
-      db, sql: "SELECT id,title FROM topic WHERE deleted_at IS NULL ORDER BY rowid"
-    ).map { MapTopic(id: $0["id"], title: $0["title"]) }
-    let manual = try Row.fetchAll(db, sql: """
-      SELECT w.value_json, s.quote_snapshot, coalesce(s.content_version_id,s.document_version_id,s.relation_version_id) AS version
-      FROM workspace_settings w JOIN reference_snapshot s ON s.id=json_extract(w.value_json,'$.reference')
-      WHERE w.key LIKE 'manual.question.source.%'
-      """).compactMap { row -> MapEdge? in
-        let trace = try JSONDecoder().decode([String:String].self, from: Data((row["value_json"] as String).utf8))
-        guard let parent = trace["parentTarget"], let child = trace["target"],
-              let from = trace["parent"], let to = trace["child"] else { return nil }
-        return MapEdge(id: "manual.history." + child, from: parent, to: child, label: CoreL10n.Status.追问,
-          explanation: CoreL10n.Status.从所选版本手动留下问题, fromVersion: row["version"],
-          evidence: [row["quote_snapshot"] as String?].compactMap { $0 },
-          pinnedEntrances: .init(from: byID[from], to: byID[to]), directed: true, history: true)
-    }
-    let edges = (branches + materialEdges + manual + relations).filter { byTarget[$0.from] != nil && byTarget[$0.to] != nil }
-    return AtlasMap(entries: entries, edges: edges, topics: topics, citationEdges: citationEdges)
   }
 
   public func relate(_ lhs: AtlasRun, _ rhs: AtlasRun, as kind: MapRelation, reason: String) throws
@@ -492,9 +523,10 @@ extension AtlasStore {
       sql:
         "INSERT INTO relation_version(id,relation_id,ordinal,from_reference_id,to_reference_id,relation_type,direction,epistemic_kind,explanation,actor_kind,created_at) VALUES (?,?,1,?,?,?,?,?,?,?,?)",
       arguments: [
-        v, id, a, b, kind.rawValue, directed ? "directed" : "undirected",
+        v, id, a, b, kind.storedType, directed ? "directed" : "undirected",
         kind == .related_to ? "exploratory" : "synthesis", reason, actor, stamp,
       ])
+    try kind.saveQualifier(db, version: v, stamp: stamp)
     if let entrances {
       try Self.saveRelationEntrances(db, relation: id, from: entrances.from, to: entrances.to, stamp: stamp)
     }

@@ -214,7 +214,7 @@ public final class AtlasSearchIndex: Sendable {
     case .compares: "无向 比较 对照 对比 区别 差异 异同 并列"
     case .depends_on: "有向 依赖 前提 必要条件 先决条件"
     case .supports: "有向 支持 论据 佐证"
-    case .critiques: "有向 质疑 批判 反驳 反例"
+    case .critiques, .contradicts: "有向 质疑 批判 反驳 反例"
     case .analogous_to: "无向 类比 相似 对应"
     case .reinterprets: "有向 重释 重新解释"
     case .related_to: "无向 弱关联 可能相关"

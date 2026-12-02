@@ -250,18 +250,12 @@ import Testing
       eB.id: CGRect(x: 684, y: 146, width: 224, height: 106),
     ]
     let p4FrameOf: (MapEntry) -> CGRect = { p4Frames[$0.id] ?? .zero }
-    let miniMapNodes: [CanvasMiniMap.Node] = [
-      .init(id: "n1", worldRect: CGRect(x: 60, y: 80, width: 248, height: 116), tone: .question, selected: true, focused: true),
-      .init(id: "n2", worldRect: CGRect(x: 420, y: 110, width: 248, height: 116), tone: .writing, selected: false, focused: false),
-      .init(id: "n3", worldRect: CGRect(x: 240, y: 310, width: 248, height: 116), tone: .pdf, selected: false, focused: false),
-      .init(id: "n4", worldRect: CGRect(x: 920, y: 160, width: 248, height: 116), tone: .question, selected: false, focused: false),
-      .init(id: "n5", worldRect: CGRect(x: 960, y: 380, width: 248, height: 116), tone: .writing, selected: false, focused: false),
-    ]
-    let miniMapEdges: [CanvasMiniMap.Edge] = [
-      .init(id: "me1", from: CGPoint(x: 184, y: 138), to: CGPoint(x: 544, y: 168)),
-      .init(id: "me2", from: CGPoint(x: 184, y: 138), to: CGPoint(x: 364, y: 368)),
-      .init(id: "me3", from: CGPoint(x: 544, y: 168), to: CGPoint(x: 1044, y: 218)),
-      .init(id: "me4", from: CGPoint(x: 1044, y: 218), to: CGPoint(x: 1084, y: 438)),
+    let miniMapCards: [BoardMinimapView.Card] = [
+      .init(frame: CGRect(x: 60, y: 80, width: 248, height: 116), selected: true, status: .init("已定稿", .sage)),
+      .init(frame: CGRect(x: 420, y: 110, width: 248, height: 116), selected: false, status: .init("待定", .ochre)),
+      .init(frame: CGRect(x: 240, y: 310, width: 248, height: 116), selected: false, status: .init("风险", .terracotta)),
+      .init(frame: CGRect(x: 920, y: 160, width: 248, height: 116), selected: false, status: nil),
+      .init(frame: CGRect(x: 960, y: 380, width: 248, height: 116), selected: false, status: nil),
     ]
     let p4Scene = ZStack(alignment: .topLeading) {
       CanvasWorldGround(projection: WorldGroundProjection(origin: CGPoint(x: 32, y: 18), zoom: 0.92), prominent: true)
@@ -291,17 +285,16 @@ import Testing
       CanvasDirectConnectOverlay(drag: connecting, entries: diffEntries, frameForEntry: p4FrameOf)
     }
     .overlay(alignment: .bottomTrailing) {
-      CanvasMiniMap(
-        nodes: miniMapNodes,
+      BoardMinimapView(
+        cards: miniMapCards,
         regions: [
-          CGRect(x: 30, y: 50, width: 670, height: 410),
-          CGRect(x: 880, y: 120, width: 370, height: 410),
+          .init(frame: CGRect(x: 30, y: 50, width: 670, height: 410), color: AtlasPalette.regionStyles[0]),
+          .init(frame: CGRect(x: 880, y: 120, width: 370, height: 410), color: AtlasPalette.regionStyles[1]),
         ],
-        edges: miniMapEdges,
-        viewportWorldRect: CGRect(x: 10, y: 20, width: 760, height: 460),
-        onPanToWorldPoint: { _, _ in },
-        onFitAll: {},
-        onCollapse: {}
+        camera: MapCamera(x: -10, y: -20, zoom: 1),
+        flight: CanvasGestureCamera(),
+        viewportSize: CGSize(width: 760, height: 460),
+        navigate: { _, _ in }
       )
       .padding(16)
     }

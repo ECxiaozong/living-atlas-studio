@@ -1,3 +1,6 @@
+"changelog.0.29.0.headline" = "交互式画板小地图、多选原子批量操作、卡片语义连线透视与快速捕获卡片";
+"changelog.0.29.0.minimapBatch" = "新增交互式画板小地图（⇧⌘M / ⌘K，支持点击与拖动漫游）以及多选卡片底部浮动条（一键原子批量设置状态标签或左/顶对齐与水平分布，单次 ⌘Z 全批撤销）。";
+"changelog.0.29.0.linksCapture" = "新增卡片语义连线与反链透视面板、⌥⌘C 快速捕获卡片浮层（支持归属大区或自由便利贴与 ⌘↩ 一键落板），同步新增 atlas board link CLI 与 MCP list_card_links / connect_cards。";
 "changelog.0.28.0.headline" = "画板评审与健康体检中心、精装双语模板库与历史变更 Diff 透视镜";
 "changelog.0.28.0.reviewHub" = "新增画板评审收件箱与健康体检抽屉（⇧⌘R）：集中查看待拍板卡片（支持一键定稿与 ⌘Z 撤销）、评审批注与手绘贴纸、重叠卡片/空大区/失效插件等结构体检，并同步提供 atlas board doctor 与 MCP diagnose_board_health。";
 "changelog.0.28.0.templates" = "新增 5 套中英双语精装画板模板（系统架构、产品规格、评审决策、方案调研、创意原型），支持 ⌥⌘N / ⌘K 模板画廊一键建板以及 atlas board templates 与 board create --template。";
@@ -205,12 +208,8 @@
 "canvas.就引文追问" = "就引文追问";
 "canvas.就选句追问" = "就选句追问";
 "canvas.引文已保留" = "引文已保留，在这个版本中未能定位原句。";
-"canvas.图谱缩略" = "图谱缩略";
-"canvas.处" = "%@ 处";
 "canvas.全图" = "全图";
-"canvas.收起缩略图" = "收起缩略图";
 "canvas.点击或拖动以快速漫游图谱" = "点击或拖动以快速漫游图谱";
-"canvas.阅读尺幅缩略地图" = "阅读尺幅缩略地图，点击或拖动可快速漫游";
 "canvas.移动" = "移动 %@";
 "canvas.关系" = "关系 %@";
 "canvas.新增张卡片" = "新增 %@ 张卡片";
@@ -353,7 +352,6 @@
 "canvas.切换到阅读视图" = "切换到阅读视图";
 "canvas.切换到概览视图" = "切换到概览视图";
 "canvas.定位当前脉络" = "定位当前脉络";
-"canvas.显示缩略图" = "显示缩略图";
 "canvas.搜索本图谱" = "搜索本图谱…";
 "canvas.全文检索问题" = "全文检索问题、回答、PDF 与笔记";
 "canvas.导入旧聊天" = "导入旧聊天…";
@@ -1808,3 +1806,30 @@
 "reviewHub.ungroupedCard" = "游离卡片";
 "reviewHub.missingWidgetPlugin" = "插件未安装";
 "reviewHub.missingWidgetFile" = "绑定文件缺失";
+
+"cardLinks.capture" = "快速新建卡片";
+"cardLinks.inspect" = "查看选中卡片连线";
+"cardLinks.panel" = "卡片连线";
+"cardLinks.outgoing" = "指向其他卡片";
+"cardLinks.incoming" = "被谁引用";
+"cardLinks.search" = "连接到卡片…";
+"cardLinks.relation" = "关系类型";
+"cardLinks.connect" = "建立连线";
+"cardLinks.remove" = "移除连线";
+"cardLinks.empty" = "没有连线";
+"cardLinks.noMatches" = "没有匹配的卡片";
+"cardLinks.loadFailed" = "没能读取卡片连线。";
+"cardLinks.saveLinkFailed" = "没能保存连线修改。";
+"cardLinks.saveCardFailed" = "没能保存卡片。";
+"cardLinks.status" = "状态";
+"cardLinks.noStatus" = "无";
+"cardLinks.destination" = "归属";
+"cardLinks.viewport" = "当前视口自由便利贴";
+"cardLinks.save" = "添加卡片";
+
+"boardMinimap.title" = "画板小地图";
+"boardMinimap.show" = "显示画板小地图";
+"boardMinimap.hide" = "隐藏画板小地图";
+"boardBatch.selected" = "已选 %ld 张";
+"boardBatch.clearSelection" = "清除选中";
+"boardBatch.moreAlignment" = "更多对齐方式";

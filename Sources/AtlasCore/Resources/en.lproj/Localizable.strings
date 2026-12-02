@@ -729,6 +729,8 @@
 "boards.snapshotRegionNotFound" = "Group “%@” wasn’t found on this board.";
 "boards.snapshotCardNotFound" = "Card “%@” wasn’t found on this board.";
 "boards.editStatus" = "Change Status Tag";
+"boards.invalidStatus" = "Choose a valid status tag";
+"boards.batchTagLimit" = "A card has reached the tag limit. Remove a tag first.";
 "collaborator.toolLimit" = "You’ve reached the lookup limit for this turn. Narrow the question to continue.";
 "plugins.doctorSidebarMode" = "Choose play or edit as the default workspace mode";
 "plugins.doctorSidebarAppearance" = "Enter a single-line name and a valid SF Symbol name";
@@ -801,3 +803,16 @@
 "boardTemplates.creativePrototype.markdown" = "# Core Experience Goals <!-- atlas:key=goals -->\n- Experience goal: Describe what participants should feel and how you will observe it. <!-- atlas:key=feel -->\n- Prototype scope: List the minimum assets and interactions needed to test the experience. <!-- atlas:key=prototype-scope -->\n# Mechanics & Rules <!-- atlas:key=mechanics -->\n**Experience Loop** <!-- atlas:key=loop -->\n| Stage | Participant action | System feedback | Exit condition |\n| --- | --- | --- | --- |\n| Start | Look at the situation and make a choice | Show available actions | Submit a choice |\n| Feedback | Inspect the result of the choice | Show the change in state | Start another round or finish |\n# Scene Structure <!-- atlas:key=scenes -->\n- Opening scene: Describe what participants see and what they need to begin. <!-- atlas:key=opening -->\n- Variation: Add one exception and the feedback it should produce. <!-- atlas:key=variation -->\n# Acceptance Checklist <!-- atlas:key=acceptance -->\n- [Pending] Playtest task: Define an action to complete and an observable pass condition. <!-- atlas:key=playtest -->\n- [Risk] Break in the loop: Flag a step that could confuse participants or interrupt the experience. <!-- atlas:key=friction -->";
 "boardDoctor.boardUnavailable" = "Board not found";
 "boardDoctor.help" = "Check card status, open reviews, and structural findings as JSON. Omit the board ID to check the active board. Requires workspace-wide read access.";
+
+"cardLinks.contradicts" = "Contradicts";
+"cardLinks.sameCard" = "Choose two cards with different content.";
+"cardLinks.missingCard" = "A card is missing or has no saved content.";
+"cardLinks.missingLink" = "This link could not be found.";
+"cardLinks.restoreConflict" = "This link cannot be restored because a card is missing or an equivalent link exists.";
+"cardLinks.untitled" = "Untitled Card";
+"cardLinks.invalidPosition" = "The card position is invalid.";
+"cardLinks.capture" = "Quick Capture Card";
+"cardLinks.help" = "Link changes are previews by default. Use --apply to commit and the returned batch_id to roll back.";
+"cardLinks.listHelp" = "List card links on the active board. Supply a card ID to see its outgoing and incoming links.";
+"cardLinks.connectHelp" = "Preview a semantic link between two cards. Set apply to true to commit it.";
+"cardLinks.disconnectHelp" = "Preview removing a card link. Set apply to true to commit the removal.";

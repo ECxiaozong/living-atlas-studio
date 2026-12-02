@@ -734,6 +734,8 @@
 "boards.snapshotRegionNotFound" = "当前画板找不到分组「%@」。";
 "boards.snapshotCardNotFound" = "当前画板找不到卡片「%@」。";
 "boards.editStatus" = "更改状态标签";
+"boards.invalidStatus" = "请选择有效的状态标签";
+"boards.batchTagLimit" = "有卡片已达标签上限，请先移除一个标签";
 "collaborator.toolLimit" = "已达到本轮查阅次数，请缩小问题范围后继续。";
 "plugins.doctorSidebarMode" = "工作台默认模式可选 play 或 edit";
 "plugins.doctorSidebarAppearance" = "请使用单行名称和有效的 SF Symbol 图标名";
@@ -807,3 +809,16 @@
 "boardTemplates.creativePrototype.markdown" = "# 核心体验目标 <!-- atlas:key=goals -->\n- 体验目标：描述参与者应该感受到什么，以及如何观察。 <!-- atlas:key=feel -->\n- 原型范围：列出验证核心体验所需的最小素材与交互。 <!-- atlas:key=prototype-scope -->\n# 机制与规则表 <!-- atlas:key=mechanics -->\n**体验循环** <!-- atlas:key=loop -->\n| 环节 | 参与者动作 | 系统反馈 | 结束条件 |\n| --- | --- | --- | --- |\n| 开始 | 观察当前情况并选择 | 提示可采取的行动 | 提交选择 |\n| 反馈 | 查看选择带来的结果 | 展示状态变化 | 进入下一轮或结束 |\n# 场景结构 <!-- atlas:key=scenes -->\n- 起始场景：说明参与者看到的信息与起步条件。 <!-- atlas:key=opening -->\n- 变化场景：补充一种例外情况及其反馈。 <!-- atlas:key=variation -->\n# 验收清单 <!-- atlas:key=acceptance -->\n- [待定] 试玩任务：写下要完成的动作和可观察的通过条件。 <!-- atlas:key=playtest -->\n- [风险] 体验断点：标记容易误解或中断循环的环节。 <!-- atlas:key=friction -->";
 "boardDoctor.boardUnavailable" = "找不到此画板";
 "boardDoctor.help" = "以 JSON 查看卡片状态、未解决批注和结构告警。省略画板 ID 时检查当前画板。需要整个图谱的读取权限。";
+
+"cardLinks.contradicts" = "反驳";
+"cardLinks.sameCard" = "请选择内容不同的两张卡片。";
+"cardLinks.missingCard" = "找不到卡片或卡片还没有保存内容。";
+"cardLinks.missingLink" = "找不到这条连线。";
+"cardLinks.restoreConflict" = "卡片已移除或已有同类连线，无法恢复这条连线。";
+"cardLinks.untitled" = "未命名卡片";
+"cardLinks.invalidPosition" = "卡片位置无效。";
+"cardLinks.capture" = "快速新建卡片";
+"cardLinks.help" = "默认预览连线修改。使用 --apply 提交，并用返回的 batch_id 撤回。";
+"cardLinks.listHelp" = "列出当前画板的卡片连线。提供卡片 ID 可查看它的出向和入向连线。";
+"cardLinks.connectHelp" = "预览两张卡片之间的语义连线。将 apply 设为 true 可提交修改。";
+"cardLinks.disconnectHelp" = "预览移除卡片连线。将 apply 设为 true 可提交修改。";

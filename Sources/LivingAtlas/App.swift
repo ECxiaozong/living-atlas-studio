@@ -69,6 +69,9 @@ struct LivingAtlasApp: App {
         DuplicateCanvasButton().disabled(session.store == nil || session.area != .overview)
         Button(AtlasL10n.BoardTemplates.newBoard()) { session.openBoardTemplatePicker() }
           .keyboardShortcut("n", modifiers: [.command, .option]).disabled(session.store == nil)
+        Button(AtlasL10n.CardLinks.capture()) { session.quickCaptureRequest = UUID() }
+          .keyboardShortcut(QuickCaptureCardSheet.shortcut, modifiers: QuickCaptureCardSheet.modifiers)
+          .disabled(session.store == nil || session.area != .overview || session.assistantPresentation || session.boardTourActive)
         Button(AtlasL10n.Share.menu) { session.openBoardShare() }
           .keyboardShortcut("e", modifiers: [.shift, .command]).disabled(session.store == nil)
         Button(session.assistantShown ? AtlasL10n.Collaborator.close : AtlasL10n.Collaborator.open) { session.toggleAssistant() }
@@ -81,6 +84,9 @@ struct LivingAtlasApp: App {
           .keyboardShortcut("l", modifiers: [.command, .option])
         Button(AtlasL10n.Navigation.搜索或执行命令) { session.openCanvasPalette() }
           .disabled(session.store == nil).keyboardShortcut("k", modifiers: .command)
+        Button(AtlasL10n.BoardMinimap.toggle(isVisible: session.boardMinimapVisible), action: session.toggleBoardMinimap)
+          .keyboardShortcut(BoardMinimapView.shortcut, modifiers: BoardMinimapView.modifiers)
+          .disabled(session.store == nil || session.area != .overview || session.assistantPresentation || session.boardTourActive)
         Button(AtlasL10n.ReviewHub.open()) { session.openBoardReviewHub() }
           .disabled(session.store == nil)
           .keyboardShortcut(BoardReviewHub.shortcutKey, modifiers: BoardReviewHub.shortcutModifiers)

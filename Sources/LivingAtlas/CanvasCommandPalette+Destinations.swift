@@ -2,6 +2,14 @@ import AtlasCore
 import Foundation
 
 extension CanvasCommandPalette {
+  static func boardMinimapItem(isVisible: Bool, language: String? = nil, toggle: @escaping () -> Void) -> Item {
+    let titles = ["zh-Hans", "en"].map { AtlasL10n.BoardMinimap.toggle(isVisible: isVisible, language: $0) }
+    return .init(id: "cmd.minimap", group: .command,
+      title: AtlasL10n.BoardMinimap.toggle(isVisible: isVisible, language: language),
+      subtitle: nil, icon: "map", shortcut: BoardMinimapView.shortcutLabel,
+      keywords: titles.joined(separator: " ") + " toggle board minimap", run: toggle)
+  }
+
   static func reviewHubItem(language: String? = nil, open: @escaping () -> Void) -> Item {
     .init(id: "cmd.board-review-hub", group: .command, title: AtlasL10n.ReviewHub.open(language: language),
       subtitle: nil, icon: "tray", shortcut: BoardReviewHub.shortcutLabel,
@@ -31,6 +39,23 @@ extension CanvasCommandPalette {
         subtitle: nil, icon: "point.3.connected.trianglepath.dotted", shortcut: nil,
         keywords: "按大区巡演 分组 tour by region groups", run: byRegion),
     ]
+  }
+
+  static func cardStudioItems(language: String? = nil, capture: @escaping () -> Void,
+                              inspect: (() -> Void)?) -> [Item] {
+    var commands: [Item] = [
+      .init(id: "cmd.quick-capture", group: .command, title: AtlasL10n.CardLinks.capture(language: language),
+        subtitle: nil, icon: "square.and.pencil", shortcut: QuickCaptureCardSheet.shortcutLabel,
+        keywords: ["zh-Hans", "en"].map { AtlasL10n.CardLinks.capture(language: $0) }.joined(separator: " "),
+        run: capture),
+    ]
+    if let inspect {
+      commands.append(.init(id: "cmd.inspect-card-links", group: .command, title: AtlasL10n.CardLinks.inspect(language: language),
+        subtitle: nil, icon: "link", shortcut: nil,
+        keywords: ["zh-Hans", "en"].map { AtlasL10n.CardLinks.inspect(language: $0) }.joined(separator: " "),
+        run: inspect))
+    }
+    return commands
   }
 
   static func canvasItems(_ canvases: [AtlasCanvasView], current: String, open: @escaping (String) -> Void) -> [Item] {

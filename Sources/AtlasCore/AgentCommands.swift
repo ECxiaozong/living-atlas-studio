@@ -33,6 +33,8 @@ extension AtlasAgentService {
       "canvas.list": [], "canvas.create": ["title", "focus"],
       "board.list": ["id"],
       "board.templates": [],
+      "board.link.list": ["card"], "board.link.add": ["from", "to", "relation", "note", "apply"],
+      "board.link.remove": ["id", "apply"],
       "board.diff": ["batch", "since", "board"],
       "board.doctor": ["board"],
       "board.create": ["title", "template", "markdown", "structure", "images", "apply", "focus", "canvas", "new-canvas", "into-current"],
@@ -48,6 +50,7 @@ extension AtlasAgentService {
     ]
     guard let fields = supported[req.method] else { throw AgentFault("UNKNOWN_COMMAND", CoreL10n.Errors.此命令未开放) }
     guard Set(params.keys).isSubset(of: fields) else { throw AgentFault.invalid }
+    if req.method.hasPrefix("board.link.") { return try cardLinkCommand(req, store, grant) }
     if req.method == "board.templates" { return BoardTemplateCatalog.listing }
     if req.method == "workspace.list" {
       let title = try store.canvasDatabase.read { db in
@@ -590,6 +593,84 @@ extension AtlasAgentService {
     }
   }
 
+  private func cardLinkCommand(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant) throws -> AgentValue {
+    let params = req.params
+    func optionalText(_ key: String, allowEmpty: Bool = false) throws -> String? {
+      guard let value = params[key] else { return nil }
+      guard let string = value.text,
+        allowEmpty || !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AgentFault.invalid }
+      return string
+    }
+    func permittedCards(_ db: Database) throws -> Set<String>? {
+      guard grant.objects != nil else { return nil }
+      return try allowedScope(store: store, db: db, grant: grant).placements
+    }
+    func authorize(_ cards: [String], in db: Database) throws {
+      if let allowed = try permittedCards(db), !Set(cards).isSubset(of: allowed) { throw AgentFault.denied }
+    }
+    if req.method == "board.link.list" {
+      let card = try optionalText("card")
+      return try store.canvasDatabase.read { db in
+        let allowed = try permittedCards(db)
+        if let card, allowed?.contains(card) == false { throw AgentFault.denied }
+        let links = try AtlasStore.listCardLinks(db, cardID: card).filter { link in
+          allowed.map { $0.contains(link.fromCardID) && $0.contains(link.toCardID) } ?? true
+        }
+        return .object(["links": try .encoded(links)])
+      }
+    }
+
+    let apply = try boolean("apply", in: req)
+    if apply && !grant.apply { throw AgentFault.denied }
+    func response(_ link: BoardCardLink, status: String, batch: String? = nil) throws -> AgentValue {
+      .object(["id": .string(link.id), "link": try .encoded(link), "status": .string(status),
+        "batch_id": batch.map(AgentValue.string) ?? .null])
+    }
+    do {
+      if req.method == "board.link.add" {
+        guard let from = try optionalText("from"), let to = try optionalText("to"),
+          let relation = MapRelation(rawValue: try optionalText("relation") ?? MapRelation.related_to.rawValue)
+        else { throw AgentFault.invalid }
+        let note = try optionalText("note", allowEmpty: true) ?? ""
+        if !apply {
+          return try store.canvasDatabase.read { db in
+            try authorize([from, to], in: db)
+            let plan = try AtlasStore.cardLinkPlan(db, from: from, to: to, relation: relation)
+            if let duplicate = plan.duplicate { return try response(duplicate, status: "unchanged") }
+            return .object(["status": .string("preview"), "fromCardID": .string(from), "toCardID": .string(to),
+              "relation": .string(relation.rawValue), "relationLabel": .string(relation.label), "note": .string(note)])
+          }
+        }
+        return try mutate(req, store, check: { db, _, _ in try authorize([from, to], in: db) }) { db in
+          try authorize([from, to], in: db)
+          let change = try AtlasStore.connectCards(db, from: from, to: to, relation: relation, note: note, actor: "cli")
+          return try response(change.link, status: change.batchID == nil ? "unchanged" : "applied", batch: change.batchID)
+        }
+      }
+      guard let id = try optionalText("id") else { throw AgentFault.invalid }
+      func link(_ db: Database) throws -> BoardCardLink {
+        let links = try AtlasStore.listCardLinks(db, linkID: id)
+        guard let link = links.first else {
+          throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingLink)
+        }
+        try authorize([link.fromCardID, link.toCardID], in: db)
+        return link
+      }
+      if !apply { return try store.canvasDatabase.read { try response(link($0), status: "preview") } }
+      return try mutate(req, store, check: { db, result, _ in
+        guard let receipt = result.fields?["link"]?.fields,
+          let from = receipt["fromCardID"]?.text, let to = receipt["toCardID"]?.text else { throw AgentFault.denied }
+        try authorize([from, to], in: db)
+      }) { db in
+        let existing = try link(db)
+        let batch = try AtlasStore.disconnectCardLink(db, link: existing, actor: "cli")
+        return try response(existing, status: "applied", batch: batch)
+      }
+    } catch AtlasStoreError.invalid(let message) {
+      throw AgentFault("INVALID_CARD_LINK", message)
+    }
+  }
+
   private func directBatch(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant,
                            id: String, batch: DirectAgentBatch) throws -> AgentValue {
     func authorize(_ db: Database) throws {
@@ -597,6 +678,9 @@ extension AtlasAgentService {
       switch batch.kind {
       case .canvas: throw AgentFault.denied
       case .idea: guard objects.contains(batch.target) else { throw AgentFault.denied }
+      case .cardLink, .cardStatus:
+        let scope = try allowedScope(store: store, db: db, grant: grant)
+        guard let cards = batch.cards, Set(cards).isSubset(of: scope.placements) else { throw AgentFault.denied }
       case .mark:
         let scope = try allowedScope(store: store, db: db, grant: grant)
         guard scope.placements.contains(batch.target) || scope.regions.contains(batch.target) else { throw AgentFault.denied }
@@ -617,7 +701,10 @@ extension AtlasAgentService {
     return try mutate(req, store, check: { db, _, _ in try authorize(db) }) { db in
       try authorize(db)
       if try status(db) == "applied" {
-        _ = try CanvasScope.$id.withValue(batch.canvas) { try BoardAgentBatch.reverseOperations(db, id: id) }
+        try CanvasScope.$id.withValue(batch.canvas) {
+          _ = try BoardAgentBatch.reverseOperations(db, id: id)
+          if batch.kind == .cardLink { try AtlasStore.checkRestoredCardLink(db, id: batch.target) }
+        }
       }
       return .object(["id": .string(id), "status": .string(try status(db)),
         "focus_canvas": batch.kind == .canvas ? .string(try AtlasStore.activeCanvasID(db)) : .null])
@@ -912,10 +999,11 @@ extension AtlasAgentService {
 
 }
 
-private struct DirectAgentBatch: Codable {
-  enum Kind: String, Codable { case idea, canvas, mark }
+struct DirectAgentBatch: Codable {
+  enum Kind: String, Codable { case idea, canvas, mark, cardLink, cardStatus }
   let kind: Kind
   let target, canvas: String
+  var cards: [String]? = nil
 
   func save(_ db: Database, id: String) throws {
     try db.execute(sql: "INSERT INTO workspace_settings VALUES (?,?,1,?)",

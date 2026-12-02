@@ -81,7 +81,7 @@ extension AtlasStore {
       FROM import_message m JOIN import_message_version v ON v.message_id=m.id JOIN import_conversation c ON c.id=m.conversation_id JOIN import_archive a ON a.id=v.source_archive_id
     UNION ALL SELECT 'annotation',a.id,v.id,d.title,v.kind,v.ordinal,v.id=a.current_version_id,(a.deleted_at IS NOT NULL OR d.deleted_at IS NOT NULL),NULL,NULL
       FROM annotation a JOIN annotation_version v ON v.annotation_id=a.id JOIN document d ON d.id=a.document_id WHERE v.kind<>'ink' AND v.text IS NOT NULL
-    UNION ALL SELECT 'relation',r.id,v.id,'',v.relation_type,v.ordinal,v.id=r.current_version_id,r.deleted_at IS NOT NULL,NULL,NULL
+    UNION ALL SELECT 'relation',r.id,v.id,'',\(MapRelation.versionTypeSQL),v.ordinal,v.id=r.current_version_id,r.deleted_at IS NOT NULL,NULL,NULL
       FROM semantic_relation r JOIN relation_version v ON v.relation_id=r.id
     UNION ALL SELECT 'topic',id,id||':'||revision,title,'topic',revision,1,deleted_at IS NOT NULL,NULL,NULL FROM topic
     """

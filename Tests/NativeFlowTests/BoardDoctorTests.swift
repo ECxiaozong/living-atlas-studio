@@ -301,7 +301,7 @@ struct BoardDoctorTests {
     return data
   }
 
-  private nonisolated static func localSocketAvailable() -> Bool {
+  nonisolated static func localSocketAvailable() -> Bool {
     let directory = URL(fileURLWithPath: "/private/tmp/la-doctor-" + UUID().uuidString.prefix(12))
     defer { try? FileManager.default.removeItem(at: directory) }
     let server = AgentSocketServer(paths: AgentPaths(directory: directory)) { AgentReply($0.requestID, error: .invalid) }

@@ -42,7 +42,7 @@ struct BoardSpotlightFilter: Equatable {
     let unresolved = preset == .unresolved ? Set(marks.lazy.filter { !$0.resolved }.map(\.targetID)) : []
     return entries.filter { entry in
       if preset == .unresolved && !unresolved.contains(entry.id) { return false }
-      if !requiredTags.isEmpty, entry.board?.tags.contains(where: { requiredTags.contains($0.name) }) != true {
+      if !requiredTags.isEmpty, !entry.statusTags.contains(where: { requiredTags.contains($0.name) }) {
         return false
       }
       guard !words.isEmpty else { return true }

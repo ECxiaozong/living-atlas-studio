@@ -23,6 +23,11 @@ extension MapOverview {
         run: { chooseMaterial() }
       ),
     ]
+    if allowsCardStudio {
+      let entry = chosen.count == 1 && selectedRegions.isEmpty ? chosen.first : nil
+      items += CanvasCommandPalette.cardStudioItems(capture: openQuickCapture,
+        inspect: entry.map { card in { openCardLinks(card) } })
+    }
     items += CanvasCommandPalette.boardTemplateItems(open: s.openBoardTemplatePicker) { template in
       s.perform { try createTemplateBoard(template, title: template.title, inCurrent: false) }
     }
@@ -113,13 +118,6 @@ extension MapOverview {
         id: "cmd.fit", group: .command, title: focusedThread == nil ? AtlasL10n.Canvas.全图 : AtlasL10n.Canvas.定位当前脉络, subtitle: nil,
         icon: "arrow.up.left.and.down.right.magnifyingglass", shortcut: "⌘0", keywords: "全图 适配 fit zoom",
         run: { fit(canvasSize, overview: focusedThread == nil) }
-      ),
-      .init(
-        id: "cmd.minimap", group: .command,
-        title: showMiniMap ? AtlasL10n.Canvas.收起缩略图 : AtlasL10n.Canvas.显示缩略图,
-        subtitle: nil,
-        icon: "map", shortcut: nil, keywords: "缩略图 迷你地图 minimap 导航 小地图",
-        run: { toggleMiniMap() }
       ),
       .init(
         id: "cmd.search", group: .command, title: AtlasL10n.Canvas.搜索本图谱, subtitle: AtlasL10n.Canvas.全文检索问题,
@@ -234,6 +232,9 @@ extension MapOverview {
       items += CanvasCommandPalette.spotlightItems(isOpen: showsSpotlight, toggle: toggleSpotlight,
         clear: resetSpotlight, apply: applySpotlight)
     }
+    if !presentationMode.wrappedValue, boardTour == nil {
+      items.append(CanvasCommandPalette.boardMinimapItem(isVisible: s.boardMinimapVisible, toggle: s.toggleBoardMinimap))
+    }
     return canvases + marks + stickers + directory + items
   }
 
@@ -288,7 +289,7 @@ extension MapOverview {
       v.replayHover = trackHover
       #endif
       v.participatesInCanvasCommands = isVisible
-      v.canvasOverlayOpen = s.commandPalette
+      v.canvasOverlayOpen = s.commandPalette || quickCaptureOpen
       v.settleCamera = {
         interruptCameraGlide()
         settleGestureCamera()
@@ -422,6 +423,7 @@ extension MapOverview {
           return true
         }
         if editingRegion != nil { finishRegionRename(commit: false); return true }
+        if showsBoardBatchToolbar { clearBoardBatchSelection(); return true }
         if goBack() { return true }
         if focusedThread != nil { setThreadFocus(nil); return true }
         return false

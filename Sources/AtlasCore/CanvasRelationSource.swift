@@ -157,8 +157,8 @@ extension AtlasStore {
   static func canvasRelation(_ db: Database, version: String) throws -> CanvasRelationSource {
     guard
       let row = try Row.fetchOne(
-        db, sql: "SELECT * FROM relation_version WHERE id=?", arguments: [version]),
-      let kind = MapRelation(rawValue: row["relation_type"])
+        db, sql: "SELECT v.*,\(MapRelation.versionTypeSQL) AS effective_type FROM relation_version v WHERE v.id=?", arguments: [version]),
+      let kind = MapRelation(rawValue: row["effective_type"])
     else { throw AtlasStoreError.invalid(CoreL10n.Errors.找不到此版本的关系) }
     return try .init(
       id: version, relationID: row["relation_id"], explanation: row["explanation"],
@@ -208,7 +208,9 @@ extension AtlasStore {
         SELECT sides.ref,(SELECT p.id FROM placement p WHERE p.view_id=atlas_canvas_id()
           AND (sides.preferred IS NULL OR p.id=sides.preferred OR EXISTS(
             SELECT 1 FROM placement original WHERE original.id=sides.preferred AND original.view_id<>atlas_canvas_id()))
-          AND coalesce(p.turn_id,p.content_id,p.document_id)=coalesce(g.turn_id,c.node_id,d.document_id)
+          AND (coalesce(p.turn_id,p.content_id,p.document_id)=coalesce(g.turn_id,c.node_id,d.document_id)
+            OR (p.id=sides.preferred AND EXISTS(
+              SELECT 1 FROM inquiry_turn t WHERE t.id=p.turn_id AND t.question_node_id=c.node_id)))
           ORDER BY EXISTS(SELECT 1 FROM hidden h WHERE h.id=p.parent_region_id), p.rowid LIMIT 1) AS entrance
         FROM sides JOIN reference_snapshot s ON s.id=sides.ref
         LEFT JOIN content_version c ON c.id=s.content_version_id
@@ -245,6 +247,7 @@ extension AtlasStore {
     }
     try canvasDatabase.write { db in
       let next = UUID().uuidString.lowercased()
+      let stamp = writingDate()
       try db.execute(
         sql: """
           INSERT INTO relation_version(id,relation_id,ordinal,from_reference_id,to_reference_id,relation_type,
@@ -252,17 +255,18 @@ extension AtlasStore {
           SELECT ?,v.relation_id,(SELECT MAX(ordinal)+1 FROM relation_version WHERE relation_id=v.relation_id),
             CASE WHEN ? THEN v.to_reference_id ELSE v.from_reference_id END,
             CASE WHEN ? THEN v.from_reference_id ELSE v.to_reference_id END,?,
-            CASE WHEN v.relation_type=? THEN v.direction ELSE ? END,
-            CASE WHEN v.relation_type=? THEN v.epistemic_kind WHEN ?='related_to' THEN 'exploratory' ELSE 'synthesis' END,
+            CASE WHEN \(MapRelation.versionTypeSQL)=? THEN v.direction ELSE ? END,
+            CASE WHEN \(MapRelation.versionTypeSQL)=? THEN v.epistemic_kind WHEN ?='related_to' THEN 'exploratory' ELSE 'synthesis' END,
             ?,'user',? FROM semantic_relation r JOIN relation_version v ON v.id=r.current_version_id
           WHERE r.id=? AND v.id=? AND r.deleted_at IS NULL
           """,
         arguments: [
-          next, reverse, reverse, kind.rawValue, kind.rawValue, kind.directed ? "directed" : "undirected", kind.rawValue,
+          next, reverse, reverse, kind.storedType, kind.rawValue, kind.directed ? "directed" : "undirected", kind.rawValue,
           kind.rawValue,
-          note, Date.now.ISO8601Format(), edge.id, old,
+          note, stamp, edge.id, old,
         ])
       guard db.changesCount == 1 else { throw AtlasStoreError.invalid(CoreL10n.Errors.关系已改变) }
+      try kind.saveQualifier(db, version: next, stamp: stamp)
       try db.execute(
         sql: """
           INSERT INTO relation_evidence SELECT ?, reference_id,evidence_role FROM relation_evidence WHERE relation_version_id=?

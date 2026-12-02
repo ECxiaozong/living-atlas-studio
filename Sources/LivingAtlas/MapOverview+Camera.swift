@@ -490,77 +490,47 @@ extension MapOverview {
         .help(AtlasL10n.Craft.sketchToggle)
         .accessibilityLabel(AtlasL10n.Craft.sketchToggle)
         .accessibilityIdentifier("canvas.sketch.toggle")
-      if entries.count >= 5 {
-        Button { toggleMiniMap() } label: { Image(systemName: "map") }
-          .buttonStyle(AtlasChipButtonStyle(emphasized: showMiniMap))
-          .accessibilityLabel(showMiniMap ? AtlasL10n.Canvas.收起缩略图 : AtlasL10n.Canvas.显示缩略图)
-      }
     }.fixedSize().atlasFloatingBar()
   }
 
-  func toggleMiniMap() {
-    withAnimation(AtlasMotion.surface(reduceMotion)) {
-      showMiniMap.toggle()
+  private func panFromMiniMap(to point: CGPoint, glide: Bool) {
+    let zoom = (gestureCamera.target ?? camera).zoom
+    guard let origin = BoardMinimapProjection.cameraOrigin(centering: point, viewportSize: canvasSize, zoom: zoom) else { return }
+    var next = gestureCamera.target ?? camera
+    next.x = origin.x
+    next.y = origin.y
+    if glide {
+      glideCamera(to: next, duration: 0.24)
+    } else {
+      interruptCameraGlide(save: false)
+      noteCanvasMotion()
+      presentGestureCamera(next)
     }
-    let next = showMiniMap
-    s.perform { try store.saveViewState(next, key: "map.minimap") }
-  }
-
-  private func panFromMiniMap(to worldPoint: CGPoint, persistNow: Bool) {
-    interruptCameraGlide()
-    let origin = CanvasMiniMapProjection.cameraOrigin(
-      centering: worldPoint,
-      viewportSize: canvasSize,
-      zoom: camera.zoom
-    )
-    camera.x = origin.x
-    camera.y = origin.y
-    if persistNow { persist() }
   }
 
   func miniMapView(_ available: CGSize) -> some View {
-    let visibleEntries = (threadMap?.entries ?? entries).filter { regionTree.collapsedOwner(of: $0.regionID) == nil }
-    let visibleRegions = regions.filter { !regionTree.hides($0) && (threadRegions?.contains($0.id) ?? true) }
-    let entryRectMap = Dictionary(uniqueKeysWithValues: visibleEntries.map { entry in
-      (entry.id, CGRect(origin: CGPoint(x: entry.x, y: entry.y), size: size(entry)))
-    })
-    let nodes: [CanvasMiniMap.Node] = visibleEntries.map { entry in
-      let tone: CanvasMiniMap.Node.Tone =
-        entry.kind == "turn" || item(entry)?.kind == .question ? .question
-        : (file(entry) != nil ? .pdf : .writing)
-      return CanvasMiniMap.Node(
-        id: entry.id,
-        worldRect: entryRectMap[entry.id] ?? CGRect(x: entry.x, y: entry.y, width: 248, height: 116),
-        tone: tone,
-        selected: selection.contains(entry.id),
-        focused: focusedReader == entry.id
-      )
+    let selected = Set(selection)
+    let movingObjects = drag != .zero || regionDrag != .zero
+    func worldOrigin(_ screen: CGRect) -> CGPoint {
+      CGPoint(x: (screen.minX - camera.x) / camera.zoom, y: (screen.minY - camera.y) / camera.zoom)
     }
-    let miniEdges: [CanvasMiniMap.Edge] = (threadMap?.edges ?? map?.edges ?? []).compactMap { edge in
-      guard let pair = edge.entrances(defaults: endpoint), let a = entryRectMap[pair.0.id], let b = entryRectMap[pair.1.id] else { return nil }
-      return CanvasMiniMap.Edge(
-        id: edge.id,
-        from: CGPoint(x: a.midX, y: a.midY),
-        to: CGPoint(x: b.midX, y: b.midY)
-      )
+    let cards: [BoardMinimapView.Card] = entries.map { entry in
+      let tags = entry.statusTags
+      let status = tags.first { $0.name == "风险" } ?? tags.first(where: \.isLifecycleStatus) ?? tags.first
+      let origin = movingObjects ? worldOrigin(frame(entry)) : CGPoint(x: entry.x, y: entry.y)
+      return .init(frame: CGRect(origin: origin, size: size(entry)), selected: selected.contains(entry.id), status: status)
     }
-    let viewportWorld = CGRect(
-      x: -camera.x / max(0.01, camera.zoom),
-      y: -camera.y / max(0.01, camera.zoom),
-      width: Double(available.width) / max(0.01, camera.zoom),
-      height: Double(available.height) / max(0.01, camera.zoom)
-    )
-    return CanvasMiniMap(
-      nodes: nodes,
-      regions: visibleRegions.map(\.frame),
-      edges: miniEdges,
-      viewportWorldRect: viewportWorld,
-      onPanToWorldPoint: { point, persistNow in
-        panFromMiniMap(to: point, persistNow: persistNow)
-      },
-      onFitAll: { fit(canvasSize) },
-      onCollapse: { toggleMiniMap() }
-    )
+    let areas: [BoardMinimapView.Region] = regions.map { region in
+      var worldFrame = region.frame
+      if let resizeRegion, resizeRegion.id == region.id {
+        worldFrame = resizeRegion.frame
+      } else if movingObjects {
+        worldFrame.origin = worldOrigin(regionFrame(region))
+      }
+      return .init(frame: worldFrame, color: mineral(for: region.id))
+    }
+    return BoardMinimapView(cards: cards, regions: areas, camera: camera, flight: gestureCamera,
+      viewportSize: available, navigate: panFromMiniMap)
   }
 
   // MARK: - Navigation history

@@ -123,7 +123,6 @@ struct MapOverview: View {
   @ViewState var hoveredEntry: String?
   @ViewState var hoveredConnectEntry: String?
   @ViewState var directConnectDrag: CanvasDirectConnectDrag?
-  @ViewState var showMiniMap = false
   @ViewState var marquee: CGRect?
   @ViewState var inspected: MapEdge?
   @ViewState var draftWholePDF: AtlasPDF?
@@ -176,6 +175,8 @@ struct MapOverview: View {
   @ViewState var sourceRequests: [String: UUID] = [:]
   @ViewState var documentVisits: [String] = []
   @ViewState var versionChoice: VersionChoice?
+  @ViewState var cardRelationsEntry: MapEntry?
+  @ViewState var quickCaptureID: UUID?
   @ViewState var paletteItems: [CanvasCommandPalette.Item] = []
   @ViewState var fullSearchSeed = ""
 
@@ -727,13 +728,14 @@ struct MapOverview: View {
   }
 
   @ViewBuilder private func sceneOverlays(_ paneSize: CGSize) -> some View {
-    if (selection.count >= 2 && selectedRegions.isEmpty) || (selectedRegions.count >= 2 && selection.isEmpty) {
-      if !presentationMode.wrappedValue, boardReview == nil, reviewTarget == nil, drag == .zero, regionDrag == .zero,
+    if selectedRegions.count >= 2 && selection.isEmpty {
+      if !presentationMode.wrappedValue, boardTour == nil, boardReview == nil, reviewTarget == nil, drag == .zero, regionDrag == .zero,
         !holdingSpace, resizeID == nil, resizeRegion == nil, marquee == nil, directConnectDrag == nil,
         canvasDiffPreview == nil, pendingGlideTarget == nil {
         IdleCanvasControl(flight: gestureCamera) { alignmentBar(in: paneSize) }.zIndex(11)
       }
-    } else if inspected == nil, reviewTarget == nil, !holdingSpace, pendingGlideTarget == nil, drag == .zero, directConnectDrag == nil, canvasDiffPreview == nil,
+    } else if selection.count <= 1, inspected == nil, reviewTarget == nil, !holdingSpace, pendingGlideTarget == nil,
+      drag == .zero, directConnectDrag == nil, canvasDiffPreview == nil,
       boardReview == nil, editingRegion == nil,
       let entry = chosen.first(where: { frame($0).intersects(CGRect(origin: .zero, size: paneSize)) }) {
       microBar(near: frame(entry), in: paneSize)
@@ -833,6 +835,7 @@ struct MapOverview: View {
           }
         }
         .overlay(alignment: .topLeading) { if !presentationMode.wrappedValue { contextCapsule.padding(8) } }
+        .overlay(alignment: .topTrailing) { cardRelationsAnchor }
         .overlay(alignment: .top) {
           if showsSpotlight {
             BoardSpotlightBar(filter: $spotlightFilter, keywordFocused: $spotlightKeywordFocused,
@@ -851,22 +854,27 @@ struct MapOverview: View {
               .transition(AtlasMotion.surfaceTransition(reduceMotion))
           }
         }
+        .overlay(alignment: .bottom) {
+          if showsBoardBatchToolbar {
+            boardBatchToolbar()
+              .padding(.horizontal, 8).padding(.bottom, 8)
+          }
+        }
         .overlay(alignment: .bottomTrailing) {
           if !presentationMode.wrappedValue {
-          VStack(alignment: .trailing, spacing: 8) {
-            if unresolvedReviewCount > 0, !meetingReview {
-              reviewSummary
+            VStack(alignment: .trailing, spacing: 8) {
+              if unresolvedReviewCount > 0, !meetingReview {
+                reviewSummary
+              }
+              if s.boardMinimapVisible, boardTour == nil, canvasDiffPreview == nil {
+                miniMapView(proxy.size)
+                  .transition(AtlasMotion.surfaceTransition(reduceMotion, offsetY: 6))
+              }
+              navigationControls(proxy.size)
             }
-            if showMiniMap, !camera.overview, !camera.distant, canvasDiffPreview == nil,
-              entries.count >= 5,
-              proxy.size.width >= 540, proxy.size.height >= 340
-            {
-              miniMapView(proxy.size)
-                .transition(AtlasMotion.surfaceTransition(reduceMotion, offsetY: 6))
-            }
-            navigationControls(proxy.size)
-          }
-          .padding(8)
+            .padding(8)
+            .padding(.bottom, showsBoardBatchToolbar && proxy.size.width < 860 ? (proxy.size.width < 520 ? 62 : 38) : 0)
+            .animation(AtlasMotion.surface(reduceMotion), value: s.boardMinimapVisible)
           }
         }
     }
@@ -882,7 +890,6 @@ struct MapOverview: View {
       update()
       s.perform {
         resumedReaders = Set(try store.readViewState([String].self, key: "map.resumed-readers") ?? [])
-        showMiniMap = try store.readViewState(Bool.self, key: "map.minimap") ?? false
         sourceHighlights =
           try store.readViewState([String: PDFAnchor].self, key: "map.source-highlights") ?? [:]
         let storedPins = try store.readViewState([String: String].self, key: "map.pdf-versions")
@@ -1154,6 +1161,7 @@ struct MapOverview: View {
       }
       .overlay(alignment: .trailing) { reviewHubOverlay }
       .overlay(alignment: .top) { paletteOverlay }
+      .overlay { quickCaptureOverlay }
 
       .sheet(item: $quickReader, onDismiss: finishReader) { target in
         CanvasQuickReader {

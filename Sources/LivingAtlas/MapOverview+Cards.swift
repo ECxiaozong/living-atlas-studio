@@ -447,7 +447,8 @@ extension MapOverview {
     }
       .contextMenu {
         askAssistantAction(e)
-      Button(AtlasL10n.Canvas.记疑问M) { openReviewBubble(e.id, mode: .add) }
+        inspectCardLinksAction(e)
+        Button(AtlasL10n.Canvas.记疑问M) { openReviewBubble(e.id, mode: .add) }
         selectionActions(selection.contains(e.id) ? chosen : [e])
       }
       .opacity(boardRevealOrder[e.id] != nil ? 0 : spotlight == nil ? threadOpacity(e.id) : 1)
@@ -682,6 +683,7 @@ extension MapOverview {
     .accessibilityIdentifier("canvas.entrance." + e.id)
     .contextMenu {
       askAssistantAction(e)
+      inspectCardLinksAction(e)
       Button(AtlasL10n.Canvas.记疑问M) { openReviewBubble(e.id, mode: .add) }
       selectionActions(selection.contains(e.id) ? chosen : [e])
     }
@@ -781,6 +783,9 @@ extension MapOverview {
             TaskCompanion(pose: .discovery, size: 22)
           }
           AtlasKindBadge(kind: cardKind(e))
+          ForEach(e.statusTags, id: \.name) { tag in
+            BoardStamp(name: tag.displayName, ink: tag.color.ink)
+          }
           if isNewlyDiscovered {
             Text(AtlasL10n.Canvas.新回答)
               .font(.system(size: 10, weight: .medium))

@@ -2,6 +2,21 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  public enum CardLinks {
+    static let contradicts = tr("cardLinks.contradicts")
+    static let sameCard = tr("cardLinks.sameCard")
+    static let missingCard = tr("cardLinks.missingCard")
+    static let missingLink = tr("cardLinks.missingLink")
+    static let restoreConflict = tr("cardLinks.restoreConflict")
+    static let untitled = tr("cardLinks.untitled")
+    static let invalidPosition = tr("cardLinks.invalidPosition")
+    static let capture = tr("cardLinks.capture")
+    public static let help = tr("cardLinks.help")
+    public static let listHelp = tr("cardLinks.listHelp")
+    public static let connectHelp = tr("cardLinks.connectHelp")
+    public static let disconnectHelp = tr("cardLinks.disconnectHelp")
+  }
+
   public enum BoardTemplates {
     static func missing(_ ids: String) -> String { tr("boardTemplates.missing", ids) }
     static func unknown(_ id: String, _ ids: String) -> String { tr("boardTemplates.unknown", id, ids) }
@@ -207,6 +222,8 @@ public enum CoreL10n {
     static func snapshotRegionNotFound(_ query: String) -> String { tr("boards.snapshotRegionNotFound", query) }
     static func snapshotCardNotFound(_ query: String) -> String { tr("boards.snapshotCardNotFound", query) }
     static let editStatus = tr("boards.editStatus")
+    static let invalidStatus = tr("boards.invalidStatus")
+    static let batchTagLimit = tr("boards.batchTagLimit")
     static let snapshotFailed = tr("boards.snapshotFailed")
     static let pinConflict = tr("boards.pinConflict")
     static func comparison(_ name: String) -> String { tr("boards.comparison", name) }
