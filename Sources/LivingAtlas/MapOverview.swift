@@ -88,6 +88,8 @@ struct MapOverview: View {
   @ViewState var boardDetail: BoardDetailRequest?
   @ViewState var boardMediaTheater = BoardMediaTheaterPresenter()
   @ViewState var boardDetailLinkUnavailable = false
+  @ViewState var pendingAtlasJump: (query: String, source: String?)?
+  @ViewState var atlasJumpNotice: String?
   @ViewState var mediaCoverRevision = 0
   @ViewState var boardImageLightbox = BoardImageLightboxPresenter()
   @ViewState var activeWidgetCard: PluginWidgetCard?
@@ -959,6 +961,10 @@ struct MapOverview: View {
       boardImageLightbox.dismiss(restoreFocus: false)
       boardMediaTheater.dismiss(restoreFocus: false)
       boardDetailLinkUnavailable = false
+      if let jump = pendingAtlasJump {
+        pendingAtlasJump = nil
+        openAtlasJump(jump.query, from: jump.source)
+      }
     }) { request in
       if let card = boardCards[request.entry.target] {
         let detail = { (image: NSImage?) in

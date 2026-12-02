@@ -65,6 +65,52 @@ struct BoardTourRoute: Codable, Equatable {
     return .init(stops: topLevel.map { .init(id: "card." + $0.id, title: title($0), targetKind: .card(id: $0.id)) })
   }
 
+  static func forRegion(_ region: CanvasRegion, regions: [CanvasRegion], entries: [MapEntry],
+                        cards: [String: BoardCard], title: (MapEntry) -> String) -> Self {
+    let tree = CanvasRegionTree(regions)
+    let members = entries.filter { tree.belongsToSelection($0.regionID, selected: [region.id]) }
+      .sorted { ($0.y, $0.x, $0.id) < ($1.y, $1.x, $1.id) }
+    let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+    var overview = BoardTourStop(id: "region." + region.id, title: region.title, targetKind: .region(key: region.id))
+    var stops = [overview]
+    var visited = Set<BoardAtlasJumpTarget>()
+    for entry in members {
+      let card = cards[entry.target]
+      let cardTitle = card?.title ?? title(entry)
+      let reading = BoardReadingText(title: cardTitle, body: card?.body ?? "")
+      let queries = [cardTitle, reading.summary].flatMap(BoardInlineMarkdown.parse)
+        .compactMap { $0.link.flatMap(BoardInlineMarkdown.atlasTarget(from:)) }
+      let heading = BoardInlineMarkdown.plainText(reading.title).trimmingCharacters(in: .whitespacesAndNewlines)
+      let summary = BoardInlineMarkdown.plainText(reading.summary).trimmingCharacters(in: .whitespacesAndNewlines)
+      let excerpt = summary.count > 320 ? String(summary.prefix(320)) + "…" : summary
+      let note = [heading, excerpt].filter { !$0.isEmpty }.joined(separator: "\n")
+      for query in queries {
+        guard let target = BoardAtlasJumpResolver.resolve(query, regions: regions, entries: entries, cards: cards),
+          visited.insert(target).inserted else { continue }
+        switch target {
+        case .region(let id) where id == region.id:
+          overview.speakerNote = note
+        case .region(let id):
+          if let group = tree.regions[id] {
+            stops.append(.init(id: "region." + id, title: group.title, speakerNote: note, targetKind: .region(key: id)))
+          }
+        case .card(let id):
+          if let destination = byID[id] {
+            stops.append(.init(id: "card." + id, title: BoardInlineMarkdown.plainText(title(destination)),
+              speakerNote: note, targetKind: .card(id: id)))
+          }
+        case .board: break
+        }
+      }
+    }
+    if !visited.isEmpty || members.isEmpty {
+      stops[0] = overview
+      return .init(stops: stops)
+    }
+    return .init(stops: members.map { .init(id: "card." + $0.id, title: BoardInlineMarkdown.plainText(title($0)),
+      targetKind: .card(id: $0.id)) })
+  }
+
   mutating func move(_ id: String, _ direction: BoardTourPlayback.Direction) {
     guard let index = stops.firstIndex(where: { $0.id == id }),
       let destination = direction.index(after: index, count: stops.count) else { return }
@@ -106,10 +152,14 @@ struct BoardTourPlayback {
   }
 
   private(set) var route: BoardTourRoute
+  let isTemporary: Bool
   private(set) var index = 0
   var notesShown = true
 
-  init(route: BoardTourRoute) { self.route = route }
+  init(route: BoardTourRoute, isTemporary: Bool = false) {
+    self.route = route
+    self.isTemporary = isTemporary
+  }
 
   var current: BoardTourStop? { route.stops.indices.contains(index) ? route.stops[index] : nil }
   var visibleNote: String? {
@@ -149,10 +199,20 @@ extension MapOverview {
 
   func toggleBoardTour() {
     if boardTour != nil { finishBoardTour() }
+    else if let region = selectedTourRegion { startBoardTour(in: region) }
     else { startBoardTour(byRegion: false) }
   }
 
-  func startBoardTour(byRegion: Bool) {
+  var selectedTourRegion: CanvasRegion? {
+    guard selection.isEmpty, selectedRegions.count == 1, let id = selectedRegions.first else { return nil }
+    return regionTree.regions[id]
+  }
+
+  func startBoardTour(in region: CanvasRegion) {
+    startBoardTour(byRegion: false, region: region)
+  }
+
+  func startBoardTour(byRegion: Bool, region: CanvasRegion? = nil) {
     guard canStartBoardTour else { return }
     if boardTour == nil {
       if presentationMode.wrappedValue { togglePresentation() }
@@ -164,11 +224,13 @@ extension MapOverview {
     }
     tourError = nil
     var customRoute: BoardTourRoute?
-    if !byRegion {
+    if !byRegion && region == nil {
       do { customRoute = try store.boardTourRoute() }
       catch { tourError = AtlasL10n.Tour.loadFailed }
     }
-    boardTour = .init(route: customRoute ?? regionalTourRoute)
+    let route = region.map { BoardTourRoute.forRegion($0, regions: regions, entries: entries, cards: boardCards, title: title) }
+      ?? customRoute ?? regionalTourRoute
+    boardTour = .init(route: route, isTemporary: region != nil)
     s.boardTourActive = true
     frameBoardTourStop()
     focusLayout()
@@ -176,7 +238,7 @@ extension MapOverview {
 
   func finishBoardTour() {
     withAnimation(AtlasMotion.surface(reduceMotion)) { presentationMode.wrappedValue = false }
-    restorePresentation()
+    restorePresentation(animateCamera: true)
   }
 
   func handleBoardTourShortcut(_ event: NSEvent) -> Bool {
@@ -217,10 +279,9 @@ extension MapOverview {
     }
   }
 
-  func frameBoardTourStop() {
-    guard let tour = boardTour, let stop = tour.current else { return }
+  func revealTourTarget(_ target: BoardTourStop.TargetKind) {
     let revealRegion: String?
-    switch stop.targetKind {
+    switch target {
     case .region(let key): revealRegion = key
     case .card(let id):
       if !showsEntrance(id) {
@@ -231,6 +292,11 @@ extension MapOverview {
     case .viewport: revealRegion = nil
     }
     if regionTree.collapsedOwner(of: revealRegion) != nil { revealAncestors(of: revealRegion) }
+  }
+
+  func frameBoardTourStop() {
+    guard let tour = boardTour, let stop = tour.current else { return }
+    revealTourTarget(stop.targetKind)
     guard let bounds = tourBounds(for: stop.targetKind) else {
       interruptCameraGlide(save: false)
       return
@@ -274,13 +340,14 @@ extension MapOverview {
   }
 
   func resetTourRoute() {
+    guard boardTour?.isTemporary == false else { return }
     _ = saveTourRoute(regionalTourRoute, override: nil)
   }
 
   private func saveTourRoute(_ route: BoardTourRoute, override: BoardTourRoute?) -> Bool {
     guard var tour = boardTour else { return false }
     do {
-      try store.saveBoardTourRoute(override)
+      if !tour.isTemporary { try store.saveBoardTourRoute(override) }
       tourError = nil
       let previousID = tour.current?.id
       let hadNote = tour.visibleNote != nil

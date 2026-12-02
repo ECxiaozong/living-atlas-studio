@@ -373,13 +373,23 @@ public struct BoardTable: Sendable {
   public init(_ markdown: String) {
     rows = markdown.split(separator: "\n").enumerated().compactMap { index, line in
       guard index != 1 else { return nil }
-      var cells = line.trimmingCharacters(in: .whitespaces)
-        .replacingOccurrences(of: "\\|", with: "\u{1f}")
-        .split(separator: "|", omittingEmptySubsequences: false)
+      let protected = line.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\\|", with: "\u{1f}")
+      var cells = Self.splitCells(protected)
       if cells.first == "" { cells.removeFirst() }
       if cells.last == "" { cells.removeLast() }
       return cells.map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\u{1f}", with: "|") }
     }
+  }
+
+  private static func splitCells(_ line: String) -> [Substring] {
+    guard line.contains("[[") else { return line.split(separator: "|", omittingEmptySubsequences: false) }
+    var remaining = line[...], cells: [Substring] = []
+    while let divider = BoardInlineMarkdown.firstSeparator(in: remaining, matching: "|") {
+      cells.append(remaining[..<divider])
+      remaining = remaining[remaining.index(after: divider)...]
+    }
+    cells.append(remaining)
+    return cells
   }
 
   public var columns: Int { max(1, rows.map(\.count).max() ?? 1) }

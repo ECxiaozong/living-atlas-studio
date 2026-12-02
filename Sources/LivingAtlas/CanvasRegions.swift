@@ -34,12 +34,14 @@ struct CanvasRegionChrome: View {
   let finish: (CGSize) -> Void
   let toggle, edit: () -> Void
   var tidy: (() -> Void)? = nil
+  var tour: (() -> Void)? = nil
   var askAI: (() -> Void)? = nil
   var review: (() -> Void)? = nil
   var ungroup: (() -> Void)? = nil
   var resize: ((CanvasRegionEdges, CGSize, Bool) -> Void)? = nil
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.colorScheme) private var colorScheme
+  @ViewState private var titleHovered = false
 
   var mineral: AtlasPalette.RegionStyle? = nil
   private var style: AtlasPalette.RegionStyle { mineral ?? AtlasPalette.regionStyle(for: region.topicID ?? region.id) }
@@ -135,43 +137,44 @@ struct CanvasRegionChrome: View {
       .frame(width: size.width, height: size.height)
       .allowsHitTesting(false)
 
-      // Cartographic title cartouche
-      HStack(spacing: 5) {
-        Image(systemName: region.collapsed ? "chevron.right" : "chevron.down")
-          .font(.system(size: 10, weight: .semibold))
-          .frame(width: 14, height: 18)
-        Image(systemName: "mountain.2")
-          .font(.system(size: 10, weight: .medium))
-          .foregroundStyle(ink)
-          .accessibilityHidden(true)
-        Text(region.title)
-          .font(AtlasTypeface.reading.font(13).weight(.bold))
-          .lineLimit(1)
-        if region.collapsed && externalEdges > 0 {
-          Text(AtlasL10n.Groups.lineCount(externalEdges))
-            .font(.system(size: 10.5))
-            .foregroundStyle(AtlasPalette.umber)
-            .fixedSize()
+      if interactive {
+        RegionInput(chrome: self, titleHover: { titleHovered = $0 }).frame(width: size.width, height: size.height)
+      }
+
+      let showTour = tour != nil && (selected || titleHovered) && !canAccept && size.width >= 84
+      HStack(spacing: 4) {
+        titleLabel
+        if showTour, let tour {
+          Button(action: tour) {
+            Image(systemName: "play.fill").font(.system(size: 9, weight: .semibold))
+              .foregroundStyle(AtlasPalette.blueInk).frame(width: 20, height: 20)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .help(AtlasL10n.Tour.startHere)
+          .accessibilityLabel(AtlasL10n.Tour.startHere)
+          .accessibilityIdentifier("canvas.region.tour")
         }
       }
       .foregroundStyle(style.badgeInk)
       .padding(.horizontal, 9)
       .padding(.vertical, 3.5)
-      .background(
-        style.badgeBg.opacity(0.95),
-        in: RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-      )
+      .background {
+        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+          .fill(style.badgeBg.opacity(0.95))
+          .allowsHitTesting(false)
+      }
       .overlay {
         RoundedRectangle(cornerRadius: 7.5, style: .continuous)
           .strokeBorder(ink.opacity(selected ? 0.65 : 0.36), lineWidth: 0.85)
+          .allowsHitTesting(false)
       }
       .shadow(color: Color.brown.opacity(0.07), radius: 2, y: 1)
       .frame(maxWidth: max(1, size.width - (canAccept ? 104 : 12)), alignment: .leading)
       .fixedSize(horizontal: false, vertical: true)
       .offset(x: region.collapsed ? 6 : 11, y: region.collapsed ? 4 : min(8, max(0, BoardLayoutEngine.header * zoom - 28)))
-      .modifier(RegionTitleFade(collapsed: region.collapsed, zoom: presentationZoom ?? { zoom }))
-      .allowsHitTesting(false)
-      .accessibilityHidden(true)
+      .modifier(RegionTitleFade(collapsed: region.collapsed || showTour, zoom: presentationZoom ?? { zoom }))
+      .allowsHitTesting(showTour)
 
       if canAccept && size.width >= 120 {
         Text(accepting ? AtlasL10n.Groups.松开加入 : AtlasL10n.Groups.归入分组)
@@ -189,11 +192,36 @@ struct CanvasRegionChrome: View {
           .offset(x: size.width - 96, y: 4)
           .allowsHitTesting(false)
       }
-      if interactive { RegionInput(chrome: self).frame(width: size.width, height: size.height) }
     }
     .frame(width: size.width, height: size.height, alignment: .topLeading)
+    .onChange(of: tour != nil) { _, available in
+      if !available { titleHovered = false }
+    }
     .animation(AtlasMotion.micro(reduceMotion), value: accepting)
     .animation(AtlasMotion.micro(reduceMotion), value: selected)
+  }
+
+  private var titleLabel: some View {
+    HStack(spacing: 5) {
+      Image(systemName: region.collapsed ? "chevron.right" : "chevron.down")
+        .font(.system(size: 10, weight: .semibold))
+        .frame(width: 14, height: 18)
+      Image(systemName: "mountain.2")
+        .font(.system(size: 10, weight: .medium))
+        .foregroundStyle(ink)
+        .accessibilityHidden(true)
+      Text(region.title)
+        .font(AtlasTypeface.reading.font(13).weight(.bold))
+        .lineLimit(1)
+      if region.collapsed && externalEdges > 0 {
+        Text(AtlasL10n.Groups.lineCount(externalEdges))
+          .font(.system(size: 10.5))
+          .foregroundStyle(AtlasPalette.umber)
+          .fixedSize()
+      }
+    }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
   }
 }
 
@@ -234,6 +262,8 @@ private struct RegionTitleFade: ViewModifier {
 /// Native hit testing lets the interior fall through even when several region frames overlap.
 final class RegionHitSurface: NSView {
   var chrome: CanvasRegionChrome?
+  var titleHover: ((Bool) -> Void)?
+  private var titleTracking: NSTrackingArea?
   private var origin = CGPoint.zero
   private var moving = false
   private var disclosure = false
@@ -250,6 +280,18 @@ final class RegionHitSurface: NSView {
     return min(
       bounds.width, 67 + text + (chrome.region.collapsed && chrome.externalEdges > 0 ? 65 : 0))
   }
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let titleTracking { removeTrackingArea(titleTracking) }
+    titleTracking = nil
+    guard chrome?.tour != nil else { return }
+    let rect = CGRect(x: 0, y: 0, width: min(bounds.width, titleWidth + 24), height: min(bounds.height, 34))
+    let tracking = NSTrackingArea(rect: rect, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self)
+    addTrackingArea(tracking)
+    titleTracking = tracking
+  }
+  override func mouseEntered(with event: NSEvent) { titleHover?(true) }
+  override func mouseExited(with event: NSEvent) { titleHover?(false) }
   override func hitTest(_ point: NSPoint) -> NSView? {
     if let event = NSApp.currentEvent,
       event.type == .scrollWheel || event.type == .magnify || event.modifierFlags.contains(.option)
@@ -303,6 +345,7 @@ final class RegionHitSurface: NSView {
       (AtlasL10n.Groups.选择分组, #selector(selectRegion)), (AtlasL10n.Groups.重命名分组, #selector(editRegion)),
       (chrome?.region.collapsed == true ? AtlasL10n.Groups.展开分组 : AtlasL10n.Groups.折叠分组, #selector(toggleRegion)),
     ]
+    if chrome?.tour != nil { commands.append((AtlasL10n.Tour.startHere, #selector(startTour))) }
     if chrome?.askAI != nil { commands.append((AtlasL10n.Collaborator.ask, #selector(askAI))) }
     if chrome?.review != nil { commands.append((AtlasL10n.Groups.记疑问M, #selector(reviewRegion))) }
     if chrome?.tidy != nil { commands.append((AtlasL10n.Groups.整理排版, #selector(tidyRegion))) }
@@ -320,6 +363,7 @@ final class RegionHitSurface: NSView {
   @objc private func askAI() { chrome?.askAI?() }
   @objc private func reviewRegion() { chrome?.review?() }
   @objc private func tidyRegion() { chrome?.tidy?() }
+  @objc private func startTour() { chrome?.tour?() }
   override func accessibilityPerformPress() -> Bool {
     guard let chrome else { return false }
     chrome.toggle()
@@ -328,6 +372,7 @@ final class RegionHitSurface: NSView {
 }
 private struct RegionInput: NSViewRepresentable {
   let chrome: CanvasRegionChrome
+  let titleHover: (Bool) -> Void
   func makeNSView(context: Context) -> RegionHitSurface {
     let v = RegionHitSurface()
     configure(v)
@@ -335,7 +380,13 @@ private struct RegionInput: NSViewRepresentable {
   }
   func updateNSView(_ v: RegionHitSurface, context: Context) { configure(v) }
   private func configure(_ v: RegionHitSurface) {
+    let refreshTracking = v.chrome?.region.title != chrome.region.title
+      || v.chrome?.region.collapsed != chrome.region.collapsed
+      || v.chrome?.externalEdges != chrome.externalEdges
+      || (v.chrome?.tour == nil) != (chrome.tour == nil)
     v.chrome = chrome
+    v.titleHover = titleHover
+    if refreshTracking { v.updateTrackingAreas() }
     v.setAccessibilityElement(true)
     v.setAccessibilityRole(.button)
     v.setAccessibilityLabel((chrome.region.collapsed ? AtlasL10n.Groups.展开分组2 : AtlasL10n.Groups.折叠分组2) + chrome.region.title)

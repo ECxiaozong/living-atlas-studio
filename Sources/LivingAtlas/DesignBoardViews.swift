@@ -449,6 +449,8 @@ struct BoardPaperCard: View {
         BoardTablePreview(markdown: displayMarkdown).equatable()
       } else if let diagram {
         zoomableImage(diagram).frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else if meta.role != .diagram {
+        BoardInlineText(markdown: displayMarkdown, size: 13).lineSpacing(2).lineLimit(8)
       } else {
         Text(displayMarkdown).font(.system(size: 11, design: .monospaced)).lineLimit(8)
       }

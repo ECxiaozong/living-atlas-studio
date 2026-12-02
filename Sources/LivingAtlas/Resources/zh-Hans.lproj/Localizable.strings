@@ -1726,6 +1726,11 @@
 "spotlight.matches" = "命中 %ld 张";
 "spotlight.openWorkbench" = "打开 %@ 工作台";
 "tour.start" = "开始画板巡演";
+"tour.startHere" = "从此大区开始导览";
+"tour.temporaryRoute" = "本次导览路线";
+"boardJump.back" = "返回导览";
+"boardJump.backTo" = "返回「%@」";
+"boardJump.missing" = "未找到跳转目标：%@";
 "tour.byRegion" = "按大区巡演";
 "tour.route" = "巡演路线";
 "tour.empty" = "还没有站点";

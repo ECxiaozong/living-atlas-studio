@@ -6,7 +6,7 @@ import Testing
   @Test func parsesCJKPunctuationAdjacentBoldCases() {
     let cases: [(String, [String])] = [
       (
-        "二维横版鲸鱼体内探索解谜，平台跳跃承担轻挑战，难度来自**观察与思考而非考手速**（知道答案后无需反复练手）。",
+        "平台探索包含轻量跳跃挑战，难度来自**观察与思考而非考手速**（知道答案后无需反复练手）。",
         ["观察与思考而非考手速"]
       ),
       (
@@ -18,15 +18,15 @@ import Testing
         ["只在发动时表现", "河豚是例外"]
       ),
       (
-        "**「可爱来自主角小河马，不安来自环境对它的反应」**——保持小河马圆润可读。",
-        ["「可爱来自主角小河马，不安来自环境对它的反应」"]
+        "**「主角轮廓圆润，背景使用清晰的几何线条」**——保持剪影清晰。",
+        ["「主角轮廓圆润，背景使用清晰的几何线条」"]
       ),
       (
         "关卡建立三层高度标尺：**本体低台（~3 格）→ 跳+虾向下打空气（~6 格）→ 河豚乘气流高处**。",
         ["本体低台（~3 格）→ 跳+虾向下打空气（~6 格）→ 河豚乘气流高处"]
       ),
       (
-        "小河马开局即可**左右行走、普通跳跃约 3 格（不支持二段跳）、并可推普通箱子**。",
+        "角色开局即可**左右行走、普通跳跃约 3 格（不支持二段跳）、并可推普通箱子**。",
         ["左右行走、普通跳跃约 3 格（不支持二段跳）、并可推普通箱子"]
       ),
     ]
@@ -72,5 +72,56 @@ import Testing
     #expect(html.contains("<strong>&lt;script&gt;alert(1)&lt;/script&gt;</strong>"))
     #expect(!html.contains("javascript:"))
     #expect(html.contains("<a href=\"https://example.org\""))
+  }
+
+  @Test func parsesAtlasTargetsAndLeavesLiteralWikiSyntaxAlone() {
+    let input = #"[[目标]] [[评审/方案: Draft|自定义别名]] [标签](#AtLaS:review-slug) `[[代码]]` \[[转义]] [[]] [[ |空]]"#
+      + "\n[[跨\n行]]"
+    let runs = BoardInlineMarkdown.parse(input)
+    #expect(runs.filter { $0.link != nil } == [
+      .init(text: "目标", link: "#atlas:目标"),
+      .init(text: "自定义别名", link: "#atlas:评审/方案: Draft"),
+      .init(text: "标签", link: "#AtLaS:review-slug"),
+    ])
+    #expect(runs.contains { $0.code && $0.text == "[[代码]]" })
+    #expect(BoardInlineMarkdown.plainText(input).contains("[[转义]] [[]] [[ |空]]\n[[跨\n行]]"))
+    #expect(BoardInlineMarkdown.atlasTarget(from: " \t#ATlas:  评审/方案: Draft \n") == "评审/方案: Draft")
+    #expect(BoardInlineMarkdown.atlasTarget(from: "#atlas: \t") == nil)
+    #expect(BoardInlineMarkdown.atlasTarget(from: "https://example.com/#atlas:review") == nil)
+  }
+
+  @Test func preservesWikiAliasesAcrossSummarySplitsAndTableColumns() {
+    let link = "[[分组，方案｜内部补充|评审｜第一轮]]"
+    let text = link + "｜下一步"
+    let reading = BoardReadingText(title: text, body: text)
+    #expect(reading.title == link && reading.summary == "下一步")
+    let table = BoardTable("| [[review|评审]] | 笔记 |\n| --- | --- |\n| [[notes\\|会议笔记]] | 完成 |")
+    #expect(table.rows == [["[[review|评审]]", "笔记"], ["[[notes|会议笔记]]", "完成"]])
+  }
+
+  @Test func importedTableDoesNotConsumeAnAdjacentWikiLinkParagraph() throws {
+    let body = """
+      # Notes
+      | Topic | Status |
+      | --- | --- |
+      | [[review|Review]] | Done |
+      [[other|Next topic]]
+      """
+    let source = BoardSource(id: "source", version: "revision", title: "Notes", body: body)
+    let nodes = try BoardDocumentParser.parse(source).nodes
+    let table = try #require(nodes.first { $0.role == .table })
+    #expect(table.body.hasSuffix("| [[review|Review]] | Done |"))
+    #expect(nodes.filter { $0.role != .table }.contains { $0.body.contains("[[other|Next topic]]") })
+  }
+
+  @Test func htmlResolvesOnlyFragmentLinksForAtlasTargets() {
+    let input = #"[[评审|打开 <评审>]] [本站](#atlas:card) [资料](https://example.com) [[missing]]"#
+    let html = BoardInlineMarkdown.html(input) { ["评审": "#g1", "card": "#card-item"][$0] }
+    #expect(html.contains(##"href="#g1">打开 &lt;评审&gt;</a>"##))
+    #expect(html.contains(##"href="#card-item">本站</a>"##))
+    #expect(html.contains(#"href="https://example.com" target="_blank""#))
+    #expect(!html.contains("#atlas:") && html.hasSuffix(" missing"))
+    #expect(BoardInlineMarkdown.html("[[目标]]").contains(##"href="#atlas:目标">"##))
+    #expect(BoardInlineMarkdown.html("[[目标]]") { _ in "javascript:alert(1)" } == "目标")
   }
 }

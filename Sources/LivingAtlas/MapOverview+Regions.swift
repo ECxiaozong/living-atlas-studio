@@ -85,6 +85,7 @@ extension MapOverview {
             }
           }
         }, edit: { startRegionRename(r) }, tidy: { tidyLayout(region: r.id) },
+        tour: !presentationMode.wrappedValue && canStartBoardTour && editingRegion != r.id ? { startBoardTour(in: r) } : nil,
         askAI: presentationMode.wrappedValue ? nil : {
           selectedRegions = [r.id]; selection = []; s.assistantUnpinned = false; s.assistantShown = true
         },

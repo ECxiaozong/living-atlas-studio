@@ -4,12 +4,61 @@
   md.disable(["image", "autolink", "reference"]);
   if (typeof atlasBoardLinks !== "undefined") {
     const normalize = md.normalizeLink.bind(md);
+    const jumpURL = target => "atlas-open://jump?target=" + encodeURIComponent(target);
     md.normalizeLink = path => {
+      if (/^#atlas:/i.test(path) && path.slice(7).trim()) return jumpURL(path.slice(7).trim());
       if (/^(?:https?:\/\/|mailto:)/i.test(path)) return normalize(path);
       if (!path || path.startsWith("//") || (/^[a-z][a-z0-9+.-]*:/i.test(path) && !/^file:/i.test(path))) return "";
       return "atlas-open://local?path=" + encodeURIComponent(path);
     };
-    md.validateLink = url => /^(?:https?:\/\/|mailto:|atlas-open:\/\/local\?path=)/i.test(url);
+    md.validateLink = url => /^(?:https?:\/\/|mailto:|atlas-open:\/\/(?:local\?path=|jump\?target=))/i.test(url);
+    const wikiLink = /\[\[([^\[\]|\r\n\u0085\u2028\u2029]*)(?:\|([^\[\]\r\n\u0085\u2028\u2029]*))?\]\]/y;
+    md.inline.ruler.after("link", "atlas_wiki_link", (state, silent) => {
+      if (state.linkLevel || state.src.slice(state.pos, state.pos + 2) !== "[[") return false;
+      wikiLink.lastIndex = state.pos;
+      const match = wikiLink.exec(state.src);
+      const target = match?.[1].trim();
+      if (!target || wikiLink.lastIndex > state.posMax) return false;
+      if (!silent) {
+        state.push("link_open", "a", 1).attrSet("href", jumpURL(target));
+        state.push("text", "", 0).content = match[2]?.trim() || target;
+        state.push("link_close", "a", -1);
+      }
+      state.pos = wikiLink.lastIndex;
+      return true;
+    });
+    md.renderer.rules.link_open = (tokens, index, options, _env, renderer) => {
+      const token = tokens[index];
+      if (token.attrGet("href")?.startsWith("atlas-open://jump?")) token.attrSet("class", "atlas-jump");
+      return renderer.renderToken(tokens, index, options);
+    };
+    // The bundled table rule runs before inline Markdown and otherwise treats aliases as extra cells.
+    // Mask the pipes only while splitting the table, keeping the line and token source offsets intact.
+    const [tableRule] = md.block.ruler.getRules("");
+    const tableSources = new WeakMap();
+    md.block.ruler.at("table", (state, start, end, silent) => {
+      if (start + 1 >= end || !/^[ \t|:-]+$/.test(state.src.slice(state.bMarks[start + 1] + state.tShift[start + 1], state.eMarks[start + 1])) ||
+          !state.src.includes("[[") || state.src.includes("\0")) {
+        return tableRule(state, start, end, silent);
+      }
+      const source = state.src;
+      if (!tableSources.has(state)) {
+        const masked = source.replace(/(\\*)(\[\[[^\[\]|\r\n\u0085\u2028\u2029]*\|[^\[\]\r\n\u0085\u2028\u2029]*\]\])/g,
+          (full, escapes, link) => escapes.length % 2 ? full : escapes + link.replace(/(\\*)\|/g,
+            (pipe, slashes) => slashes.length % 2 ? pipe : slashes + "\0"));
+        tableSources.set(state, masked);
+      }
+      const before = state.tokens.length;
+      state.src = tableSources.get(state);
+      try {
+        return tableRule(state, start, end, silent);
+      } finally {
+        state.src = source;
+        for (let i = before; i < state.tokens.length; i++) {
+          state.tokens[i].content = state.tokens[i].content.replaceAll("\0", "|");
+        }
+      }
+    }, {alt: ["paragraph", "reference"]});
     const parseDestination = md.helpers.parseLinkDestination;
     md.helpers = {...md.helpers, parseLinkDestination: (value, start, end) => {
       const result = parseDestination(value, start, end);

@@ -115,6 +115,8 @@ enum AtlasL10n {
   }
   enum Tour {
     static let start = tr("tour.start")
+    static let startHere = tr("tour.startHere")
+    static let temporaryRoute = tr("tour.temporaryRoute")
     static let byRegion = tr("tour.byRegion")
     static let route = tr("tour.route")
     static let empty = tr("tour.empty")
@@ -139,6 +141,12 @@ enum AtlasL10n {
     static let loadFailed = tr("tour.loadFailed")
     static let saveFailed = tr("tour.saveFailed")
     static func position(_ stop: Int, _ count: Int, _ title: String) -> String { tr("tour.position", stop, count, title) }
+  }
+
+  enum BoardJump {
+    static let back = tr("boardJump.back")
+    static func backTo(_ title: String) -> String { tr("boardJump.backTo", title) }
+    static func missing(_ target: String) -> String { tr("boardJump.missing", target) }
   }
 
   enum Spotlight {

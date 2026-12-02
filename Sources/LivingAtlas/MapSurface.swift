@@ -220,6 +220,8 @@ final class MapSurface: NSView {
   var sceneEvaluated: (() -> Void)?
   var hoverChanged: (() -> Void)?
   var replayHover: ((String, Bool) -> Void)?
+  var replayBoardInlineLink: ((URL) -> Void)?
+  var boardBackLabel: (() -> String?)?
   #endif
   var observeWheel: ((NSEvent) -> Void)?
   var trialArea: ((CGPoint) -> String)?

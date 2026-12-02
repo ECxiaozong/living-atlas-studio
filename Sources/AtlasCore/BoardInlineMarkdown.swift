@@ -52,16 +52,29 @@ public enum BoardInlineMarkdown {
     return parse(normalized).map(\.text).joined()
   }
 
-  static func firstSeparator(in text: String, matching separators: String, limit: Int? = nil) -> String.Index? {
+  public static func atlasTarget(from link: String) -> String? {
+    let prefix = "#atlas:"
+    let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.prefix(prefix.count).lowercased() == prefix else { return nil }
+    let target = trimmed.dropFirst(prefix.count).trimmingCharacters(in: .whitespacesAndNewlines)
+    return target.isEmpty ? nil : target
+  }
+
+  static func firstSeparator<S: StringProtocol>(in text: S, matching separators: String, limit: Int? = nil) -> String.Index? {
     let prefix = limit.map { text.prefix($0) } ?? text[...]
     guard let first = prefix.firstIndex(where: { separators.contains($0) }) else { return nil }
-    guard text[..<first].contains("[") else { return first }
+    guard text[..<first].contains(where: { "[\\`".contains($0) }) else { return first }
     let chars = Array(text)
     var i = 0
     let end = min(chars.count, limit ?? chars.count)
     while i < end {
-      if chars[i] == "[", let (_, _, next) = matchLink(chars, from: i) {
+      if chars[i] == "[", let (_, _, next) = matchLink(chars, from: i) ?? matchWikiLink(chars, from: i) {
         i = next
+      } else if chars[i] == "\\", i + 1 < chars.count, isEscapable(chars[i + 1]) {
+        i += 2
+      } else if chars[i] == "`" {
+        let ticks = chars[i...].prefix { $0 == "`" }.count
+        i = (findCodeClosing(chars, from: i + ticks, tickCount: ticks) ?? i) + ticks
       } else {
         if separators.contains(chars[i]) { return text.index(text.startIndex, offsetBy: i) }
         i += 1
@@ -71,7 +84,7 @@ public enum BoardInlineMarkdown {
   }
 
   /// Renders inline Markdown into XSS-safe HTML spans (`<strong>`, `<em>`, `<del>`, `<code>`, `<a>`).
-  public static func html(_ input: String) -> String {
+  public static func html(_ input: String, atlasHref: ((String) -> String?)? = nil) -> String {
     guard !input.isEmpty else { return "" }
     return parse(input).map { run in
       var chunk = escapeHTML(run.text).replacingOccurrences(of: "\n", with: "<br>")
@@ -81,8 +94,15 @@ public enum BoardInlineMarkdown {
         if run.strikethrough { chunk = "<del>\(chunk)</del>" }
         if run.italic { chunk = "<em>\(chunk)</em>" }
         if run.bold { chunk = "<strong>\(chunk)</strong>" }
-        if let href = run.link, let safe = safeURL(href) {
-          chunk = "<a href=\"\(escapeHTML(safe))\" target=\"_blank\" rel=\"noopener noreferrer\">\(chunk)</a>"
+        if let href = run.link {
+          if let target = atlasTarget(from: href) {
+            let fragment = atlasHref == nil ? "#atlas:" + target : atlasHref?(target)
+            if let fragment, fragment.hasPrefix("#") {
+              chunk = "<a class=\"atlas-jump\" href=\"\(escapeHTML(fragment))\">\(chunk)</a>"
+            }
+          } else if let safe = safeURL(href) {
+            chunk = "<a href=\"\(escapeHTML(safe))\" target=\"_blank\" rel=\"noopener noreferrer\">\(chunk)</a>"
+          }
         }
       }
       return chunk
@@ -175,13 +195,21 @@ public enum BoardInlineMarkdown {
         continue
       }
 
-      // Markdown link: [label](url)
+      // Keep standard Markdown link precedence for labels that contain brackets.
       if c == "[", style.link == nil, let (labelSlice, url, nextIndex) = matchLink(chars, from: i) {
         flushPlain()
         var nested = style
         nested.link = url
         parseSegment(Array(labelSlice), style: nested, into: &runs)
         i = nextIndex
+        continue
+      }
+
+      if c == "[", style.link == nil, let (label, url, next) = matchWikiLink(chars, from: i) {
+        flushPlain()
+        runs.append(.init(text: String(label).trimmingCharacters(in: .whitespaces), bold: style.bold,
+          italic: style.italic, strikethrough: style.strikethrough, link: url))
+        i = next
         continue
       }
 
@@ -367,6 +395,20 @@ public enum BoardInlineMarkdown {
       j += 1
     }
     return nil
+  }
+
+  private static func matchWikiLink(_ chars: [Character], from start: Int) -> (ArraySlice<Character>, String, Int)? {
+    guard start + 1 < chars.count, chars[start + 1] == "[" else { return nil }
+    let content = start + 2
+    var end = content
+    while end < chars.count, !chars[end].isNewline, !"[]".contains(chars[end]) { end += 1 }
+    guard end + 1 < chars.count, chars[end] == "]", chars[end + 1] == "]" else { return nil }
+    let separator = chars[content..<end].firstIndex(of: "|")
+    let target = chars[content..<(separator ?? end)]
+    let query = String(target).trimmingCharacters(in: .whitespaces)
+    guard !query.isEmpty else { return nil }
+    let alias = separator.map { chars[($0 + 1)..<end] } ?? target
+    return (alias.allSatisfy(\.isWhitespace) ? target : alias, "#atlas:" + query, end + 2)
   }
 
   private static func matchLink(_ chars: [Character], from start: Int) -> (ArraySlice<Character>, String, Int)? {

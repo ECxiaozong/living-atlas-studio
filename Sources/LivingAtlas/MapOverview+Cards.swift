@@ -168,8 +168,16 @@ extension MapOverview {
     if focusedThread != nil || hasReturn {
       HStack(spacing: 5) {
         if hasReturn {
-          Button { _ = goBack() } label: { Label(AtlasL10n.Canvas.返回, systemImage: "arrow.left") }
-            .accessibilityIdentifier("canvas.back").help(AtlasL10n.Canvas.返回2)
+          Button { _ = goBack() } label: {
+            HStack(spacing: 6) {
+              Label(AtlasL10n.Canvas.返回, systemImage: "arrow.left")
+              if backStack.last?.label != nil {
+                Text("⌘[").font(.system(size: 10, design: .monospaced)).foregroundStyle(AtlasPalette.umber)
+              }
+            }
+          }
+          .accessibilityIdentifier("canvas.back")
+          .help(backStack.last?.label.map { "\($0) (⌘[)" } ?? AtlasL10n.Canvas.返回2)
         }
         if let focusedThread, let entry = entries.first(where: { $0.id == focusedThread }) {
           let count = threadMap?.entries.count { regionTree.collapsedOwner(of: $0.regionID) == nil } ?? 0
@@ -222,13 +230,14 @@ extension MapOverview {
       .accessibilityLabel(AtlasL10n.BoardMinimap.toggle(isVisible: s.boardMinimapVisible))
 
       if canStartBoardTour {
+        let label = selectedTourRegion == nil ? AtlasL10n.Tour.start : AtlasL10n.Tour.startHere
         Divider().frame(height: 15).padding(.horizontal, 1)
         Button(action: toggleBoardTour) {
           Image(systemName: "play.rectangle").frame(width: 15)
         }
         .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 6))
-        .help("\(AtlasL10n.Tour.start) (⇧⌘P)")
-        .accessibilityLabel(AtlasL10n.Tour.start)
+        .help("\(label) (⇧⌘P)")
+        .accessibilityLabel(label)
       }
     }
     .fixedSize()
@@ -1537,9 +1546,30 @@ extension MapOverview {
       if !NSWorkspace.shared.open(target) { showUnavailableBoardLink(fromDetail: fromDetail) }
     case .theater(let media):
       openBoardMedia(media, title: media.displayTitle, fromDetail: fromDetail)
+    case .atlasJump(let query):
+      let source = fromDetail ? boardDetail.map { title($0.entry) } : nil
+      if fromDetail, boardDetail != nil {
+        pendingAtlasJump = (query, source)
+        boardDetail = nil
+      } else {
+        openAtlasJump(query, from: source)
+      }
     case .unavailable:
       showUnavailableBoardLink(fromDetail: fromDetail)
     }
+  }
+
+  func openAtlasJump(_ query: String, from source: String?) {
+    let canvases = s.canvasViews.filter { $0.id != store.canvasID }
+    guard let target = BoardAtlasJumpResolver.resolve(query, regions: regions, entries: entries,
+      cards: boardCards, canvases: canvases) else {
+      atlasJumpNotice = AtlasL10n.BoardJump.missing(query)
+      focusLayout()
+      return
+    }
+    atlasJumpNotice = nil
+    let label = source.map(BoardInlineMarkdown.plainText).flatMap { $0.isEmpty ? nil : $0 }
+    jumpToAtlasTarget(target, returnLabel: label.map(AtlasL10n.BoardJump.backTo) ?? AtlasL10n.BoardJump.back)
   }
 
   private func showUnavailableBoardLink(fromDetail: Bool) {

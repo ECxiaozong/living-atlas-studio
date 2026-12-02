@@ -163,11 +163,12 @@ extension BoardShareExporter {
     return artwork + "<div class=\"media-info\">\(metadata)</div><div class=\"media-path\">\(escape(descriptor.source))</div>"
   }
 
-  private func material(_ entry: MapEntry, card: BoardCard) async throws -> String {
+  private func material(_ entry: MapEntry, card: BoardCard, atlasHref: @escaping (String) -> String?) async throws -> String {
+    func inline(_ text: String) -> String { BoardInlineMarkdown.html(text, atlasHref: atlasHref) }
     if let media = entry.board?.media { return await richMedia(media, title: card.title) }
     let markdown = BoardWidgetDescriptor.extract(from: card.body).displayMarkdown
     if entry.board?.imageAsset != nil {
-      let caption = markdown.isEmpty ? "" : "<p class=\"caption\">\(BoardInlineMarkdown.html(markdown))</p>"
+      let caption = markdown.isEmpty ? "" : "<p class=\"caption\">\(inline(markdown))</p>"
       return try imageTag(store.readBoardImage(placement: entry.id), alt: card.title) + caption
     }
     if entry.board?.role == .diagram, let svg = await BoardDiagramRenderer.shared.svg(for: markdown) {
@@ -176,7 +177,7 @@ extension BoardShareExporter {
     if entry.board?.role == .table {
       return "<div class=\"table-wrap\"><table>" + BoardTable(markdown).rows.enumerated().map { i, row in
         let tag = i == 0 ? "th" : "td"
-        return "<tr>" + row.map { "<\(tag)>\(BoardInlineMarkdown.html($0))</\(tag)>" }.joined() + "</tr>"
+        return "<tr>" + row.map { "<\(tag)>\(inline($0))</\(tag)>" }.joined() + "</tr>"
       }.joined() + "</table></div>"
     }
     let matches = markdown.matches(of: BoardMarkdownMedia.image)
@@ -184,20 +185,20 @@ extension BoardShareExporter {
       let source = try? store.boardSource(id: entry.board?.documentID ?? entry.target, version: entry.board?.versionID) {
       var html = "", start = markdown.startIndex
       for match in matches {
-        html += BoardInlineMarkdown.html(String(markdown[start..<match.range.lowerBound]))
+        html += inline(String(markdown[start..<match.range.lowerBound]))
         if let ref = match.2 ?? match.3, let hash = source.images[String(ref)] {
           html += try imageTag(store.readBoardImage(hash: hash, documentVersion: source.version), alt: String(match.1))
         } else { html += escape(String(match.0)) }
         start = match.range.upperBound
       }
-      return "<p>" + html + BoardInlineMarkdown.html(String(markdown[start...])) + "</p>"
+      return "<p>" + html + inline(String(markdown[start...])) + "</p>"
     }
     if let url = entry.board?.bookmarkURL {
-      let body = markdown.isEmpty ? "" : "<p>" + BoardInlineMarkdown.html(markdown) + "</p>"
+      let body = markdown.isEmpty ? "" : "<p>" + inline(markdown) + "</p>"
       return body + "<a class=\"bookmark-url\" href=\"\(escape(url.absoluteString))\" target=\"_blank\" rel=\"noopener noreferrer\">\(escape(url.absoluteString))</a>"
     }
     let reading = BoardReadingText(title: card.title, body: markdown)
-    return reading.summary.isEmpty ? "" : "<p>" + BoardInlineMarkdown.html(reading.summary) + "</p>"
+    return reading.summary.isEmpty ? "" : "<p>" + inline(reading.summary) + "</p>"
   }
 
   private func linkSVGPath(from l: CGRect, to r: CGRect, style: CanvasEdgeStyle?, offsetX: CGFloat, offsetY: CGFloat) -> String {
@@ -258,12 +259,30 @@ extension BoardShareExporter {
     let groups = plan.sections.filter { selected.contains($0.id) }
     let sketches = plan.exportSketches(in: groups)
     let marks = try store.boardReviewMarks(viewID: store.canvasID)
-    let markedTargets = Set(marks.map(\.targetID))
     let groupIDs = Set(groups.map(\.id))
     let entireBoard = groups.count == plan.sections.count
-    let reviewedEmptyRegions = entireBoard
-      ? plan.regions.filter { markedTargets.contains($0.id) && !groupIDs.contains($0.id) } : []
-    let bounds = groups.map(\.bounds) + sketches.map(\.bounds) + reviewedEmptyRegions.map(\.frame)
+    let emptyRegions = entireBoard ? plan.regions.filter { !groupIDs.contains($0.id) } : []
+    let markedTargets = Set(marks.map(\.targetID))
+    let reviewedEmptyRegions = emptyRegions.filter { markedTargets.contains($0.id) }
+    let reviewAnchors = Dictionary(uniqueKeysWithValues: reviewedEmptyRegions.enumerated().map {
+      ($1.id, "review-region-\($0)")
+    })
+    let regionAnchors = Dictionary(uniqueKeysWithValues:
+      groups.enumerated().map { ($1.id, "g\($0)") }
+      + emptyRegions.enumerated().map { ($1.id, reviewAnchors[$1.id] ?? "g\(groups.count + $0)") })
+    let exportedIDs = Set(groups.flatMap(\.tiles).flatMap(\.entries)
+      .filter { plan.frames[$0.id] != nil }.map(\.id))
+    let fragmentCharacters = CharacterSet.urlFragmentAllowed.subtracting(.init(charactersIn: "%#"))
+    func atlasHref(_ query: String) -> String? {
+      let target = BoardAtlasJumpResolver.resolve(query, regions: plan.regions, entries: plan.map.entries, cards: plan.cards)
+      switch target {
+      case .region(let id): return regionAnchors[id].map { "#" + $0 }
+      case .card(let id) where exportedIDs.contains(id):
+        return ("card-" + id).addingPercentEncoding(withAllowedCharacters: fragmentCharacters).map { "#" + $0 }
+      default: return nil
+      }
+    }
+    let bounds = groups.map(\.bounds) + sketches.map(\.bounds) + emptyRegions.map(\.frame)
     let area = bounds.reduce(CGRect.null) { $0.union($1) }
     let originX: CGFloat = area.isNull ? 40 : -area.minX + 40
     let originY: CGFloat = area.isNull ? 50 : -area.minY + 50
@@ -284,7 +303,7 @@ extension BoardShareExporter {
       let label = String(format: "%02d", i + 1), title = escape(group.title)
       nav += "<button data-group=\"g\(i)\"><i>\(label)</i><span>\(title)</span><small>\(group.count)</small></button>"
       let style = "--mineral:\(colors[group.mineral]);"
-      content += "<section class=\"region\" id=\"g\(i)\" style=\"\(style)\(regionPosition(bounds[i]))\"><header><span class=\"region-num\">\(label)</span>\(title)</header></section>"
+      content += "<section class=\"region\" id=\"g\(i)\" tabindex=\"-1\" style=\"\(style)\(regionPosition(bounds[i]))\"><header><span class=\"region-num\">\(label)</span>\(title)</header></section>"
       reviewTargets[group.id] = "g\(i)"
       for entry in group.tiles.flatMap(\.entries) {
         try Task.checkCancellation()
@@ -292,7 +311,7 @@ extension BoardShareExporter {
         visible.insert(entry.id)
         let card = plan.cards[entry.target]
         let body: String
-        if let card { body = try await material(entry, card: card) } else { body = "" }
+        if let card { body = try await material(entry, card: card, atlasHref: atlasHref) } else { body = "" }
         let tags = entry.board?.tags ?? []
         let names = Set(tags.map(\.name))
         let statuses = presets.filter { !names.isDisjoint(with: $0.requiredTags) }
@@ -308,14 +327,14 @@ extension BoardShareExporter {
         let displayTitle = card.map { BoardReadingText(title: $0.title, body: $0.body).title } ?? AtlasL10n.Canvas.材料
         let classes = cardClasses(for: entry)
         let isFixedMedia = entry.board?.imageAsset != nil || entry.board?.role == .diagram || entry.board?.media != nil
-        content += "<article class=\"\(classes)\" id=\"\(escape(cardID))\" tabindex=\"0\" data-section=\"g\(i)\" data-status=\"\(statusList)\" style=\"\(style)\(cardPosition(box, fixedHeight: isFixedMedia))\"><div class=\"card-head\"><h3>\(BoardInlineMarkdown.html(displayTitle))</h3>\(inlineStamps)</div>\(extraStamps)\(body)</article>"
+        content += "<article class=\"\(classes)\" id=\"\(escape(cardID))\" tabindex=\"0\" data-section=\"g\(i)\" data-status=\"\(statusList)\" style=\"\(style)\(cardPosition(box, fixedHeight: isFixedMedia))\"><div class=\"card-head\"><h3>\(BoardInlineMarkdown.html(displayTitle, atlasHref: atlasHref))</h3>\(inlineStamps)</div>\(extraStamps)\(body)</article>"
       }
     }
-    for (i, region) in reviewedEmptyRegions.enumerated() {
-      let id = "review-region-\(i)"
+    for region in emptyRegions {
+      guard let id = regionAnchors[region.id] else { continue }
       reviewTargets[region.id] = id
       content += """
-        <section class="region" id="\(id)" style="--mineral:\(colors[0]);\(regionPosition(region.frame))"><header>\(escape(region.title))</header></section>
+        <section class="region" id="\(id)" tabindex="-1" style="--mineral:\(colors[0]);\(regionPosition(region.frame))"><header>\(escape(region.title))</header></section>
         """
     }
     statusCounts[.all] = visible.count

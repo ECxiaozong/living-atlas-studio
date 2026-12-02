@@ -12,10 +12,10 @@ import Testing
       frame: CGRect(x: x, y: y, width: 240, height: 180), collapsed: false, revision: 1)
   }
 
-  private func card(_ id: String, x: Double, y: Double, parent: String? = nil) -> MapEntry {
+  private func card(_ id: String, x: Double, y: Double, parent: String? = nil, region: String? = nil) -> MapEntry {
     var placement = BoardPlacement(presentation: .standard)
     placement.parent = parent
-    return .init(id: id, kind: "content", target: "content." + id, x: x, y: y, expanded: false, board: placement)
+    return .init(id: id, kind: "content", target: "content." + id, topic: region, x: x, y: y, expanded: false, board: placement)
   }
 
   @Test func defaultRouteFollowsVisualOrderAndFallsBackToTopLevelCards() {
@@ -79,6 +79,45 @@ import Testing
     #expect(try (reset.boardTourRoute() ?? defaults) == defaults)
     #expect(try reset.canvas(otherID).boardTourRoute()?.stops.isEmpty == true)
     #expect(try reset.database.read { try Int.fetchOne($0, sql: "SELECT schema_version FROM schema_meta") } == 1)
+  }
+
+  @Test func regionAgendaFollowsLinksInReadingOrderAndCarriesSpeakerNotes() {
+    let agenda = group("agenda", x: 0, y: 0)
+    let nested = group("nested", x: 0, y: 100, parent: agenda.id)
+    let review = group("review", x: 800, y: 0)
+    let later = card("later", x: 20, y: 240, region: nested.id)
+    let start = card("intro", x: 20, y: 50, region: agenda.id)
+    let decisions = card("decisions", x: 1000, y: 80, region: review.id)
+    let regions = [agenda, nested, review]
+    let cards = [
+      start.target: BoardCard(title: "Outline [[review|Review area]]", body: "Discuss the draft. [[review]]", ocr: nil),
+      later.target: BoardCard(title: "Next steps", body: "Confirm ownership. [Decisions](#atlas:decisions) [[missing]]", ocr: nil),
+      decisions.target: BoardCard(title: "Decisions", body: "[[nested]]", ocr: nil),
+    ]
+    let route = BoardTourRoute.forRegion(agenda, regions: regions, entries: [later, decisions, start], cards: cards) {
+      cards[$0.target]?.title ?? $0.id
+    }
+    #expect(route.stops.map(\.targetKind) == [.region(key: agenda.id), .region(key: review.id), .card(id: decisions.id)])
+    #expect(route.stops.map(\.title) == ["agenda", "review", "Decisions"])
+    #expect(route.stops.map(\.speakerNote) == ["", "Outline Review area\nDiscuss the draft. review",
+      "Next steps\nConfirm ownership. Decisions missing"])
+  }
+
+  @Test func regionWithoutReachableLinksToursItsCardsOrTheEmptyRegion() {
+    let outer = group("outer", x: 0, y: 0)
+    let nested = group("nested", x: 10, y: 20, parent: outer.id)
+    let empty = group("empty", x: 300, y: 0)
+    let regions = [outer, nested, empty]
+    let right = card("right", x: 300, y: 20, region: outer.id)
+    let left = card("left", x: 20, y: 20, region: nested.id)
+    let lower = card("lower", x: 0, y: 140, region: outer.id)
+    let outside = card("outside", x: 0, y: 0)
+    let entries = [lower, outside, right, left]
+    let cards = [right.target: BoardCard(title: "Right", body: "[[missing]]", ocr: nil)]
+    let route = BoardTourRoute.forRegion(outer, regions: regions, entries: entries, cards: cards, title: \.id)
+    #expect(route.stops.map(\.targetKind) == [.card(id: "left"), .card(id: "right"), .card(id: "lower")])
+    let fallback = BoardTourRoute.forRegion(empty, regions: regions, entries: entries, cards: [:], title: \.id)
+    #expect(fallback.stops.map(\.targetKind) == [.region(key: empty.id)])
   }
 
   @Test func playbackHasBoundariesAndResolvesWorldTargets() throws {
@@ -218,6 +257,72 @@ import Testing
     try await settle()
     #expect(!session.boardTourActive && surface.tourShortcut == nil)
     #expect(surface.cameraPresentation?() == initial)
+  }
+
+  @Test func selectedRegionTourStepsAndLeavesTheSavedBoardRouteIntact() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = try AtlasStore(directory: directory)
+    let agendaFrame = CGRect(x: 30, y: 30, width: 490, height: 420)
+    let reviewFrame = CGRect(x: 1100, y: 550, width: 490, height: 420)
+    let agenda = try store.createMapRegion(title: "Agenda", frame: agendaFrame)
+    _ = try store.createMapRegion(title: "Review Area", frame: reviewFrame)
+    _ = try store.quickCaptureCard(title: "Opening", body: "[[Review Area]]", regionID: agenda, at: .zero)
+    let custom = BoardTourRoute(stops: [
+      .init(title: "Opening view", speakerNote: "Saved note", targetKind: .init(viewport: CGRect(x: 3100, y: 30, width: 420, height: 340))),
+    ])
+    try store.saveBoardTourRoute(custom)
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let session = Session(defaults: defaults) { _ in nil }
+    session.area = .overview
+    let host = NSHostingView(rootView: HostedTourCanvas(session: session, store: store))
+    let window = NSWindow(contentRect: CGRect(x: 60, y: 60, width: 820, height: 560),
+      styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.makeKeyAndOrderFront(nil)
+    defer { window.orderOut(nil); window.contentView = nil; window.close() }
+
+    func settle() async throws {
+      try await Task.sleep(for: .milliseconds(550))
+      host.layoutSubtreeIfNeeded()
+    }
+    func region(in view: NSView) -> RegionHitSurface? {
+      if let hit = view as? RegionHitSurface, hit.chrome?.region.id == agenda { return hit }
+      return view.subviews.lazy.compactMap { region(in: $0) }.first
+    }
+    func key(_ code: UInt16, _ characters: String) throws -> NSEvent {
+      try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+        characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+    }
+    try await settle()
+    let surface = try #require(CanvasHistoryRoute.canvas(in: window))
+    let initial = try #require(surface.cameraPresentation?())
+    func expectCentered(_ frame: CGRect) throws {
+      let pose = try #require(surface.cameraPresentation?())
+      #expect(abs(pose.x + frame.midX * pose.zoom - surface.bounds.midX) < 1)
+    }
+
+    let chrome = try #require(region(in: host)?.chrome)
+    chrome.select()
+    session.boardTourRequest = UUID()
+    try await settle()
+    #expect(session.boardTourActive)
+    try expectCentered(agendaFrame)
+    surface.keyDown(with: try key(124, String(UnicodeScalar(NSRightArrowFunctionKey)!)))
+    try await settle()
+    try expectCentered(reviewFrame)
+    surface.keyDown(with: try key(123, String(UnicodeScalar(NSLeftArrowFunctionKey)!)))
+    try await settle()
+    try expectCentered(agendaFrame)
+    surface.keyDown(with: try key(53, "\u{1b}"))
+    try await settle()
+    #expect(!session.boardTourActive)
+    #expect(surface.cameraPresentation?() == initial)
+    #expect(try store.boardTourRoute() == custom)
   }
 }
 

@@ -272,7 +272,12 @@ extension MapOverview {
   func persist() {
     guard !cameraGlide.isRunning else { return }
     guard !presentationMode.wrappedValue else { return }
-    saveCamera(backStack.first?.camera ?? gestureCamera.target ?? camera)
+    let lastSwitch = backStack.lastIndex {
+      if case .board = $0 { return true }
+      return false
+    }
+    let localStart = lastSwitch.map { $0 + 1 } ?? 0
+    saveCamera(backStack[localStart...].first?.camera ?? gestureCamera.target ?? camera)
   }
 
   func queueSave() {
@@ -544,16 +549,35 @@ extension MapOverview {
     var located: String?
     var run: String?
     var thread: String?
+    var label: String?
+    var folded: Set<String>?
+    var preFocus: MapCamera?
   }
 
   enum BackStep {
     case location(CanvasLocation)
+    case board(canvasID: String, origin: CanvasLocation)
     case source(MapCamera), search(MapCamera), relation(MapCamera), organization(MapCamera)
 
     var camera: MapCamera {
       switch self {
-      case .location(let place): place.camera
+      case .location(let place), .board(_, let place): place.camera
       case .source(let camera), .search(let camera), .relation(let camera), .organization(let camera): camera
+      }
+    }
+
+    var label: String? {
+      switch self {
+      case .location(let place), .board(_, let place): place.label
+      default: nil
+      }
+    }
+
+    // The source, search, relation and organization overlays belong to their original view.
+    var acrossBoards: Self {
+      switch self {
+      case .location, .board: self
+      default: .location(.init(camera: camera, selection: [], regions: [], focus: nil))
       }
     }
   }
@@ -564,6 +588,9 @@ extension MapOverview {
     guard let step = backStack.last else { return false }
     switch step {
     case .location(let place): backStack.removeLast(); returnFromLocation(place)
+    case .board(let id, let place):
+      if presentationMode.wrappedValue { togglePresentation() }
+      s.perform { try s.switchCanvas(id, jump: .atlasHistory(Array(backStack.dropLast()), returning: place)) }
     case .source: returnFromSource()
     case .search: returnFromSearch()
     case .relation: returnToRelation()
@@ -573,16 +600,23 @@ extension MapOverview {
   }
 
   func rememberLocation() {
+    backStack.append(.location(captureLocation()))
+  }
+
+  private func captureLocation(label: String? = nil) -> CanvasLocation {
     settleGestureCamera()
-    backStack.append(.location(.init(camera: pendingGlideTarget ?? camera, selection: selection,
+    return .init(camera: pendingGlideTarget ?? camera, selection: selection,
       regions: selectedRegions, focus: focusedReader, unfolded: directoryUnfolded,
-      located: locatedEntryID, run: taskRunID, thread: focusedThread)))
+      located: locatedEntryID, run: taskRunID, thread: focusedThread, label: label,
+      folded: label == nil ? nil : foldedThreads, preFocus: preFocusCamera)
   }
 
   private func returnFromLocation(_ back: CanvasLocation) {
     directoryUnfolded = back.unfolded
+    if let folded = back.folded { foldedThreads = folded }
     update()
-    setThreadFocus(back.thread)
+    setThreadFocus(back.thread, moveCamera: false)
+    if back.label != nil { preFocusCamera = back.preFocus }
     let ids = Set(entries.map(\.id))
     locatedEntryID = back.located.flatMap { ids.contains($0) ? $0 : nil }
     taskRunID = locatedEntryID == nil ? nil : back.run
@@ -590,6 +624,50 @@ extension MapOverview {
     selection = back.selection.filter(ids.contains)
     focusedReader = back.focus.flatMap { ids.contains($0) ? $0 : nil }
     glideCamera(to: back.camera, persistTarget: true)
+    if back.label != nil { focusLayout() }
+  }
+
+  func jumpToAtlasTarget(_ target: BoardAtlasJumpTarget, returnLabel: String) {
+    if case .board(let id) = target {
+      if presentationMode.wrappedValue { togglePresentation() }
+      let origin = captureLocation(label: returnLabel)
+      let history = backStack.map(\.acrossBoards) + [.board(canvasID: store.canvasID, origin: origin)]
+      s.perform { try s.switchCanvas(id, jump: .atlasHistory(history, returning: nil)) }
+      return
+    }
+    let arrival: String
+    let stop: BoardTourStop.TargetKind
+    switch target {
+    case .region(let id):
+      guard regionTree.regions[id] != nil else { return }
+      arrival = id
+      stop = .region(key: id)
+    case .card(let id):
+      guard entries.contains(where: { $0.id == id }) else { return }
+      arrival = id
+      stop = .card(id: id)
+    case .board: return
+    }
+    backStack.append(.location(captureLocation(label: returnLabel)))
+    closeSpotlight()
+    if case .region = target, threadRegions?.contains(arrival) == false { setThreadFocus(nil, moveCamera: false) }
+    if case .card = target, focusedScope?.contains(arrival) == false { setThreadFocus(nil, moveCamera: false) }
+    revealTourTarget(stop)
+    locatedEntryID = nil
+    taskRunID = nil
+    focusedReader = nil
+    if case .region = target {
+      selectedRegions = [arrival]
+      selection = []
+    } else {
+      selectedRegions = []
+      selection = [arrival]
+    }
+    let inset = min(56, canvasSize.width / 6, canvasSize.height / 6)
+    if let bounds = tourBounds(for: stop), let camera = framedCamera(bounds, inset: inset, maxZoom: 1.5) {
+      glideCamera(to: camera, locate: arrival)
+    }
+    focusLayout()
   }
 
   func focusEntry(_ entrance: MapEntry, runID: String? = nil) {
@@ -1008,6 +1086,10 @@ extension MapOverview {
       case .mark(let mark): meetingReview = true; locateReviewMark(mark)
       case .widgetMark(let mark): locateWidgetReviewMark(mark)
       case .widget(let id, let mode): openRequestedWidget(id, mode: mode)
+      case .atlasHistory(let history, let place):
+        backStack = history
+        if let place { returnFromLocation(place) }
+        else { focusLayout() }
       }
     }
   }

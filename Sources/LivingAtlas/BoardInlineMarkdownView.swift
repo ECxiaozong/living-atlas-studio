@@ -16,6 +16,7 @@ enum BoardInlineLink {
   enum Destination: Equatable {
     case external(URL)
     case theater(BoardMediaDescriptor)
+    case atlasJump(String)
     case unavailable
   }
 
@@ -28,19 +29,35 @@ enum BoardInlineLink {
        match.0.lowercased() != "file:" { return nil }
     var components = URLComponents()
     components.scheme = scheme
-    components.host = "local"
-    components.queryItems = [.init(name: "path", value: raw)]
+    if let target = BoardInlineMarkdown.atlasTarget(from: raw) {
+      components.host = "jump"
+      components.queryItems = [.init(name: "target", value: target)]
+    } else {
+      components.host = "local"
+      components.queryItems = [.init(name: "path", value: raw)]
+    }
     return components.url
   }
 
   static func localPath(in url: URL) -> String? {
-    guard url.scheme == scheme, url.host == "local", url.path.isEmpty,
+    argument(in: url, host: "local", name: "path")
+  }
+
+  static func jumpTarget(in url: URL) -> String? {
+    guard let target = argument(in: url, host: "jump", name: "target"),
+      !target.contains("\0"), !target.contains(where: \.isNewline) else { return nil }
+    return BoardInlineMarkdown.atlasTarget(from: "#atlas:" + target)
+  }
+
+  private static func argument(in url: URL, host: String, name: String) -> String? {
+    guard url.scheme == scheme, url.host == host, url.path.isEmpty,
       let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-      items.count == 1, items.first?.name == "path" else { return nil }
+      items.count == 1, items.first?.name == name else { return nil }
     return items.first?.value
   }
 
   static func destination(for url: URL, workspaceRoot: URL) -> Destination {
+    if let target = jumpTarget(in: url) { return .atlasJump(target) }
     if let remote = externalURL(url.absoluteString) { return .external(remote) }
     guard let path = localPath(in: url),
       let local = availableMediaURL(for: .init(kind: .file, source: path), workspaceRoot: workspaceRoot)
@@ -125,11 +142,12 @@ enum BoardInlineLink {
 
     for run in runs {
       let link = run.link.flatMap(BoardInlineLink.encoded)
+      let isJump = run.link.flatMap(BoardInlineMarkdown.atlasTarget(from:)) != nil
       if run.code {
         var piece = AttributedString(run.text)
         piece.font = AtlasTypeface.code.font(max(10, size - 1))
         piece.foregroundColor = AtlasPalette.blueInk
-        piece.backgroundColor = AtlasPalette.paperInset.opacity(0.92)
+        piece.backgroundColor = isJump ? AtlasPalette.blueInk.opacity(0.10) : AtlasPalette.paperInset.opacity(0.92)
         if let link { piece.link = link; piece.underlineStyle = .single }
         output.append(piece)
       } else {
@@ -142,6 +160,7 @@ enum BoardInlineLink {
           piece.font = font
           if run.link != nil {
             piece.foregroundColor = AtlasPalette.blueInk
+            if isJump { piece.backgroundColor = AtlasPalette.blueInk.opacity(0.10) }
             piece.underlineStyle = .single
             piece.link = link
           } else if run.strikethrough {

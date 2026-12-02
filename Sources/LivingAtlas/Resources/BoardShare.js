@@ -100,7 +100,19 @@
   }
   cards.forEach(card=>{
     card.onclick=e=>{ if (!dragged && !e.target.closest('a')) read(card); };
-    card.onkeydown=e=>{ if (e.key==='Enter') read(card); };
+    card.onkeydown=e=>{ if (e.key==='Enter' && e.target === card) read(card); };
+  });
+  document.addEventListener('click', e => {
+    const link = e.target.closest('a.atlas-jump[href^="#"]');
+    if (!link) return;
+    const target = document.getElementById(decodeURIComponent(link.getAttribute('href').slice(1)));
+    if (!target) return;
+    e.preventDefault();
+    if (dragged && world.contains(link) && e.detail !== 0) return;
+    const dialog = $('dialog');
+    if (dialog.open) dialog.close();
+    focus(target);
+    target.focus({preventScroll: true});
   });
   $('#close').onclick = () => $('dialog').close();
   $('dialog').onclick = e => { if (e.target === $('dialog')) $('dialog').close(); };

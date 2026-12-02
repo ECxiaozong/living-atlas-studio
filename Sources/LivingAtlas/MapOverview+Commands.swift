@@ -287,6 +287,8 @@ extension MapOverview {
       #if DEBUG
       v.navigationTilesReady = { navigationTiles.covers(gestureCamera.target ?? camera, viewport: canvasSize) }
       v.replayHover = trackHover
+      v.replayBoardInlineLink = { openBoardInlineLink($0) }
+      v.boardBackLabel = { backStack.last?.label }
       #endif
       v.participatesInCanvasCommands = isVisible
       v.canvasOverlayOpen = s.commandPalette || quickCaptureOpen
@@ -313,7 +315,7 @@ extension MapOverview {
         return true
       }
       v.newGroup = { createGroup() }
-      v.goBack = goBack
+      v.goBack = { isVisible && s.area == .overview && hasReturn && goBack() }
       v.branchSelection = {
         guard chosen.count == 1, let entry = chosen.first, canBranch(entry) else { return false }
         branchFromCard(entry)
@@ -586,6 +588,14 @@ extension MapOverview {
     if awaitingComposition {
       Text(AtlasL10n.Canvas.结束输入后再收起).font(.caption)
         .padding(8).paperSheet(cornerRadius: 8).padding(12)
+    } else if let atlasJumpNotice {
+      Text(atlasJumpNotice).font(.caption).lineLimit(2)
+        .padding(8).paperSheet(cornerRadius: 8, elevated: true).padding(12)
+        .accessibilityIdentifier("canvas.atlas-jump.notice")
+        .task(id: atlasJumpNotice) {
+          try? await Task.sleep(for: .seconds(4))
+          if !Task.isCancelled { self.atlasJumpNotice = nil }
+        }
     } else if let pluginNotice {
       Text(pluginNotice).font(.system(size: 12)).padding(.horizontal, 12).padding(.vertical, 6)
         .paperSheet(cornerRadius: 9, elevated: true).padding(12)

@@ -68,12 +68,13 @@ struct BoardPresentationHUD: View {
           .frame(minHeight: Self.controlHeight)
         }
         .buttonStyle(AtlasChipButtonStyle())
-        .help(AtlasL10n.Tour.route)
+        .help(tour.isTemporary ? AtlasL10n.Tour.temporaryRoute : AtlasL10n.Tour.route)
         .accessibilityIdentifier("canvas.tour.route")
         .popover(isPresented: $showsRoute, arrowEdge: .bottom) {
-          BoardTourRouteEditor(route: tour.route, selectedID: tour.current?.id, selectionAvailable: selectionAvailable,
+          BoardTourRouteEditor(route: tour.route, isTemporary: tour.isTemporary, selectedID: tour.current?.id, selectionAvailable: selectionAvailable,
             error: error, select: { id in showsRoute = false; select(id) },
-            appendViewport: appendViewport, appendSelection: appendSelection, change: change, reset: reset)
+            appendViewport: appendViewport, appendSelection: appendSelection, change: change,
+            reset: tour.isTemporary ? nil : reset)
         }
         tourButton(AtlasL10n.Tour.next, icon: "arrow.right") { step(.next) }
           .disabled(!tour.canStep(.next))
@@ -124,6 +125,7 @@ struct BoardPresentationHUD: View {
 
 private struct BoardTourRouteEditor: View {
   let route: BoardTourRoute
+  let isTemporary: Bool
   let selectedID: String?
   let selectionAvailable: Bool
   let error: String?
@@ -131,7 +133,7 @@ private struct BoardTourRouteEditor: View {
   let appendViewport: () -> Void
   let appendSelection: () -> Void
   let change: ((inout BoardTourRoute) -> Void) -> Bool
-  let reset: () -> Void
+  let reset: (() -> Void)?
 
   @ViewState private var editing: BoardTourStop?
   @ViewState private var confirmsReset = false
@@ -144,7 +146,8 @@ private struct BoardTourRouteEditor: View {
         }
         .id(editing.id)
       } else {
-        Text(AtlasL10n.Tour.route).font(AtlasTypeface.reading.font(16).weight(.medium))
+        Text(isTemporary ? AtlasL10n.Tour.temporaryRoute : AtlasL10n.Tour.route)
+          .font(AtlasTypeface.reading.font(16).weight(.medium))
         if !route.stops.isEmpty {
           ScrollView {
             LazyVStack(spacing: 3) {
@@ -160,14 +163,16 @@ private struct BoardTourRouteEditor: View {
           HStack(spacing: 4) { addViewportButton; addSelectionButton }
           VStack(alignment: .leading, spacing: 4) { addViewportButton; addSelectionButton }
         }
-        Button(AtlasL10n.Tour.reset) { confirmsReset = true }
-          .buttonStyle(AtlasChipButtonStyle())
-          .confirmationDialog(AtlasL10n.Tour.confirmReset, isPresented: $confirmsReset, titleVisibility: .visible) {
-            Button(AtlasL10n.Tour.reset, role: .destructive, action: reset)
-            Button(AtlasL10n.Center.cancel, role: .cancel) {}
-          } message: {
-            Text(AtlasL10n.Tour.resetMessage)
-          }
+        if let reset {
+          Button(AtlasL10n.Tour.reset) { confirmsReset = true }
+            .buttonStyle(AtlasChipButtonStyle())
+            .confirmationDialog(AtlasL10n.Tour.confirmReset, isPresented: $confirmsReset, titleVisibility: .visible) {
+              Button(AtlasL10n.Tour.reset, role: .destructive, action: reset)
+              Button(AtlasL10n.Center.cancel, role: .cancel) {}
+            } message: {
+              Text(AtlasL10n.Tour.resetMessage)
+            }
+        }
         if let error { tourErrorText(error) }
       }
     }

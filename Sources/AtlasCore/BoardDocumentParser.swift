@@ -107,7 +107,7 @@ public enum BoardDocumentParser {
       while next < lines.count && lines[next].trimmingCharacters(in: .whitespaces).isEmpty { next += 1 }
       guard next < lines.count else { return false }
       return lines[next].firstMatch(of: BoardDocumentParser.fence)?.2.lowercased() == "mermaid" ||
-        (next + 1 < lines.count && lines[next].contains("|") && Self.isTableSeparator(String(lines[next + 1])))
+        (next + 1 < lines.count && Self.hasTableDivider(lines[next]) && Self.isTableSeparator(String(lines[next + 1])))
     }
 
     mutating func parse() throws -> BoardStructure {
@@ -173,10 +173,10 @@ public enum BoardDocumentParser {
           continue
         }
         let root = ensureModule(at: i)
-        if i + 1 < lines.count, line.contains("|"), Self.isTableSeparator(String(lines[i + 1])) {
+        if i + 1 < lines.count, Self.hasTableDivider(line), Self.isTableSeparator(String(lines[i + 1])) {
           let start = i
           i += 1
-          while i + 1 < lines.count, lines[i + 1].contains("|") { i += 1 }
+          while i + 1 < lines.count, Self.hasTableDivider(lines[i + 1]) { i += 1 }
           let markdown = lines[start...i].joined(separator: "\n")
           let column = BoardTable(markdown).rows.first?.first
           let title = caption(before: start) ?? column.flatMap { $0.isEmpty ? nil : CoreL10n.Boards.comparison($0) } ?? CoreL10n.Status.数值表
@@ -248,6 +248,11 @@ public enum BoardDocumentParser {
         return (clean + explicit, BoardDocumentParser.tagged(clean).text)
       }
       return (String(clean[..<separator]) + explicit, String(clean[clean.index(after: separator)...]).trimmingCharacters(in: .whitespaces))
+    }
+
+    static func hasTableDivider<S: StringProtocol>(_ line: S) -> Bool {
+      guard line.contains("[[") else { return line.contains("|") }
+      return BoardInlineMarkdown.firstSeparator(in: line, matching: "|") != nil
     }
 
     static func isTableSeparator(_ raw: String) -> Bool {

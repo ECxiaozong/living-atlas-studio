@@ -750,7 +750,7 @@ extension MapOverview {
     withAnimation(AtlasMotion.surface(reduceMotion)) { presentationMode.wrappedValue = true }
   }
 
-  func restorePresentation() {
+  func restorePresentation(animateCamera: Bool = false) {
     guard let saved = presentation else { return }
     inlineWidgetCard = nil
     interruptCameraGlide(save: false)
@@ -770,7 +770,8 @@ extension MapOverview {
     preFocusCamera = saved.preFocusCamera
     selection = saved.selection
     selectedRegions = saved.selectedRegions
-    camera = saved.camera
+    if animateCamera { glideCamera(to: saved.camera, persistTarget: false, duration: 0.36) }
+    else { camera = saved.camera }
     focusLayout()
   }
 

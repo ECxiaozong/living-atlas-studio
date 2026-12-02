@@ -150,6 +150,7 @@ article.card-note p{color:var(--note-ink)}
 article strong{font-weight:600;color:var(--ink)}
 article code,dialog code{font:11px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);color:var(--link);padding:1px 4px;border-radius:3px}
 article del{opacity:.6}
+a.atlas-jump{color:var(--link);padding:.03em .28em;border-radius:.38em;background:color-mix(in srgb,currentColor 10%,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone}
 a.bookmark-url{display:block;margin-top:6px;font-size:11px;color:var(--link);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 img{max-width:100%;object-fit:contain;border-radius:5px}

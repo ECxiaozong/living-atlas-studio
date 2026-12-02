@@ -896,9 +896,11 @@ struct AnswerReader: NSViewRepresentable {
       decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
       let url = navigationAction.request.url
-      if navigationAction.navigationType == .linkActivated, let url, let onLink {
+      if navigationAction.navigationType == .linkActivated, navigationAction.sourceFrame.isMainFrame, let url, let onLink {
         decisionHandler(.cancel)
-        onLink(url)
+        if url.host != "jump" || url.scheme != "atlas-open" || BoardInlineLink.jumpTarget(in: url) != nil {
+          onLink(url)
+        }
       } else {
         decisionHandler(url?.absoluteString == "about:blank" ? .allow : .cancel)
       }

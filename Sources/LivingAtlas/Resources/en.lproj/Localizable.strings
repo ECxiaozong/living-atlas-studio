@@ -1717,6 +1717,11 @@
 "spotlight.matches" = "%ld matches";
 "spotlight.openWorkbench" = "Open %@ Workbench";
 "tour.start" = "Start Board Tour";
+"tour.startHere" = "Start Tour from This Region";
+"tour.temporaryRoute" = "Route for This Tour";
+"boardJump.back" = "Back to Tour";
+"boardJump.backTo" = "Back to “%@”";
+"boardJump.missing" = "Link target not found: %@";
 "tour.byRegion" = "Tour by Region";
 "tour.route" = "Tour Route";
 "tour.empty" = "No stops yet";
