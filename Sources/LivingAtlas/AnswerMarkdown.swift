@@ -23,6 +23,7 @@ enum AnswerMarkdown {
       ::selection{background:var(--atlas-selection,rgba(241,210,125,0.52));color:var(--atlas-ink,#252c31)}
       body{margin:4px 6px 14px 2px;color:var(--atlas-ink,#252c31);font:15px/1.68 var(--atlas-reading,\(readingFallback));-webkit-font-smoothing:antialiased}
       article{overflow-wrap:anywhere}p,ul,ol,pre,h1,h2,h3,h4,h5,h6{margin:0 0 .75em}
+      a{color:var(--atlas-accent,#2a4c5d)}
       ul,ol{padding-inline-start:1.65em}li+li{margin-top:.35em}
       li::marker{color:var(--atlas-secondaryInk,#8c6f4b)}strong{font-weight:620;color:var(--atlas-ink,#1d2429)}
       h1,h2,h3,h4,h5,h6{font-family:var(--atlas-reading,\(headingFallback));font-weight:600;line-height:1.45;color:var(--atlas-ink,#1e262c);margin-top:.9em}

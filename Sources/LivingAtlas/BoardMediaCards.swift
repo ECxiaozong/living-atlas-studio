@@ -8,6 +8,7 @@ extension BoardMediaDescriptor {
     case .video: AtlasL10n.Media.video
     case .audio: AtlasL10n.Media.audio
     case .web: webURL == nil ? AtlasL10n.Media.localWeb : AtlasL10n.Media.web
+    case .file: fileKind.label
     }
   }
 
@@ -16,7 +17,13 @@ extension BoardMediaDescriptor {
     case .video: "film"
     case .audio: "waveform"
     case .web: webURL == nil ? "doc.richtext" : "globe"
+    case .file: fileKind.icon
     }
+  }
+
+  var fileKind: BoardLocalFileKind {
+    let ext = (fileName as NSString).pathExtension
+    return BoardLocalFileKind(pathExtension: ext, isDirectory: source.hasSuffix("/") || ext.lowercased() == "app")
   }
 }
 
@@ -89,6 +96,7 @@ struct BoardMediaCardFace: View {
       case .video: video
       case .audio: audio
       case .web: web
+      case .file: file
       }
     }
     .foregroundStyle(AtlasPalette.ink)
@@ -293,6 +301,76 @@ struct BoardMediaCardFace: View {
         .lineLimit(1).truncationMode(.tail)
         .padding(.horizontal, 12).padding(.vertical, 9)
         .help(descriptor.displayPath)
+    }
+  }
+
+  private var file: some View {
+    let kind = preview?.fileKind ?? descriptor.fileKind
+    let hasCover = preview?.image != nil
+    let badge = preview?.pageCount.map(AtlasL10n.Media.pdfPages) ?? kind.label
+    return VStack(alignment: .leading, spacing: 0) {
+      ZStack {
+        LinearGradient(colors: [AtlasPalette.paperInset, AtlasPalette.paperHeader],
+          startPoint: .topLeading, endPoint: .bottomTrailing)
+        if let image = preview?.image {
+          if preview?.isPDFCover == true {
+            Color(nsColor: AtlasTheme.srgb(0xF5EFE1))
+          }
+          cover(image, fit: preview?.isPDFCover == true)
+        } else {
+          VStack(spacing: 5) {
+            if let icon = preview?.fileIcon {
+              Image(nsImage: icon).resizable().scaledToFit().frame(width: 64, height: 64)
+            } else {
+              Image(systemName: kind.icon).font(.system(size: 37, weight: .light)).frame(width: 64, height: 64)
+            }
+            Text(descriptor.fileName).font(.system(size: 11))
+              .lineLimit(1).truncationMode(.middle).padding(.horizontal, 16)
+          }
+          .foregroundStyle(AtlasPalette.umber)
+          .accessibilityHidden(true)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .clipped()
+      .overlay(alignment: .topLeading) {
+        Label(badge, systemImage: kind.icon)
+          .font(.system(size: 10.5, weight: .medium))
+          .padding(.horizontal, 8).padding(.vertical, 4)
+          .modifier(FileMediaCapsule(overCover: hasCover))
+          .padding(9)
+          .allowsHitTesting(false)
+      }
+      .overlay(alignment: .bottomTrailing) {
+        if let action {
+          Button(action: action) {
+            Label(kind == .pdf ? AtlasL10n.Media.preview : AtlasL10n.Media.open, systemImage: "arrow.up.right")
+              .font(.system(size: 11.5, weight: .semibold))
+              .padding(.horizontal, 10).padding(.vertical, 5)
+              .modifier(FileMediaCapsule(overCover: hasCover))
+          }
+          .buttonStyle(.plain)
+          .padding(9)
+        }
+      }
+      Text(title).font(AtlasTypeface.reading.font(15, weight: .semibold))
+        .lineLimit(1).truncationMode(.tail)
+        .padding(.horizontal, 12).padding(.vertical, 9)
+    }
+    .help(descriptor.displayPath)
+  }
+
+  private struct FileMediaCapsule: ViewModifier {
+    let overCover: Bool
+
+    func body(content: Content) -> some View {
+      content
+        .foregroundStyle(overCover ? .white : AtlasPalette.ink)
+        .background((overCover ? Color.black.opacity(0.65) : AtlasPalette.paper.opacity(0.76)), in: Capsule())
+        .background(.regularMaterial, in: Capsule())
+        .overlay {
+          Capsule().strokeBorder(overCover ? .white.opacity(0.28) : AtlasPalette.line.opacity(0.8), lineWidth: 0.75)
+        }
     }
   }
 

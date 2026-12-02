@@ -632,6 +632,18 @@ enum AtlasL10n {
   }
 
   enum Media {
+    static let file = tr("media.file")
+    static let folder = tr("media.folder")
+    static let application = tr("media.application")
+    static let pdf = tr("media.pdf")
+    static let open = tr("media.open")
+    static let revealInFinder = tr("media.revealInFinder")
+    static let openFileExternally = tr("media.openFileExternally")
+    static let pdfUnavailable = tr("media.pdfUnavailable")
+    static func pdfPages(_ count: Int) -> String {
+      count == 1 ? tr("media.pdfOnePage") : tr("media.pdfPages", count)
+    }
+    static func pagePosition(_ page: Int, _ count: Int) -> String { tr("media.pagePosition", page, count) }
     static let video = tr("media.video")
     static let audio = tr("media.audio")
     static let web = tr("media.web")

@@ -1848,6 +1848,17 @@
 "lightbox.percent" = "%ld%%";
 
 "media.video" = "Video";
+"media.file" = "Local file";
+"media.folder" = "Folder";
+"media.application" = "Application";
+"media.pdf" = "PDF";
+"media.open" = "Open";
+"media.revealInFinder" = "Show in Finder";
+"media.openFileExternally" = "Open Externally";
+"media.pdfUnavailable" = "Couldn’t preview this PDF.";
+"media.pdfOnePage" = "PDF · 1 page";
+"media.pdfPages" = "PDF · %ld pages";
+"media.pagePosition" = "%ld / %ld";
 "media.audio" = "Audio";
 "media.web" = "Web preview";
 "media.localWeb" = "Local webpage";

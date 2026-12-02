@@ -523,6 +523,7 @@ struct BoardCardDetail: View {
   @ViewState private var custom = ""
   @ViewState private var color: BoardTag.Color = .slate
   @FocusState private var titleFocused: Bool
+  @Environment(\.boardInlineLinkHandler) private var linkHandler
 
   private var kind: (String, Color, String) {
     if let media = entry.board?.media { return (media.typeLabel, AtlasPalette.ochre, media.icon) }
@@ -587,9 +588,11 @@ struct BoardCardDetail: View {
               .textSelection(.enabled)
           }
         } else if let media = entry.board?.media {
-          Text(media.source).font(.caption).foregroundStyle(AtlasPalette.umber).textSelection(.enabled)
+          Text(media.kind == .file ? media.fileName : media.source)
+            .font(.caption).foregroundStyle(AtlasPalette.umber).textSelection(.enabled)
+            .help(media.displayPath)
         } else {
-          AnswerReader(text: displayMarkdown).frame(minHeight: 230)
+          AnswerReader(text: displayMarkdown, onLink: linkHandler).frame(minHeight: 230)
         }
         if !tags.isEmpty {
           AtlasFlowLayout {

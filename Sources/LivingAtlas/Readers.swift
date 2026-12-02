@@ -730,11 +730,13 @@ struct AnswerReader: NSViewRepresentable {
   var onInteraction: ((Bool) -> Void)?
   var onSelectText: (() -> Void)?
   var selectedSource: ((String,NSRange?,CGPoint?) -> Void)?
+  var onLink: ((URL) -> Void)?
 
   final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler, CanvasWebScroller {
     var measured: ((Double) -> Void)?
     var onSelectText: (() -> Void)?
     var selectedSource: ((String,NSRange?,CGPoint?) -> Void)?
+    var onLink: ((URL) -> Void)?
     var naturalCanvasHeight = false
     var wrapCodeBlocks = false
     var onReaderScroll: (() -> Void)?
@@ -893,8 +895,13 @@ struct AnswerReader: NSViewRepresentable {
       _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
       decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
-      decisionHandler(
-        navigationAction.request.url?.absoluteString == "about:blank" ? .allow : .cancel)
+      let url = navigationAction.request.url
+      if navigationAction.navigationType == .linkActivated, let url, let onLink {
+        decisionHandler(.cancel)
+        onLink(url)
+      } else {
+        decisionHandler(url?.absoluteString == "about:blank" ? .allow : .cancel)
+      }
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
       ready = false
@@ -935,7 +942,7 @@ struct AnswerReader: NSViewRepresentable {
     }
     config.userContentController.addUserScript(
       WKUserScript(
-        source: AnswerMarkdown.install,
+        source: onLink == nil ? AnswerMarkdown.install : "const atlasBoardLinks = true;\n" + AnswerMarkdown.install,
         injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
     let view = context.environment.canvasReaderFactory.web(config)
     view.appearance = AtlasAppearance(context.environment.colorScheme).appKitAppearance
@@ -964,6 +971,7 @@ struct AnswerReader: NSViewRepresentable {
     context.coordinator.canvasWheelEnabled = canvasWheelEnabled
     context.coordinator.measured=measured
     context.coordinator.selectedSource=selectedSource
+    context.coordinator.onLink = onLink
     context.coordinator.streaming = streaming
     context.coordinator.latest = stream?.value ?? text
     context.coordinator.observe(stream, in: view)
@@ -981,6 +989,7 @@ struct AnswerReader: NSViewRepresentable {
     coordinator.onInteraction = nil
     coordinator.canvasWheelEnabled = false
     coordinator.selectedSource = nil
+    coordinator.onLink = nil
     let controller = view.configuration.userContentController
     for name in ["atlasPan", "atlasHeight", "atlasExcerpt", "atlasTextSelected", "atlasActivity", "atlasAnswerPlace"] {
       controller.removeScriptMessageHandler(forName: name, contentWorld: .defaultClient)

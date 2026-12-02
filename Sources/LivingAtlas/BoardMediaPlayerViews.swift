@@ -1,6 +1,7 @@
 import AppKit
 import AtlasCore
 import AVKit
+import PDFKit
 import SwiftUI
 import WebKit
 
@@ -592,11 +593,12 @@ struct BoardWebHost: NSViewRepresentable {
 
   var isPresented: Bool { panel != nil }
 
-  func show(_ request: BoardMediaRequest, store: AtlasStore, over surface: NSView,
+  func show(_ request: BoardMediaRequest, store: AtlasStore, over surface: NSView, fromDetail: Bool = false,
             saveCover: @escaping (NSImage) -> Void, onDismiss: @escaping () -> Void = {}) {
     dismiss(restoreFocus: false)
     guard let window = surface.window else { return }
-    let panel = MediaTheaterPanel(hostWindow: window)
+    let source = fromDetail ? window.attachedSheet ?? window : window
+    let panel = MediaTheaterPanel(hostWindow: window, source: source)
     self.panel = panel
 
     let close: () -> Void = { [weak self] in
@@ -609,9 +611,23 @@ struct BoardWebHost: NSViewRepresentable {
       onDismiss()
     }
 
-    let rootView: AnyView = request.key.descriptor.kind == .web
-      ? AnyView(BoardWebPreviewSheet(request: request, saveCover: saveCover, close: close))
-      : AnyView(BoardVideoPlayerSheet(request: request, store: store, close: close))
+    let rootView: AnyView
+    switch request.key.descriptor.kind {
+    case .web:
+      rootView = AnyView(BoardWebPreviewSheet(request: request, saveCover: saveCover, close: close))
+    case .file:
+      let pdf = PDFView()
+      pdf.displayMode = .singlePageContinuous
+      pdf.autoScales = true
+      pdf.setAccessibilityLabel(AtlasL10n.Library.PDF阅读区)
+      if let document = PDFDocument(url: request.url), !document.isLocked, document.pageCount > 0 {
+        pdf.document = document
+      }
+      panel.releaseContent = { [weak pdf] in pdf?.document = nil }
+      rootView = AnyView(BoardPDFPreviewSheet(url: request.url, title: request.title, pdf: pdf, close: close))
+    case .audio, .video:
+      rootView = AnyView(BoardVideoPlayerSheet(request: request, store: store, close: close))
+    }
     let hosting = NSHostingView(rootView: rootView)
     hosting.sizingOptions = []
     hosting.wantsLayer = true
@@ -619,7 +635,7 @@ struct BoardWebHost: NSViewRepresentable {
     hosting.layer?.cornerCurve = .continuous
     panel.contentView = hosting
     panel.fitWindow()
-    window.addChildWindow(panel, ordered: .above)
+    source.addChildWindow(panel, ordered: .above)
     panel.makeKeyAndOrderFront(nil)
   }
 
@@ -633,14 +649,17 @@ struct BoardWebHost: NSViewRepresentable {
 
 @MainActor private final class MediaTheaterPanel: NSPanel {
   private weak var hostWindow: NSWindow?
+  private weak var source: NSWindow?
   private weak var previousResponder: NSResponder?
   var restoreFocusOnClose = true
   var dismiss: (() -> Void)?
   var sourceClosed: (() -> Void)?
+  var releaseContent: (() -> Void)?
 
-  init(hostWindow: NSWindow) {
+  init(hostWindow: NSWindow, source: NSWindow) {
     self.hostWindow = hostWindow
-    self.previousResponder = hostWindow.firstResponder
+    self.source = source
+    self.previousResponder = source.firstResponder
     super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
     isReleasedWhenClosed = false
     isOpaque = false
@@ -656,7 +675,7 @@ struct BoardWebHost: NSViewRepresentable {
     center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didEndLiveResizeNotification, object: hostWindow)
     center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didEnterFullScreenNotification, object: hostWindow)
     center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didExitFullScreenNotification, object: hostWindow)
-    center.addObserver(self, selector: #selector(parentClosed), name: NSWindow.willCloseNotification, object: hostWindow)
+    center.addObserver(self, selector: #selector(parentClosed), name: NSWindow.willCloseNotification, object: source)
   }
 
   override var canBecomeKey: Bool { true }
@@ -682,11 +701,13 @@ struct BoardWebHost: NSViewRepresentable {
   override func close() {
     NotificationCenter.default.removeObserver(self)
     contentView = nil
+    releaseContent?()
+    releaseContent = nil
     parent?.removeChildWindow(self)
     super.close()
-    guard restoreFocusOnClose, let hostWindow, hostWindow.isVisible else { return }
-    hostWindow.makeKey()
-    if let previousResponder { hostWindow.makeFirstResponder(previousResponder) }
+    guard restoreFocusOnClose, let source, source.isVisible else { return }
+    source.makeKey()
+    if let previousResponder { source.makeFirstResponder(previousResponder) }
   }
 
   override func sendEvent(_ event: NSEvent) {

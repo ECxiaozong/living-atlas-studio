@@ -2,12 +2,51 @@ import AppKit
 import AtlasCore
 import AVFoundation
 import ImageIO
+import PDFKit
+
+enum BoardLocalFileKind {
+  case pdf, folder, application, document
+
+  init(pathExtension: String, isDirectory: Bool) {
+    if isDirectory {
+      self = pathExtension.lowercased() == "app" ? .application : .folder
+    } else {
+      self = pathExtension.lowercased() == "pdf" ? .pdf : .document
+    }
+  }
+
+  init(url: URL) {
+    self.init(pathExtension: url.pathExtension, isDirectory: url.hasDirectoryPath)
+  }
+
+  var icon: String {
+    switch self {
+    case .pdf: "doc.richtext"
+    case .folder: "folder"
+    case .application: "app"
+    case .document: "doc"
+    }
+  }
+
+  var label: String {
+    switch self {
+    case .pdf: AtlasL10n.Media.pdf
+    case .folder: AtlasL10n.Media.folder
+    case .application: AtlasL10n.Media.application
+    case .document: AtlasL10n.Media.file
+    }
+  }
+}
 
 struct BoardMediaPreview {
   var image: NSImage?
   var duration: Double?
   var waveform: [CGFloat] = []
   var nativeVideo = false
+  var pageCount: Int?
+  var isPDFCover = false
+  var fileKind: BoardLocalFileKind?
+  var fileIcon: NSImage?
 }
 
 @MainActor final class BoardMediaPreviewCache {
@@ -28,6 +67,9 @@ struct BoardMediaPreview {
     var duration: Double?
     var waveform: [CGFloat] = []
     var nativeVideo = false
+    var pageCount: Int?
+    var isPDFCover = false
+    var fileURL: URL?
   }
 
   private let previews = NSCache<NSString, Cached>()
@@ -49,7 +91,8 @@ struct BoardMediaPreview {
   }
 
   private func save(_ preview: BoardMediaPreview, for key: Key) {
-    let pixels = preview.image.map { Int($0.size.width * $0.size.height) } ?? 0
+    let image = preview.image ?? preview.fileIcon
+    let pixels = image.map { Int($0.size.width * $0.size.height) } ?? 0
     previews.setObject(Cached(preview), forKey: cacheKey(key), cost: pixels * 4)
   }
 
@@ -66,8 +109,17 @@ struct BoardMediaPreview {
     let result = await task.value
     pending[key] = nil
     if let saved = cached(key) { return saved }
+    let icon = result.fileURL.flatMap { url -> NSImage? in
+      guard result.image == nil else { return nil }
+      let icon = NSWorkspace.shared.icon(forFile: url.path)
+      var bounds = CGRect(x: 0, y: 0, width: 128, height: 128)
+      guard let bitmap = icon.cgImage(forProposedRect: &bounds, context: nil, hints: nil) else { return icon }
+      return NSImage(cgImage: bitmap, size: .zero)
+    }
     let preview = BoardMediaPreview(image: result.image.map { NSImage(cgImage: $0, size: .zero) },
-      duration: result.duration, waveform: result.waveform, nativeVideo: result.nativeVideo)
+      duration: result.duration, waveform: result.waveform, nativeVideo: result.nativeVideo,
+      pageCount: result.pageCount, isPDFCover: result.isPDFCover,
+      fileKind: result.fileURL.map(BoardLocalFileKind.init(url:)), fileIcon: icon)
     save(preview, for: key)
     return preview
   }
@@ -95,8 +147,19 @@ struct BoardMediaPreview {
       }
     }
     guard media.kind != .web,
-      let url = resolveMediaURL(for: media, workspaceRoot: key.workspace), url.isFileURL,
-      (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return result }
+      let url = availableMediaURL(for: media, workspaceRoot: key.workspace), url.isFileURL else { return result }
+    if media.kind == .file {
+      result.fileURL = url
+      if BoardLocalFileKind(url: url) == .pdf, let document = PDFDocument(url: url), !document.isLocked {
+        result.pageCount = document.pageCount > 0 ? document.pageCount : nil
+        if result.image == nil, let page = document.page(at: 0) {
+          let thumbnail = page.thumbnail(of: CGSize(width: 720, height: 720), for: .cropBox)
+          result.image = thumbnail.cgImage(forProposedRect: nil, context: nil, hints: nil)
+          result.isPDFCover = result.image != nil
+        }
+      }
+      return result
+    }
     if media.kind == .audio, let file = try? AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false) {
       result.duration = Double(file.length) / file.processingFormat.sampleRate
       let samples = waveform(file)

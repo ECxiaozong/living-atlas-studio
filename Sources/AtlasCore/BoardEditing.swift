@@ -46,17 +46,20 @@ extension AtlasStore {
     let root = directory.standardizedFileURL.resolvingSymlinksInPath()
     let prefix = root.path + "/"
     let media = try files.map { file -> BoardMediaDescriptor in
-      guard file.isFileURL,
-        let kind = BoardMediaDescriptor.kind(forExtension: file.pathExtension),
-        (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
+      var isDirectory = ObjCBool(false)
+      guard file.isFileURL, FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory) else {
         throw AtlasStoreError.invalid(CoreL10n.Media.unavailable)
       }
+      let kind = isDirectory.boolValue ? .file : BoardMediaDescriptor.kind(forExtension: file.pathExtension) ?? .file
       let path = file.standardizedFileURL.resolvingSymlinksInPath().path
       let relative = path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path
-      let title = file.deletingPathExtension().lastPathComponent.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-      let descriptor = BoardMediaDescriptor(kind: kind, source: relative, title: title)
+      let source = relative.trimmingCharacters(in: .whitespacesAndNewlines) == relative && !relative.contains(where: \.isNewline)
+        ? relative : URL(fileURLWithPath: path).absoluteString
+      let name = kind == .file ? file.lastPathComponent : file.deletingPathExtension().lastPathComponent
+      let title = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+      let descriptor = BoardMediaDescriptor(kind: kind, source: source, title: title)
       guard let parsed = BoardMediaDescriptor.parse(descriptor.markdown),
-        resolveMediaURL(for: parsed, workspaceRoot: root)?.path == path else {
+        availableMediaURL(for: parsed, workspaceRoot: root)?.path == path else {
         throw AtlasStoreError.invalid(CoreL10n.Media.unavailable)
       }
       return parsed

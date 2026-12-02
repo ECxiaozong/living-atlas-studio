@@ -20,7 +20,13 @@ struct CanvasPasteboard: Codable {
   }
 
   static func isMediaFile(_ url: URL) -> Bool {
-    url.isFileURL && BoardMediaDescriptor.kind(forExtension: url.pathExtension) != nil
+    guard url.isFileURL else { return false }
+    let ext = url.pathExtension.lowercased()
+    if let kind = BoardMediaDescriptor.kind(forExtension: ext), kind != .file { return true }
+    var isDirectory = ObjCBool(false)
+    guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return false }
+    return isDirectory.boolValue ||
+      (ext != "webloc" && !BoardImage.extensions.contains(ext) && !BoardImportedDocument.extensions.contains(ext))
   }
 
   static func droppedURL(_ url: URL) -> Bool {

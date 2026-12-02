@@ -132,7 +132,7 @@ extension BoardShareExporter {
 
   private func richMedia(_ descriptor: BoardMediaDescriptor, title: String) async -> String {
     let preview = await BoardMediaPreviewCache.shared.preview(.init(workspace: store.directory, descriptor: descriptor), store: store)
-    let type = escape(descriptor.typeLabel)
+    let type = escape(preview.fileKind?.label ?? descriptor.typeLabel)
     let duration = preview.duration ?? descriptor.durationSeconds
     let metadata = duration.map { type + " · " + boardMediaTime($0) } ?? type
     let artwork: String
@@ -141,16 +141,24 @@ extension BoardShareExporter {
       let samples = preview.waveform.isEmpty ? BoardMediaPreviewCache.fallbackWaveform(descriptor.source) : preview.waveform
       let bars = samples.map { "<i style=\"height:\(Int($0 * 100))%\"></i>" }.joined()
       artwork = "<div class=\"media-wave\" aria-hidden=\"true\">\(bars)</div>"
-    case .video, .web:
+    case .video, .web, .file:
       let portrait: String
       if let bitmap = preview.image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
          let bytes = NSBitmapImageRep(cgImage: bitmap).representation(using: .png, properties: [:]) {
         portrait = "<img class=\"media-cover\" alt=\"\(escape(title))\" src=\"data:image/png;base64,\(bytes.base64EncodedString())\">"
+      } else if descriptor.kind == .file {
+        portrait = "<span class=\"media-filename\">\(escape(descriptor.fileName))</span>"
       } else {
         portrait = ""
       }
       let mark = descriptor.kind == .video ? "<span class=\"media-play\" aria-hidden=\"true\">&#9654;</span>" : ""
-      artwork = "<div class=\"media-preview\" aria-hidden=\"true\">\(portrait)\(mark)</div>"
+      let style = descriptor.kind == .file ? (preview.isPDFCover ? " media-pdf" : " media-file") : ""
+      let hidden = descriptor.kind == .file ? "" : " aria-hidden=\"true\""
+      artwork = "<div class=\"media-preview\(style)\"\(hidden)>\(portrait)\(mark)</div>"
+    }
+    if descriptor.kind == .file {
+      let fileType = preview.pageCount.map { escape(AtlasL10n.Media.pdfPages($0)) } ?? type
+      return artwork + "<div class=\"media-info\">\(fileType)</div>"
     }
     return artwork + "<div class=\"media-info\">\(metadata)</div><div class=\"media-path\">\(escape(descriptor.source))</div>"
   }

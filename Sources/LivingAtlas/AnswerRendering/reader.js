@@ -1,7 +1,37 @@
 (() => {
   const root = document.getElementById("answer");
   const md = markdownit({ html: false, breaks: true, linkify: false });
-  md.disable(["image", "link", "autolink", "reference"]);
+  md.disable(["image", "autolink", "reference"]);
+  if (typeof atlasBoardLinks !== "undefined") {
+    const normalize = md.normalizeLink.bind(md);
+    md.normalizeLink = path => {
+      if (/^(?:https?:\/\/|mailto:)/i.test(path)) return normalize(path);
+      if (!path || path.startsWith("//") || (/^[a-z][a-z0-9+.-]*:/i.test(path) && !/^file:/i.test(path))) return "";
+      return "atlas-open://local?path=" + encodeURIComponent(path);
+    };
+    md.validateLink = url => /^(?:https?:\/\/|mailto:|atlas-open:\/\/local\?path=)/i.test(url);
+    const parseDestination = md.helpers.parseLinkDestination;
+    md.helpers = {...md.helpers, parseLinkDestination: (value, start, end) => {
+      const result = parseDestination(value, start, end);
+      if (!result.ok || value[start] === "<" || !/[ \t]/.test(value[result.pos] ?? "")) return result;
+      const rest = value.slice(result.pos, end).trimStart();
+      if (/^[)"']/.test(rest)) return result;
+      let depth = 0;
+      for (let pos = start; pos < end; pos++) {
+        const char = value[pos];
+        if (char === "\n") break;
+        if (char === "\\") { pos++; continue; }
+        if (char === "(") depth++;
+        if (char === ")") {
+          if (depth === 0) return {...result, pos, str: md.utils.unescapeAll(value.slice(start, pos).trimEnd())};
+          depth--;
+        }
+      }
+      return result;
+    }};
+  } else {
+    md.disable("link");
+  }
   // Allow CJK fullwidth punctuation adjacent to **bold** delimiters without altering source text offsets.
   const baseScanDelims = md.inline.State.prototype.scanDelims;
   const cjkClosePunct = /[：；，。！？、）》」』】”’]/;

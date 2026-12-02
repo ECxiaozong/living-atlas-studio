@@ -1,10 +1,70 @@
 import AtlasCore
 import SwiftUI
 
+private struct BoardInlineLinkHandlerKey: EnvironmentKey {
+  static let defaultValue: ((URL) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+  var boardInlineLinkHandler: ((URL) -> Void)? {
+    get { self[BoardInlineLinkHandlerKey.self] }
+    set { self[BoardInlineLinkHandlerKey.self] = newValue }
+  }
+}
+
+enum BoardInlineLink {
+  enum Destination: Equatable {
+    case external(URL)
+    case theater(BoardMediaDescriptor)
+    case unavailable
+  }
+
+  private static let scheme = "atlas-open"
+
+  static func encoded(_ raw: String) -> URL? {
+    guard !raw.isEmpty, !raw.contains("\0"), !raw.contains(where: \.isNewline), !raw.hasPrefix("//") else { return nil }
+    if let url = externalURL(raw) { return url }
+    if let match = raw.prefixMatch(of: #/^[a-zA-Z][a-zA-Z0-9+.-]*:/#),
+       match.0.lowercased() != "file:" { return nil }
+    var components = URLComponents()
+    components.scheme = scheme
+    components.host = "local"
+    components.queryItems = [.init(name: "path", value: raw)]
+    return components.url
+  }
+
+  static func localPath(in url: URL) -> String? {
+    guard url.scheme == scheme, url.host == "local", url.path.isEmpty,
+      let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+      items.count == 1, items.first?.name == "path" else { return nil }
+    return items.first?.value
+  }
+
+  static func destination(for url: URL, workspaceRoot: URL) -> Destination {
+    if let remote = externalURL(url.absoluteString) { return .external(remote) }
+    guard let path = localPath(in: url),
+      let local = availableMediaURL(for: .init(kind: .file, source: path), workspaceRoot: workspaceRoot)
+    else { return .unavailable }
+    if !local.hasDirectoryPath, let kind = BoardMediaDescriptor.kind(forExtension: local.pathExtension), kind != .audio {
+      let media = BoardMediaDescriptor(kind: kind, source: path)
+      return resolveMediaURL(for: media, workspaceRoot: workspaceRoot) == nil ? .unavailable : .theater(media)
+    }
+    return .external(local)
+  }
+
+  private static func externalURL(_ raw: String) -> URL? {
+    if let url = BoardBookmark.address(raw) { return url }
+    guard !raw.contains(where: \.isWhitespace), let url = URL(string: raw),
+      url.scheme?.lowercased() == "mailto", !raw.dropFirst("mailto:".count).isEmpty
+    else { return nil }
+    return url
+  }
+}
+
 /// Cached native inline Markdown renderer for canvas cards, tables, and offscreen snapshots.
 /// Avoids CommonMark's CJK punctuation flanking bugs while maintaining O(1) cache hits during pan/zoom.
 @MainActor enum BoardInlineAttributedCache {
-  enum Tone: String {
+  enum Tone: Hashable {
     case body
     case rootBody
     case title
@@ -17,8 +77,24 @@ import SwiftUI
     init(_ value: AttributedString) { self.value = value }
   }
 
-  private static let cache: NSCache<NSString, Box> = {
-    let c = NSCache<NSString, Box>()
+  private struct Identity: Hashable {
+    let text, colorKey: String
+    let size: CGFloat
+    let weight: Font.Weight
+    let tone: Tone
+    let readingStyle: AtlasReadingFontStyle
+    let baseColor, boldColor: Color
+  }
+
+  private final class CacheKey: NSObject {
+    let identity: Identity
+    init(_ identity: Identity) { self.identity = identity }
+    override var hash: Int { identity.hashValue }
+    override func isEqual(_ object: Any?) -> Bool { (object as? CacheKey)?.identity == identity }
+  }
+
+  private static let cache: NSCache<CacheKey, Box> = {
+    let c = NSCache<CacheKey, Box>()
     c.countLimit = 2048
     return c
   }()
@@ -37,7 +113,8 @@ import SwiftUI
     baseColor: Color,
     boldColor: Color
   ) -> AttributedString {
-    let key = "\(readingStyle.rawValue)|\(tone.rawValue)|\(colorKey)|\(Int(size * 10))|\(weightCode(baseWeight))|\(text)" as NSString
+    let key = CacheKey(.init(text: text, colorKey: colorKey, size: size, weight: baseWeight, tone: tone,
+      readingStyle: readingStyle, baseColor: baseColor, boldColor: boldColor))
     if let cached = cache.object(forKey: key) {
       return cached.value
     }
@@ -47,11 +124,13 @@ import SwiftUI
     let boldWeight: Font.Weight = (baseWeight == .semibold || baseWeight == .bold) ? .bold : .semibold
 
     for run in runs {
+      let link = run.link.flatMap(BoardInlineLink.encoded)
       if run.code {
         var piece = AttributedString(run.text)
         piece.font = AtlasTypeface.code.font(max(10, size - 1))
         piece.foregroundColor = AtlasPalette.blueInk
         piece.backgroundColor = AtlasPalette.paperInset.opacity(0.92)
+        if let link { piece.link = link; piece.underlineStyle = .single }
         output.append(piece)
       } else {
         let weight: Font.Weight = run.bold ? boldWeight : baseWeight
@@ -64,6 +143,7 @@ import SwiftUI
           if run.link != nil {
             piece.foregroundColor = AtlasPalette.blueInk
             piece.underlineStyle = .single
+            piece.link = link
           } else if run.strikethrough {
             piece.foregroundColor = baseColor.opacity(0.62)
             piece.strikethroughStyle = .single
@@ -143,14 +223,6 @@ import SwiftUI
     return .system(size: size, weight: weight)
   }
 
-  private static func weightCode(_ weight: Font.Weight) -> String {
-    switch weight {
-    case .bold: "b"
-    case .semibold: "s"
-    case .medium: "m"
-    default: "r"
-    }
-  }
 }
 
 struct BoardInlineText: View {
@@ -163,6 +235,7 @@ struct BoardInlineText: View {
   var boldColor: Color = AtlasPalette.ink
 
   @AppStorage(AtlasTypeface.readingStyleKey) private var styleRaw = AtlasReadingFontStyle.wenkai.rawValue
+  @Environment(\.boardInlineLinkHandler) private var linkHandler
 
   private var readingStyle: AtlasReadingFontStyle {
     AtlasReadingFontStyle(rawValue: styleRaw) ?? .wenkai
@@ -179,5 +252,10 @@ struct BoardInlineText: View {
       baseColor: baseColor,
       boldColor: boldColor
     ))
+    .environment(\.openURL, OpenURLAction { url in
+      guard let linkHandler else { return .discarded }
+      linkHandler(url)
+      return .handled
+    })
   }
 }

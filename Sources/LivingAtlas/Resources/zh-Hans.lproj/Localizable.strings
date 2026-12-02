@@ -1857,6 +1857,17 @@
 "lightbox.percent" = "%ld%%";
 
 "media.video" = "视频";
+"media.file" = "本地文件";
+"media.folder" = "文件夹";
+"media.application" = "应用";
+"media.pdf" = "PDF";
+"media.open" = "打开";
+"media.revealInFinder" = "在访达中显示";
+"media.openFileExternally" = "外部打开";
+"media.pdfUnavailable" = "无法预览此 PDF。";
+"media.pdfOnePage" = "PDF · 1 页";
+"media.pdfPages" = "PDF · %ld 页";
+"media.pagePosition" = "%ld / %ld";
 "media.audio" = "音频";
 "media.web" = "网页预览";
 "media.localWeb" = "本地网页";

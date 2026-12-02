@@ -52,6 +52,24 @@ public enum BoardInlineMarkdown {
     return parse(normalized).map(\.text).joined()
   }
 
+  static func firstSeparator(in text: String, matching separators: String, limit: Int? = nil) -> String.Index? {
+    let prefix = limit.map { text.prefix($0) } ?? text[...]
+    guard let first = prefix.firstIndex(where: { separators.contains($0) }) else { return nil }
+    guard text[..<first].contains("[") else { return first }
+    let chars = Array(text)
+    var i = 0
+    let end = min(chars.count, limit ?? chars.count)
+    while i < end {
+      if chars[i] == "[", let (_, _, next) = matchLink(chars, from: i) {
+        i = next
+      } else {
+        if separators.contains(chars[i]) { return text.index(text.startIndex, offsetBy: i) }
+        i += 1
+      }
+    }
+    return nil
+  }
+
   /// Renders inline Markdown into XSS-safe HTML spans (`<strong>`, `<em>`, `<del>`, `<code>`, `<a>`).
   public static func html(_ input: String) -> String {
     guard !input.isEmpty else { return "" }
@@ -379,8 +397,9 @@ public enum BoardInlineMarkdown {
       k += 1
     }
     guard k < chars.count, k > j + 2 else { return nil }
-    let url = String(chars[(j + 2)..<k]).trimmingCharacters(in: .whitespaces)
-    guard !url.isEmpty, !url.contains(" ") else { return nil }
+    let destination = String(chars[(j + 2)..<k]).trimmingCharacters(in: .whitespaces)
+    let url = destination.hasPrefix("<") && destination.hasSuffix(">") ? String(destination.dropFirst().dropLast()) : destination
+    guard !url.isEmpty else { return nil }
     return (labelSlice, url, k + 1)
   }
 

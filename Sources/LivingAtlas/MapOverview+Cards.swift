@@ -500,6 +500,21 @@ extension MapOverview {
       }
     }
       .contextMenu {
+        if let media = e.board?.media, media.kind == .file {
+          let url = availableMediaURL(for: media, workspaceRoot: store.directory)
+          let kind = url.map(BoardLocalFileKind.init(url:)) ?? media.fileKind
+          Button(kind == .pdf ? AtlasL10n.Media.preview : AtlasL10n.Media.open) {
+            openBoardMedia(media, title: boardCards[e.target]?.title ?? media.displayTitle)
+          }
+          Button(AtlasL10n.Media.revealInFinder) {
+            guard let current = availableMediaURL(for: media, workspaceRoot: store.directory) else {
+              s.error = AtlasL10n.Media.unavailable
+              return
+            }
+            NSWorkspace.shared.activateFileViewerSelecting([current])
+          }
+          Divider()
+        }
         askAssistantAction(e)
         inspectCardLinksAction(e)
         Button(AtlasL10n.Canvas.记疑问M) { openReviewBubble(e.id, mode: .add) }
@@ -1498,19 +1513,41 @@ extension MapOverview {
     }
   }
 
-  func openBoardMedia(_ media: BoardMediaDescriptor, title: String) {
-    guard let url = resolveMediaURL(for: media, workspaceRoot: store.directory),
-      !url.isFileURL || (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
-      s.error = AtlasL10n.Media.unavailable
+  func openBoardMedia(_ media: BoardMediaDescriptor, title: String, fromDetail: Bool = false) {
+    guard let url = availableMediaURL(for: media, workspaceRoot: store.directory) else {
+      showUnavailableBoardLink(fromDetail: fromDetail)
+      return
+    }
+    if media.kind == .file, BoardLocalFileKind(url: url) != .pdf {
+      if !NSWorkspace.shared.open(url) { showUnavailableBoardLink(fromDetail: fromDetail) }
       return
     }
     guard let surface = coordinates.surface else { return }
     BoardAudioPlayerHub.shared.stop()
     let request = BoardMediaRequest(key: .init(workspace: store.directory, descriptor: media), title: title, url: url)
-    boardMediaTheater.show(request, store: store, over: surface, saveCover: { image in
+    boardMediaTheater.show(request, store: store, over: surface, fromDetail: fromDetail, saveCover: { image in
       BoardMediaPreviewCache.shared.saveWebCover(image, for: request.key)
       mediaCoverRevision += 1
-    }, onDismiss: focusLayout)
+    }, onDismiss: { if !fromDetail { focusLayout() } })
+  }
+
+  func openBoardInlineLink(_ url: URL, fromDetail: Bool = false) {
+    switch BoardInlineLink.destination(for: url, workspaceRoot: store.directory) {
+    case .external(let target):
+      if !NSWorkspace.shared.open(target) { showUnavailableBoardLink(fromDetail: fromDetail) }
+    case .theater(let media):
+      openBoardMedia(media, title: media.displayTitle, fromDetail: fromDetail)
+    case .unavailable:
+      showUnavailableBoardLink(fromDetail: fromDetail)
+    }
+  }
+
+  private func showUnavailableBoardLink(fromDetail: Bool) {
+    if fromDetail {
+      boardDetailLinkUnavailable = true
+    } else {
+      s.error = AtlasL10n.Media.unavailable
+    }
   }
 
   func stopBoardMedia() {

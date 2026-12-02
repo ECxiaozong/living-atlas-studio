@@ -244,8 +244,7 @@ public enum BoardDocumentParser {
     static func splitTitle(_ text: String) -> (title: String, body: String) {
       let explicit = text.firstMatch(of: BoardDocumentParser.explicit).map { String($0.0) } ?? ""
       let clean = text.replacing(BoardDocumentParser.explicit, with: "")
-      guard let separator = clean.firstIndex(where: { $0 == "：" || $0 == ":" }),
-            clean.distance(from: clean.startIndex, to: separator) <= 60 else {
+      guard let separator = BoardInlineMarkdown.firstSeparator(in: clean, matching: "：:", limit: 61) else {
         return (clean + explicit, BoardDocumentParser.tagged(clean).text)
       }
       return (String(clean[..<separator]) + explicit, String(clean[clean.index(after: separator)...]).trimmingCharacters(in: .whitespaces))
@@ -283,10 +282,10 @@ public struct BoardReadingText {
     }
     let end: String.Index
     let start: String.Index
-    if let divider = title.firstIndex(of: "｜") {
+    if let divider = BoardInlineMarkdown.firstSeparator(in: title, matching: "｜") {
       end = divider
       start = title.index(after: divider)
-    } else if title.count > 30, let stop = title.prefix(30).firstIndex(where: { "，；。！？".contains($0) }) {
+    } else if title.count > 30, let stop = BoardInlineMarkdown.firstSeparator(in: title, matching: "，；。！？", limit: 30) {
       end = title.index(after: stop)
       start = end
     } else {

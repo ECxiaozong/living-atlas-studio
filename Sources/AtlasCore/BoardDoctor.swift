@@ -160,7 +160,7 @@ public enum BoardDoctor {
       }
       if let media = entry.board?.media {
         var missing: Set<String> = []
-        if media.webURL == nil, resolveMediaURL(for: media, workspaceRoot: workspace)?.isRegularFile != true {
+        if availableMediaURL(for: media, workspaceRoot: workspace) == nil {
           missing.insert(media.source)
         }
         if let poster = media.poster {

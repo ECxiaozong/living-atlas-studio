@@ -87,6 +87,7 @@ struct MapOverview: View {
   @ViewState var reviewedProposalID: String?
   @ViewState var boardDetail: BoardDetailRequest?
   @ViewState var boardMediaTheater = BoardMediaTheaterPresenter()
+  @ViewState var boardDetailLinkUnavailable = false
   @ViewState var mediaCoverRevision = 0
   @ViewState var boardImageLightbox = BoardImageLightboxPresenter()
   @ViewState var activeWidgetCard: PluginWidgetCard?
@@ -954,7 +955,11 @@ struct MapOverview: View {
         viewport: CGRect(x: -camera.x / camera.zoom, y: -camera.y / camera.zoom,
           width: canvasSize.width / camera.zoom, height: canvasSize.height / camera.zoom), zoom: camera.zoom)
     }
-    .sheet(item: $boardDetail, onDismiss: { boardImageLightbox.dismiss(restoreFocus: false) }) { request in
+    .sheet(item: $boardDetail, onDismiss: {
+      boardImageLightbox.dismiss(restoreFocus: false)
+      boardMediaTheater.dismiss(restoreFocus: false)
+      boardDetailLinkUnavailable = false
+    }) { request in
       if let card = boardCards[request.entry.target] {
         let detail = { (image: NSImage?) in
           BoardCardDetail(entry: request.entry, card: card, image: image,
@@ -964,6 +969,10 @@ struct MapOverview: View {
             }) { title, body, tags in
             try store.editBoardCard(request.entry, title: title, body: body, tags: tags)
             update()
+          }
+          .environment(\.boardInlineLinkHandler, { openBoardInlineLink($0, fromDetail: true) })
+          .alert(AtlasL10n.Media.unavailable, isPresented: $boardDetailLinkUnavailable) {
+            Button(AtlasL10n.Navigation.好, role: .cancel) {}
           }
         }
         if let hash = request.entry.board?.imageAsset {
@@ -1171,6 +1180,7 @@ struct MapOverview: View {
       }
       .environment(\.canvasPreviews, previews)
       .environment(\.canvasTextCoordinates, coordinates)
+      .environment(\.boardInlineLinkHandler, { openBoardInlineLink($0) })
       .onChange(of: focusedReader) { _, id in
         if let id { newlyCompletedEntries.remove(id) }
         guard let id, let e = entries.first(where: { $0.id == id }), file(e) != nil || item(e)?.kind == .markdown else { return }

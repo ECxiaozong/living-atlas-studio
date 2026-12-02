@@ -2,7 +2,7 @@ import AtlasIPC
 import Foundation
 
 public struct BoardMediaDescriptor: Codable, Equatable, Hashable, Sendable {
-  public enum Kind: String, Codable, Hashable, Sendable { case video, audio, web }
+  public enum Kind: String, Codable, Hashable, Sendable { case video, audio, web, file }
 
   public let kind: Kind
   public let source: String
@@ -21,13 +21,14 @@ public struct BoardMediaDescriptor: Codable, Equatable, Hashable, Sendable {
   private static let videoExtensions: Set<String> = ["mp4", "mov", "m4v", "webm"]
   private static let audioExtensions: Set<String> = ["mp3", "wav", "m4a", "aac", "ogg", "flac"]
   private static let webExtensions: Set<String> = ["html", "htm"]
-  public static let extensions = videoExtensions.union(audioExtensions).union(webExtensions)
+  public static let extensions = videoExtensions.union(audioExtensions).union(webExtensions).union(["pdf"])
 
   public static func kind(forExtension ext: String) -> Kind? {
     let ext = ext.lowercased()
     if videoExtensions.contains(ext) { return .video }
     if audioExtensions.contains(ext) { return .audio }
     if webExtensions.contains(ext) { return .web }
+    if ext == "pdf" { return .file }
     return nil
   }
 
@@ -35,6 +36,7 @@ public struct BoardMediaDescriptor: Codable, Equatable, Hashable, Sendable {
     switch kind {
     case .audio: CGSize(width: 340, height: 116)
     case .video, .web: CGSize(width: 340, height: 240)
+    case .file: CGSize(width: 340, height: 220)
     }
   }
 
@@ -44,10 +46,16 @@ public struct BoardMediaDescriptor: Codable, Equatable, Hashable, Sendable {
     return poster
   }
 
-  public var webURL: URL? { BoardBookmark.address(source) }
+  public var webURL: URL? { kind == .file ? nil : BoardBookmark.address(source) }
   public var displayPath: String { webURL?.host ?? source }
+  public var fileName: String {
+    let path = Self.localPath(source) ?? source
+    return (path as NSString).lastPathComponent
+  }
+
   public var displayTitle: String {
     if let title, !title.isEmpty { return title }
+    if kind == .file { return fileName }
     if let host = webURL?.host, kind == .web { return host }
     let path = webURL?.path ?? source
     let name = (path as NSString).lastPathComponent
@@ -81,7 +89,7 @@ public struct BoardMediaDescriptor: Codable, Equatable, Hashable, Sendable {
     let source: String
     switch (fields["file"], fields["url"]) {
     case (let file?, nil) where localPath(file) != nil: source = file
-    case (nil, let url?) where BoardBookmark.address(url) != nil: source = url
+    case (nil, let url?) where kind != .file && BoardBookmark.address(url) != nil: source = url
     default: return nil
     }
     let duration = fields["duration"].flatMap(Double.init)
@@ -94,7 +102,8 @@ public struct BoardMediaDescriptor: Codable, Equatable, Hashable, Sendable {
     let source = String(destination)
     let remote = BoardBookmark.address(source)
     let ext = remote?.pathExtension ?? localPath(source).map { ($0 as NSString).pathExtension }
-    let kind = ext.flatMap(kind(forExtension:))
+    let inferred = ext.flatMap(kind(forExtension:))
+    let kind = remote != nil && inferred == .file ? nil : inferred
     // Only standalone links are candidates. Known and explicitly referenced images stay image cards.
     guard let kind = kind ?? (remote != nil && !BoardMarkdownMedia.extensions.contains(ext?.lowercased() ?? "") ? .web : nil)
     else { return nil }
@@ -144,7 +153,7 @@ public struct BoardMediaDescriptor: Codable, Equatable, Hashable, Sendable {
       }
       url = url.resolvingSymlinksInPath().standardizedFileURL
       for name in missing.reversed() { url.appendPathComponent(name) }
-      guard absolute || url.path.hasPrefix(root.path == "/" ? "/" : root.path + "/") else { return nil }
+      guard absolute || url.path == root.path || url.path.hasPrefix(root.path == "/" ? "/" : root.path + "/") else { return nil }
       return url
     }
 
@@ -166,4 +175,16 @@ public func resolveMediaURL(for media: BoardMediaDescriptor, workspaceRoot: URL)
       local.deletingLastPathComponent().path != "/" else { return nil }
   }
   return local
+}
+
+/// Checks the availability required by a media kind while retaining missing paths for diagnostics.
+public func availableMediaURL(for media: BoardMediaDescriptor, workspaceRoot: URL) -> URL? {
+  guard let url = resolveMediaURL(for: media, workspaceRoot: workspaceRoot) else { return nil }
+  if !url.isFileURL { return url }
+  if media.kind == .file {
+    var isDirectory = ObjCBool(false)
+    guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return nil }
+    return URL(fileURLWithPath: url.path, isDirectory: isDirectory.boolValue)
+  }
+  return (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true ? url : nil
 }
