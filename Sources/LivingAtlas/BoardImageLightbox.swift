@@ -310,7 +310,7 @@ struct BoardImageLightboxOverlay: View {
         }
       }
       .foregroundStyle(Color.white)
-      .background(Color(red: 18 / 255, green: 21 / 255, blue: 25 / 255).opacity(0.88))
+      .background(Color(red: 14 / 255, green: 16 / 255, blue: 20 / 255).opacity(0.92))
       .preferredColorScheme(.dark)
       .task(id: item.id) { await lightbox.loadOriginal(for: item.id, store: store) }
     }
@@ -333,7 +333,7 @@ struct BoardImageLightboxOverlay: View {
         controls(compact: true).frame(maxWidth: .infinity, alignment: .trailing)
       }
     }
-    .padding(.horizontal, 12).padding(.vertical, 7)
+    .padding(.horizontal, 18).padding(.vertical, 10)
     .background(.white.opacity(0.055))
     .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.13)).frame(height: 1) }
     .buttonStyle(.borderless)
@@ -522,8 +522,11 @@ private struct BoardLightboxStage: NSViewRepresentable {
     let hosting = NSHostingView(rootView: BoardImageLightboxOverlay(lightbox: lightbox, store: store,
       close: close, edit: editCurrent))
     hosting.sizingOptions = []
+    hosting.wantsLayer = true
+    hosting.layer?.masksToBounds = true
+    hosting.layer?.cornerCurve = .continuous
     panel.contentView = hosting
-    panel.fitBoard()
+    panel.fitWindow()
     source.addChildWindow(panel, ordered: .above)
     panel.makeKeyAndOrderFront(nil)
   }
@@ -537,7 +540,7 @@ private struct BoardLightboxStage: NSViewRepresentable {
 }
 
 @MainActor private final class LightboxPanel: NSPanel {
-  private weak var surface: NSView?
+  private weak var hostWindow: NSWindow?
   private weak var source: NSWindow?
   private weak var previousResponder: NSResponder?
   private let lightbox: BoardImageLightbox
@@ -546,7 +549,7 @@ private struct BoardLightboxStage: NSViewRepresentable {
   var sourceClosed: (() -> Void)?
 
   init(surface: NSView, source: NSWindow, lightbox: BoardImageLightbox) {
-    self.surface = surface
+    self.hostWindow = surface.window ?? source
     self.source = source
     previousResponder = source.firstResponder
     self.lightbox = lightbox
@@ -560,19 +563,32 @@ private struct BoardLightboxStage: NSViewRepresentable {
     hidesOnDeactivate = false
     collectionBehavior.insert(.fullScreenAuxiliary)
     let center = NotificationCenter.default
-    surface.postsFrameChangedNotifications = true
-    center.addObserver(self, selector: #selector(fitBoard), name: NSView.frameDidChangeNotification, object: surface)
-    center.addObserver(self, selector: #selector(fitBoard), name: NSWindow.didResizeNotification, object: surface.window)
+    if let hostWindow {
+      center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didResizeNotification, object: hostWindow)
+      center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didMoveNotification, object: hostWindow)
+      center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didEndLiveResizeNotification, object: hostWindow)
+      center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didEnterFullScreenNotification, object: hostWindow)
+      center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didExitFullScreenNotification, object: hostWindow)
+    }
     center.addObserver(self, selector: #selector(parentClosed), name: NSWindow.willCloseNotification, object: source)
   }
 
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
 
-  @objc func fitBoard() {
-    guard let surface, let window = surface.window else { return }
-    let rect = window.convertToScreen(surface.convert(surface.visibleRect, to: nil))
+  @objc func fitWindow() {
+    guard let hostWindow else { return }
+    let rect = hostWindow.frame
     if !rect.isEmpty { setFrame(rect, display: true) }
+    let radius: CGFloat
+    if hostWindow.styleMask.contains(.fullScreen) {
+      radius = 0
+    } else if let themeRadius = hostWindow.contentView?.superview?.layer?.cornerRadius, themeRadius > 0 {
+      radius = themeRadius
+    } else {
+      radius = 12
+    }
+    contentView?.layer?.cornerRadius = radius
   }
 
   @objc private func parentClosed() { sourceClosed?() }

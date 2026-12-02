@@ -168,13 +168,15 @@ import Testing
     window.isReleasedWhenClosed = false
     let presenter = BoardImageLightboxPresenter()
     defer { presenter.dismiss(); window.close() }
-    let surface = MapSurface(frame: CGRect(x: 0, y: 0, width: 720, height: 480))
-    window.contentView = surface
+    let container = NSView(frame: CGRect(x: 0, y: 0, width: 720, height: 480))
+    let surface = MapSurface(frame: CGRect(x: 72, y: 0, width: 648, height: 396))
+    container.addSubview(surface)
+    window.contentView = container
     window.makeKeyAndOrderFront(nil)
     #expect(window.makeFirstResponder(surface))
     presenter.show(viewer, store: store, over: surface) { _ in Issue.record("The keyboard flow must only view images.") }
     let panel = try #require(window.childWindows?.first)
-    #expect(panel.frame == window.convertToScreen(surface.convert(surface.visibleRect, to: nil)))
+    #expect(panel.frame == window.frame)
 
     func key(_ code: UInt16, _ text: String, flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
       try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
