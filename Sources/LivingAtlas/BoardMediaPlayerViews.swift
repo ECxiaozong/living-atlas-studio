@@ -158,26 +158,56 @@ struct BoardVideoPlayerSheet: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      AtlasSheetHeader(title: request.title, icon: "film") {
-        Button(AtlasL10n.Media.close) { stop(); close() }.keyboardShortcut(.cancelAction)
-      }
-      if native == true && !nativeFailed {
-        BoardNativeVideoView(url: request.url, playback: playback) { nativeFailed = true }
-      } else if native == false || nativeFailed {
-        if web.error != nil {
-          Text(AtlasL10n.Media.playbackFailed).foregroundStyle(AtlasPalette.umber)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let view = web.view {
-          BoardWebHost(webView: view)
-        } else {
-          ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+      HStack(spacing: 12) {
+        Image(systemName: "film").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.76))
+        Text(request.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.white)
+          .lineLimit(1).truncationMode(.middle)
+        Spacer(minLength: 8)
+        Button {
+          NSWorkspace.shared.open(request.url)
+        } label: {
+          Image(systemName: "arrow.up.right.square").frame(width: 28, height: 28).contentShape(Rectangle())
         }
-      } else {
-        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        .buttonStyle(.borderless).foregroundStyle(.white.opacity(0.84))
+        .help(AtlasL10n.Media.openExternal).accessibilityLabel(AtlasL10n.Media.openExternal)
+        Button {
+          stop()
+          close()
+        } label: {
+          Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+            .frame(width: 28, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless).foregroundStyle(.white)
+        .keyboardShortcut(.cancelAction)
+        .help(AtlasL10n.Media.close).accessibilityLabel(AtlasL10n.Media.close)
       }
+      .padding(.horizontal, 18).padding(.vertical, 9)
+      .background(.white.opacity(0.055))
+      .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.12)).frame(height: 1) }
+
+      ZStack {
+        Color.black.opacity(0.32)
+        if native == true && !nativeFailed {
+          BoardNativeVideoView(url: request.url, playback: playback) { nativeFailed = true }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if native == false || nativeFailed {
+          if web.error != nil {
+            Text(AtlasL10n.Media.playbackFailed).foregroundStyle(.white.opacity(0.78))
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+          } else if let view = web.view {
+            BoardWebHost(webView: view).frame(maxWidth: .infinity, maxHeight: .infinity)
+          } else {
+            ProgressView().controlSize(.regular).frame(maxWidth: .infinity, maxHeight: .infinity)
+          }
+        } else {
+          ProgressView().controlSize(.regular).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    .frame(minWidth: 640, idealWidth: 860, minHeight: 420, idealHeight: 570)
-    .background(AtlasPalette.paper)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(Color(red: 12 / 255, green: 14 / 255, blue: 18 / 255).opacity(0.96))
+    .preferredColorScheme(.dark)
     .task {
       if request.url.pathExtension.lowercased() == "webm" {
         native = false
@@ -256,15 +286,21 @@ struct BoardWebPreviewSheet: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 12) {
+      HStack(spacing: 10) {
         control(AtlasL10n.Media.back, "chevron.left", disabled: !browser.canGoBack) { browser.view?.goBack() }
         control(AtlasL10n.Media.forward, "chevron.right", disabled: !browser.canGoForward) { browser.view?.goForward() }
         control(AtlasL10n.Media.reload, "arrow.clockwise") { browser.view?.reload() }
-        VStack(alignment: .leading, spacing: 3) {
-          Text(browser.pageTitle ?? request.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-          Text(browser.location.map { $0.isFileURL ? $0.path : $0.absoluteString } ?? request.key.descriptor.source)
-            .font(.system(size: 11)).foregroundStyle(AtlasPalette.umber).lineLimit(1).truncationMode(.middle)
-        }.frame(maxWidth: .infinity, alignment: .leading)
+        Divider().frame(height: 16).padding(.horizontal, 2)
+        HStack(spacing: 8) {
+          Text(browser.pageTitle ?? request.title).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
+          if let host = browser.location?.host, !host.isEmpty {
+            Text(host).font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
+              .padding(.horizontal, 7).padding(.vertical, 3)
+              .background(AtlasPalette.paperInset, in: Capsule())
+              .lineLimit(1)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         control(AtlasL10n.Media.capture, captured ? "checkmark" : "camera", disabled: !browser.loaded) {
           Task {
             captureFailed = !(await browser.capture(saveCover))
@@ -275,17 +311,20 @@ struct BoardWebPreviewSheet: View {
           NSWorkspace.shared.open(browser.location ?? request.url)
         }
         control(AtlasL10n.Media.close, "xmark") { browser.close(); close() }.keyboardShortcut(.cancelAction)
-      }.padding(14).background(AtlasPalette.paperHeader)
+      }
+      .padding(.horizontal, 18).padding(.vertical, 9)
+      .background(AtlasPalette.paperHeader)
+      .overlay(alignment: .bottom) { Rectangle().fill(AtlasPalette.line.opacity(0.45)).frame(height: 1) }
       if let error = browser.error {
         Text(error).foregroundStyle(AtlasPalette.umber).frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if let view = browser.view {
-        BoardWebHost(webView: view)
+        BoardWebHost(webView: view).frame(maxWidth: .infinity, maxHeight: .infinity)
       }
       if captureFailed {
         Text(AtlasL10n.Media.captureFailed).foregroundStyle(AtlasPalette.umber).padding(8)
       }
     }
-    .frame(minWidth: 680, idealWidth: 1000, minHeight: 460, idealHeight: 690)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     .foregroundStyle(AtlasPalette.ink)
     .background(AtlasPalette.paper)
     .task {
@@ -545,5 +584,117 @@ struct BoardWebHost: NSViewRepresentable {
     loaded = false
     error = AtlasL10n.Media.webFailed
     onMediaEvent?(.failed)
+  }
+}
+
+@MainActor final class BoardMediaTheaterPresenter {
+  private var panel: MediaTheaterPanel?
+
+  var isPresented: Bool { panel != nil }
+
+  func show(_ request: BoardMediaRequest, store: AtlasStore, over surface: NSView,
+            saveCover: @escaping (NSImage) -> Void, onDismiss: @escaping () -> Void = {}) {
+    dismiss(restoreFocus: false)
+    guard let window = surface.window else { return }
+    let panel = MediaTheaterPanel(hostWindow: window)
+    self.panel = panel
+
+    let close: () -> Void = { [weak self] in
+      self?.dismiss()
+      onDismiss()
+    }
+    panel.dismiss = close
+    panel.sourceClosed = { [weak self] in
+      self?.dismiss(restoreFocus: false)
+      onDismiss()
+    }
+
+    let rootView: AnyView = request.key.descriptor.kind == .web
+      ? AnyView(BoardWebPreviewSheet(request: request, saveCover: saveCover, close: close))
+      : AnyView(BoardVideoPlayerSheet(request: request, store: store, close: close))
+    let hosting = NSHostingView(rootView: rootView)
+    hosting.sizingOptions = []
+    hosting.wantsLayer = true
+    hosting.layer?.masksToBounds = true
+    hosting.layer?.cornerCurve = .continuous
+    panel.contentView = hosting
+    panel.fitWindow()
+    window.addChildWindow(panel, ordered: .above)
+    panel.makeKeyAndOrderFront(nil)
+  }
+
+  func dismiss(restoreFocus: Bool = true) {
+    guard let panel else { return }
+    self.panel = nil
+    panel.restoreFocusOnClose = restoreFocus
+    panel.close()
+  }
+}
+
+@MainActor private final class MediaTheaterPanel: NSPanel {
+  private weak var hostWindow: NSWindow?
+  private weak var previousResponder: NSResponder?
+  var restoreFocusOnClose = true
+  var dismiss: (() -> Void)?
+  var sourceClosed: (() -> Void)?
+
+  init(hostWindow: NSWindow) {
+    self.hostWindow = hostWindow
+    self.previousResponder = hostWindow.firstResponder
+    super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+    isReleasedWhenClosed = false
+    isOpaque = false
+    backgroundColor = .clear
+    hasShadow = false
+    isMovable = false
+    worksWhenModal = true
+    hidesOnDeactivate = false
+    collectionBehavior.insert(.fullScreenAuxiliary)
+    let center = NotificationCenter.default
+    center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didResizeNotification, object: hostWindow)
+    center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didMoveNotification, object: hostWindow)
+    center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didEndLiveResizeNotification, object: hostWindow)
+    center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didEnterFullScreenNotification, object: hostWindow)
+    center.addObserver(self, selector: #selector(fitWindow), name: NSWindow.didExitFullScreenNotification, object: hostWindow)
+    center.addObserver(self, selector: #selector(parentClosed), name: NSWindow.willCloseNotification, object: hostWindow)
+  }
+
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { false }
+
+  @objc func fitWindow() {
+    guard let hostWindow else { return }
+    let rect = hostWindow.frame
+    if !rect.isEmpty { setFrame(rect, display: true) }
+    let radius: CGFloat
+    if hostWindow.styleMask.contains(.fullScreen) {
+      radius = 0
+    } else if let themeRadius = hostWindow.contentView?.superview?.layer?.cornerRadius, themeRadius > 0 {
+      radius = themeRadius
+    } else {
+      radius = 12
+    }
+    contentView?.layer?.cornerRadius = radius
+  }
+
+  @objc private func parentClosed() { sourceClosed?() }
+
+  override func close() {
+    NotificationCenter.default.removeObserver(self)
+    contentView = nil
+    parent?.removeChildWindow(self)
+    super.close()
+    guard restoreFocusOnClose, let hostWindow, hostWindow.isVisible else { return }
+    hostWindow.makeKey()
+    if let previousResponder { hostWindow.makeFirstResponder(previousResponder) }
+  }
+
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .keyDown, event.keyCode == 53,
+      event.modifierFlags.intersection([.command, .option, .control]).isEmpty {
+      dismiss?()
+      return
+    }
+    super.sendEvent(event)
   }
 }

@@ -86,7 +86,7 @@ struct MapOverview: View {
   @ViewState var boardError: String?
   @ViewState var reviewedProposalID: String?
   @ViewState var boardDetail: BoardDetailRequest?
-  @ViewState var activeMedia: BoardMediaRequest?
+  @ViewState var boardMediaTheater = BoardMediaTheaterPresenter()
   @ViewState var mediaCoverRevision = 0
   @ViewState var boardImageLightbox = BoardImageLightboxPresenter()
   @ViewState var activeWidgetCard: PluginWidgetCard?
@@ -845,7 +845,15 @@ struct MapOverview: View {
           }
         }
         .overlay(alignment: .topLeading) { if !presentationMode.wrappedValue { contextCapsule.padding(8) } }
-        .overlay(alignment: .topTrailing) { cardRelationsAnchor }
+        .overlay(alignment: .topTrailing) {
+          ZStack(alignment: .topTrailing) {
+            cardRelationsAnchor
+            if !presentationMode.wrappedValue, boardTour == nil, !s.boardReviewHubOpen,
+              canvasDiffPreview == nil, !entries.isEmpty || !regions.isEmpty {
+              boardStudioCapsule.padding(8)
+            }
+          }
+        }
         .overlay(alignment: .top) {
           if showsSpotlight {
             BoardSpotlightBar(filter: $spotlightFilter, keywordFocused: $spotlightKeywordFocused,
@@ -857,10 +865,26 @@ struct MapOverview: View {
           if let tour = boardTour {
             BoardPresentationHUD(tour: tour,
               targetAvailable: tour.current.flatMap { tourBounds(for: $0.targetKind) } != nil,
-              selectionAvailable: selectedTourTarget != nil, error: tourError,
+              selectionAvailable: selectedTourTarget != nil,
+              laserActive: sketchBarOpen && sketchTool == .laser,
+              error: tourError,
               step: stepTour, select: selectTourStop, showNotes: showTourNotes,
               appendViewport: appendTourViewport, appendSelection: appendTourSelection,
-              change: changeTourRoute, reset: resetTourRoute, close: finishBoardTour)
+              change: changeTourRoute, reset: resetTourRoute,
+              toggleLaser: {
+                if sketchBarOpen && sketchTool == .laser {
+                  sketchBarOpen = false
+                  sketchTool = .select
+                  sketchController.stopLaser()
+                } else {
+                  sketchBarOpen = true
+                  sketchTool = .laser
+                }
+              },
+              toggleFullScreen: {
+                coordinates.surface?.window?.toggleFullScreen(nil)
+              },
+              close: finishBoardTour)
               .transition(AtlasMotion.surfaceTransition(reduceMotion))
           }
         }
@@ -945,16 +969,6 @@ struct MapOverview: View {
         if let hash = request.entry.board?.imageAsset {
           BoardImageCard(hash: hash, store: store, cache: boardImages, content: detail)
         } else { detail(nil) }
-      }
-    }
-    .sheet(item: $activeMedia, onDismiss: focusLayout) { request in
-      if request.key.descriptor.kind == .web {
-        BoardWebPreviewSheet(request: request, saveCover: { image in
-          BoardMediaPreviewCache.shared.saveWebCover(image, for: request.key)
-          mediaCoverRevision += 1
-        }, close: { activeMedia = nil })
-      } else {
-        BoardVideoPlayerSheet(request: request, store: store, close: { activeMedia = nil })
       }
     }
     .sheet(item: $activeWidgetCard, onDismiss: { focusLayout() }) { card in

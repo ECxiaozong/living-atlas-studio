@@ -15,6 +15,9 @@ import UniformTypeIdentifiers
       viewportSize: viewport) == 556.0 / 1600)
     #expect(BoardLightboxTransform.fitScale(imageSize: CGSize(width: 100, height: 80),
       viewportSize: viewport) == 1)
+    // Retina HD bitmaps (>= 480px) comfortably fill a wide viewport up to 1:1 CSS points.
+    #expect(abs(BoardLightboxTransform.fitScale(imageSize: CGSize(width: 960, height: 540),
+      viewportSize: CGSize(width: 1512, height: 900), maxScale: 2) - (1420.0 / 960.0)) < 0.0001)
   }
 
   @Test func doubleClickTogglesFitActualAndDoubleSize() {

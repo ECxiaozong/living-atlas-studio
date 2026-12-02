@@ -112,20 +112,42 @@ struct BoardMediaCardFace: View {
   }
 
   private var video: some View {
-    VStack(alignment: .leading, spacing: 0) {
+    let hasCover = preview?.image != nil
+    return VStack(alignment: .leading, spacing: 0) {
       ZStack {
         LinearGradient(colors: [AtlasPalette.paperHeader, AtlasPalette.ochre.opacity(0.26)],
           startPoint: .topLeading, endPoint: .bottomTrailing)
-        if let image = preview?.image { cover(image, fit: true).background(AtlasPalette.navy) }
-        roundControl(icon: "play.fill", title: AtlasL10n.Media.play, onImage: preview?.image != nil, action: action)
+        if let image = preview?.image {
+          cover(image, fit: false)
+          LinearGradient(colors: [.clear, .black.opacity(0.32)], startPoint: .center, endPoint: .bottom)
+            .allowsHitTesting(false)
+        }
+        roundControl(icon: "play.fill", title: AtlasL10n.Media.play, onImage: hasCover, action: nil)
+          .allowsHitTesting(false)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .clipped()
+      .contentShape(Rectangle())
+      .onTapGesture { action?() }
+      .overlay(alignment: .topLeading) {
+        Label(descriptor.typeLabel, systemImage: descriptor.icon)
+          .font(.system(size: 10.5, weight: .medium))
+          .foregroundStyle(hasCover ? .white.opacity(0.92) : AtlasPalette.umber)
+          .padding(.horizontal, 8).padding(.vertical, 4)
+          .background(hasCover ? AnyShapeStyle(.black.opacity(0.56)) : AnyShapeStyle(AtlasPalette.paper.opacity(0.88)), in: Capsule())
+          .padding(9)
+          .allowsHitTesting(false)
       }
       .overlay(alignment: .bottomTrailing) {
         Text(boardMediaTime(duration)).font(.system(size: 11, weight: .semibold, design: .monospaced))
-          .padding(.horizontal, 7).padding(.vertical, 4)
-          .foregroundStyle(.white).background(.black.opacity(0.70), in: Capsule()).padding(9)
+          .padding(.horizontal, 7.5).padding(.vertical, 4)
+          .foregroundStyle(.white).background(.black.opacity(0.72), in: Capsule()).padding(9)
+          .allowsHitTesting(false)
       }
-      Text(title).font(AtlasTypeface.reading.font(16, weight: .semibold))
-        .lineLimit(1).padding(.horizontal, 13).padding(.vertical, 9)
+      Text(title).font(AtlasTypeface.reading.font(15, weight: .semibold))
+        .lineLimit(1).truncationMode(.tail)
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .help(descriptor.displayPath)
     }
   }
 
@@ -134,54 +156,89 @@ struct BoardMediaCardFace: View {
     let active = audioTrack != nil && hub.track == audioTrack
     let playing = active && hub.playing
     let total = active && hub.duration > 0 ? hub.duration : duration
-    let progress = active && (total ?? 0) > 0 ? hub.elapsed / (total ?? 1) : 0
+    let progress = active && (total ?? 0) > 0 ? min(1, max(0, hub.elapsed / (total ?? 1))) : 0
     let samples = preview?.waveform ?? []
-    return HStack(spacing: 11) {
-      roundControl(icon: playing ? "pause.fill" : "play.fill",
-        title: playing ? AtlasL10n.Media.pause : AtlasL10n.Media.play, action: action)
-      VStack(alignment: .leading, spacing: 5) {
-        audioTitle
-        wave(samples.isEmpty ? BoardMediaPreviewCache.fallbackWaveform(descriptor.source) : samples, progress: progress)
-        if action != nil {
-          Slider(value: Binding(get: { progress }, set: { hub.seek($0 * (total ?? 0)) }), in: 0...1)
-            .controlSize(.mini).tint(AtlasPalette.ochre)
-            .disabled(!active || (total ?? 0) <= 0)
-            .accessibilityLabel(AtlasL10n.Media.seek)
+    let bars = samples.isEmpty ? BoardMediaPreviewCache.fallbackWaveform(descriptor.source) : samples
+    return HStack(spacing: 12) {
+      Button { action?() } label: {
+        Image(systemName: playing ? "pause.fill" : "play.fill")
+          .font(.system(size: 15, weight: .semibold))
+          .frame(width: 44, height: 44)
+          .foregroundStyle(playing ? .white : AtlasPalette.ink)
+          .background(playing ? AnyShapeStyle(AtlasPalette.blueInk) : AnyShapeStyle(AtlasPalette.paper), in: Circle())
+          .overlay {
+            Circle().strokeBorder(playing ? AtlasPalette.blueInk.opacity(0.35) : AtlasPalette.line.opacity(0.75), lineWidth: 1)
+          }
+      }
+      .buttonStyle(.plain)
+      .disabled(action == nil)
+      .help(playing ? AtlasL10n.Media.pause : AtlasL10n.Media.play)
+      .accessibilityLabel(playing ? AtlasL10n.Media.pause : AtlasL10n.Media.play)
+
+      VStack(alignment: .leading, spacing: 7) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          audioTitle
+          Text(action == nil ? boardMediaTime(total) : "\(boardMediaTime(active ? hub.elapsed : 0)) / \(boardMediaTime(total))")
+            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+            .foregroundStyle(AtlasPalette.umber)
+            .fixedSize()
+        }
+        wave(bars, progress: progress, active: active) { ratio in
+          guard let total, total > 0 else { return }
+          if !active { action?() }
+          hub.seek(ratio * total)
         }
         if active && hub.failed {
           Text(AtlasL10n.Media.playbackFailed).font(.caption).foregroundStyle(AtlasPalette.terracotta).lineLimit(1)
         }
       }
-      Text(action == nil ? boardMediaTime(total) : "\(boardMediaTime(active ? hub.elapsed : 0)) / \(boardMediaTime(total))")
-        .font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundStyle(AtlasPalette.umber)
-        .fixedSize()
-    }.padding(13)
-      .background(alignment: .bottomLeading) {
-        if active, let webView = hub.audioWebView {
-          BoardWebHost(webView: webView).frame(width: 1, height: 1).opacity(0.01)
-            .allowsHitTesting(false).accessibilityHidden(true)
-        }
+    }
+    .padding(.horizontal, 14).padding(.vertical, 12)
+    .background(alignment: .bottomLeading) {
+      if active, let webView = hub.audioWebView {
+        BoardWebHost(webView: webView).frame(width: 1, height: 1).opacity(0.01)
+          .allowsHitTesting(false).accessibilityHidden(true)
       }
+    }
   }
 
   @ViewBuilder private var audioTitle: some View {
-    let label = Text(title).font(AtlasTypeface.reading.font(16, weight: .semibold)).lineLimit(1)
+    let label = Text(title).font(AtlasTypeface.reading.font(15, weight: .semibold)).lineLimit(1)
       .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     if let titleDrag { label.gesture(titleDrag) } else { label }
   }
 
-  private func wave(_ samples: [CGFloat], progress: Double) -> some View {
-    Canvas { context, size in
-      let step = size.width / CGFloat(samples.count)
-      let width = max(1, min(3, step * 0.54))
-      for (index, sample) in samples.enumerated() {
-        let height = max(2, sample * size.height)
-        let x = CGFloat(index) * step + (step - width) / 2
-        let bar = CGRect(x: x, y: (size.height - height) / 2, width: width, height: height)
-        context.fill(Path(roundedRect: bar, cornerRadius: width / 2),
-          with: .color(Double(index) / Double(samples.count) < progress ? AtlasPalette.ink : AtlasPalette.ochre.opacity(0.72)))
+  private func wave(_ samples: [CGFloat], progress: Double, active: Bool, seek: @escaping (Double) -> Void) -> some View {
+    GeometryReader { proxy in
+      Canvas { context, size in
+        let step = size.width / CGFloat(max(1, samples.count))
+        let width = max(1.5, min(3.2, step * 0.56))
+        for (index, sample) in samples.enumerated() {
+          let height = max(3, sample * (size.height - 2))
+          let x = CGFloat(index) * step + (step - width) / 2
+          let bar = CGRect(x: x, y: (size.height - height) / 2, width: width, height: height)
+          let played = Double(index) / Double(max(1, samples.count)) < progress
+          context.fill(Path(roundedRect: bar, cornerRadius: width / 2),
+            with: .color(played ? AtlasPalette.blueInk : AtlasPalette.ochre.opacity(active ? 0.58 : 0.48)))
+        }
+        if active && progress > 0 {
+          let playheadX = min(size.width - 1, max(1, CGFloat(progress) * size.width))
+          let line = CGRect(x: playheadX - 0.75, y: 0, width: 1.5, height: size.height)
+          context.fill(Path(roundedRect: line, cornerRadius: 0.75), with: .color(AtlasPalette.blueInk))
+        }
       }
-    }.frame(height: 22).accessibilityHidden(true)
+      .contentShape(Rectangle())
+      .gesture(
+        DragGesture(minimumDistance: 0)
+          .onChanged { value in
+            guard action != nil, proxy.size.width > 0 else { return }
+            let ratio = min(1, max(0, Double(value.location.x / proxy.size.width)))
+            seek(ratio)
+          }
+      )
+      .accessibilityLabel(AtlasL10n.Media.seek)
+    }
+    .frame(height: 34)
   }
 
   private var web: some View {

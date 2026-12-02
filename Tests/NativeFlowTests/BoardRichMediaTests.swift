@@ -235,6 +235,39 @@ struct BoardRichMediaTests {
     #expect(browser.view == nil)
   }
 
+  @Test func mediaTheaterCoversFullWindowAndDismissesOnEscape() async throws {
+    let fixture = try Fixture()
+    defer { fixture.cleanUp() }
+    let page = try Self.writeWebSite(in: fixture.store.directory)
+    let descriptor = BoardMediaDescriptor(kind: .web, source: "site/index.html", title: "Example site")
+    let request = BoardMediaRequest(key: .init(workspace: fixture.store.directory, descriptor: descriptor),
+      title: "Example site", url: page)
+
+    let window = NSWindow(contentRect: CGRect(x: 60, y: 60, width: 920, height: 620),
+      styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let container = NSView(frame: CGRect(x: 0, y: 0, width: 920, height: 620))
+    let surface = MapSurface(frame: CGRect(x: 72, y: 0, width: 848, height: 536))
+    container.addSubview(surface)
+    window.contentView = container
+    window.makeKeyAndOrderFront(nil)
+    #expect(window.makeFirstResponder(surface))
+
+    let presenter = BoardMediaTheaterPresenter()
+    defer { presenter.dismiss(restoreFocus: false); window.close() }
+    presenter.show(request, store: fixture.store, over: surface, saveCover: { _ in })
+    let panel = try #require(window.childWindows?.first)
+    #expect(panel.frame == window.frame)
+
+    let esc = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+      characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+    panel.sendEvent(esc)
+    #expect(!presenter.isPresented)
+    #expect(window.childWindows?.isEmpty != false)
+    #expect(window.firstResponder === surface)
+  }
+
   private struct Fixture {
     let store: AtlasStore
     let root: URL

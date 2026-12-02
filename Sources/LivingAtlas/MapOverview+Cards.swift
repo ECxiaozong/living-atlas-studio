@@ -182,6 +182,60 @@ extension MapOverview {
     }
   }
 
+  var boardStudioCapsule: some View {
+    HStack(spacing: 3) {
+      Button(action: openQuickCapture) {
+        Image(systemName: "plus.rectangle.on.rectangle").frame(width: 15)
+      }
+      .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 6))
+      .help("\(AtlasL10n.CardLinks.capture()) (⌥⌘C)")
+      .accessibilityLabel(AtlasL10n.CardLinks.capture())
+
+      if canUseSpotlight {
+        Button(action: toggleSpotlight) {
+          Image(systemName: "line.3.horizontal.decrease.circle").frame(width: 15)
+        }
+        .buttonStyle(AtlasChipButtonStyle(emphasized: showsSpotlight, horizontalPadding: 6))
+        .help("\(showsSpotlight ? AtlasL10n.Spotlight.hide : AtlasL10n.Spotlight.show) (⇧⌘L)")
+        .accessibilityLabel(showsSpotlight ? AtlasL10n.Spotlight.hide : AtlasL10n.Spotlight.show)
+      }
+
+      Button {
+        withAnimation(AtlasMotion.surface(reduceMotion)) { s.boardReviewHubOpen.toggle() }
+      } label: {
+        ZStack(alignment: .topTrailing) {
+          Image(systemName: "checklist").frame(width: 15)
+          if unresolvedReviewCount > 0 {
+            Circle().fill(AtlasPalette.terracotta).frame(width: 6, height: 6).offset(x: 3, y: -2)
+          }
+        }
+      }
+      .buttonStyle(AtlasChipButtonStyle(emphasized: s.boardReviewHubOpen, horizontalPadding: 6))
+      .help("\(AtlasL10n.ReviewHub.title) (⇧⌘R)")
+      .accessibilityLabel(AtlasL10n.ReviewHub.title)
+
+      Button(action: s.toggleBoardMinimap) {
+        Image(systemName: "map").frame(width: 15)
+      }
+      .buttonStyle(AtlasChipButtonStyle(emphasized: s.boardMinimapVisible, horizontalPadding: 6))
+      .help("\(AtlasL10n.BoardMinimap.toggle(isVisible: s.boardMinimapVisible)) (⇧⌘M)")
+      .accessibilityLabel(AtlasL10n.BoardMinimap.toggle(isVisible: s.boardMinimapVisible))
+
+      if canStartBoardTour {
+        Divider().frame(height: 15).padding(.horizontal, 1)
+        Button(action: toggleBoardTour) {
+          Image(systemName: "play.rectangle").frame(width: 15)
+        }
+        .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 6))
+        .help("\(AtlasL10n.Tour.start) (⇧⌘P)")
+        .accessibilityLabel(AtlasL10n.Tour.start)
+      }
+    }
+    .fixedSize()
+    .atlasFloatingBar()
+    .accessibilityIdentifier("canvas.studio.capsule")
+  }
+
   @ViewBuilder private func askAssistantAction(_ entry: MapEntry) -> some View {
     if !presentationMode.wrappedValue {
       Button(AtlasL10n.Collaborator.ask) {
@@ -1450,12 +1504,17 @@ extension MapOverview {
       s.error = AtlasL10n.Media.unavailable
       return
     }
+    guard let surface = coordinates.surface else { return }
     BoardAudioPlayerHub.shared.stop()
-    activeMedia = .init(key: .init(workspace: store.directory, descriptor: media), title: title, url: url)
+    let request = BoardMediaRequest(key: .init(workspace: store.directory, descriptor: media), title: title, url: url)
+    boardMediaTheater.show(request, store: store, over: surface, saveCover: { image in
+      BoardMediaPreviewCache.shared.saveWebCover(image, for: request.key)
+      mediaCoverRevision += 1
+    }, onDismiss: focusLayout)
   }
 
   func stopBoardMedia() {
-    activeMedia = nil
+    boardMediaTheater.dismiss(restoreFocus: false)
     BoardAudioPlayerHub.shared.stop(workspace: store.workspaceID, canvas: store.canvasID)
   }
 

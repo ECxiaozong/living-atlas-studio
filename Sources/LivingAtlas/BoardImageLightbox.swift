@@ -10,39 +10,40 @@ struct BoardLightboxTransform: Equatable {
 
   init(scale: CGFloat = 1) { self.scale = scale }
 
-  static func fitScale(imageSize: CGSize, viewportSize: CGSize) -> CGFloat {
+  static func fitScale(imageSize: CGSize, viewportSize: CGSize, maxScale: CGFloat = 1) -> CGFloat {
     guard imageSize.width > 0, imageSize.height > 0, viewportSize.width > 0, viewportSize.height > 0 else { return 1 }
     // Leave room for the page arrows and breathing space below the HUD.
     let width = viewportSize.width - min(92, viewportSize.width / 4)
     let height = viewportSize.height - min(44, viewportSize.height / 4)
-    return min(1, width / imageSize.width, height / imageSize.height)
+    return min(max(1, maxScale), width / imageSize.width, height / imageSize.height)
   }
 
-  mutating func zoom(to requested: CGFloat, anchor: CGPoint = .zero, imageSize: CGSize, viewportSize: CGSize) {
+  mutating func zoom(to requested: CGFloat, anchor: CGPoint = .zero, imageSize: CGSize, viewportSize: CGSize,
+                     maxFitScale: CGFloat = 1) {
     guard requested.isFinite else { return }
-    let fit = Self.fitScale(imageSize: imageSize, viewportSize: viewportSize)
+    let fit = Self.fitScale(imageSize: imageSize, viewportSize: viewportSize, maxScale: maxFitScale)
     let next = min(max(8, fit * 6), max(min(0.25, fit), requested))
     let ratio = next / scale
     offset = CGSize(width: anchor.x + (offset.width - anchor.x) * ratio,
       height: anchor.y + (offset.height - anchor.y) * ratio)
     scale = next
-    constrain(imageSize: imageSize, viewportSize: viewportSize)
+    constrain(imageSize: imageSize, viewportSize: viewportSize, maxFitScale: maxFitScale)
   }
 
-  mutating func toggleFit(anchor: CGPoint, imageSize: CGSize, viewportSize: CGSize) {
-    let fit = Self.fitScale(imageSize: imageSize, viewportSize: viewportSize)
-    let target: CGFloat = abs(scale - fit) < 0.0001 ? (fit == 1 ? 2 : 1) : fit
-    zoom(to: target, anchor: anchor, imageSize: imageSize, viewportSize: viewportSize)
+  mutating func toggleFit(anchor: CGPoint, imageSize: CGSize, viewportSize: CGSize, maxFitScale: CGFloat = 1) {
+    let fit = Self.fitScale(imageSize: imageSize, viewportSize: viewportSize, maxScale: maxFitScale)
+    let target: CGFloat = abs(scale - fit) < 0.0001 ? max(fit * 1.8, fit == 1 ? 2 : 1) : fit
+    zoom(to: target, anchor: anchor, imageSize: imageSize, viewportSize: viewportSize, maxFitScale: maxFitScale)
   }
 
-  mutating func pan(by delta: CGSize, imageSize: CGSize, viewportSize: CGSize) {
+  mutating func pan(by delta: CGSize, imageSize: CGSize, viewportSize: CGSize, maxFitScale: CGFloat = 1) {
     offset.width += delta.width
     offset.height += delta.height
-    constrain(imageSize: imageSize, viewportSize: viewportSize)
+    constrain(imageSize: imageSize, viewportSize: viewportSize, maxFitScale: maxFitScale)
   }
 
-  mutating func constrain(imageSize: CGSize, viewportSize: CGSize) {
-    guard scale > Self.fitScale(imageSize: imageSize, viewportSize: viewportSize) + 0.0001 else {
+  mutating func constrain(imageSize: CGSize, viewportSize: CGSize, maxFitScale: CGFloat = 1) {
+    guard scale > Self.fitScale(imageSize: imageSize, viewportSize: viewportSize, maxScale: maxFitScale) + 0.0001 else {
       offset = .zero
       return
     }
@@ -201,7 +202,13 @@ struct BoardLightboxOriginal {
     let divisor = bitmap ? backingScale : 1
     return CGSize(width: displaySize.width / divisor, height: displaySize.height / divisor)
   }
-  private var fit: CGFloat { BoardLightboxTransform.fitScale(imageSize: imageSize, viewportSize: viewport) }
+  private var maxFitScale: CGFloat {
+    // Allow Retina HD bitmaps (>= 480px) to comfortably fill the lightbox up to 1:1 CSS points,
+    // without stretching tiny icons blurry.
+    let isBitmap = original?.pixelSize != nil || (original == nil && preview?.representations.first is NSBitmapImageRep)
+    return isBitmap && max(displaySize.width, displaySize.height) >= 480 ? backingScale : 1
+  }
+  private var fit: CGFloat { BoardLightboxTransform.fitScale(imageSize: imageSize, viewportSize: viewport, maxScale: maxFitScale) }
 
   var imageRect: CGRect {
     let size = CGSize(width: imageSize.width * transform.scale, height: imageSize.height * transform.scale)
@@ -268,7 +275,7 @@ struct BoardLightboxOriginal {
     viewport = size
     backingScale = max(1, scale)
     if wasFit && !usesActualSize { resetFit() }
-    else { transform.constrain(imageSize: imageSize, viewportSize: viewport) }
+    else { transform.constrain(imageSize: imageSize, viewportSize: viewport, maxFitScale: maxFitScale) }
   }
 
   func resetFit() {
@@ -288,16 +295,16 @@ struct BoardLightboxOriginal {
   func zoom(to scale: CGFloat, at point: CGPoint? = nil) {
     guard image != nil else { return }
     usesActualSize = false
-    transform.zoom(to: scale, anchor: anchor(point), imageSize: imageSize, viewportSize: viewport)
+    transform.zoom(to: scale, anchor: anchor(point), imageSize: imageSize, viewportSize: viewport, maxFitScale: maxFitScale)
   }
 
   func toggleFit(at point: CGPoint) {
     usesActualSize = false
-    transform.toggleFit(anchor: anchor(point), imageSize: imageSize, viewportSize: viewport)
+    transform.toggleFit(anchor: anchor(point), imageSize: imageSize, viewportSize: viewport, maxFitScale: maxFitScale)
   }
 
   func pan(by delta: CGSize) {
-    transform.pan(by: delta, imageSize: imageSize, viewportSize: viewport)
+    transform.pan(by: delta, imageSize: imageSize, viewportSize: viewport, maxFitScale: maxFitScale)
   }
 
   private func anchor(_ point: CGPoint?) -> CGPoint {

@@ -18,6 +18,7 @@ struct BoardPresentationHUD: View {
   let tour: BoardTourPlayback
   let targetAvailable: Bool
   let selectionAvailable: Bool
+  let laserActive: Bool
   let error: String?
   let step: (BoardTourPlayback.Direction) -> Void
   let select: (String) -> Void
@@ -26,6 +27,8 @@ struct BoardPresentationHUD: View {
   let appendSelection: () -> Void
   let change: ((inout BoardTourRoute) -> Void) -> Bool
   let reset: () -> Void
+  let toggleLaser: () -> Void
+  let toggleFullScreen: () -> Void
   let close: () -> Void
 
   @ViewState private var showsRoute = false
@@ -96,10 +99,12 @@ struct BoardPresentationHUD: View {
             .foregroundStyle(AtlasPalette.ink)
           }
         }
+        tourButton(AtlasL10n.Craft.laserCommand, icon: "laser.burst", emphasized: laserActive, action: toggleLaser)
+        tourButton(AtlasL10n.Review.投屏演示, icon: "arrow.up.left.and.arrow.down.right", action: toggleFullScreen)
         tourButton(AtlasL10n.Tour.exit, icon: "xmark", help: AtlasL10n.Tour.exitShortcut, action: close)
       }
       .atlasFloatingBar()
-      .frame(maxWidth: 490)
+      .frame(maxWidth: 560)
     }
     .padding(.horizontal, 12)
     .padding(.bottom, Self.bottomPadding)
