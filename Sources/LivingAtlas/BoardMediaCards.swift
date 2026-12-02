@@ -185,30 +185,58 @@ struct BoardMediaCardFace: View {
   }
 
   private var web: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Label(descriptor.typeLabel, systemImage: descriptor.icon)
-        .font(.system(size: 11, weight: .medium)).foregroundStyle(AtlasPalette.umber)
-      Text(title).font(AtlasTypeface.reading.font(19, weight: .semibold)).lineLimit(1)
-      Text(descriptor.displayPath).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
-        .foregroundStyle(AtlasPalette.umber)
+    let hasCover = preview?.image != nil
+    return VStack(alignment: .leading, spacing: 0) {
       ZStack {
         LinearGradient(colors: [AtlasPalette.paperInset, AtlasPalette.paperHeader],
           startPoint: .topLeading, endPoint: .bottomTrailing)
         if let image = preview?.image {
           cover(image)
+          LinearGradient(colors: [.clear, .black.opacity(0.28)], startPoint: .center, endPoint: .bottom)
+            .allowsHitTesting(false)
         } else {
-          Image(systemName: descriptor.icon).font(.system(size: 29, weight: .ultraLight))
-            .foregroundStyle(AtlasPalette.umber.opacity(0.65))
-        }
-      }.clipShape(RoundedRectangle(cornerRadius: 5))
-      if let action {
-        HStack {
-          Spacer()
-          Button(action: action) { Label(AtlasL10n.Media.preview, systemImage: "arrow.up.right") }
-            .buttonStyle(PaperButton(compact: true))
+          VStack(spacing: 6) {
+            Image(systemName: descriptor.icon).font(.system(size: 30, weight: .ultraLight))
+              .foregroundStyle(AtlasPalette.umber.opacity(0.65))
+            if let host = descriptor.webURL?.host {
+              Text(host).font(.system(size: 11)).foregroundStyle(AtlasPalette.umber.opacity(0.8))
+                .lineLimit(1).truncationMode(.middle).padding(.horizontal, 16)
+            }
+          }
         }
       }
-    }.padding(13)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .clipped()
+      .overlay(alignment: .topLeading) {
+        Label(descriptor.typeLabel, systemImage: descriptor.icon)
+          .font(.system(size: 10.5, weight: .medium))
+          .foregroundStyle(hasCover ? .white.opacity(0.92) : AtlasPalette.umber)
+          .padding(.horizontal, 8).padding(.vertical, 4)
+          .background(hasCover ? AnyShapeStyle(.black.opacity(0.56)) : AnyShapeStyle(AtlasPalette.paper.opacity(0.88)), in: Capsule())
+          .padding(9)
+          .allowsHitTesting(false)
+      }
+      .overlay(alignment: .bottomTrailing) {
+        if let action {
+          Button(action: action) {
+            Label(AtlasL10n.Media.preview, systemImage: "arrow.up.right")
+              .font(.system(size: 11.5, weight: .semibold))
+              .foregroundStyle(hasCover ? .white : AtlasPalette.ink)
+              .padding(.horizontal, 10).padding(.vertical, 5)
+              .background(hasCover ? AnyShapeStyle(.black.opacity(0.68)) : AnyShapeStyle(AtlasPalette.paper.opacity(0.95)), in: Capsule())
+              .overlay {
+                Capsule().strokeBorder(hasCover ? .white.opacity(0.28) : AtlasPalette.line.opacity(0.8), lineWidth: 0.75)
+              }
+          }
+          .buttonStyle(.plain)
+          .padding(9)
+        }
+      }
+      Text(title).font(AtlasTypeface.reading.font(15, weight: .semibold))
+        .lineLimit(1).truncationMode(.tail)
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .help(descriptor.displayPath)
+    }
   }
 
   @ViewBuilder private func roundControl(icon: String, title: String, onImage: Bool = false, action: (() -> Void)?) -> some View {

@@ -205,6 +205,36 @@ struct BoardRichMediaTests {
     #expect(try Set(store.atlasMap().entries.map(\.id)) == Set(added.map(\.id)))
   }
 
+  @Test func opensLocalWebSiteWithoutCrashingAndCapturesCover() async throws {
+    let fixture = try Fixture()
+    defer { fixture.cleanUp() }
+    let page = try Self.writeWebSite(in: fixture.store.directory)
+    let browser = BoardWebPreviewController()
+    defer { browser.close() }
+    let window = NSWindow(contentRect: CGRect(x: 40, y: 40, width: 640, height: 420),
+      styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    browser.openPage(page)
+    let webView = try #require(browser.view)
+    webView.frame = CGRect(x: 0, y: 0, width: 640, height: 420)
+    window.contentView = webView
+    for _ in 0..<100 where !browser.loaded && browser.error == nil {
+      try await Task.sleep(for: .milliseconds(30))
+    }
+    #expect(browser.error == nil)
+    #expect(browser.loaded)
+    #expect(browser.pageTitle == "Example site")
+    #expect(browser.location?.resolvingSymlinksInPath().standardizedFileURL == page.resolvingSymlinksInPath().standardizedFileURL)
+    let cssApplied = try await webView.evaluateJavaScript("getComputedStyle(document.body).color") as? String
+    #expect(cssApplied == "rgb(42, 63, 84)")
+    var captured: NSImage?
+    let ok = await browser.capture { captured = $0 }
+    #expect(ok && captured != nil)
+    browser.close()
+    #expect(browser.view == nil)
+  }
+
   private struct Fixture {
     let store: AtlasStore
     let root: URL

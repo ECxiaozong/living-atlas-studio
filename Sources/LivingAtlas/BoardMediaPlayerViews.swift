@@ -476,17 +476,39 @@ struct BoardWebHost: NSViewRepresentable {
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-    guard let url = action.request.url, action.targetFrame != nil,
-      (action.request.httpMethod ?? "GET") == "GET", action.navigationType != .formSubmitted,
+    // WebKit on macOS can leave WKFrameInfo.request nil during initial loadFileURL navigations;
+    // bridging it via Swift's non-optional property traps in URLRequest._unconditionallyBridgeFromObjectiveC.
+    guard let request = action.value(forKey: "request") as? URLRequest,
+      let url = request.url,
+      (request.httpMethod ?? "GET") == "GET", action.navigationType != .formSubmitted,
       action.navigationType != .formResubmitted else { decisionHandler(.cancel); return }
     if url.isFileURL {
       let path = url.resolvingSymlinksInPath().standardizedFileURL.path
-      let source = action.sourceFrame.request.url
-      let localOrigin = source == nil || source?.isFileURL == true || source?.absoluteString == "about:blank"
-      let allowed = localOrigin && localRoot.map { path.hasPrefix($0.path + "/") } == true
-      decisionHandler(allowed ? .allow : .cancel)
+      let sourceFrame = action.value(forKey: "sourceFrame") as? WKFrameInfo
+      let origin = sourceFrame?.value(forKey: "securityOrigin") as? WKSecurityOrigin
+      let originProtocol = origin?.protocol.lowercased() ?? ""
+      let currentScheme = webView.url?.scheme?.lowercased()
+      let localOrigin = (originProtocol.isEmpty || originProtocol == "file" || originProtocol == "about")
+        && (currentScheme == nil || currentScheme == "file" || currentScheme == "about")
+      guard localOrigin, let root = localRoot, path.hasPrefix(root.path + "/") else {
+        decisionHandler(.cancel)
+        return
+      }
+      if action.targetFrame == nil {
+        webView.loadFileURL(url, allowingReadAccessTo: root)
+        decisionHandler(.cancel)
+      } else {
+        decisionHandler(.allow)
+      }
+    } else if BoardBookmark.address(url.absoluteString) != nil || url.absoluteString == "about:blank" {
+      if action.targetFrame == nil, url.absoluteString != "about:blank" {
+        webView.load(request)
+        decisionHandler(.cancel)
+      } else {
+        decisionHandler(.allow)
+      }
     } else {
-      decisionHandler(BoardBookmark.address(url.absoluteString) != nil || url.absoluteString == "about:blank" ? .allow : .cancel)
+      decisionHandler(.cancel)
     }
   }
 
