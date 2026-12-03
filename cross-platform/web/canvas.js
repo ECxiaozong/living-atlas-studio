@@ -360,6 +360,7 @@ export function cameraController(view, world, onZoom, sketch = {}, gestures = {}
     glide = requestAnimationFrame(step);
   }
   view.addEventListener('wheel', event => {
+    if (event.target.closest('.card-copy-manual')) return;
     if (event.target.closest('.table-scroll') && !event.ctrlKey && Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
     event.preventDefault();
     if (event.ctrlKey || event.metaKey) {
@@ -377,8 +378,8 @@ export function cameraController(view, world, onZoom, sketch = {}, gestures = {}
       !pointers.size && gestures.enabled?.() && !event.target.closest(
         '.region, .card, .sketch-text, .batch-bar, button, a, audio, input, select, textarea, iframe');
     if (!emptyTouch) cancelTouch();
-    if (event.target.closest('#jump-return-pill, .batch-bar')) return;
-    if (event.button !== 0 || (!mode && event.target.closest('.card-move, iframe, .media-card button, .media-card a, audio')) ||
+    if (event.target.closest('#jump-return-pill, .batch-bar, .card-copy-manual')) return;
+    if (event.button !== 0 || (!mode && event.target.closest('.card-move, .card-copy-btn, iframe, .media-card button, .media-card a, audio')) ||
         (!mode && event.pointerType === 'mouse' && event.target.closest('button, a, input, select, textarea'))) return;
     if (pointers.size && (event.pointerType !== 'touch' ||
         [...pointers.values()].some(pointer => pointer.type !== 'touch') || pointers.size >= 2)) return;
@@ -484,7 +485,7 @@ export function cameraController(view, world, onZoom, sketch = {}, gestures = {}
     if (event.target === view) release(event);
   });
   view.addEventListener('click', event => {
-    if (dragged && event.detail && !event.target.closest('#jump-return-pill, .batch-bar')) { event.stopPropagation(); event.preventDefault(); }
+    if (dragged && event.detail && !event.target.closest('#jump-return-pill, .batch-bar, .card-copy-btn, .card-copy-manual')) { event.stopPropagation(); event.preventDefault(); }
   }, true);
   view.addEventListener('keydown', event => {
     if (event.target !== view) return;

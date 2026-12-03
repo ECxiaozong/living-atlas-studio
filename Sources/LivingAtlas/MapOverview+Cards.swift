@@ -146,6 +146,14 @@ extension MapOverview {
         s.perform { try installObjects(CanvasPasteboard(workspace: store.workspaceID, references: subject.map(entranceReference)), at: materialOrigin()) }
       }
       if subject.count == 1, let entry = subject.first {
+        if let card = boardCards[entry.target], entry.board != nil {
+          let text = BoardCopyContent.cardCopyText(title: card.title, body: card.body, ocr: card.ocr)
+          if !text.isEmpty {
+            Button(AtlasL10n.Board.复制正文) {
+              s.perform { try copyMarkdown(text, notice: AtlasL10n.Board.已复制内容) }
+            }
+          }
+        }
         Button(AtlasL10n.Share.copyObsidianNote) {
           s.perform {
             let note = try ObsidianVaultExporter.exportCardNote(store: store, cardID: entry.id)
@@ -1513,7 +1521,7 @@ extension MapOverview {
               showUndoNotice(AtlasL10n.Board.statusTagChanged)
             }
           }
-        } : nil)
+        } : nil, copyEnabled: interactive)
     }
     return Group {
       if let media = meta.media {

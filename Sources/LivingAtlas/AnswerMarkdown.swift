@@ -50,6 +50,23 @@ enum AnswerMarkdown {
       .language{color:var(--atlas-secondaryInk,#776149);font:.74em/1.4 var(--atlas-code,AtlasFira),ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.05em;display:inline-block;padding:.22em .65em;border-radius:999px;background:var(--atlas-inset,#f0e8da);margin-bottom:4px}
       pre{overflow-x:auto;padding:.65em .8em;border:1px solid var(--atlas-line,#e2d6c3);border-inline-start:2.5px solid var(--atlas-accent,#b5966a);background:var(--atlas-inset,#f6f0e4);border-radius:6px}
       pre code{white-space:pre;background:transparent;color:var(--atlas-ink,#23313a);padding:0}
+      .code-block{position:relative;margin:0 0 .75em}
+      .code-block pre{margin:0}
+      .code-block:not(:has(> .language)) > pre{padding-block-start:33px}
+      .code-block .language{max-inline-size:calc(100% - 6.5rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:top;margin-bottom:6px}
+      .code-block:has(> .language) > .code-copy{top:0;right:0}
+      .code-copy,.language{user-select:none;-webkit-user-select:none}
+      .code-copy{position:absolute;top:7px;right:7px;z-index:1;box-sizing:border-box;
+        min-inline-size:4.8em;inline-size:6em;padding:3px 8px;border-radius:6px;white-space:nowrap;
+        background:color-mix(in srgb,var(--atlas-paper,#faf6ed) 94%,transparent);border:1px solid var(--atlas-line,#d8cab3);
+        color:var(--atlas-secondaryInk,#776149);font:500 11.5px/1.35 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+        cursor:pointer;opacity:0;pointer-events:none;transition:opacity .13s ease,color .13s ease,border-color .13s ease}
+      .code-copy-text::before{content:attr(data-label)}
+      .code-block:hover .code-copy,.code-block:focus-within .code-copy,.code-copy.copied,.code-copy:focus-visible{opacity:1;pointer-events:auto}
+      .code-copy:hover{color:var(--atlas-accent,#2a4c5d)}
+      .code-copy:focus-visible{outline:1px solid var(--atlas-accent,#2a4c5d);outline-offset:2px}
+      .code-copy.copied{color:var(--atlas-copy-sage,#4e6e5d);
+        border-color:color-mix(in srgb,var(--atlas-copy-sage,#4e6e5d) 55%,var(--atlas-line,#d8cab3))}
       html.wrap-code pre{overflow-x:hidden;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
       html.wrap-code pre code{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
       .math-block{overflow-x:auto;margin:.55em 0 .85em;text-align:center}
@@ -74,6 +91,7 @@ enum AnswerMarkdown {
           --atlas-selection:\(WarmObsidian.hex(WarmObsidian.selection));
           --atlas-on-accent:\(WarmObsidian.hex(WarmObsidian.cream));
           --atlas-brass:\(WarmObsidian.hex(WarmObsidian.gold));
+          --atlas-copy-sage:\(WarmObsidian.hex(WarmObsidian.sage));
         }
         a{color:var(--atlas-accent)}
         blockquote,pre{border-inline-start-color:var(--atlas-brass)}
@@ -85,7 +103,7 @@ enum AnswerMarkdown {
         #latest:hover{background:var(--atlas-paper);border-color:var(--atlas-accent)}
         #ask-fragment{color:var(--atlas-on-accent)}
       }
-      @media (prefers-reduced-motion:reduce){#ask-fragment,#latest{transition:none}}
+      @media (prefers-reduced-motion:reduce){#ask-fragment,#latest,.code-copy{transition:none}}
     </style><article id="answer"></article><button id="latest" type="button" hidden></button></html>
     """
   }
@@ -104,6 +122,8 @@ enum AnswerMarkdown {
       "missing": AtlasL10n.Library.图片未载入,
       "image": AtlasL10n.Library.图,
       "untitledImage": AtlasL10n.Library.未命名图片,
+      "copyCode": AtlasL10n.Board.复制代码,
+      "copiedCode": AtlasL10n.Board.已复制,
     ]
     let data = try! JSONEncoder().encode(labels)
     return "var atlasLabels = " + String(decoding: data, as: UTF8.self) + ";"

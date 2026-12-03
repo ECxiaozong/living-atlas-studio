@@ -127,8 +127,39 @@
     if (diagram) return diagram;
     const language = token.info.trim().split(/\s+/)[0];
     const label = language ? `<div class="language">${escape(language)}</div>` : "";
-    return `<section>${label}<pre><code>${escape(token.content)}</code></pre></section>`;
+    const copy = escape(atlasLabels.copyCode);
+    // Generated label text stays out of the DOM text offsets used by selections and citations.
+    const button = `<button type="button" class="code-copy" aria-label="${copy}"><span class="code-copy-text" data-label="${copy}"></span></button>`;
+    return `<section class="code-block">${label}<pre><code>${escape(token.content)}</code></pre>${button}</section>`;
   };
+
+  const copyTimers = new WeakMap();
+  const codeCopyButton = event => event.target?.closest?.(".code-copy");
+  root.addEventListener("mousedown", event => {
+    if (codeCopyButton(event)) event.preventDefault();
+  });
+  root.addEventListener("click", async event => {
+    const button = codeCopyButton(event);
+    if (!button) return;
+    const raw = button.parentElement.querySelector("pre > code")?.textContent;
+    if (raw === undefined) return;
+    const payload = raw.replace(/\n$/, "");
+    try {
+      const handler = window.webkit?.messageHandlers?.atlasCopyCode;
+      if (handler) handler.postMessage(payload);
+      else if (navigator.clipboard) await navigator.clipboard.writeText(payload);
+      else return;
+    } catch { return; }
+    const label = button.querySelector(".code-copy-text");
+    clearTimeout(copyTimers.get(button));
+    button.classList.add("copied");
+    label.dataset.label = atlasLabels.copiedCode;
+    copyTimers.set(button, setTimeout(() => {
+      button.classList.remove("copied");
+      label.dataset.label = atlasLabels.copyCode;
+      copyTimers.delete(button);
+    }, 1500));
+  });
 
   installAtlasCallouts(md);
 
@@ -229,7 +260,11 @@
     }
   }
   document.addEventListener("selectionchange", reportActivity);
-  root.addEventListener("pointerdown", () => { dragging = true; reportActivity(); });
+  root.addEventListener("pointerdown", event => {
+    if (codeCopyButton(event)) return;
+    dragging = true;
+    reportActivity();
+  });
   function release() {
     dragging = false;
     reportActivity();
@@ -399,12 +434,13 @@
   if (placeHandler) {
     window.addEventListener("scroll", rememberScroll, {passive:true});
     document.addEventListener("selectionchange", () => rememberRange());
-    window.addEventListener("pointerup", () => rememberRange(true));
-    root.addEventListener("click", () => rememberRange(true));
-    document.addEventListener("keyup", () => rememberRange(true));
+    const captureRange = event => { if (!codeCopyButton(event)) rememberRange(true); };
+    window.addEventListener("pointerup", captureRange);
+    root.addEventListener("click", captureRange);
+    document.addEventListener("keyup", captureRange);
     latest.addEventListener("click", () => rememberRange(true));
     for (const type of ["pointerdown", "keydown"])
-      document.addEventListener(type, () => { restoredRange = false; }, true);
+      document.addEventListener(type, event => { if (!codeCopyButton(event)) restoredRange = false; }, true);
   }
 
   let naturalHeight = false;

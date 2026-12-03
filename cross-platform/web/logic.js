@@ -15,6 +15,49 @@ export const statuses = [
 export const filters = ['all', 'pending', 'risk', 'final', 'core', 'cut', 'annotated'];
 export const markKinds = ['question', 'risk', 'todo', 'approved'];
 
+/** @param {string} body */
+function singleCodePayload(body) {
+  const opening = body.match(/^(`{3,}|~{3,})([^\r\n]*)\r?\n/);
+  if (opening && (opening[1][0] === '~' || !opening[2].includes('`'))) {
+    const fence = opening[1];
+    const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*(?=\r?$)/gm;
+    closing.lastIndex = opening[0].length;
+    for (let match; (match = closing.exec(body));) {
+      if (!match[1].startsWith(fence)) continue;
+      if (closing.lastIndex === body.length) {
+        return body.slice(opening[0].length, match.index).replace(/\r?\n$/, '');
+      }
+      break;
+    }
+    return;
+  }
+
+  if (!body.startsWith('`') || !body.endsWith('`')) return;
+  const delimiter = body.match(/^`+/)?.[0];
+  if (!delimiter) return;
+  for (const run of body.slice(delimiter.length).matchAll(/`+/g)) {
+    if (run[0] !== delimiter) continue;
+    const end = delimiter.length + run.index;
+    if (end + delimiter.length !== body.length) return;
+    const content = body.slice(delimiter.length, end);
+    return content.startsWith(' ') && content.endsWith(' ') && /[^ ]/.test(content)
+      ? content.slice(1, -1) : content;
+  }
+}
+
+/** @param {string | null | undefined} body */
+export function isSingleCodePayload(body) {
+  return singleCodePayload(body?.trim() ?? '') !== undefined;
+}
+
+/** @param {{display_markdown?: string | null, saved_markdown?: string | null, body?: string | null,
+ * ocr?: string | null, title?: string | null}} card */
+export function cardCopyText(card) {
+  // Studio's display Markdown excludes widget metadata from the saved source.
+  const body = (card.display_markdown ?? card.saved_markdown ?? card.body ?? '').trim();
+  return body ? singleCodePayload(body) ?? body : card.ocr?.trim() || card.title?.trim() || '';
+}
+
 export const lifecycleStatusKeys = Object.freeze(['pending', 'final', 'risk', 'cut']);
 
 /** @param {string} name */
@@ -125,6 +168,7 @@ export const STRINGS = {
     copyWikiLink: '复制 [[链接]]', copiedWikiLink: '已复制 [[链接]]', copyLinkManually: '请手动复制选中的链接。',
     copyCardLinks: '复制关联清单', cardLinksMarkdown: '关联卡片', linksTo: '指向', referencedBy: '被引用',
     copyCode: '复制代码', copiedCode: '已复制', switchBoard: '切换画板',
+    copyCard: '复制内容', copyCardCode: '复制代码块', copiedCard: '已复制', copyCardFailed: '请手动复制',
     copyFullBoardMarkdown: '复制完整画板 Markdown', copyMeetingBrief: '复制会议行动简报',
     copyMarkdownManually: '请手动复制选中的 Markdown。', backToTop: '回到顶部',
     toggleAppearance: '切换明暗外观', openReviewHealth: '打开评审与健康', fitBoard: '适应全图', copyBoardOutline: '复制画板大纲',
@@ -322,6 +366,7 @@ export const STRINGS = {
     copyWikiLink: 'Copy [[Link]]', copiedWikiLink: 'Copied [[Link]]', copyLinkManually: 'Copy the selected link manually.',
     copyCardLinks: 'Copy links', cardLinksMarkdown: 'Links', linksTo: 'Links to', referencedBy: 'Referenced by',
     copyCode: 'Copy code', copiedCode: 'Copied', switchBoard: 'Switch board',
+    copyCard: 'Copy content', copyCardCode: 'Copy code', copiedCard: 'Copied', copyCardFailed: 'Copy manually',
     copyFullBoardMarkdown: 'Copy Full Board Markdown', copyMeetingBrief: 'Copy Meeting Action Brief',
     copyMarkdownManually: 'Copy the selected Markdown manually.', backToTop: 'Back to top',
     toggleAppearance: 'Toggle Appearance', openReviewHealth: 'Open Review & Health', fitBoard: 'Fit Board', copyBoardOutline: 'Copy Board Outline',

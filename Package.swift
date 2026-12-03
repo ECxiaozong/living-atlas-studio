@@ -23,6 +23,7 @@ let package = Package(
       name: "LivingAtlas", dependencies: ["AtlasCore", "AtlasIPC"],
       resources: [.process("Resources"), .copy("Art"), .copy("AnswerRendering"), .copy("Fonts")]),
     .testTarget(name: "AtlasCoreTests", dependencies: ["AtlasCore"], resources: [.copy("Fixtures/oauth_server.py")]),
+    .testTarget(name: "LivingAtlasTests", dependencies: ["LivingAtlas", "AtlasCore"]),
     .testTarget(name: "NativeFlowTests", dependencies: ["LivingAtlas", "AtlasCore", "AtlasIPC"],
       resources: [.copy("Fixtures/ReadWindowLabels.swift")]),
   ], swiftLanguageModes: [.v5]

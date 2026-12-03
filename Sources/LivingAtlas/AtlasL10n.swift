@@ -1480,6 +1480,12 @@ enum AtlasL10n {
     static let 取消 = tr("board.取消")
     static let 保存 = tr("board.保存")
     static let 复制识别文字 = tr("board.复制识别文字")
+    static let 复制 = tr("board.复制")
+    static let 复制正文 = tr("board.复制正文")
+    static let 复制代码 = tr("board.复制代码")
+    static let 复制代码块 = tr("board.复制代码块")
+    static let 已复制 = tr("board.已复制")
+    static let 已复制内容 = tr("board.已复制内容")
     static let 标签 = tr("board.标签")
     static func 移除标签(_ value1: String) -> String { tr("board.移除标签", value1) }
     static let 自定义标签 = tr("board.自定义标签")

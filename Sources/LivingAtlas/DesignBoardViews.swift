@@ -99,6 +99,165 @@ struct BoardNodePaper: View {
   }
 }
 
+struct BoardHoverCopyButton: View {
+  let text: String
+  let actionLabel: String
+  var revealed = false
+  var showsLabel = false
+  var onCopy: ((String) -> Void)? = nil
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @ViewState private var hovering = false
+  @ViewState private var copied = false
+  @ViewState private var resetTask: Task<Void, Never>?
+
+  private var symbol: some View {
+    Image(systemName: copied ? "checkmark" : "doc.on.doc")
+      .font(.system(size: 11, weight: .medium))
+      .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+  }
+
+  var body: some View {
+    let label = copied ? AtlasL10n.Board.已复制 : actionLabel
+    let visible = showsLabel || revealed || hovering || copied
+    let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+    Group {
+      if showsLabel {
+        Button(action: copy) {
+          HStack(spacing: 4) {
+            symbol.frame(width: 14)
+            ZStack {
+              Text(AtlasL10n.Board.复制).hidden().accessibilityHidden(true)
+              Text(AtlasL10n.Board.已复制).hidden().accessibilityHidden(true)
+              Text(copied ? AtlasL10n.Board.已复制 : AtlasL10n.Board.复制)
+                .contentTransition(.opacity)
+            }
+          }.frame(minWidth: 58)
+        }
+        .buttonStyle(AtlasChipButtonStyle())
+        .overlay { shape.strokeBorder(border, lineWidth: 0.75).allowsHitTesting(false) }
+      } else {
+        Button(action: copy) {
+          symbol.frame(width: 24, height: 24)
+            .fixedSize()
+            .foregroundStyle(copied ? AtlasPalette.sage : (hovering ? AtlasPalette.blueInk : AtlasPalette.umber))
+            .background(AtlasPalette.paper.opacity(0.94), in: shape)
+            .overlay { shape.strokeBorder(border, lineWidth: 0.75) }
+            .shadow(color: AtlasPalette.shadowInk.opacity(0.12), radius: 2, y: 1)
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+      }
+    }
+    .opacity(visible ? 1 : 0)
+    .allowsHitTesting(visible)
+    .accessibilityHidden(!visible)
+    .accessibilityLabel(label)
+    .help(label)
+    .animation(AtlasMotion.micro(reduceMotion), value: visible)
+    .animation(AtlasMotion.micro(reduceMotion), value: hovering)
+    .animation(AtlasMotion.micro(reduceMotion), value: copied)
+    .onDisappear { resetTask?.cancel(); resetTask = nil; copied = false }
+  }
+
+  private var border: Color { copied ? AtlasPalette.sage.opacity(0.55) : AtlasPalette.line.opacity(0.85) }
+
+  private func copy() {
+    let pasteboard = NSPasteboard.general
+    pasteboard.clearContents()
+    guard pasteboard.setString(text, forType: .string) else { return }
+    onCopy?(text)
+    resetTask?.cancel()
+    copied = true
+    resetTask = Task { @MainActor in
+      do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+      copied = false
+      resetTask = nil
+    }
+  }
+}
+
+private struct BoardCardBodyContent: View {
+  let markdown: String
+  let segments: [BoardCopyContent.Segment]
+  let size: CGFloat
+  var tone: BoardInlineAttributedCache.Tone = .body
+  var colorKey = ""
+  var baseColor = AtlasPalette.umber
+  var boldColor = AtlasPalette.ink
+  let spacing: CGFloat
+  var lineLimit: Int? = nil
+  let revealed: Bool
+  let copyEnabled: Bool
+  var onCopy: ((String) -> Void)? = nil
+
+  static func hasCode(_ segments: [BoardCopyContent.Segment]) -> Bool {
+    segments.contains {
+      if case .codeBlock = $0 { return true }
+      return false
+    }
+  }
+
+  var body: some View {
+    if Self.hasCode(segments) {
+      VStack(alignment: .leading, spacing: 5) {
+        ForEach(segments.indices, id: \.self) { index in
+          switch segments[index] {
+          case .prose(let prose):
+            inline(prose.trimmingCharacters(in: .newlines))
+          case .codeBlock(let language, let code):
+            BoardCodeWell(language: language, code: code, revealed: revealed, copyEnabled: copyEnabled, onCopy: onCopy)
+          }
+        }
+      }
+    } else {
+      inline(markdown)
+    }
+  }
+
+  private func inline(_ text: String) -> some View {
+    BoardInlineText(markdown: text, size: size, tone: tone, colorKey: colorKey, baseColor: baseColor, boldColor: boldColor)
+      .lineSpacing(spacing).lineLimit(lineLimit)
+  }
+}
+
+private struct BoardCodeWell: View {
+  let language: String?
+  let code: String
+  let revealed: Bool
+  let copyEnabled: Bool
+  var onCopy: ((String) -> Void)?
+  @ViewState private var hovering = false
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+    VStack(alignment: .leading, spacing: 3) {
+      if let language {
+        Text(verbatim: language.uppercased())
+          .font(AtlasTypeface.code.font(9, weight: .medium)).tracking(0.5)
+          .foregroundStyle(AtlasPalette.umber)
+          .lineLimit(1).padding(.trailing, 26).frame(minHeight: 20, alignment: .leading)
+      }
+      Text(verbatim: code).font(AtlasTypeface.code.font(11.5)).foregroundStyle(AtlasPalette.ink)
+        .padding(.trailing, language == nil ? 26 : 0)
+    }
+    .padding(.horizontal, 9).padding(.vertical, 5)
+    .frame(maxWidth: .infinity, minHeight: 32, alignment: .topLeading)
+    .background(AtlasPalette.paperInset.opacity(0.85), in: shape)
+    .overlay(alignment: .leading) { Rectangle().fill(AtlasPalette.gold.opacity(0.55)).frame(width: 2) }
+    .clipShape(shape)
+    .overlay { shape.strokeBorder(AtlasPalette.line.opacity(0.75), lineWidth: 0.75).allowsHitTesting(false) }
+    .contentShape(shape)
+    .onHover { hovering = $0 }
+    .overlay(alignment: .topTrailing) {
+      if copyEnabled {
+        BoardHoverCopyButton(text: code, actionLabel: AtlasL10n.Board.复制代码块,
+          revealed: revealed || hovering, onCopy: onCopy).padding(4)
+      }
+    }
+  }
+}
+
 struct BoardPaperCard: View {
   let card: BoardCard
   let meta: BoardPlacement
@@ -120,6 +279,8 @@ struct BoardPaperCard: View {
   var openImage: ((NSImage) -> Void)? = nil
   var previewBookmark: ((URL) -> Void)? = nil
   var changeStatus: ((BoardTag, BoardTag?) -> Void)? = nil
+  var copyEnabled = true
+  var onCopyCard: ((String) -> Void)? = nil
   @AppStorage(AtlasTypeface.readingStyleKey) private var readingFontStyleRaw = AtlasReadingFontStyle.wenkai.rawValue
 
   private var readingFontStyle: AtlasReadingFontStyle {
@@ -160,6 +321,30 @@ struct BoardPaperCard: View {
 
   private var titleInk: Color { level.titleInk(for: mineral) }
   private var ink: Color { mineral.stroke }
+  private var copyText: String { BoardCopyContent.cardCopyText(title: card.title, body: displayMarkdown, ocr: card.ocr) }
+
+  @ViewBuilder private func copyButton(_ text: String) -> some View {
+    if copyEnabled && !text.isEmpty {
+      BoardHoverCopyButton(text: text, actionLabel: BoardCopyContent.isSingleCodePayload(body: displayMarkdown)
+        ? AtlasL10n.Board.复制代码块 : AtlasL10n.Board.复制正文, revealed: lifted || selected, onCopy: onCopyCard)
+    }
+  }
+
+  private func cardBody(_ markdown: String, size: CGFloat, tone: BoardInlineAttributedCache.Tone = .body,
+    colorKey: String = "", baseColor: Color = AtlasPalette.umber, boldColor: Color = AtlasPalette.ink,
+    spacing: CGFloat, lineLimit: Int? = nil) -> some View {
+    let segments = BoardCopyContent.segments(in: markdown)
+    let hasCode = BoardCardBodyContent.hasCode(segments)
+    let singleFence = hasCode && segments.count == 1
+    let payload = copyEnabled && !singleFence ? copyText : ""
+    return BoardCardBodyContent(markdown: markdown, segments: segments, size: size, tone: tone, colorKey: colorKey,
+      baseColor: baseColor, boldColor: boldColor, spacing: spacing, lineLimit: lineLimit,
+      revealed: lifted || selected, copyEnabled: copyEnabled, onCopy: onCopyCard)
+      .padding(.trailing, hasCode && !payload.isEmpty ? 30 : 0)
+      .frame(maxWidth: .infinity, alignment: .topLeading)
+      .overlay(alignment: .topTrailing) { copyButton(payload).padding(2) }
+  }
+
   @ViewBuilder private var material: some View {
     switch meta.presentation {
     case .compactNode: outline
@@ -255,20 +440,25 @@ struct BoardPaperCard: View {
   }
 
   private func bookmark(_ url: URL) -> some View {
-    VStack(alignment: .leading, spacing: 7) {
-      if card.title == url.host {
-        Label(card.title, systemImage: "globe").font(AtlasTypeface.reading.font(16, weight: .semibold))
-      } else {
-        Label(url.host ?? "", systemImage: "globe").font(.caption.weight(.medium)).foregroundStyle(ink)
-        BoardInlineText(
-          markdown: card.title,
-          size: 15.5,
-          weight: .semibold,
-          tone: .title,
-          baseColor: titleInk,
-          boldColor: titleInk
-        ).lineLimit(2)
+    let payload = copyEnabled ? copyText : ""
+    let titleCopy = displayMarkdown.isEmpty && !payload.isEmpty
+    return VStack(alignment: .leading, spacing: 7) {
+      Group {
+        if card.title == url.host {
+          Label(card.title, systemImage: "globe").font(AtlasTypeface.reading.font(16, weight: .semibold))
+        } else {
+          Label(url.host ?? "", systemImage: "globe").font(.caption.weight(.medium)).foregroundStyle(ink)
+          BoardInlineText(
+            markdown: card.title,
+            size: 15.5,
+            weight: .semibold,
+            tone: .title,
+            baseColor: titleInk,
+            boldColor: titleInk
+          ).lineLimit(2)
+        }
       }
+      .padding(.trailing, titleCopy ? 26 : 0)
       if !displayMarkdown.isEmpty {
         BoardInlineText(
           markdown: displayMarkdown,
@@ -277,6 +467,8 @@ struct BoardPaperCard: View {
           baseColor: AtlasPalette.umber,
           boldColor: AtlasPalette.ink
         ).lineSpacing(2).lineLimit(2)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .overlay(alignment: .topTrailing) { copyButton(payload).padding(2) }
       }
       if !inlineTags.isEmpty {
         HStack(spacing: 4) { ForEach(inlineTags, id: \.name) { stamp($0) } }
@@ -291,10 +483,13 @@ struct BoardPaperCard: View {
         }
       }
     }.padding(13)
+      .overlay(alignment: .topTrailing) { if titleCopy { copyButton(payload).padding(6) } }
   }
 
   private var outline: some View {
     let text = readingText
+    let body = summary(for: text)
+    let titleOnlyPayload = copyEnabled && body.isEmpty ? copyText : ""
     let titleSize: CGFloat = level == .root ? 16.5 : 14.5
     let titleWeight: Font.Weight = level == .leaf ? .semibold : .bold
     let rootKey = level == .root ? String(describing: mineral.stroke) : ""
@@ -320,23 +515,23 @@ struct BoardPaperCard: View {
             Button(action: toggleFold) { BoardStamp(name: "+\(foldedCount)", ink: ink) }
               .buttonStyle(.plain).accessibilityLabel(AtlasL10n.Board.展开条("\(foldedCount)"))
           }
-        }
+        }.padding(.trailing, titleOnlyPayload.isEmpty ? 0 : 24)
         additionalTags
         HStack(spacing: 5) {
-          let summary = text.summary
-          if !summary.isEmpty {
-            BoardInlineText(
-              markdown: summary,
+          if !body.isEmpty {
+            cardBody(
+              body,
               size: narrative ? 13.5 : 12.5,
               tone: level == .root ? .rootBody : .body,
               colorKey: rootKey,
               baseColor: level == .root ? titleInk.opacity(0.80) : AtlasPalette.umber,
-              boldColor: level == .root ? titleInk : AtlasPalette.ink
+              boldColor: level == .root ? titleInk : AtlasPalette.ink,
+              spacing: 2.5
             )
-              .lineSpacing(2.5)
               .fixedSize(horizontal: false, vertical: true)
+          } else {
+            Spacer(minLength: 0)
           }
-          Spacer(minLength: 0)
           if selected {
             if let openSource {
               Button(action: openSource) { Image(systemName: "arrow.up.left.square") }
@@ -352,13 +547,16 @@ struct BoardPaperCard: View {
             }
           }
         }.font(.system(size: 10)).buttonStyle(.plain).foregroundStyle(ink)
+          .padding(.trailing, !inlineTags.isEmpty && !titleOnlyPayload.isEmpty ? 24 : 0)
       }.padding(.horizontal, (level == .branch || level == .root) ? 15 : 12).padding(.vertical, 7)
         .frame(maxHeight: .infinity, alignment: .center)
     }
+    .overlay(alignment: inlineTags.isEmpty ? .topTrailing : .bottomTrailing) { copyButton(titleOnlyPayload).padding(6) }
   }
 
   private var note: some View {
     let text = readingText
+    let body = summary(for: text)
     return VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 6) {
         HStack(alignment: .firstTextBaseline) {
@@ -374,14 +572,8 @@ struct BoardPaperCard: View {
           ForEach(inlineTags, id: \.name) { stamp($0) }
         }
         additionalTags
-        if !text.summary.isEmpty {
-          BoardInlineText(
-            markdown: text.summary,
-            size: 13,
-            tone: .body,
-            baseColor: AtlasPalette.umber,
-            boldColor: AtlasPalette.ink
-          ).fixedSize(horizontal: false, vertical: true).lineSpacing(2.5)
+        if !body.isEmpty {
+          cardBody(body, size: 13, spacing: 2.5).fixedSize(horizontal: false, vertical: true)
         } else if displayMarkdown.isEmpty {
           if let outlineAction {
             Button(AtlasL10n.Board.写便签, action: outlineAction).buttonStyle(AtlasChipButtonStyle())
@@ -389,6 +581,14 @@ struct BoardPaperCard: View {
         }
       }.padding(.horizontal, 12).padding(.top, 13)
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .overlay(alignment: .bottomLeading) { if body.isEmpty { copyButton(copyText).padding(6) } }
+  }
+
+  private func summary(for text: BoardReadingText) -> String {
+    let markdown = displayMarkdown
+    if markdown == card.title, BoardCardBodyContent.hasCode(BoardCopyContent.segments(in: markdown)) { return markdown }
+    return text.summary
   }
 
   private var illustration: some View {
@@ -410,6 +610,7 @@ struct BoardPaperCard: View {
             .allowsHitTesting(false)
         }
       }
+      .overlay(alignment: isAnimated ? .topLeading : .topTrailing) { copyButton(copyText).padding(6) }
       HStack(spacing: 5) {
         if !displayMarkdown.isEmpty {
           BoardInlineText(
@@ -445,14 +646,22 @@ struct BoardPaperCard: View {
       }
       additionalTags
       PaperRule()
-      if meta.role == .table {
-        BoardTablePreview(markdown: displayMarkdown).equatable()
-      } else if let diagram {
-        zoomableImage(diagram).frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else if meta.role != .diagram {
-        BoardInlineText(markdown: displayMarkdown, size: 13).lineSpacing(2).lineLimit(8)
+      if meta.role != .table && meta.role != .diagram && diagram == nil && !displayMarkdown.isEmpty {
+        cardBody(displayMarkdown, size: 13, spacing: 2, lineLimit: 8)
       } else {
-        Text(displayMarkdown).font(.system(size: 11, design: .monospaced)).lineLimit(8)
+        Group {
+          if meta.role == .table {
+            BoardTablePreview(markdown: displayMarkdown).equatable()
+          } else if let diagram {
+            zoomableImage(diagram).frame(maxWidth: .infinity, maxHeight: .infinity)
+          } else if meta.role == .diagram {
+            Text(displayMarkdown).font(.system(size: 11, design: .monospaced)).lineLimit(8)
+          } else {
+            BoardInlineText(markdown: displayMarkdown, size: 13).lineSpacing(2).lineLimit(8)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .overlay(alignment: .topTrailing) { copyButton(copyText).padding(2) }
       }
     }.padding(12)
   }
@@ -547,6 +756,11 @@ struct BoardCardDetail: View {
         if !editing {
           Button(AtlasL10n.Board.编辑) { editing = true; titleFocused = entry.board?.presentation == .compactNode }
             .buttonStyle(AtlasChipButtonStyle(emphasized: true))
+          let payload = BoardCopyContent.cardCopyText(title: card.title, body: displayMarkdown, ocr: card.ocr)
+          if !payload.isEmpty {
+            BoardHoverCopyButton(text: payload, actionLabel: BoardCopyContent.isSingleCodePayload(body: displayMarkdown)
+              ? AtlasL10n.Board.复制代码块 : AtlasL10n.Board.复制正文, showsLabel: true)
+          }
           Button(AtlasL10n.Board.关闭, action: close).buttonStyle(PaperButton(compact: true))
             .keyboardShortcut(.cancelAction)
         }

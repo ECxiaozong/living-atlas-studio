@@ -17,8 +17,8 @@ import { addTextSticker, deleteTextSticker, editableStatuses, renderReaderStatus
 import { createMinimap } from './minimap.js';
 import { createLanShare, lanShareWords } from './lan-share.js';
 import {
-  applyTag, envelope, failureType, handleSystemBack, isCustomTag, languageFor, lifecycle, markKinds,
-  readLocalPreference, readerScaleKey, readerScales, saveReaderScale, spotlightStatus, statuses,
+  applyTag, cardCopyText, envelope, failureType, handleSystemBack, isCustomTag, isSingleCodePayload,
+  languageFor, lifecycle, markKinds, readLocalPreference, readerScaleKey, readerScales, saveReaderScale, spotlightStatus, statuses,
   tagLabel, trimTagName, widgetMessage, words,
 } from './logic.js';
 import { element, imageElement, inline, markdown } from './markdown.js';
@@ -171,6 +171,74 @@ function icon(glyph, name, fn) {
   const control = button(glyph, fn, 'button icon');
   control.setAttribute('aria-label', name);
   control.title = name;
+  return control;
+}
+
+function cardCopyButton(card, host, iconOnly = false) {
+  const payload = cardCopyText(card);
+  if (!payload) return;
+  const label = isSingleCodePayload(cardReadingParts(card)[1] ?? card.body) ? t.copyCardCode : t.copyCard;
+  const control = button('', null, iconOnly ? 'button icon card-copy-btn' : 'button reader-copy-btn');
+  control.dataset.cardId = card.id;
+  control.setAttribute('aria-live', 'polite');
+  const isCurrent = () => (iconOnly || host.open) && document.body.contains(control);
+
+  function showCopied(copied) {
+    const name = copied ? t.copiedCard : label;
+    control.classList.toggle('copied', copied);
+    if (copied) control.dataset.copied = 'true';
+    else delete control.dataset.copied;
+    control.textContent = iconOnly ? (copied ? '✓' : '⧉') : name;
+    control.setAttribute('aria-label', name);
+    control.title = name;
+  }
+  showCopied(false);
+
+  let pending = false;
+  let resetTimer;
+  let manual;
+  function clearManual() {
+    const field = manual;
+    manual = undefined;
+    field?.remove();
+  }
+  control.addEventListener('click', async event => {
+    event.stopPropagation();
+    if (pending) return;
+    pending = true;
+    clearTimeout(resetTimer);
+    showCopied(false);
+    clearManual();
+    try {
+      const copied = await copyText(payload, () => {
+        if (!isCurrent()) return;
+        manual = element('label', 'card-copy-manual', t.copyCardFailed);
+        const source = element('textarea');
+        source.readOnly = true;
+        source.rows = 2;
+        source.value = payload;
+        source.addEventListener('blur', clearManual, { once: true });
+        source.addEventListener('keydown', event => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          event.stopPropagation();
+          control.focus({ preventScroll: true });
+          clearManual();
+        });
+        manual.append(source);
+        host.append(manual);
+        return source;
+      });
+      if (!copied || !isCurrent()) return;
+      const restoreFocus = manual?.contains(document.activeElement);
+      clearManual();
+      if (restoreFocus) control.focus({ preventScroll: true });
+      showCopied(true);
+      resetTimer = setTimeout(() => showCopied(false), 1500);
+    } finally {
+      pending = false;
+    }
+  });
   return control;
 }
 
@@ -558,6 +626,9 @@ function renderBoard() {
       titleRow.append(label, icon('↗', t.read, () => openReader(card)));
       head.append(titleRow);
     } else head.append(heading);
+    const actions = element('div', 'card-head-actions');
+    const copy = cardCopyButton(card, box, true);
+    if (copy) actions.append(copy);
     if (!tour) {
       const move = icon('⠿', t.move, null);
       move.classList.add('card-move');
@@ -565,10 +636,11 @@ function renderBoard() {
       enableCardDrag(move, box, card, camera, position => moveCard(card, position),
         () => !tour && !placingSticker && !pendingCards.has(card.id) && scene?.cards.includes(card),
         minimap.previewCard);
-      head.append(move);
+      actions.append(move);
     }
     const count = reviewCounts.get(card.id);
-    if (count) head.append(reviewButton(count, () => openReviewTarget(card)));
+    if (count) actions.append(reviewButton(count, () => openReviewTarget(card)));
+    if (actions.childNodes.length) head.append(actions);
     box.append(head);
     const tags = element('div', 'card-tags');
     for (const tag of card.tags) {
@@ -818,7 +890,7 @@ function openStickerActions(sticker) {
 }
 
 nodes.viewport.addEventListener('click', event => {
-  if (!currentCanvas() || tour || event.target.closest('.batch-bar')) return;
+  if (!currentCanvas() || tour || event.target.closest('.batch-bar, .card-copy-btn, .card-copy-manual')) return;
   if (placingSticker && event.detail) {
     event.preventDefault();
     event.stopPropagation();
@@ -1250,9 +1322,10 @@ function openReader(card) {
   }, 'button reader-links-shortcut'));
   layout.dataset.cardId = card.id;
   layout.append(body, links.root);
-  const heading = openSheet(title(card), layout, {
-    readerId: card.id, readingMeta, readerActions: readerFontActions(body),
-  });
+  const readerActions = readerFontActions(body);
+  const copy = cardCopyButton(card, nodes.sheet);
+  if (copy) readerActions.prepend(copy);
+  const heading = openSheet(title(card), layout, { readerId: card.id, readingMeta, readerActions });
   if (canvas) {
     const recent = recentCardIds.get(canvas) ?? [];
     recentCardIds.set(canvas, [card.id, ...recent.filter(id => id !== card.id)].slice(0, 5));
@@ -2502,7 +2575,7 @@ document.addEventListener('keydown', event => {
       event.altKey || event.ctrlKey || event.metaKey || isModalOpen()) return;
   if (event.key === ' ') {
     if (event.shiftKey || tourAutoplay.hidden || tourAutoplay.disabled || event.target.isContentEditable ||
-        event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+        event.target.closest?.('input, textarea, select, [contenteditable], .card-copy-btn')) return;
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat) toggleTourAutoplay();

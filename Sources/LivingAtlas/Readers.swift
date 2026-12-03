@@ -779,6 +779,14 @@ struct AnswerReader: NSViewRepresentable {
     }
     func userContentController(_ controller: WKUserContentController,didReceive message:WKScriptMessage){
       guard ready, message.frameInfo.isMainFrame else { return }
+      if message.name == "atlasCopyCode" {
+        if let text = message.body as? String {
+          let pasteboard = NSPasteboard.general
+          pasteboard.clearContents()
+          pasteboard.setString(text, forType: .string)
+        }
+        return
+      }
       if message.name == "atlasAnswerPlace" {
         if let raw = message.body as? String,
           let next = try? JSONDecoder().decode(CanvasAnswerReading.Place.self, from: Data(raw.utf8)) {
@@ -920,6 +928,7 @@ struct AnswerReader: NSViewRepresentable {
     AtlasFontScheme.install(in: config)
     config.websiteDataStore = .nonPersistent()
     config.defaultWebpagePreferences.allowsContentJavaScript = false
+    config.userContentController.add(context.coordinator, contentWorld: .defaultClient, name: "atlasCopyCode")
     if let reading {
       let coordinator = context.coordinator
       coordinator.reading = reading
@@ -993,7 +1002,7 @@ struct AnswerReader: NSViewRepresentable {
     coordinator.selectedSource = nil
     coordinator.onLink = nil
     let controller = view.configuration.userContentController
-    for name in ["atlasPan", "atlasHeight", "atlasExcerpt", "atlasTextSelected", "atlasActivity", "atlasAnswerPlace"] {
+    for name in ["atlasPan", "atlasHeight", "atlasExcerpt", "atlasTextSelected", "atlasActivity", "atlasAnswerPlace", "atlasCopyCode"] {
       controller.removeScriptMessageHandler(forName: name, contentWorld: .defaultClient)
     }
     view.navigationDelegate = nil

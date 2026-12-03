@@ -613,6 +613,12 @@
 "board.取消" = "Cancel";
 "board.保存" = "Save";
 "board.复制识别文字" = "Copy Recognized Text";
+"board.复制" = "Copy";
+"board.复制正文" = "Copy content";
+"board.复制代码" = "Copy";
+"board.复制代码块" = "Copy code";
+"board.已复制" = "Copied";
+"board.已复制内容" = "Content copied";
 "board.标签" = "Tags";
 "board.移除标签" = "Remove Tag %@";
 "board.自定义标签" = "Custom Tag";
