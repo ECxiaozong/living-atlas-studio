@@ -135,6 +135,24 @@
     $('#reader-position').textContent = pager.hidden ? '' :
       (index + 1) + ' / ' + readingOrder.length + (region ? ' · ' + region : '');
   }
+  const readingMeta = $('#reader-reading-meta');
+  function updateReadingMeta() {
+    // Read the open dialog so adjacent headings, paragraphs and table cells keep their word boundaries.
+    const text = body.innerText.normalize('NFC');
+    const cjk = (text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]/gu) || []).length;
+    const words = (text.match(/[\p{Script=Latin}\p{Nd}]+(?:['’][\p{Script=Latin}\p{Nd}]+)*/gu) || []).length;
+    const count = cjk + words;
+    readingMeta.hidden = count === 0;
+    if (readingMeta.hidden) {
+      readingMeta.textContent = '';
+      return;
+    }
+    const minutes = Math.ceil(cjk / 300 + words / 220);
+    const lang = /^zh(?:-|$)/i.test(navigator.language || document.documentElement.lang) ? 'zh' : 'en';
+    const format = $('#reader').dataset[lang + (count === 1 ? 'Single' : 'Multiple')];
+    readingMeta.lang = lang;
+    readingMeta.textContent = format.replace('{count}', count).replace('{minutes}', minutes);
+  }
   function updateHeadings() {
     const headings = [...body.querySelectorAll('h1, h2, h3')].filter(h => h.textContent.trim());
     toc.replaceChildren();
@@ -169,6 +187,7 @@
     updateHeadings();
     refreshOrder(card);
     if (!dialog.open) dialog.showModal();
+    updateReadingMeta();
     dialog.scrollTop = 0;
   }
   function step(offset) {
@@ -181,6 +200,12 @@
     card.onclick=e=>{ if (!dragged && !e.target.closest('a')) read(card); };
     card.onkeydown=e=>{ if (e.key==='Enter' && e.target === card && !e.isComposing && e.keyCode !== 229) read(card); };
   });
+  function locateOnBoard(target) {
+    if (dialog.open) dialog.close();
+    focus(target);
+    target.focus({preventScroll: true});
+  }
+  $('#reader-locate').onclick = () => locateOnBoard(currentCard);
   document.addEventListener('click', e => {
     const link = e.target.closest('a.atlas-jump[href^="#"]');
     if (!link) return;
@@ -188,9 +213,12 @@
     if (!target) return;
     e.preventDefault();
     if (dragged && world.contains(link) && e.detail !== 0) return;
-    if (dialog.open) dialog.close();
-    focus(target);
-    target.focus({preventScroll: true});
+    locateOnBoard(target);
+  });
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    readingMeta.hidden = true;
+    readingMeta.textContent = '';
   });
   $('#close').onclick = () => dialog.close();
   dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
@@ -244,10 +272,15 @@
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229 ||
         e.ctrlKey || e.metaKey || e.altKey) return;
     if (dialog.open) {
-      if (pager.hidden || !['[', ']'].includes(e.key) ||
-          e.target.isContentEditable || e.target.closest?.('input, textarea, select') ||
+      if (e.target.isContentEditable || e.target.closest?.('input, textarea, select') ||
           document.activeElement.matches('input, textarea, select') ||
           document.querySelector(':is(dialog[open], [aria-modal="true"]:not(dialog):not([hidden]), :popover-open):not(#card-reader)')) return;
+      if (e.key === 'g' || e.key === 'G') {
+        e.preventDefault();
+        locateOnBoard(currentCard);
+        return;
+      }
+      if (pager.hidden || !['[', ']'].includes(e.key)) return;
       e.preventDefault();
       step(e.key === '[' ? -1 : 1);
       return;

@@ -87,7 +87,7 @@ const collapsedByBoard = new Map();
 export function clearOutlineCollapseState() { collapsedByBoard.clear(); }
 
 export function renderBoardOutline(board, { copy = words.en, activeId, onJumpRegion, onJumpCard, onStartRegionTour,
-  initialFilter = '', onlyOpenReviews = false }) {
+  onSpotlightRegion, initialFilter = '', onlyOpenReviews = false }) {
   const outline = buildBoardOutline(board);
   const boardId = board?.canvas?.id;
   const collapsed = collapsedByBoard.get(boardId) ?? new Set();
@@ -231,6 +231,12 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
         tour.title = copy.regionTour;
         tour.disabled = !group.hasTour;
         header.append(tour);
+        if (cardCount > 0) {
+          const spotlight = action('◎', 'outline-spotlight', () => onSpotlightRegion(region.id));
+          spotlight.title = copy.spotlightRegion;
+          spotlight.setAttribute('aria-label', copy.spotlightRegion);
+          header.append(spotlight);
+        }
       }
       section.append(header);
       for (const card of cards) {

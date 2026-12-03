@@ -11,6 +11,7 @@ pub struct CardOptions<'a> {
     pub presentation: &'a str,
     pub region_id: Option<&'a str>,
     pub status: Option<&'a str>,
+    pub tags: Vec<String>,
 }
 
 pub(crate) fn lifecycle(name: &str) -> bool {
@@ -279,6 +280,7 @@ impl Store {
                 presentation,
                 region_id,
                 status: None,
+                tags: Vec::new(),
             },
         )
     }
@@ -293,6 +295,7 @@ impl Store {
             presentation,
             region_id,
             status,
+            tags: custom_tags,
         }: CardOptions<'_>,
     ) -> Result<Json> {
         let label = match presentation {
@@ -303,7 +306,29 @@ impl Store {
         check_coordinates(x, y)?;
         let title = title.trim();
         validate_card_content(title, body)?;
-        let tags: Vec<Json> = status.map(status_tag).transpose()?.into_iter().collect();
+        let mut tags: Vec<Json> = status.map(status_tag).transpose()?.into_iter().collect();
+        for raw in &custom_tags {
+            let name = raw
+                .trim_end()
+                .trim_start_matches(|c: char| c == '#' || c.is_whitespace());
+            if name.is_empty() || tags.iter().any(|tag| tag["name"].text() == name) {
+                continue;
+            }
+            if name.contains('\0') || name.chars().count() > 40 || tags.len() == 12 {
+                return Err(Error::Invalid(
+                    "Use up to 12 tags of 1–40 characters".into(),
+                ));
+            }
+            if lifecycle(name) && tags.iter().any(|tag| lifecycle(tag["name"].text())) {
+                return Err(Error::Invalid("Choose one lifecycle status".into()));
+            }
+            let tag = if lifecycle(name) || name == "风险" {
+                status_tag(name)?
+            } else {
+                Json::object([("name", name.into()), ("color", "slate".into())])
+            };
+            tags.push(tag);
+        }
         self.connect()?.transaction(true, |db| {
             store::require_canvas(db, canvas_id)?;
             if let Some(region) = region_id
@@ -1306,6 +1331,53 @@ mod sketch_tests {
 #[cfg(test)]
 mod content_tests {
     use super::*;
+
+    #[test]
+    fn capture_tags_and_placement_share_the_content_undo_batch() -> Result<()> {
+        let root = std::env::temp_dir().join(Store::new_id()?);
+        let store = Store::create(&root, "Notes")?;
+        let db = store.connect()?;
+        db.batch("INSERT INTO canvas_view(id,title) VALUES('board','Board')")?;
+        let card = store.create_card_with_options(
+            "board",
+            "Observation",
+            "",
+            (24., 36.),
+            CardOptions {
+                presentation: "standard",
+                region_id: None,
+                status: Some("待定"),
+                tags: [" # coast ", "", "#", " #山 ", "coast", "#待定"]
+                    .map(str::to_owned)
+                    .to_vec(),
+            },
+        )?;
+        let names: Vec<_> = card["reader_state"]["tags"]
+            .array()
+            .iter()
+            .map(|tag| tag["name"].text())
+            .collect();
+        assert_eq!(names, ["待定", "coast", "山"]);
+        let batches = store.list_batches(10)?;
+        assert_eq!(batches.len(), 1);
+        store.rollback_batch(batches[0]["id"].text())?;
+        assert!(
+            db.one(
+                "SELECT reader_state_json FROM placement WHERE id=?",
+                &[card["id"].clone()]
+            )?
+            .is_none()
+        );
+        assert!(
+            db.one(
+                "SELECT id FROM content_node WHERE id=? AND deleted_at IS NULL",
+                &[card["content_id"].clone()]
+            )?
+            .is_none()
+        );
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 
     #[test]
     fn content_edit_checks_shared_revision_and_undo_restores_immutable_version() {

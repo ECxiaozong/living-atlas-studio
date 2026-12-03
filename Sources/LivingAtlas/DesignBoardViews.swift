@@ -551,6 +551,10 @@ struct BoardCardDetail: View {
             .keyboardShortcut(.cancelAction)
         }
       }
+      let summary = BoardReadingStats.summary(for: editing ? text : displayMarkdown)
+      if !summary.isEmpty {
+        Text(verbatim: summary).font(.caption).monospacedDigit().foregroundStyle(AtlasPalette.umber)
+      }
       if editing {
         ScrollView {
           VStack(alignment: .leading, spacing: 12) {

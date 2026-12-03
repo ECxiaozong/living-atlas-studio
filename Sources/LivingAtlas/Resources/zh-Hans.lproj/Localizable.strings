@@ -1985,6 +1985,10 @@
 "outline.title" = "画板大纲";
 "outline.copyMarkdown" = "复制大纲为 Markdown";
 "outline.copied" = "已复制大纲";
+"outline.collapseAll" = "全部收起";
+"outline.expandAll" = "全部展开";
+"outline.collapse" = "收起%@";
+"outline.expand" = "展开%@";
 "outline.filter" = "筛选分组、卡片或标签";
 "outline.openReviews" = "有待审阅";
 "outline.empty" = "此画板还没有分组或卡片。";
@@ -2013,3 +2017,5 @@
 "shortcuts.marksDetail" = "在“批注与贴纸”中查看未解决的批注。";
 "shortcuts.syncDetail" = "连接 GitHub 仓库后，从命令面板同步。";
 "shortcuts.phoneDetail" = "在命令面板中打开预览，用手机扫描二维码。";
+"share.copyBoardTags" = "复制画板标签清单";
+"share.copiedBoardTags" = "已复制画板标签清单";

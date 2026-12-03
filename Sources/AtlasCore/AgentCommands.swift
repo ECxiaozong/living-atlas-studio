@@ -37,7 +37,7 @@ extension AtlasAgentService {
       "board.link.list": ["card"], "board.link.add": ["from", "to", "relation", "note", "apply"],
       "board.link.remove": ["id", "apply"],
       AgentBoardDiff.method: ["batch", "since", "board", "format"],
-      "board.doctor": ["board", "format"],
+      "board.doctor": ["board", "format"], "board.tags": ["board", "format"],
       "board.create": ["title", "template", "markdown", "structure", "images", "apply", "focus", "canvas", "new-canvas", "into-current"],
       "board.layout": ["board", "mode"], "board.move": ["board", "key", "x", "y"],
       "board.delete-region": ["board", "key", "canvas", "force"],
@@ -100,13 +100,20 @@ extension AtlasAgentService {
     if req.method == AgentBoardDiff.method {
       return try boardRevision(req, store, grant)
     }
-    if req.method == "board.doctor" {
+    if req.method == "board.doctor" || req.method == "board.tags" {
       guard grant.objects == nil else { throw AgentFault.denied }
       let format = try AgentBoardReportFormat(parameter: params["format"])
       let board = params["board"]?.text
       guard params["board"] == nil || board?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
       else { throw AgentFault.invalid }
       do {
+        if req.method == "board.tags" {
+          let (report, title) = try store.boardTags(boardID: board)
+          switch format {
+          case .json: return try .encoded(report)
+          case .markdown: return .string(report.markdown(boardTitle: title))
+          }
+        }
         let report = try BoardDoctor.inspect(store, boardID: board, pluginsDirectory: pluginDirectory)
         switch format {
         case .json: return try .encoded(report)

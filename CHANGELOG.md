@@ -2,6 +2,13 @@
 
 ## 未发布 / Unreleased
 
+### Wave 19–20 · macOS
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| Wave 19 · 大纲与详情 / Outline and detail | 画板大纲（`⇧⌘O`）可逐组折叠、全部收起或全部展开，筛选时自动展开匹配分组。卡片详情通过 `BoardReadingStats` 显示中英文版字数与预计阅读时长。 | Board Outline (`⇧⌘O`) adds collapsible regions, Collapse all, Expand all, and automatic expansion of filter matches. Card Detail uses `BoardReadingStats` for Chinese and English word counts and reading times. |
+| Wave 20 · 阅读统计 / Reading stats | 卡片详情在编辑时实时更新统计。离线 HTML 阅读器在打开卡片和翻页时显示双语统计，正文无可计数字词或打印时隐藏。 | Card Detail updates reading stats as you type. The offline HTML reader shows a localized count and reading time on open and on each page turn. Empty and image-only cards and printouts omit the summary. |
+
 ### Wave 17–18 · macOS
 
 | 功能 / Feature | 简体中文 | English |

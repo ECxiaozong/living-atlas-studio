@@ -10,6 +10,7 @@ use atlas_core::{
     search::{DEFAULT_LIMIT, format_search_results_markdown},
     sqlite::Connection,
     store::{Store, format_review_marks_markdown, format_workspace_info_markdown},
+    tags::format_board_tags_markdown,
     templates::list_board_templates,
 };
 use std::{
@@ -23,6 +24,7 @@ const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 
 const TOOLS: &str = r#"[
     {"name":"get_workspace_info","description":"Read workspace metadata, canvas and board IDs, and review counts.","inputSchema":{"type":"object","properties":{}}},
+    {"name":"list_board_tags","description":"Count statuses and custom tags on visible cards on the selected or active canvas. Each custom tag lists up to 50 placement IDs in ascending order.","inputSchema":{"type":"object","properties":{"canvas_id":{"type":"string","minLength":1}}}},
     {"name":"board_outline","description":"Read the active canvas outline, or select a canvas by its ID or a board it contains. Optionally filter by title or tag and by open reviews.","inputSchema":{"type":"object","properties":{
         "board_id":{"type":"string","minLength":1},"canvas_id":{"type":"string","minLength":1},"query":{"type":"string"},"only_open_reviews":{"type":"boolean","default":false}
     },"not":{"required":["board_id","canvas_id"]}}},
@@ -174,6 +176,7 @@ fn supports_markdown_format(name: &str) -> bool {
             | "board_outline"
             | "board_diff"
             | "search_workspace"
+            | "list_board_tags"
             | "list_review_marks"
     )
 }
@@ -189,6 +192,7 @@ fn catalog() -> Result<Json> {
                 | "export_card_obsidian"
                 | "export_markdown"
                 | "list_board_templates"
+                | "list_board_tags"
                 | "list_review_marks"
                 | "diagnose_board_health"
                 | "board_doctor"
@@ -498,6 +502,14 @@ fn call_tool(store: &Store, name: &str, args: &Json) -> Result<Json> {
                 Ok(format_board_doctor_markdown(&report).into())
             } else {
                 Ok(report.summary)
+            }
+        }
+        "list_board_tags" => {
+            let report = store.list_board_tags(args["canvas_id"].as_str())?;
+            if args["format"].text() == "markdown" {
+                Ok(format_board_tags_markdown(&report).into())
+            } else {
+                Ok(report)
             }
         }
         "list_review_marks" => {

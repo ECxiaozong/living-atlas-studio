@@ -908,6 +908,8 @@
 "lan.refreshFailed" = "刷新失败，请检查 Mac 是否仍在分享。";
 "lan.saveFailed" = "未能确认收件，请先刷新画板再重试。";
 
+"readingStats.single" = "{count} 字 · 约 {minutes} 分钟";
+"readingStats.multiple" = "{count} 字 · 约 {minutes} 分钟";
 "outline.looseCards" = "未分组卡片";
 "outline.title" = "画板大纲";
 "outline.empty" = "大纲中没有分组或卡片。";
@@ -925,3 +927,10 @@
 "shareReader.previous" = "← 上一张";
 "shareReader.next" = "下一张 →";
 "shareReader.headings" = "卡片小标题";
+"boardTags.title" = "画板标签清单";
+"boardTags.statuses" = "状态";
+"boardTags.customTags" = "自定义标签";
+"boardTags.empty" = "此画板暂无标签。";
+"boardTags.summary" = "已标记卡片：%ld · 自定义标签：%ld";
+"boardTags.help" = "查看当前或指定画板的状态计数与自定义标签。默认输出 JSON。";
+"shareReader.locate" = "定位到画板";

@@ -26,6 +26,7 @@ pub mod search;
 pub mod sha256;
 pub mod sqlite;
 pub mod store;
+pub mod tags;
 pub mod templates;
 pub mod widget;
 

@@ -114,7 +114,8 @@
   };
   const release = () => { pointer = null; viewport.classList.remove('dragging'); };
   window.addEventListener('pointerup',release); window.addEventListener('pointercancel',release);
-  const dialog = $('dialog'), reader = $('#reader'), pager = $('#reader-pager');
+  const dialog = $('dialog'), readerHeader = $('#reader-header'), readerBody = $('#reader-body'), pager = $('#reader-pager');
+  const readingMeta = $('#reader-reading-meta');
   const toc = $('#reader-toc');
   const previous = $('#reader-prev'), next = $('#reader-next'), position = $('#reader-pos');
   let pages = [], pageIndex = 0, regionTitle = '';
@@ -126,8 +127,7 @@
     parseFloat(a.style.left) - parseFloat(b.style.left) || (a.id < b.id ? -1 : Number(a.id > b.id)));
   function updateToc() {
     toc.replaceChildren();
-    const headings = [...reader.querySelectorAll('h1, h2, h3')]
-      .filter(heading => !heading.closest('.card-head') && heading.textContent.trim());
+    const headings = [...readerBody.querySelectorAll('h1, h2, h3')].filter(heading => heading.textContent.trim());
     toc.hidden = headings.length < 3;
     if (toc.hidden) return;
     let current;
@@ -152,7 +152,23 @@
   function showPage(card) {
     document.querySelector('article.active')?.classList.remove('active');
     card.classList.add('active');
-    reader.replaceChildren(...Array.from(card.children, el => el.cloneNode(true)));
+    readerHeader.replaceChildren();
+    readerBody.replaceChildren();
+    for (const child of card.children) {
+      const target = child.matches('.card-head, .stamps-wrap') ? readerHeader : readerBody;
+      target.append((child.tagName === 'TEMPLATE' ? child.content : child).cloneNode(true));
+    }
+    // Read after showModal so paragraphs, lists and table cells retain their visible word boundaries.
+    const text = readerBody.innerText.normalize('NFC');
+    const cjk = (text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]/gu) || []).length;
+    const latin = (text.match(/[\p{Script=Latin}\p{Nd}]+(?:['’][\p{Script=Latin}\p{Nd}]+)*/gu) || []).length;
+    const units = cjk + latin;
+    const minutes = Math.ceil(cjk / 300 + latin / 220);
+    const zh = /^zh(?:-|$)/i.test(navigator.language || document.documentElement.lang);
+    readingMeta.lang = zh ? 'zh' : 'en';
+    readingMeta.hidden = !units;
+    readingMeta.textContent = !units ? '' : zh ? `${units} 字 · 约 ${minutes} 分钟` :
+      `${units} ${units === 1 ? 'word' : 'words'} · ~${minutes} min`;
     updateToc();
     pager.hidden = pages.length <= 1;
     previous.disabled = pageIndex === 0;
@@ -170,8 +186,8 @@
       pages = [card];
       pageIndex = 0;
     }
-    showPage(card);
     dialog.showModal();
+    showPage(card);
   }
   function turnPage(step) {
     const card = pages[pageIndex + step];
@@ -182,12 +198,23 @@
   }
   previous.onclick = () => turnPage(-1);
   next.onclick = () => turnPage(1);
+  const locate = $('#reader-locate');
+  locate.onclick = () => {
+    const card = pages[pageIndex];
+    if (!dialog.open || !card) return;
+    dialog.close();
+    focus(card);
+    card.focus({ preventScroll: true });
+  };
   cards.forEach(card=>{
     card.onclick=e=>{ if (!dragged && !e.target.closest('a, video, audio')) read(card); };
     card.onkeydown=e=>{ if (e.key==='Enter' && e.target === card) read(card); };
   });
   dialog.addEventListener('close', () => {
-    reader.replaceChildren();
+    readerHeader.replaceChildren();
+    readerBody.replaceChildren();
+    readingMeta.textContent = '';
+    readingMeta.hidden = true;
     toc.replaceChildren();
     toc.hidden = true;
   });
@@ -256,9 +283,16 @@
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
         event.ctrlKey || event.metaKey || event.altKey) return;
     if (dialog.open) {
+      if (event.repeat || event.shiftKey || event.target.isContentEditable ||
+          event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+      if (event.key.toLowerCase() === 'g') {
+        if ([...document.querySelectorAll('dialog[open]')].some(open => open !== dialog)) return;
+        event.preventDefault();
+        locate.click();
+        return;
+      }
       const button = event.key === '[' ? previous : event.key === ']' ? next : null;
-      if (!button || button.disabled || event.repeat || event.shiftKey || event.target.isContentEditable ||
-          event.target.closest('input, textarea, select') || window.getSelection()?.isCollapsed === false) return;
+      if (!button || button.disabled || window.getSelection()?.isCollapsed === false) return;
       event.preventDefault();
       button.click();
       return;

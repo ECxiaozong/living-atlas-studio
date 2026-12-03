@@ -6,16 +6,16 @@ import { handleShortcutsKey, renderShortcutsSheet } from './shortcuts-sheet.js';
 import { attachWikiLinkAutocomplete } from './wikilink-autocomplete.js';
 import { openQuickCaptureSheet } from './quick-capture.js';
 import { copyText, field, formMessage } from './dom.js';
-import { applyCardSpotlight, renderSpotlightControls, spotlightCards } from './board-filter.js';
+import { applyCardSpotlight, boardTagInventory, formatBoardTagsMarkdown, renderSpotlightControls, spotlightCards } from './board-filter.js';
 import { buildBoardOutline, clearOutlineCollapseState, formatOutlineMarkdown, renderBoardOutline } from './board-outline.js';
 import { bindReaderFocus, createReaderSwipeController, readerLocation, readerReadingSequence, renderReaderPager } from './reader-pager.js';
 import { clearReaderToc, renderReaderToc } from './reader-toc.js';
-import { createReadingMeta, createReaderProgressTracker } from './reader-stats.js';
+import { cardReadingParts, createLiveReadingMeta, createReadingMeta, createReaderProgressTracker } from './reader-stats.js';
 import { cardLinks, linkWords } from './card-links.js';
 import { addTextSticker, deleteTextSticker, editableStatuses, renderReaderStatusStrip, screenToWorld, submitCardBatch, toggleCardSelection } from './board-edits.js';
 import { createMinimap } from './minimap.js';
 import { createLanShare, lanShareWords } from './lan-share.js';
-import { applyTag, envelope, failureType, languageFor, isCustomTag, lifecycle, markKinds, handleSystemBack, spotlightStatus, statuses, tagLabel, widgetMessage, words } from './logic.js';
+import { applyTag, envelope, failureType, languageFor, isCustomTag, lifecycle, markKinds, handleSystemBack, spotlightStatus, statuses, tagLabel, trimTagName, widgetMessage, words } from './logic.js';
 import { element, imageElement, inline, markdown } from './markdown.js';
 import { cameraController, edgeLayer, enableCardDrag, regionTourButton, setBounds, sketchLayer, tourIndex, tourStops } from './canvas.js';
 import { closeTheater, stopOtherAudio, theaterOpen } from './media-cards.js';
@@ -93,6 +93,12 @@ let refreshOpenReader;
 const readerToc = document.getElementById('reader-toc');
 const readerProgress = document.getElementById('reader-progress');
 let progressTracker;
+const readerLocate = document.getElementById('reader-locate');
+readerLocate.textContent = t.readerLocate;
+readerLocate.addEventListener('click', () => {
+  const reader = nodes.sheet.querySelector('.card-reader');
+  if (nodes.sheet.open && reader) locateBoardItem(reader.dataset.cardId);
+});
 const readerFocus = document.getElementById('reader-focus');
 const syncReaderFocus = bindReaderFocus(nodes.sheet, readerFocus, t, () => progressTracker?.update());
 let detachReaderSwipe;
@@ -420,6 +426,17 @@ function focusSpotlightControl(key) {
   control?.focus();
 }
 
+function spotlightBoardTag(name) {
+  const tag = trimTagName(name);
+  closeSheet();
+  filter = { ...filter, tag };
+  if (sketchMode) setSketchMode('');
+  if (page !== 'board') nav('board');
+  else if (tour) exitTour();
+  else renderBoard();
+  focusSpotlightControl('tag:' + tag);
+}
+
 function renderBoard() {
   refreshOpenReader?.();
   nodes.filters.replaceChildren();
@@ -529,11 +546,12 @@ function renderBoard() {
         toggle.disabled = pendingCards.has(card.id);
         tags.append(toggle);
       } else if (isCustomTag(tag) || spotlightStatus(tag.name)) {
+        const name = trimTagName(tag.name);
         const toggle = button(tagLabel(tag, locale), () => changeFilter({
-          ...filter, tag: filter.tag === tag.name ? undefined : tag.name,
-        }, 'tag:' + tag.name), 'tag ' + tag.color);
-        toggle.dataset.filterTag = tag.name;
-        tags.append(pressed(toggle, filter.tag === tag.name));
+          ...filter, tag: filter.tag === name ? undefined : name,
+        }, 'tag:' + name), 'tag ' + tag.color);
+        toggle.dataset.filterTag = name;
+        tags.append(pressed(toggle, filter.tag === name));
       }
     }
     box.append(tags);
@@ -672,6 +690,10 @@ document.addEventListener('click', event => {
   if (!pill || !scene || sketchMode) return;
   const target = resolveJump(scene, pill.dataset.atlasTarget);
   if (!target) { hint(t.jumpMissing); return; }
+  if (pill.closest('.card-reader-sheet') && scene.cards.includes(target)) {
+    openReader(target);
+    return;
+  }
   if (tour) exitTour();
   const sourceId = pill.closest('[data-card-id]')?.dataset.cardId;
   jumps.push(camera.get(), title(scene.cards.find(c => c.id === sourceId) || scene.canvas));
@@ -789,20 +811,20 @@ function cardContents(container, card, full) {
   const image = card.reader_state.image_asset ||
     (card.reader_state.presentation === 'image_card' ? card.original_asset_sha256 : null);
   if (image) container.append(imageElement(image, title(card), t.assetUnavailable));
-  const question = full && card.question !== card.display_markdown ? card.question : '';
-  if (question) container.append(markdown(question, t.assetUnavailable, {}, headingOffset));
-  if (card.display_markdown) {
-    const source = full ? card.display_markdown : card.display_markdown.slice(0, 18000);
+  const [question, body, ocr] = cardReadingParts(card);
+  if (full && question) container.append(markdown(question, t.assetUnavailable, {}, headingOffset));
+  if (body) {
+    const source = full ? body : body.slice(0, 18000);
     container.append(markdown(source, t.assetUnavailable, card.image_refs ?? {}, headingOffset));
   }
-  if (full && card.ocr) container.append(markdown(card.ocr, t.assetUnavailable, {}, headingOffset));
+  if (full && ocr) container.append(markdown(ocr, t.assetUnavailable, {}, headingOffset));
   if (full && card.original_asset_sha256) {
     const link = element('a', 'button', t.download);
     link.href = assetUrl(card.original_asset_sha256);
     link.download = card.document_kind === 'pdf' ? 'document.pdf' : 'attachment';
     container.append(link);
   }
-  if (full) return [question, card.display_markdown, card.ocr].join('\n\n');
+  if (full) return [question, body, ocr].join('\n\n');
 }
 
 function reviewButton(count, fn) {
@@ -822,7 +844,9 @@ function setReaderLocation(cardId) {
 }
 
 let detachWikiLinks;
+let dismissSheet = closeSheet;
 function clearSheetEditor() {
+  dismissSheet = closeSheet;
   refreshOpenReader = undefined;
   detachReaderSwipe?.();
   detachReaderSwipe = undefined;
@@ -835,8 +859,9 @@ function clearSheetEditor() {
   detachWikiLinks = undefined;
 }
 
-function openSheet(label, body, { widget = false, readerId } = {}) {
+function openSheet(label, body, { widget = false, readerId, readingMeta, onCancel } = {}) {
   clearSheetEditor();
+  dismissSheet = onCancel ?? closeSheet;
   setReaderLocation(readerId);
   if (currentWidget?.presentation === 'sheet') closeWidget();
   camera.cancelStroke();
@@ -845,9 +870,13 @@ function openSheet(label, body, { widget = false, readerId } = {}) {
   const heading = element('header', 'sheet-head');
   const name = element('h2', '', label);
   name.id = 'sheet-label';
-  heading.append(name);
+  if (readingMeta) {
+    const headerText = element('div', 'reader-header-text');
+    headerText.append(name, readingMeta);
+    heading.append(headerText);
+  } else heading.append(name);
   if (widget) heading.append(appearanceSelect());
-  heading.append(icon('×', t.close, () => closeSheet()));
+  heading.append(icon('×', onCancel ? t.cancel : t.close, dismissSheet));
   nodes.sheet.classList.remove('template-sheet', 'card-reader-sheet', 'focus-mode');
   nodes.sheet.classList.toggle('widget', widget);
   nodes.sheet.setAttribute('aria-labelledby', name.id);
@@ -866,6 +895,11 @@ function shortcutsButton() {
 }
 
 function closeSheet() { if (nodes.sheet.open) nodes.sheet.close(); }
+nodes.sheet.addEventListener('cancel', event => {
+  if (dismissSheet === closeSheet || event.defaultPrevented) return;
+  event.preventDefault();
+  dismissSheet();
+});
 nodes.sheet.addEventListener('close', () => {
   if (nodes.sheet.open) return;
   clearSheetEditor();
@@ -999,7 +1033,6 @@ function stepTour(change) {
 }
 
 function openCardEditor(card) {
-  progressTracker?.setEditing(true);
   const revision = card.content_revision;
   const epoch = workspaceEpoch;
   const canvas = currentCanvas();
@@ -1013,6 +1046,13 @@ function openCardEditor(card) {
   body.value = card.saved_markdown;
   const save = button(t.saveCard, null, 'button primary');
   save.type = 'submit';
+  save.setAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
+  body.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey ||
+        event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!save.disabled && !event.repeat) form.requestSubmit(save);
+  });
   form.append(field(t.title, name), field(t.body, body), save);
   const status = formMessage(form, '');
   form.addEventListener('submit', async event => {
@@ -1032,20 +1072,33 @@ function openCardEditor(card) {
       if (error.status === 409 && epoch === workspaceEpoch && currentCanvas() === canvas) await load(canvas);
     }
   });
-  openSheet(t.editCard, form);
+  openSheet(t.editCard, form, {
+    readerId: card.id, readingMeta: createLiveReadingMeta(body, locale),
+    onCancel: () => {
+      const current = epoch === workspaceEpoch && currentCanvas() === canvas && scene.cards.find(item => item.id === card.id);
+      if (current && !save.disabled) openReader(current);
+      else closeSheet();
+    },
+  });
   detachWikiLinks = attachWikiLinkAutocomplete(body, () => currentCanvas() === canvas ? scene : null, t);
+  body.focus();
 }
 
 function openReader(card) {
   const body = element('div', 'reader-content');
   const toolbar = element('div', 'reader-toolbar');
   toolbar.append(button(t.add, () => openMarkForm(card)));
-  if (card.content_id && card.draft == null) toolbar.append(button(t.editCard, () => openCardEditor(card)));
+  let edit;
+  if (card.content_id && card.draft == null) {
+    edit = button(t.editCard, () => openCardEditor(card));
+    edit.setAttribute('aria-keyshortcuts', 'E');
+    toolbar.append(edit);
+  }
   const copyNote = button(t.copyObsidian);
   const feedback = element('div', 'note-copy-feedback');
   const linkFeedback = element('div', 'note-copy-feedback card-wikilink-feedback');
   bindCardNoteCopy(copyNote, feedback, card.id, t, request);
-  toolbar.append(copyNote, cardWikiLinkButton(card, scene, linkFeedback, t), readerFocus);
+  toolbar.append(copyNote, cardWikiLinkButton(card, scene, linkFeedback, t), readerLocate, readerFocus);
   if (card.widget) toolbar.append(button(t.openPlugin, () => openWidgetForCard(card, plugins.find(p => p.id === card.widget.plugin_id))));
   const epoch = workspaceEpoch;
   const canvas = currentCanvas();
@@ -1057,13 +1110,7 @@ function openReader(card) {
     save: (current, action) => updateCardBatch([current], action),
     reload: refreshReaderBoard,
     closeReader: closeSheet,
-    spotlightTag: tag => {
-      filter = { ...filter, tag };
-      if (sketchMode) setSketchMode('');
-      if (tour) exitTour();
-      else renderBoard();
-      focusSpotlightControl('tag:' + tag);
-    },
+    spotlightTag: spotlightBoardTag,
   });
   body.append(strip.root, toolbar, feedback, linkFeedback);
   const content = element('div');
@@ -1096,12 +1143,7 @@ function openReader(card) {
   }, 'button reader-links-shortcut'));
   layout.dataset.cardId = card.id;
   layout.append(body, links.root);
-  const heading = openSheet(title(card), layout, { readerId: card.id });
-  if (readingMeta) {
-    const headerText = element('div', 'reader-header-text');
-    heading.before(headerText);
-    headerText.append(heading, readingMeta);
-  }
+  const heading = openSheet(title(card), layout, { readerId: card.id, readingMeta });
   layout.before(readerProgress);
   content.before(readerToc);
   renderReaderToc(readerToc, content, t.readerToc);
@@ -1137,7 +1179,16 @@ function openReader(card) {
     isEditing: () => editingLink || !isCurrent(),
     onNavigate: direction => pager?.turnPage(direction),
   });
-  nodes.sheet.onkeydown = event => pager?.handleKey(event);
+  nodes.sheet.onkeydown = event => {
+    const key = event.key.toLowerCase();
+    if (key !== 'g' && key !== 'e') return pager?.handleKey(event);
+    if (key === 'e' && (!edit || editingLink)) return;
+    if (!isCurrent() || event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 ||
+        event.ctrlKey || event.metaKey || event.altKey || event.target.isContentEditable ||
+        event.target.closest('input, textarea, select, [contenteditable]')) return;
+    event.preventDefault();
+    (key === 'e' ? edit : readerLocate).click();
+  };
   void links.load();
 }
 
@@ -1146,10 +1197,12 @@ async function saveStatus(card, tag) {
   pendingCards.add(card.id);
   const previous = card.tags;
   card.tags = applyTag(card.tags, tag);
+  reviewPanel?.updateStatuses(scene.cards);
   renderBoard();
   try {
     const saved = await request('/api/tags', { id: card.id, status: tag.name, layout_revision: card.layout_revision });
     card.tags = saved.tags;
+    card.reader_state.tags = saved.tags;
     card.layout_revision = saved.layout_revision;
     return true;
   } catch (error) {
@@ -1160,6 +1213,7 @@ async function saveStatus(card, tag) {
     pendingCards.delete(card.id);
     if (page === 'board') {
       renderBoard();
+      if (scene) reviewPanel?.updateStatuses(scene.cards);
       if (drawer === 'outline') renderDrawer();
     }
   }
@@ -1352,7 +1406,7 @@ function toggleOutline() {
   else outlineButton.focus();
 }
 
-function jumpFromOutline(id) {
+function locateBoardItem(id) {
   filter = {};
   if (narrowHeader.matches) drawer = '';
   void locate(id, currentCanvas(), true);
@@ -1373,8 +1427,15 @@ function renderDrawer() {
     const toggle = previous?.querySelector('.outline-review-toggle');
     const sameCanvas = previous?.dataset.canvasId === currentCanvas();
     const panel = renderBoardOutline(scene, {
-      copy: t, activeId: focusId, onJumpRegion: jumpFromOutline, onJumpCard: jumpFromOutline,
+      copy: t, activeId: focusId, onJumpRegion: locateBoardItem, onJumpCard: locateBoardItem,
       onStartRegionTour: startTour, initialFilter: sameCanvas ? input?.value : '',
+      onSpotlightRegion: region => {
+        drawer = '';
+        filter = { region };
+        if (sketchMode) setSketchMode('');
+        render();
+        focusSpotlightControl('region');
+      },
       onlyOpenReviews: sameCanvas && toggle?.getAttribute('aria-pressed') === 'true',
     });
     panel.dataset.canvasId = currentCanvas();
@@ -1391,7 +1452,14 @@ function renderDrawer() {
   }
   if (drawer === 'reviews') {
     reviewPanel ??= reviewHub({
-      t, button, request, locate: locateReview, boardTitle: () => scene?.canvas?.title,
+      t, locale, button, request, locate: locateReview, boardTitle: () => scene?.canvas?.title,
+      onSpotlightStatus: status => {
+        drawer = '';
+        filter = { status };
+        if (sketchMode) setSketchMode('');
+        render();
+        focusSpotlightControl(status);
+      },
       isCurrentCanvas: id => id === currentCanvas() && (!boardLoad || boardLoad.id === id),
       openAnchor: openReviewAnchor,
       hasAnchor: mark => scene?.cards.some(card => card.id === mark.target_id && card.widget),
@@ -1404,6 +1472,7 @@ function renderDrawer() {
     if (nodes.drawer.lastChild !== reviewPanel.root) nodes.drawer.replaceChildren(head, reviewPanel.root);
     if (reviewScene !== scene) {
       reviewScene = scene;
+      reviewPanel.setBoard(scene);
       void reviewPanel.refresh(currentCanvas());
     }
     return;
@@ -2107,10 +2176,8 @@ bindBoardLightbox(nodes.world, lightbox, {
   fallbackTitle: t.untitled,
 });
 
-async function copyBoardOutline() {
-  const board = scene;
-  if (!board?.canvas?.id) return;
-  const markdown = formatOutlineMarkdown(buildBoardOutline(board), { boardTitle: board.canvas.title, t });
+async function copyBoardMarkdown(board, markdown, title, manualLabel) {
+  if (scene !== board) return;
   let manual;
   const copied = await copyText(markdown, () => {
     if (scene !== board) return;
@@ -2118,8 +2185,8 @@ async function copyBoardOutline() {
     const source = element('textarea', 'note-copy-source');
     source.readOnly = true;
     source.value = markdown;
-    manual.append(field(t.copyOutlineManually, source));
-    openSheet(t.boardOutline, manual);
+    manual.append(field(manualLabel, source));
+    openSheet(title, manual);
     return source;
   });
   if (copied && scene === board) {
@@ -2128,8 +2195,9 @@ async function copyBoardOutline() {
   }
 }
 
-function paletteCommands() {
+function paletteCommands(tags) {
   const canvas = currentCanvas();
+  const board = scene;
   const epoch = workspaceEpoch;
   const boardTitle = scene?.canvas?.title;
   const showBoard = () => {
@@ -2160,7 +2228,12 @@ function paletteCommands() {
         showBoard();
         minimap.toggle();
       },
-      copyOutline: copyBoardOutline,
+      copyOutline: () => copyBoardMarkdown(board, formatOutlineMarkdown(buildBoardOutline(board), { boardTitle, t }),
+        t.boardOutline, t.copyOutlineManually),
+      copyTags: tags.tagged ? () => {
+        const current = boardTagInventory(board);
+        if (current.tagged) return copyBoardMarkdown(board, formatBoardTagsMarkdown(current), t.copyBoardTags, t.copyTagsManually);
+      } : null,
       copyReviewSummary: () => copyReview(false),
       copyActionBrief: () => copyReview(true),
     },
@@ -2184,10 +2257,14 @@ const palette = createPalette({
   dialog: document.getElementById('command-palette'), text: searchText,
   request: path => workspaceReady && scene ? request(path) : [],
   labels: { ...t, card: searchText.card, region: t.group, review_mark: t.reviews, sticker: t.stickers },
-  entries: () => paletteEntries({ canvases: scene?.canvases, plugins, commands: paletteCommands(),
-    titles: { ...t, command: searchText.command } }),
+  entries: () => {
+    const tags = boardTagInventory(scene);
+    return paletteEntries({ canvases: scene?.canvases, plugins, commands: paletteCommands(tags), tags: tags.custom,
+      titles: { ...t, command: searchText.command } });
+  },
   enabled: () => !lightbox.isOpen && !theaterOpen(),
   actions: {
+    tag: spotlightBoardTag,
     canvas: id => { closeSheet(); return switchCanvas(id); },
     plugin: id => {
       const plugin = sidebarPlugins(plugins).find(plugin => plugin.id === id);
@@ -2218,7 +2295,7 @@ window.addEventListener('atlas-system-back', event => {
   const more = nodes['header-actions'].querySelector('.header-more[open]');
   handleSystemBack(event, { theater: theaterOpen(), lightbox: lightbox.isOpen, palette: palette.isOpen, sheet: nodes.sheet.open,
     drawer: page === 'board' && drawer, more, sketch: sketchMode, tour, page }, {
-    theater: closeTheater, lightbox: lightbox.close, palette: palette.dismiss, sheet: closeSheet,
+    theater: closeTheater, lightbox: lightbox.close, palette: palette.dismiss, sheet: dismissSheet,
     drawer: () => { drawer = ''; render(); }, more: () => { more.open = false; },
     sketch: () => chooseSketchTool(''), tour: exitTour, page: () => nav('board'),
   });

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { offlineShare, shareScript } from './offline-share.mjs';
 import { sidebarPlugins, createWorkbenches } from '../workbench.js';
 import { hostTheme } from '../theme.js';
 import { widgetMessage, words } from '../logic.js';
 import { exportChoices, bindExport } from '../export-menu.js';
-import { Element, makeDocument } from './editor-dom.mjs';
+import { Element } from './editor-dom.mjs';
 
 const plugin = (id, sidebar, enabled = true) => ({ id, enabled, widget: { entry: 'index.html', sidebar } });
 
@@ -75,8 +75,6 @@ test('export menu requests the selected canvas as HTML while keeping both Markdo
   assert.deepEqual(failures, [true]);
 });
 
-const shareScript = readFileSync(new URL('../../crates/atlas-core/src/board_share/view.js', import.meta.url), 'utf8');
-
 test('offline pager uses both export palettes, tabular digits and touch-sized buttons', () => {
   const css = readFileSync(new URL('../../crates/atlas-core/src/board_share/style.css', import.meta.url), 'utf8');
   const palettes = [':root', ':root[data-theme="dark"]'].map(selector => css.split(selector + '{')[1].split('}')[0]);
@@ -88,91 +86,19 @@ test('offline pager uses both export palettes, tabular digits and touch-sized bu
       assert.ok(palettes.every(palette => palette.includes(color[1] + ':')), color[1]);
     }
   }
+  assert.match(css, /#reader-reading-meta\s*\{[^}]*color:var\(--muted\)[^}]*font-variant-numeric:tabular-nums/);
   assert.match(css, /#reader-pos\s*\{[^}]*font-variant-numeric:\s*tabular-nums/);
   assert.match(css, /@media\s*\(pointer:\s*coarse\),\s*\(max-width:\s*760px\)\s*\{\s*#reader-pager button\s*\{[^}]*min-height:\s*44px/);
 });
-
-function offlineShare(extraCards = []) {
-  const node = (fields = {}) => ({
-    listeners: {}, attributes: {}, dataset: {}, style: {}, hidden: false,
-    classList: {
-      toggle(key, value) { this[key] = value; },
-      add(key) { this[key] = true; },
-      remove(key) { delete this[key]; },
-    },
-    setAttribute(key, value) { this.attributes[key] = value; },
-    removeAttribute(key) { delete this.attributes[key]; },
-    addEventListener(type, fn) { this.listeners[type] = fn; },
-    click() { if (!this.disabled) this.onclick({ target: this }); },
-    focus() { document.activeElement = this; },
-    blur() { document.activeElement = null; },
-    closest() { return null; },
-    ...fields,
-  });
-  const card = (status, title, body, id, x, y) => node({
-    id, dataset: { status }, querySelector: () => ({ textContent: title }),
-    children: [{ matches: () => false, innerText: body, cloneNode: () => body }],
-    matches(selectors) { return selectors.split(', ').some(s => this.classList[s.slice(1)]); },
-    style: { left: x + 'px', top: y + 'px' },
-    offsetLeft: x, offsetTop: y, offsetWidth: 300, offsetHeight: 150,
-  });
-  const eligible = card('pending core', '<b>C++ Atlas</b>', '纸面设计', 'atlas-card-1', 200, 350);
-  const other = card('risk', 'Notes', 'ATLAS references', 'atlas-card-2', 20, 400);
-  const cards = [eligible, other, ...extraCards.map(args => card(...args))];
-  const region = node({ querySelector: () => ({ textContent: 'Field <notes>' }) });
-  const all = node({ dataset: { filter: 'all', matchLabel: '2 张卡片' } });
-  const pending = node({ dataset: { filter: 'pending', matchLabel: '1 张卡片' } });
-  const nodes = Object.fromEntries(['aside', 'output', '#fit', '#menu', '#status-count', '#annotations',
-    '#show-resolved', '#close', '#card-search', '#search-results', 'nav',
-    '#reader-prev', '#reader-next', '#reader-pos', '#reader-pager'].map(key => [key, node()]));
-  Object.assign(nodes, {
-    dialog: node({
-      showModal() { assert.ok(!this.open); this.open = true; },
-      close() { this.open = false; this.listeners.close(); },
-    }),
-    '#reader': Object.assign(new Element('div'), {
-      querySelectorAll(selectors) {
-        return this.children.filter(child => selectors.split(', ').includes(child.tag));
-      },
-    }),
-    '#reader-toc': new Element('nav'),
-    '#viewport': node({ clientWidth: 800, clientHeight: 600 }),
-    '#world': node({ offsetWidth: 1000, offsetHeight: 1000, querySelectorAll: () => cards,
-      querySelector: () => cards.find(c => 'data-located' in c.attributes) }),
-    '#theme-toggle': node({ dataset: { darkLabel: '切换到暖夜深色', lightLabel: '切换到暖羊皮纸' } }),
-    '#status-filters': node({ querySelectorAll: () => [all, pending] }),
-    '#search-count': node({ dataset: { one: '1 match', many: '{n} matches', empty: 'No matching cards' } }),
-    '#search-list': new Element('div'),
-  });
-  Object.defineProperties(nodes['#search-list'], {
-    childElementCount: { get() { return this.children.length; } },
-    firstElementChild: { get() { return this.children[0]; } },
-  });
-  const root = node();
-  const document = node({ ...makeDocument(), createElement: tag => Object.assign(new Element(tag), { dataset: {}, click() { this.onclick(); } }),
-    querySelector: key => key === 'article.active' ? cards.find(c => c.classList.active) : nodes[key], querySelectorAll: () => [],
-    documentElement: root, hidden: false,
-    getElementById: id => id === 'atlas-region-field' ? region : cards.find(c => c.id === id) });
-  const motion = { matches: true };
-  const context = {
-    document,
-    location: { hash: '' },
-    window: node({ getSelection: () => ({ isCollapsed: true }) }), performance: { now: () => 0 }, cancelAnimationFrame: () => {},
-    matchMedia: () => motion, requestAnimationFrame: () => assert.fail('reduced motion'),
-  };
-  runInNewContext(shareScript, context);
-  return { nodes, document, window: context.window, cards, region, eligible, other, all, pending, root, motion };
-}
 
 test('offline heading pills follow the current body, respect reduced motion and omit the card title', () => {
   const { nodes, eligible, other, motion } = offlineShare();
   const jumps = [];
   function heading(tag, label, title = false) {
-    return { cloneNode() {
+    return { matches: () => title, cloneNode() {
       const el = new Element(tag);
       el.tagName = tag.toUpperCase();
       el.textContent = label;
-      el.closest = selector => title && selector === '.card-head';
       el.scrollIntoView = ({ behavior, block }) => jumps.push([label, behavior, block]);
       return el;
     } };
@@ -228,7 +154,7 @@ test('offline reader buttons and brackets page in place in regional reading orde
   function expectPage(card, page, start, end) {
     assert.equal(dialog.open, true);
     assert.equal(pager.hidden, false);
-    assert.equal(nodes['#reader'].textContent, card.children[0].innerText);
+    assert.equal(nodes['#reader-body'].textContent, card.children[0].innerText);
     assert.equal(nodes['#reader-pos'].textContent, page + ' / 3 · Field <notes>');
     assert.equal(document.querySelector('article.active'), card);
     assert.equal(prev.disabled, start);
@@ -259,7 +185,7 @@ test('offline reader buttons and brackets page in place in regional reading orde
   assert.equal(middle.attributes['data-located'], '');
   assert.equal(first.attributes['data-located'], undefined);
   nodes['#close'].click();
-  assert.equal(nodes['#reader'].textContent, '');
+  assert.equal(nodes['#reader-body'].textContent, '');
   assert.equal(key(']'), false);
   assert.ok(!shareScript.includes('inner' + 'HTML'));
 });
@@ -280,7 +206,7 @@ test('offline reader snapshots visible cards on open and hides the pager for sta
   loose.click();
   assert.equal(nodes['#reader-pos'].textContent, '2 / 2');
   nodes['#reader-prev'].click();
-  assert.equal(nodes['#reader'].textContent, 'Atlas paper');
+  assert.equal(nodes['#reader-body'].textContent, 'Atlas paper');
   nodes.dialog.close();
   first.click();
   assert.ok(nodes['#reader-pager'].hidden);
@@ -413,4 +339,21 @@ test('the ZIP transport preserves binary bytes in HTTP and authorized Tauri requ
   };
   const shell = await import('../transport.js?native-export-test');
   assert.deepEqual(new Uint8Array(await shell.request(path)), bytes);
+});
+
+test('Quick Capture forwards status and custom tags together through the native create command', async () => {
+  const calls = [];
+  globalThis.window = {
+    __atlasCommandKey: 'capture-window',
+    __TAURI__: { core: { invoke: async (...args) => {
+      calls.push(args);
+      return { status: 200, body: '{"id":"captured"}' };
+    } } },
+  };
+  globalThis.location = new URL('https://tauri.localhost');
+  const { request } = await import('../transport.js?native-capture-test');
+  const payload = { canvas_id: 'board', title: 'Note', x: 24, y: 36, status: '待定', tags: ['coast', '山'] };
+  assert.deepEqual(await request('/api/cards/create', payload), { id: 'captured' });
+  assert.deepEqual(calls, [['atlas_create_sticky_note', { body: JSON.stringify(payload) },
+    { headers: { 'X-Atlas-Window': 'capture-window' } }]]);
 });

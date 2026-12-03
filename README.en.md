@@ -4,7 +4,12 @@
 
 Living Atlas keeps questions, answers, and source material together on a board. Select a passage in a PDF, a Markdown note, or a previous answer to start a follow-up beside it. Each question keeps the quotation and document version you used, so you can return to the original passage after the document changes.
 
-## Recent updates (Waves 17–18 · macOS)
+## Recent updates (Waves 19–20 · macOS)
+
+- **Wave 19 · Board Outline and Card Detail.** Press `⇧⌘O` to collapse individual regions or choose **Collapse all** or **Expand all**. Filtering opens matching regions automatically. Card Detail shows the word count and estimated reading time in English or Chinese.
+- **Wave 20 · Editing and offline reading.** The count and reading time update as you edit the card body. Open a card in an offline HTML share or page with `[` and `]` to see its reading stats in the browser’s language. Cards without readable words and printed pages omit the summary.
+
+## Earlier updates (Waves 17–18 · macOS)
 
 - **Wave 17 · CLI and shortcuts.** Run `atlas search --format markdown --query "tide"` for search results or `atlas canvas list --format markdown` for the board list. Press `⌘/` to open Shortcuts & Gestures, now in sync with the board outline, tour, and review commands.
 - **Wave 18 · Offline HTML reader.** Click **Prev** or **Next**, or press `[` or `]`, to turn pages in the order of the current status and search results. The footer shows your position in tabular digits (for example, `2 / 5`) and the region when present. A card with at least three nonempty level 1–3 headings shows a jump bar above its body. Select a heading to scroll to it.

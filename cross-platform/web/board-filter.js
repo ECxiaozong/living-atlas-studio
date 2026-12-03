@@ -1,20 +1,71 @@
 import { element } from './dom.js';
-import { filters, isCustomTag, matchesFilter, words } from './logic.js';
+import { filters, matchesFilter, publicTagName, spotlightStatus, words } from './logic.js';
 
-function spotlightOptions(board) {
-  const counts = new Map();
-  for (const card of board.cards ?? []) {
-    const names = new Set((card.tags ?? []).filter(isCustomTag).map(tag => tag.name));
-    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+// Older placements can have several lifecycle tags. The CLI inventories the stored
+// tags before the board's display layer reduces them to one lifecycle chip.
+function storedTags(card) {
+  return Array.isArray(card.reader_state?.tags) ? card.reader_state.tags : card.tags ?? [];
+}
+
+export function boardTagInventory(board) {
+  const custom = new Map(), statuses = new Map();
+  let tagged = 0;
+  for (const card of board?.cards ?? []) {
+    const seen = new Set();
+    for (const tag of storedTags(card)) {
+      const name = publicTagName(tag);
+      if (!name) continue;
+      const status = spotlightStatus(name);
+      const key = status ?? name;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const counts = status ? statuses : custom;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    if (seen.size) tagged++;
   }
-  const tags = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) ||
+  return { title: board?.canvas?.title ?? '', tagged, statuses, custom };
+}
+
+export function rankedCustomTags(board) {
+  const { custom } = boardTagInventory(board);
+  return [...custom.keys()].sort((a, b) => custom.get(b) - custom.get(a) ||
     a.localeCompare(b, 'en') || (a < b ? -1 : Number(a > b)));
-  return { tags, regions: board.regions ?? [] };
+}
+
+// Rust strings sort by UTF-8 bytes, equivalent to Unicode scalar order.
+function compareNames(a, b) {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const order = a.codePointAt(i) - b.codePointAt(i);
+    if (order) return order;
+  }
+  return a.length - b.length;
+}
+
+export function formatBoardTagsMarkdown({ title, tagged, statuses, custom }) {
+  const line = text => text.split(/\p{White_Space}+/u).filter(Boolean).join(' ');
+  const lines = ['# Board Tags — ' + (line(title) || 'Untitled'), '',
+    `Tagged cards: ${tagged} · Unique custom tags: ${custom.size}`];
+  if (statuses.size) {
+    lines.push('', '## Statuses', '');
+    for (const key of ['pending', 'final', 'risk', 'cut']) {
+      if (statuses.has(key)) lines.push(`- ${key}: ${statuses.get(key)}`);
+    }
+  }
+  if (custom.size) {
+    lines.push('', '## Custom Tags', '');
+    const sorted = [...custom].sort(([a, n], [b, m]) => m - n ||
+      compareNames(a.toLowerCase(), b.toLowerCase()) || compareNames(a, b));
+    for (const [name, count] of sorted) lines.push(`- #${line(name)} (${count})`);
+  }
+  if (!tagged) lines.push('', 'No tags on this board.');
+  return lines.join('\n') + '\n';
 }
 
 // A mark on a region applies to its direct members, just like the Annotated preset.
 // Stickers and resolved marks count only for Annotated.
-export function spotlightCards(board, { status = 'all', region, tag, needsReview = false } = {}, options = spotlightOptions(board)) {
+export function spotlightCards(board, { status = 'all', region, tag, needsReview = false } = {},
+  options = { tags: rankedCustomTags(board), regions: board.regions ?? [] }) {
   const reviewCounts = new Map();
   const marks = board.marks ?? [];
   for (const mark of marks) {
@@ -25,7 +76,7 @@ export function spotlightCards(board, { status = 'all', region, tag, needsReview
   for (const card of cards) {
     if (region && card.parent_region_id !== region) continue;
     if (needsReview && !reviewCounts.has(card.id) && !reviewCounts.has(card.parent_region_id)) continue;
-    if (tag && !card.tags?.some(item => item?.name === tag && !item.internal)) continue;
+    if (tag && !storedTags(card).some(item => publicTagName(item) === tag)) continue;
     if (matchesFilter(card, status, marks, board.sketch_annotations ?? [])) matching.add(card.id);
   }
   return { active: Boolean(status !== 'all' || region || tag || needsReview), matching,

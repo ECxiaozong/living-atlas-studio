@@ -35,7 +35,8 @@ export function historyDrawer({ request, button, locale, t, locate, refreshBoard
         const detail = element('div', 'history-detail');
         if (selected.error) detail.append(status(selected.error));
         if (selected.diff) {
-          detail.append(renderBoardDiff(selected.diff, { button, locale, t, locate }));
+          selected.view ??= renderBoardDiff(selected.diff, { button, locale, t, locate });
+          detail.append(selected.view);
           const actions = element('div', 'history-actions');
           actions.append(copyAction(selected, detail));
           detail.append(actions);
@@ -187,14 +188,14 @@ function diffSections(diff, { locale, t }) {
     details: item.explanation ? [item.explanation] : [],
   });
   return [
-    [t.addedCards, diff.addedCards.map(cardRow)],
-    [t.modifiedCards, diff.modifiedCards.map(modified)],
-    [t.removedCards, diff.removedCards.map(cardRow)],
-    [t.addedRegions, diff.addedRegions],
-    [t.renamedRegions, diff.renamedRegions.map(({ title }) => ({ title: title.before + ' → ' + title.after }))],
-    [t.removedRegions, diff.removedRegions],
-    [t.addedEdges, diff.addedEdges.map(edge)],
-    [t.removedEdges, diff.removedEdges.map(edge)],
+    [t.addedCards, diff.addedCards.map(cardRow), 'added'],
+    [t.modifiedCards, diff.modifiedCards.map(modified), 'edited'],
+    [t.removedCards, diff.removedCards.map(cardRow), 'removed'],
+    [t.addedRegions, diff.addedRegions, 'added'],
+    [t.renamedRegions, diff.renamedRegions.map(({ title }) => ({ title: title.before + ' → ' + title.after })), 'edited'],
+    [t.removedRegions, diff.removedRegions, 'removed'],
+    [t.addedEdges, diff.addedEdges.map(edge), 'added'],
+    [t.removedEdges, diff.removedEdges.map(edge), 'removed'],
   ];
 }
 
@@ -219,8 +220,13 @@ export function formatBoardDiffMarkdown(diff, { batch = diff.batch, locale, t })
 
 export function renderBoardDiff(diff, { button, locale, t, locate }) {
   const root = element('div', 'board-diff');
-  for (const [label, rows] of diffSections(diff, { locale, t })) {
+  const counts = { added: 0, edited: 0, removed: 0 };
+  const sections = [];
+  let total = 0;
+  for (const [label, rows, kind] of diffSections(diff, { locale, t })) {
     if (!rows.length) continue;
+    total += rows.length;
+    counts[kind] += rows.length;
     const list = element('ul', 'diff-list');
     for (const { title, card, details = [], body, bodySummary } of rows) {
       const row = element('li', 'diff-row');
@@ -238,8 +244,28 @@ export function renderBoardDiff(diff, { button, locale, t, locate }) {
       }
       list.append(row);
     }
-    root.append(element('h3', '', label + ' · ' + rows.length), list);
+    const section = element('section');
+    section.append(element('h3', '', label + ' · ' + rows.length), list);
+    sections.push({ kind, section });
   }
-  if (!root.children.length) root.append(element('p', 'history-status', t.noDiff));
+  const kinds = Object.entries(counts).filter(([, count]) => count > 0);
+  if (kinds.length >= 2) {
+    const filter = element('div', 'history-diff-filter');
+    filter.setAttribute('role', 'group');
+    filter.setAttribute('aria-label', t.changeKind);
+    const controls = new Map();
+    for (const [kind, count] of [['all', total], ...kinds]) {
+      const control = button(t[kind] + ' ' + count, () => {
+        for (const [key, pill] of controls) pill.setAttribute('aria-pressed', String(kind === key));
+        for (const item of sections) item.section.hidden = kind !== 'all' && kind !== item.kind;
+      }, 'pill');
+      control.setAttribute('aria-pressed', String(kind === 'all'));
+      controls.set(kind, control);
+      filter.append(control);
+    }
+    root.append(filter);
+  }
+  for (const { section } of sections) root.append(section);
+  if (!sections.length) root.append(element('p', 'history-status', t.noDiff));
   return root;
 }

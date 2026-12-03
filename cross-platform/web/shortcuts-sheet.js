@@ -11,11 +11,13 @@ export function shortcutGroups(copy) {
     ] },
     { title: copy.shortcutCapture, rows: [
       [copy.quickCapture, 'N', 'Mod+Shift+N'], [copy.newSticky, copy.shortcutLongPress],
-      [copy.shortcutWiki, '[['], [copy.shortcutSaveCapture, 'Mod+Enter'], [copy.shortcutPressure, copy.pen],
+      [copy.shortcutWiki, '[['], [copy.shortcutSaveCapture, 'Mod+Enter'], [copy.shortcutSaveEdits, 'Mod+Enter'],
+      [copy.shortcutPressure, copy.pen],
     ] },
     { title: copy.shortcutReview, rows: [
       [copy.regionTour, '▶'], [copy.shortcutTourStops, '←', '→'], [copy.reviewHealth, 'Shift+Mod+R'],
-      [copy.shortcutReaderPaging, '[', ']'], [copy.shortcutReaderFocus, 'F'], [copy.shortcuts, '?'],
+      [copy.shortcutReaderPaging, '[', ']'], [copy.shortcutReaderFocus, 'F'],
+      [copy.shortcutReaderLocate, 'G'], [copy.shortcutReaderEdit, 'E'], [copy.shortcuts, '?'],
     ] },
     { title: copy.shortcutSync, rows: [
       [copy.cloudSync, copy.shortcutAppSettings], [copy.shortcutVault, copy.exportMenu], [copy.exportHtml, copy.exportMenu],

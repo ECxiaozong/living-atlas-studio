@@ -185,14 +185,18 @@ output{position:absolute;right:16px;bottom:14px;padding:4px 11px;background:var(
 
 dialog{width:min(700px,92vw);max-height:82vh;overflow:auto;padding:28px 30px;border:1px solid var(--field-line);border-radius:14px;background:var(--paper);color:var(--ink);box-shadow:0 16px 56px rgb(var(--shadow-rgb) / 34%)}
 dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(2px)}
-dialog .card-head h3{font-size:20px;margin-right:32px}
+dialog .card-head h3{font-size:20px}
 dialog p{font:15.5px/1.72 var(--font-read);color:var(--reader-ink);margin-top:10px}
 dialog table{font-size:13.5px}
 dialog td,dialog th{padding:6px 9px}
 dialog img{width:100%;max-height:60vh;margin-top:8px}
-#close{float:right;margin-left:10px;border:0;border-radius:6px;background:transparent;font-size:22px;color:var(--umber);padding:0 4px;line-height:1}
+.reader-toolbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-bottom:12px}
+#reader-locate{border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font-size:13px;padding:4px 10px}
+#reader-locate:hover{background:var(--hover)}
+#close{border:0;border-radius:6px;background:transparent;font-size:22px;color:var(--umber);padding:0 4px;line-height:1}
 #close:hover{color:var(--ink)}
 
+#reader-reading-meta{color:var(--muted);font:12px/1.5 var(--font-ui);font-variant-numeric:tabular-nums;margin:8px 0 12px}
 #reader-body :is(h1,h2,h3){font-family:var(--font-read);line-height:1.35;overflow-wrap:anywhere;scroll-margin-top:16px}
 .reader-toc{gap:8px;overflow-x:auto;margin:16px 0 20px;padding:5px 3px 9px}
 #reader-pager{grid-template-columns:minmax(max-content,1fr) minmax(0,2fr) minmax(max-content,1fr);align-items:center;gap:8px;margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
@@ -209,7 +213,7 @@ dialog img{width:100%;max-height:60vh;margin-top:8px}
   .reader-toc:not([hidden]){display:flex}
 }
 @media (max-width:640px), (any-pointer:coarse) {
-  #reader-pager button,.reader-toc-pill{min-height:44px;min-width:44px}
+  .reader-toolbar button,#reader-pager button,.reader-toc-pill{min-height:44px;min-width:44px}
 }
 
 .card-media{display:flex;flex-direction:column;gap:4px}
@@ -238,7 +242,7 @@ dialog img{width:100%;max-height:60vh;margin-top:8px}
 @media print {
   @page{size:landscape;margin:10mm}
   :root{--ink:#27221c;--umber:#423a30;--region-ink:var(--ink);--mineral-label:35%;--line:#9e907c;--rule:#baae9a;--trunk:#756858}
-  .bar,aside,#search,#results,output,dialog,#reader-pager,#reader-toc{display:none}
+  .bar,aside,#search,#results,output,dialog,.reader-toolbar,#reader-locate,#reader-pager,#reader-toc,#reader-reading-meta{display:none}
   dialog::backdrop{display:none}
   html,body{height:100%}
   body,#viewport{background:var(--paper)}

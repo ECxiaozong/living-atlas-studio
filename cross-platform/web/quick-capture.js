@@ -1,5 +1,6 @@
 import { heightOf, widthOf } from './canvas.js';
 import { readingOrder } from './board-outline.js';
+import { rankedCustomTags } from './board-filter.js';
 import { editableStatuses, statusChip } from './board-edits.js';
 import { element, field, formMessage } from './dom.js';
 import { attachWikiLinkAutocomplete } from './wikilink-autocomplete.js';
@@ -59,7 +60,43 @@ export function computeCapturePlacement(board, viewportCenter, regionId) {
   throw new RangeError('Region is full');
 }
 
-export function buildQuickCapturePayload({ canvasId, title, body, presentation = 'standard', placement, regionId = placement.region_id, status }) {
+const cleanTag = name => name.replace(/^[\s#]+/u, '').trimEnd();
+
+export function parseCaptureTags(value) {
+  // Quoting lets an existing board tag containing a comma round-trip through a chip.
+  const fields = value.matchAll(/(?:^|[,，])\s*(?:"((?:[^"]|"")*)"\s*(?=[,，]|$)|([^,，]*))/gu);
+  return [...new Set(Array.from(fields, match => cleanTag(match[1]?.replaceAll('""', '"') ?? match[2])).filter(Boolean))];
+}
+
+function tagField(board, copy, input) {
+  const group = element('div', 'capture-tags');
+  group.append(field(copy.captureTags, input));
+  const names = [...new Set(rankedCustomTags(board).map(cleanTag).filter(Boolean))].slice(0, 8);
+  if (!names.length) return group;
+
+  const row = element('div', 'capture-tag-suggestions');
+  function refresh() {
+    const selected = parseCaptureTags(input.value);
+    for (const chip of row.children) chip.setAttribute('aria-pressed', String(selected.includes(chip.textContent)));
+  }
+  for (const name of names) {
+    const chip = element('button', 'pill', name);
+    chip.type = 'button';
+    chip.addEventListener('click', () => {
+      const selected = parseCaptureTags(input.value);
+      const next = selected.includes(name) ? selected.filter(item => item !== name) : [...selected, name];
+      input.value = next.map(tag => /[,，"]/.test(tag) ? '"' + tag.replaceAll('"', '""') + '"' : tag).join(', ');
+      refresh();
+    });
+    row.append(chip);
+  }
+  input.addEventListener('input', refresh);
+  refresh();
+  group.append(row);
+  return group;
+}
+
+export function buildQuickCapturePayload({ canvasId, title, body, presentation = 'standard', placement, regionId = placement.region_id, status, tags = [] }) {
   // Preserve indentation on the first Markdown line (e.g. an indented code block).
   const markdown = (body ?? '').replace(/^(?:[^\S\r\n]*\r?\n)+/u, '').trimEnd();
   const firstLine = markdown.split(/[\r\n]/u, 1)[0].trim().replace(/^#{1,6}\s+/u, '').trim();
@@ -73,7 +110,7 @@ export function buildQuickCapturePayload({ canvasId, title, body, presentation =
   }
   if (!['standard', 'sticky_note'].includes(presentation)) throw new TypeError('Unknown presentation');
   return { ...(canvasId === undefined ? {} : { canvas_id: canvasId }), title: name, body: markdown, presentation,
-    region_id: regionId || null, x: placement.x, y: placement.y, ...(status ? { status } : {}) };
+    region_id: regionId || null, x: placement.x, y: placement.y, ...(status ? { status } : {}), ...(tags.length ? { tags } : {}) };
 }
 
 export function openQuickCaptureSheet({ board, viewportCenter, copy, openSheet, onSubmit, onClose, rememberedRegions = new Map() }) {
@@ -128,9 +165,12 @@ export function openQuickCaptureSheet({ board, viewportCenter, copy, openSheet, 
   const body = element('textarea');
   body.rows = 4;
   body.maxLength = 262144;
+  const tags = element('input');
+  tags.type = 'text';
   const save = element('button', 'button primary', copy.saveCard);
   save.type = 'submit';
-  form.append(kinds, field(copy.region, region), field(copy.title, title), field(copy.body, body), statusGroup, save);
+  form.append(kinds, field(copy.region, region), field(copy.title, title), field(copy.body, body),
+    statusGroup, tagField(board, copy, tags), save);
   const message = formMessage(form, '');
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -152,7 +192,7 @@ export function openQuickCaptureSheet({ board, viewportCenter, copy, openSheet, 
     message.textContent = '';
     try {
       await onSubmit(buildQuickCapturePayload({ canvasId, title: title.value, body: body.value,
-        presentation, placement, status }));
+        presentation, placement, status, tags: parseCaptureTags(tags.value) }));
       if (form.closest('dialog')?.open) onClose();
     } catch {
       message.textContent = copy.saveError;

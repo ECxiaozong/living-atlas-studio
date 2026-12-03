@@ -66,7 +66,7 @@ enum SocketIO {
   static func responseLimit(for method: String?) -> Int {
     // Board reports and full Markdown notes can exceed the default one-frame limit.
     switch method {
-    case "board.doctor", AgentBoardOutline.method, AgentBoardDiff.method, AgentObsidianCardExport.method: return 32 * maximum
+    case "board.doctor", "board.tags", AgentBoardOutline.method, AgentBoardDiff.method, AgentObsidianCardExport.method: return 32 * maximum
     default: return maximum
     }
   }

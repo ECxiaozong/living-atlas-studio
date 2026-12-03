@@ -154,7 +154,7 @@ public enum AgentBoardReportFormat: String, Sendable {
   case json, markdown
 
   public static let methods: Set<String> = [
-    "search", "canvas.list", "board.doctor", AgentBoardOutline.method, AgentBoardDiff.method,
+    "search", "canvas.list", "board.doctor", "board.tags", AgentBoardOutline.method, AgentBoardDiff.method,
   ]
 
   public init(parameter: AgentValue?) throws {

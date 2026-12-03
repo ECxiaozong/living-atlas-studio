@@ -2,10 +2,24 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  package enum ReadingStats {
+    package static func template(singular: Bool, language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return singular ? tr("readingStats.single") : tr("readingStats.multiple")
+    }
+
+    static func summary(_ count: Int, _ minutes: Int, language: String?) -> String {
+      template(singular: count == 1, language: language)
+        .replacingOccurrences(of: "{count}", with: count.formatted())
+        .replacingOccurrences(of: "{minutes}", with: minutes.formatted())
+    }
+  }
+
   public enum ShareReader {
     public static let previous = tr("shareReader.previous")
     public static let next = tr("shareReader.next")
     public static let headings = tr("shareReader.headings")
+    public static let locate = tr("shareReader.locate")
   }
 
   enum BoardQuery {
@@ -138,6 +152,15 @@ public enum CoreL10n {
     static let boardUnavailable = tr("revisionDiff.boardUnavailable")
     static let untitledCard = tr("revisionDiff.untitledCard")
     public static let help = tr("revisionDiff.help")
+  }
+
+  public enum BoardTags {
+    static let title = tr("boardTags.title")
+    static let statuses = tr("boardTags.statuses")
+    static let customTags = tr("boardTags.customTags")
+    static let empty = tr("boardTags.empty")
+    static func summary(_ cards: Int, _ tags: Int) -> String { tr("boardTags.summary", cards, tags) }
+    public static let help = tr("boardTags.help")
   }
 
   public enum BoardDoctor {

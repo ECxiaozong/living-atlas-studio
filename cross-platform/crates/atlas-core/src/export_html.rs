@@ -206,8 +206,16 @@ fn render(store: &Store, scene: &Json) -> String {
             write!(world, r#"<img alt="{}" src="{data}">"#, h(title)).unwrap();
         }
         let body = card["display_markdown"].text();
-        if body != title {
+        if !body.is_empty() {
+            // The board preview already shows a one-line capture as its title.
+            // Keep its rendered body available when the reader opens it.
+            if body == title {
+                world.push_str("<template>");
+            }
             markdown(&mut world, body, &mut media, frame.w);
+            if body == title {
+                world.push_str("</template>");
+            }
         }
         world.push_str("</article>");
     }
@@ -333,9 +341,13 @@ fn render(store: &Store, scene: &Json) -> String {
 <div id="search-results" hidden><p id="search-count" role="status" data-one="1 张卡片 / 1 match" data-many="{{n}} 张卡片 / {{n}} matches" data-empty="没有匹配的卡片 / No matching cards"></p><div id="search-list"></div></div>
 <p id="status-count" role="status">{} 张卡片</p><nav>{nav}</nav>{drawer}</aside>
 <div id="viewport"><div id="world" style="width:{width}px;height:{height}px">{world}</div><output></output></div></main>
-<dialog><button id="close" aria-label="关闭">×</button>
+<dialog><div class="reader-toolbar">
+<button id="reader-locate" type="button" aria-keyshortcuts="G">定位到画板 / Locate on board</button>
+<button id="close" type="button" aria-label="关闭 / Close">×</button></div>
 <nav id="reader-toc" class="reader-toc" hidden aria-label="卡片目录 / Card contents"></nav>
-<div id="reader"></div>
+<div id="reader"><div id="reader-header"></div>
+<div id="reader-reading-meta" hidden></div>
+<div id="reader-body"></div></div>
 <footer id="reader-pager" hidden>
 <button id="reader-prev" type="button" aria-keyshortcuts="[" disabled>← 上一张 / Prev</button>
 <span id="reader-pos" aria-live="polite" aria-atomic="true"></span>
@@ -958,6 +970,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reader_exports_one_hidden_reading_meta_between_header_and_body_and_hides_it_in_print() {
+        let root = std::env::temp_dir().join(Store::new_id().unwrap());
+        let store = Store::create(&root, "Board").unwrap();
+        let scene = Json::parse(
+            r#"{"cards":[{"id":"one","title":"Observation","display_markdown":"Observation"}]}"#,
+        )
+        .unwrap();
+        let html = render(&store, &scene);
+        std::fs::remove_dir_all(root).unwrap();
+        assert!(html.contains("<template><p>Observation</p></template>"));
+        let dialog = html
+            .split_once("<dialog>")
+            .unwrap()
+            .1
+            .split_once("</dialog>")
+            .unwrap()
+            .0;
+        let meta = r#"<div id="reader-reading-meta" hidden></div>"#;
+        assert_eq!(dialog.matches(meta).count(), 1);
+        let (header, body) = dialog.split_once(meta).unwrap();
+        assert!(header.contains(
+            r#"<button id="reader-locate" type="button" aria-keyshortcuts="G">定位到画板 / Locate on board</button>"#
+        ));
+        assert!(header.contains(r#"id="reader-header""#));
+        assert!(body.contains(r#"id="reader-body""#));
+        let print = STYLE.split_once("@media print").unwrap().1;
+        let rule = print
+            .split_once("#reader-reading-meta")
+            .unwrap()
+            .1
+            .split_once('}')
+            .unwrap()
+            .0;
+        assert!(rule.contains("display:none"));
+    }
+
+    #[test]
     fn reader_exports_region_ids_and_a_hidden_bilingual_pager_inside_the_dialog() {
         let root = std::env::temp_dir().join(Store::new_id().unwrap());
         let store = Store::create(&root, "Board").unwrap();
@@ -990,7 +1039,7 @@ mod tests {
             .0;
         let (_, pager) = dialog
             .split_once(
-                r#"<div id="reader"></div>
+                r#"<div id="reader-body"></div></div>
 <footer id="reader-pager" hidden>"#,
             )
             .unwrap();
@@ -1038,7 +1087,7 @@ mod tests {
         assert!(html.contains("<h3>&lt;Three&gt;</h3>"));
         assert!(html.contains(
             r#"<nav id="reader-toc" class="reader-toc" hidden aria-label="卡片目录 / Card contents"></nav>
-<div id="reader"></div>"#
+<div id="reader">"#
         ));
         let print = STYLE.split_once("@media print").unwrap().1;
         let rule = print

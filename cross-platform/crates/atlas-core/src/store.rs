@@ -212,6 +212,21 @@ impl Store {
         })
     }
 
+    pub fn list_board_tags(&self, canvas_id: Option<&str>) -> Result<Json> {
+        self.read_only()?.transaction(false, |db| {
+            let (canvas, title) = report_canvas(db, canvas_id)?;
+            let cards = db.query(
+                &format!(
+                    "SELECT p.id, json_extract(p.reader_state_json,'$.tags') AS tags
+                    {PLACEMENT_JOINS} WHERE p.view_id=? AND {VISIBLE}
+                    AND json_type(p.reader_state_json,'$.tags')='array' ORDER BY p.id"
+                ),
+                &[canvas.as_str().into()],
+            )?;
+            crate::tags::board_tags(&canvas, &title, &cards)
+        })
+    }
+
     pub fn marks(&self, canvas: Option<&str>, unresolved: bool) -> Result<Json> {
         self.board_marks(canvas, None, unresolved)
     }
@@ -427,6 +442,21 @@ pub(crate) fn scoped(canvas: &str, key: &str) -> String {
     } else {
         format!("canvas.{canvas}.{key}")
     }
+}
+
+pub(crate) fn report_canvas(db: &Connection, canvas_id: Option<&str>) -> Result<(String, String)> {
+    let canvas = match canvas_id {
+        Some(id) => id.to_owned(),
+        None => scene_canvas(db)?,
+    };
+    let board = db.one(
+        "SELECT title FROM canvas_view WHERE id=? AND id<>'reading'",
+        &[canvas.as_str().into()],
+    )?;
+    if canvas_id.is_some() && board.is_none() {
+        return Err(crate::Error::Missing("Board not found".into()));
+    }
+    Ok((canvas, board.unwrap_or_default()["title"].text().to_owned()))
 }
 
 pub(crate) fn require_canvas(db: &Connection, canvas: &str) -> Result<()> {

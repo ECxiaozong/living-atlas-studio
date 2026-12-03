@@ -241,6 +241,19 @@ import WebKit
     return entry
   }
 
+  private func loadOfflineReader(_ html: String) async throws -> WKWebView {
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
+    let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 600), configuration: configuration)
+    web.loadHTMLString(html, baseURL: nil)
+    for _ in 0..<100 {
+      if !web.isLoading { break }
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    try #require(!web.isLoading, "WebKit did not finish loading the offline export")
+    return web
+  }
+
   @Test func offlineReaderPagingAndHeadingJumps() async throws {
     let f = try Fixture()
     defer { f.cleanUp() }
@@ -267,22 +280,14 @@ import WebKit
     #expect(!html.contains("innerHTML"))
     let printStart = try #require(html.range(of: "@media print {")?.upperBound)
     let printEnd = try #require(html[printStart...].range(of: "</style>")?.lowerBound)
-    for id in ["#reader-pager", "#reader-toc"] {
+    for id in [".reader-toolbar", "#reader-locate", "#reader-pager", "#reader-toc", "#reader-reading-meta"] {
       #expect(html[printStart..<printEnd].range(of: id + #"[^{}]*\{display:none"#, options: .regularExpression) != nil)
     }
 
-    let configuration = WKWebViewConfiguration()
-    configuration.websiteDataStore = .nonPersistent()
-    let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 600), configuration: configuration)
-    web.loadHTMLString(html, baseURL: nil)
+    let web = try await loadOfflineReader(html)
     func js(_ script: String) async throws -> Bool {
       try await web.evaluateJavaScript(script) as? Bool == true
     }
-    for _ in 0..<100 {
-      if !web.isLoading { break }
-      try await Task.sleep(for: .milliseconds(50))
-    }
-    try #require(!web.isLoading, "WebKit did not finish loading the offline export")
     try #require(try await js("""
       const el = s => document.querySelector(s), dialog = el('#card-reader'), toc = el('#reader-toc');
       const pager = el('#reader-pager'), prev = el('#reader-prev'), next = el('#reader-next');
@@ -331,12 +336,12 @@ import WebKit
     #expect(try await js("""
       ['input','textarea'].every(tag => {
         const field = document.createElement(tag); dialog.append(field); field.focus();
-        const ignored = key(']'); field.remove(); return ignored && title() === 'Tide log';
+        const ignored = key(']') && key('g'); field.remove(); return ignored && title() === 'Tide log';
       })
       """))
     #expect(try await js("""
       const gallery = document.createElement('dialog'); document.body.append(gallery); gallery.showModal();
-      const ignored = key(']'); gallery.close(); gallery.remove(); ignored && title() === 'Tide log'
+      const ignored = key(']') && key('G'); gallery.close(); gallery.remove(); ignored && title() === 'Tide log'
       """))
     #expect(try await js("search('tide log'); pager.hidden && !pager.offsetHeight && key(']') && title() === 'Tide log'"))
     #expect(try await js("search('no matches'); pager.hidden && !pager.offsetHeight && key(']') && title() === 'Tide log'"))
@@ -348,7 +353,76 @@ import WebKit
       position() === (index + 1) + ' / 4' && !pager.hidden
       """))
     #expect(try await js("prev.click(); title() === articles[index-1].querySelector('.card-head h3').textContent"))
-    #expect(try await js("dialog.close(); key(']') && !dialog.open"))
+    #expect(try await js("""
+      const locate = el('.reader-toolbar #reader-locate'), close = el('.reader-toolbar #close');
+      locate.textContent === (english ? 'Locate on board' : '定位到画板') && locate.nextElementSibling === close &&
+      locate.getAttribute('aria-keyshortcuts') === 'G' && [locate,close].every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44)
+      """))
+    #expect(try await js("""
+      const current = el('article.active');
+      const modifiersIgnored = ['ctrlKey','altKey','metaKey'].every(mod =>
+        locate.dispatchEvent(new KeyboardEvent('keydown', {key:'g', [mod]:true, bubbles:true, cancelable:true})));
+      modifiersIgnored && dialog.open
+      """))
+    #expect(try await js("""
+      window.matchMedia = q => q.includes('reduced-motion') ? {matches:true} : originalMatch.call(window,q);
+      locate.click();
+      const centered = card => {
+        const rect = card.getBoundingClientRect(), view = el('#viewport').getBoundingClientRect();
+        return Math.abs(rect.left + rect.width/2 - view.left - view.width/2) < 2 &&
+               Math.abs(rect.top + rect.height/2 - view.top - view.height/2) < 2;
+      };
+      !dialog.open && document.activeElement === current && centered(current)
+      """))
+    #expect(try await js("""
+      search('tide log');
+      const solo = el('article.search-match');
+      ['g','G'].every(k => {
+        solo.click();
+        return dialog.open && pager.hidden && !key(k) && !dialog.open && document.activeElement === solo && centered(solo);
+      })
+      """))
+    #expect(try await js("window.matchMedia = originalMatch; key('g') && key(']') && !dialog.open"))
+  }
+
+  @Test(arguments: ["en-US", "zh-Hans"])
+  func offlineReaderPagingAndHeadingJumpsShowReadingMeta(language: String) async throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    let mixed = "# Cafe\u{301}\ncan’t 42 " + String(repeating: "山", count: 410) + "𠮷かなカー한글"
+    let notes = [("Survey", mixed), ("Sounding", "tide"), ("Blank", "")]
+    for (index, note) in notes.enumerated() {
+      _ = try taggedNote(f.store, at: CGFloat(index) * 500, title: note.0, body: note.1, tag: "待定")
+    }
+    let pixel = try #require(Data(base64Encoded: "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="))
+    let image = try BoardImage.decode(pixel, extensionHint: "gif")
+    try f.store.addBoardImage(image, at: CGPoint(x: 1500, y: -640), exact: true)
+
+    let exporter = try BoardShareExporter(f.store)
+    let html = try await exporter.htmlDocument(selected: Set(exporter.plan.sections.map(\.id)))
+    let web = try await loadOfflineReader(html)
+    let english = language == "en-US"
+    let multiple = english ? "420 words · ~2 min" : "420 字 · 约 2 分钟"
+    let single = english ? "1 word · ~1 min" : "1 字 · 约 1 分钟"
+    let checks = try await web.evaluateJavaScript("""
+      Object.defineProperty(navigator, 'language', {value:'\(language)'});
+      const cards = [...document.querySelectorAll('article')];
+      const meta = document.querySelector('#reader-reading-meta');
+      const turn = key => document.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles:true}));
+      function matchesCard(card) {
+        const title = card.querySelector('h3').textContent;
+        const expected = title === 'Survey' ? '\(multiple)' : title === 'Sounding' ? '\(single)' : '';
+        return document.querySelector('#reader-title').textContent === title &&
+          meta.textContent === expected && meta.hidden === !expected &&
+          (expected ? getComputedStyle(meta).fontVariantNumeric === 'tabular-nums' : meta.offsetHeight === 0);
+      }
+      const initial = meta.hidden && cards.length === 4 && cards.some(card => card.querySelector('img[alt]'));
+      cards[0].click();
+      const forward = cards.map((card,i) => { if (i) turn(']'); return matchesCard(card); });
+      const backward = cards.slice(0,-1).reverse().map(card => { turn('['); return matchesCard(card); });
+      initial && forward.every(Boolean) && backward.every(Boolean)
+      """)
+    #expect(checks as? Bool == true)
   }
 
   private func exportV2Sample(_ f: Fixture) async throws -> (file: URL, exporter: BoardShareExporter, sticker: CanvasSketchElement) {

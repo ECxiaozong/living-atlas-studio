@@ -1,5 +1,17 @@
 import { inlineTokens } from './atlas-jump.js';
+import { element } from './dom.js';
 import { languageFor, words } from './logic.js';
+
+export function cardReadingParts(card) {
+  const body = card.display_markdown ?? card.saved_markdown;
+  return [card.question !== body ? card.question : '', body, card.ocr];
+}
+
+export function readingTotals(cjkCount, latinWordCount) {
+  const totalUnits = cjkCount + latinWordCount;
+  const minutes = Math.ceil(cjkCount / 300 + latinWordCount / 220);
+  return { totalUnits, cjkCount, latinWordCount, minutes };
+}
 
 export function countReadableUnits(markdownOrText) {
   let cjkCount = 0;
@@ -24,9 +36,7 @@ export function countReadableUnits(markdownOrText) {
       for (const token of inlineTokens(prose)) count(token.value);
     }
   }
-  const totalUnits = cjkCount + latinWordCount;
-  const minutes = totalUnits ? Math.max(1, Math.ceil(cjkCount / 300 + latinWordCount / 220)) : 0;
-  return { totalUnits, cjkCount, latinWordCount, minutes };
+  return readingTotals(cjkCount, latinWordCount);
 }
 
 export function formatReadingMeta({ totalUnits, minutes }, lang) {
@@ -36,12 +46,18 @@ export function formatReadingMeta({ totalUnits, minutes }, lang) {
     .replace('{n}', totalUnits).replace('{minutes}', minutes);
 }
 
+function readingCaption(source, lang) {
+  return formatReadingMeta(countReadableUnits(source), lang);
+}
+
 export function createReadingMeta(source, lang) {
-  const text = formatReadingMeta(countReadableUnits(source), lang);
-  if (!text) return null;
-  const meta = document.createElement('span');
-  meta.className = 'reader-reading-meta';
-  meta.textContent = text;
+  const text = readingCaption(source, lang);
+  return text ? element('span', 'reader-reading-meta', text) : null;
+}
+
+export function createLiveReadingMeta(textarea, lang) {
+  const meta = element('span', 'reader-reading-meta', readingCaption(textarea.value, lang));
+  textarea.addEventListener('input', () => { meta.textContent = readingCaption(textarea.value, lang); });
   return meta;
 }
 

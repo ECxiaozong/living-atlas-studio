@@ -1551,6 +1551,7 @@ fn mcp_stdio_round_trip_in_both_framings() {
             "create_board",
             "sync_board",
             "list_review_marks",
+            "list_board_tags",
             "diagnose_board_health",
             "board_doctor",
             "add_review_mark",
@@ -1589,6 +1590,7 @@ fn mcp_stdio_round_trip_in_both_framings() {
                     | "diff_board_changes"
                     | "search_workspace"
                     | "list_review_marks"
+                    | "list_board_tags"
             ) {
                 let format = &tool["inputSchema"]["properties"]["format"];
                 assert_eq!(format["default"].text(), "json");
@@ -3634,5 +3636,97 @@ fn outline_defaults_to_active_canvas_and_falls_back_to_atlas() {
         empty,
         Json::parse(r#"{"region_count":0,"card_count":0,"open_review_count":0,"sections":[]}"#)
             .unwrap()
+    );
+}
+
+#[test]
+fn tags_inventory_scopes_live_cards_and_matches_mcp_without_sqlite_writes() {
+    let fixture = Fixture::new();
+    let db = fixture.db();
+    db.batch(r#"
+        INSERT INTO canvas_view(id,title) VALUES ('empty','Empty');
+        UPDATE canvas_view SET title='Field
+        notes' WHERE id='atlas';
+        UPDATE placement SET reader_state_json='{"tags":[{"name":"Shared"},{"name":"alpha"},{"name":"待确认"},{"name":"Pending"},{"name":"风险"}]}' WHERE id='card1';
+        UPDATE placement SET reader_state_json='{"tags":[{"name":"Shared"},{"name":"Alpha"},{"name":"已确认"},{"name":"__layout"},{"name":"Internal:state"}]}' WHERE id='card2';
+        UPDATE content_node SET deleted_at='2026-01-02' WHERE id='n3';
+        INSERT INTO placement(id,view_id,target_kind,content_id,x,y,width,height,display_mode,reader_state_json)
+            VALUES ('deleted','atlas','content','n3',1,1,100,100,'reading','{"tags":[{"name":"Deleted"}]}');
+        UPDATE placement SET reader_state_json='{"tags":[{"name":"Other canvas"}]}' WHERE id='doc-card';
+        UPDATE workspace_settings SET value_json='"empty"' WHERE key='view.activeCanvas';
+    "#).unwrap();
+    let data_version = || db.one("PRAGMA data_version", &[]).unwrap().unwrap();
+    let before = data_version();
+    let path = fixture.0.join("workspace.sqlite");
+    let bytes = fs::read(&path).unwrap();
+    for (canvas, expected) in [
+        (
+            None,
+            "# Board Tags — Empty\n\nTagged cards: 0 · Unique custom tags: 0\n\nNo tags on this board.\n",
+        ),
+        (
+            Some("atlas"),
+            concat!(
+                "# Board Tags — Field notes\n\nTagged cards: 2 · Unique custom tags: 3\n\n",
+                "## Statuses\n\n- pending: 1\n- final: 1\n- risk: 1\n\n## Custom Tags\n\n- #Shared (2)\n- #Alpha (1)\n- #alpha (1)\n"
+            ),
+        ),
+    ] {
+        let mut args = vec!["tags"];
+        let mut arguments = Json::object([]);
+        if let Some(canvas) = canvas {
+            args.extend(["--canvas", canvas]);
+            arguments.set("canvas_id", canvas).unwrap();
+        }
+        let default = fixture.cli(&args);
+        assert!(default.status.success());
+        let report = parse(&default.stdout);
+        assert_eq!(report["canvas_id"].text(), canvas.unwrap_or("empty"));
+        if canvas.is_some() {
+            assert_eq!(report["custom_tags"], Json::parse(r#"[{"name":"Shared","card_count":2,"card_ids":["card1","card2"]},{"name":"Alpha","card_count":1,"card_ids":["card2"]},{"name":"alpha","card_count":1,"card_ids":["card1"]}]"#).unwrap());
+        } else {
+            assert_eq!(report["custom_tags"], Json::Array(vec![]));
+            assert_eq!(report["status_counts"], Json::object([]));
+        }
+        for format in ["json", "markdown"] {
+            let cli = fixture.cli(&[args.as_slice(), &["--format", format]].concat());
+            assert!(cli.status.success());
+            arguments.set("format", format).unwrap();
+            let reply = mcp_reply(&fixture, "list_board_tags", arguments.clone());
+            assert_eq!(reply["result"]["isError"].as_bool(), Some(false));
+            let text = reply["result"]["content"].array()[0]["text"].text();
+            if format == "markdown" {
+                assert_eq!(cli.stdout, expected.as_bytes());
+                assert_eq!(text.as_bytes(), cli.stdout);
+            } else {
+                assert_eq!(cli.stdout, default.stdout);
+                assert_eq!(Json::parse(text).unwrap()["result"], report);
+            }
+        }
+    }
+    let invalid = fixture.cli(&["tags", "--format", "html"]);
+    assert!(!invalid.status.success());
+    assert!(invalid.stdout.is_empty());
+    assert_eq!(invalid.stderr, b"--format must be json or markdown\n");
+    let invalid = mcp_reply(
+        &fixture,
+        "list_board_tags",
+        Json::object([("format", "html".into())]),
+    );
+    assert_eq!(invalid["error"]["code"].i64(), Some(-32602));
+    for canvas in ["reading", "missing"] {
+        assert_eq!(
+            fixture.cli(&["tags", "--canvas", canvas]).stderr,
+            b"Board not found\n"
+        );
+    }
+    assert_eq!(before, data_version());
+    assert_eq!(bytes, fs::read(path).unwrap());
+
+    db.batch("DELETE FROM workspace_settings WHERE key='view.activeCanvas'")
+        .unwrap();
+    assert_eq!(
+        completed(fixture.cli(&["tags"]))["canvas_id"].text(),
+        "atlas"
     );
 }

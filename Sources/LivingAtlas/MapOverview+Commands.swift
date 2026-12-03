@@ -84,7 +84,12 @@ extension MapOverview {
       copyBoardMarkdown(notice: AtlasL10n.Share.copiedActionBrief) { store in
         try BoardMarkdownSpecExporter.render(store: store, actionItemsOnly: true).markdown
       }
-    })
+    }, tags: BoardTagsReport.hasTags(in: entries) ? {
+      copyBoardMarkdown(notice: AtlasL10n.Share.copiedBoardTags) { store in
+        let (report, title) = try store.boardTags(boardID: store.canvasID)
+        return report.markdown(boardTitle: title)
+      }
+    } : nil)
     if canOpenOutline {
       items.append(.init(id: "cmd.board-outline", group: .command, title: AtlasL10n.Outline.title,
         subtitle: nil, icon: "list.bullet.indent", shortcut: "⇧⌘O", keywords: "画板大纲 board outline",
@@ -317,7 +322,7 @@ extension MapOverview {
   @ViewBuilder var paletteOverlay: some View {
     if s.commandPalette {
       ZStack(alignment: .top) {
-        Color(red: 0.14, green: 0.12, blue: 0.09).opacity(0.16)
+        AtlasPalette.shadowInk.opacity(0.16)
           .contentShape(Rectangle()).onTapGesture(perform: closePalette)
         CanvasCommandPalette(items: paletteItems, close: closePalette, store: store, openHit: { hit in
           s.perform {
@@ -332,6 +337,7 @@ extension MapOverview {
         .onReceive(NotificationCenter.default.publisher(for: .atlasLocalPluginsChanged)) { _ in
           paletteItems = commandPaletteItems()
         }
+        .onChange(of: BoardTagsReport.hasTags(in: entries)) { _, _ in paletteItems = commandPaletteItems() }
         .onChange(of: s.sidebarPlugins) { _, _ in paletteItems = commandPaletteItems() }
         .onDisappear { paletteItems = [] }
         .padding(.top, 64)

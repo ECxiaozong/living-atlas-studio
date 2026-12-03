@@ -1,5 +1,6 @@
-import { statuses } from './logic.js';
+import { lifecycleStatusKeys, matchesFilter, statuses } from './logic.js';
 import { copyText, element } from './dom.js';
+import { cardReadingParts, countReadableUnits, formatReadingMeta, readingTotals } from './reader-stats.js';
 
 const statusLabels = [
   ['核心', 'core', 'ocean'], ['已定稿', 'final', 'sage'], ['待定', 'pending', 'ochre'],
@@ -57,8 +58,14 @@ export async function copyPaletteReview({ brief, canvas, boardTitle, t, request,
   }
 }
 
-export function reviewHub({ t, button, request, boardTitle, isCurrentCanvas = () => true, locate, openAnchor, hasAnchor = () => true, finalize, refreshBoard }) {
+export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightStatus, isCurrentCanvas = () => true, locate, openAnchor, hasAnchor = () => true, finalize, refreshBoard }) {
   const root = element('div', 'review-hub');
+  const strip = element('section', 'review-stats-strip');
+  strip.setAttribute('aria-label', t.boardAtAGlance);
+  strip.hidden = true;
+  const totals = element('p', 'review-stats-totals');
+  const statusRow = element('div', 'review-status-pills');
+  strip.append(totals, statusRow);
   const toolbar = element('div', 'review-toolbar');
   const tabs = element('div', 'review-tabs');
   tabs.setAttribute('role', 'group');
@@ -77,7 +84,7 @@ export function reviewHub({ t, button, request, boardTitle, isCurrentCanvas = ()
   const copyActions = element('div', 'review-copy-actions');
   copyActions.append(copyButton, briefButton);
   toolbar.append(tabs, copyActions);
-  root.append(toolbar, feedback, panel);
+  root.append(strip, toolbar, feedback, panel);
 
   let active = 'decisions';
   let report;
@@ -275,6 +282,33 @@ export function reviewHub({ t, button, request, boardTitle, isCurrentCanvas = ()
     }
   }
 
+  function updateStatuses(cards) {
+    statusRow.replaceChildren();
+    for (const key of lifecycleStatusKeys) {
+      const count = cards.filter(card => matchesFilter(card, key, [], [])).length;
+      if (count) statusRow.append(button(t[key] + ' · ' + count, () => onSpotlightStatus(key), 'pill'));
+    }
+    statusRow.hidden = !statusRow.children.length;
+  }
+
+  function setBoard(board) {
+    strip.hidden = !board?.canvas;
+    if (strip.hidden) return;
+    const { cards, regions } = board;
+    let cjkCount = 0, latinWordCount = 0;
+    for (const card of cards) {
+      const units = countReadableUnits(cardReadingParts(card).join('\n\n'));
+      cjkCount += units.cjkCount;
+      latinWordCount += units.latinWordCount;
+    }
+    totals.textContent = [
+      (cards.length === 1 ? t.outlineCard : t.outlineCards).replace('{n}', cards.length),
+      (regions.length === 1 ? t.outlineRegion : t.outlineRegions).replace('{n}', regions.length),
+      formatReadingMeta(readingTotals(cjkCount, latinWordCount), locale),
+    ].filter(Boolean).join(' · ');
+    updateStatuses(cards);
+  }
+
   async function refresh(id) {
     const seq = ++sequence;
     resetConfirmation();
@@ -295,5 +329,5 @@ export function reviewHub({ t, button, request, boardTitle, isCurrentCanvas = ()
     if (seq === sequence) render();
   }
 
-  return { root, refresh, manualCopySource, clearManualCopy };
+  return { root, setBoard, updateStatuses, refresh, manualCopySource, clearManualCopy };
 }

@@ -20,6 +20,7 @@ export function quickActionCommands(copy, { nextAppearance, toggleAppearance, bo
       { id: 'fit', title: copy.fitBoard, detail: '0', run: board.fit },
       { id: 'minimap', title: copy.toggleMinimap, detail: 'M', run: board.toggleMinimap },
       { id: 'copy-outline', title: copy.copyBoardOutline, detail: 'Markdown', run: board.copyOutline },
+      ...(board.copyTags ? [{ id: 'copy-tags', title: copy.copyBoardTags, detail: 'Markdown', run: board.copyTags }] : []),
       { id: 'copy-review-summary', title: copy.copyReviewSummary, detail: 'Markdown', run: board.copyReviewSummary },
       { id: 'copy-action-brief', title: copy.copyActionBrief, detail: 'Markdown', run: board.copyActionBrief },
     ] : []),
@@ -66,12 +67,16 @@ export function highlighted(text, ranges = []) {
   return line;
 }
 
-export function paletteEntries({ canvases = [], plugins = [], commands = [], titles }) {
+export function paletteEntries({ canvases = [], plugins = [], commands = [], tags = [], titles }) {
   return [
     ...commands.map(({ id, title, detail, run }) => ({
       key: 'command:' + id, type: 'command', id, title, label: [titles.command, detail].filter(Boolean).join(' · '), run,
     })),
     ...canvases.map(({ id, title }) => ({ key: 'canvas:' + id, type: 'canvas', id, title: title || titles.untitled, label: titles.board })),
+    ...Array.from(tags, ([name, count]) => ({
+      key: 'tag:' + name, type: 'tag', id: name, title: '#' + name,
+      label: (count === 1 ? titles.outlineCard : titles.outlineCards).replace('{n}', count),
+    })),
     ...sidebarPlugins(plugins).map(plugin => ({ key: 'plugin:' + plugin.id, type: 'plugin', id: plugin.id,
       title: plugin.widget.sidebar.label || plugin.name, label: titles.plugins, aliases: [plugin.name] })),
   ];
@@ -79,6 +84,13 @@ export function paletteEntries({ canvases = [], plugins = [], commands = [], tit
 
 function localScore(entry, query) {
   const normalize = text => text.normalize('NFKC').toLowerCase();
+  if (entry.type === 'tag') {
+    const tag = normalize(entry.id);
+    const term = query.replace(/^#/, '');
+    if (tag === term) return 630;
+    if (tag.startsWith(term)) return 530;
+    return tag.includes(term) ? 250 : 0;
+  }
   const name = normalize(entry.title);
   if (name === query) return 630;
   if (name.startsWith(query)) return 530;
@@ -88,7 +100,7 @@ function localScore(entry, query) {
 
 export function paletteResults(entries, hits, query, labels) {
   const terms = query.trim().normalize('NFKC').toLowerCase();
-  if (!terms) return entries;
+  if (!terms) return entries.filter(entry => entry.type !== 'tag');
   return [
     ...entries.map(entry => ({ ...entry, score: localScore(entry, terms) })).filter(entry => entry.score),
     ...hits.map(hit => ({
@@ -164,7 +176,8 @@ export function createPalette({ dialog, text, labels, entries, request, actions,
       row.tabIndex = -1;
       row.setAttribute('role', 'option');
       const title = element('strong');
-      title.append(highlightQueryText(entry.title, input.value));
+      const query = entry.type === 'tag' ? input.value.trim().replace(/^#(?=.)/u, '') : input.value;
+      title.append(highlightQueryText(entry.title, query));
       const label = element('small');
       label.append(highlightQueryText(entry.label ?? '', input.value));
       row.append(title, label);

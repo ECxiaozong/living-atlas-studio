@@ -77,7 +77,7 @@ function capture(onSubmit, scene = board, rememberedRegions = new Map(), copy = 
     onClose() { dialog.open = false; detach(); },
   });
   const [form, popup] = dialog.children;
-  const [kinds, regionField, titleField, bodyField, statusField, save, status] = form.children;
+  const [kinds, regionField, titleField, bodyField, statusField, , save, status] = form.children;
   const pills = statusField.descendants('status-chip');
   const [input] = bodyField.children;
   // Bubble keydown from the editor unless its autocomplete consumed the key.

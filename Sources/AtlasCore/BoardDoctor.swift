@@ -67,29 +67,15 @@ public struct BoardHealthFinding: Codable, Equatable, Identifiable, Sendable {
   }
 }
 
-public enum BoardDoctor {
-  /// A named canvas or imported board can be selected by ID. By default the whole active canvas is checked.
-  public static func inspect(_ store: AtlasStore, boardID: String? = nil,
-                             pluginsDirectory: URL = LocalPluginRegistry.defaultDirectory) throws -> BoardHealthReport {
-    let installed = Set(LocalPluginRegistry.discoverWidgets(in: pluginsDirectory).map(\.id))
-    return try store.database.read { db in
-      let scope = try destination(db, requested: boardID)
-      return try CanvasScope.$id.withValue(scope.canvasID) {
-        try diagnose(db, scope: scope, workspace: store.directory, installed: installed)
-      }
-    }
-  }
+struct BoardReportScope {
+  let canvasID, title: String
+  let boardID: String?
 
-  private struct Scope {
-    let canvasID, title: String
-    let boardID: String?
-  }
-
-  private static func destination(_ db: Database, requested: String?) throws -> Scope {
+  static func destination(_ db: Database, requested: String?) throws -> Self {
     let canvas = try requested ?? AtlasStore.activeCanvasID(db)
     if let title = try String.fetchOne(db, sql: "SELECT title FROM canvas_view WHERE id=? AND id<>'reading'",
                                       arguments: [canvas]) {
-      return Scope(canvasID: canvas, title: title, boardID: nil)
+      return Self(canvasID: canvas, title: title, boardID: nil)
     }
     guard let requested, let row = try Row.fetchOne(db, sql: """
       SELECT c.id, coalesce(json_extract(s.value_json,'$'),c.title) AS title
@@ -100,26 +86,39 @@ public enum BoardDoctor {
       """, arguments: ["board.title." + requested, requested]) else {
       throw AtlasStoreError.invalid(CoreL10n.BoardDoctor.boardUnavailable)
     }
-    return Scope(canvasID: row["id"], title: row["title"], boardID: requested)
+    return Self(canvasID: row["id"], title: row["title"], boardID: requested)
   }
 
-  private static func diagnose(_ db: Database, scope: Scope, workspace: URL,
+  func members(_ db: Database, regions: [CanvasRegion], tree: CanvasRegionTree, entries: [MapEntry]) throws
+    -> (regions: [CanvasRegion], entries: [MapEntry]) {
+    guard let boardID else { return (regions, entries) }
+    let roots = Set(try BoardSpatialLayout.groups(db, board: boardID).map(\.id))
+    return (regions.filter { tree.belongsToSelection($0.id, selected: roots) }, entries.filter { entry in
+      if let owner = entry.board?.boardID { return owner == boardID }
+      return tree.belongsToSelection(entry.regionID, selected: roots)
+    })
+  }
+}
+
+public enum BoardDoctor {
+  /// A named canvas or imported board can be selected by ID. By default the whole active canvas is checked.
+  public static func inspect(_ store: AtlasStore, boardID: String? = nil,
+                             pluginsDirectory: URL = LocalPluginRegistry.defaultDirectory) throws -> BoardHealthReport {
+    let installed = Set(LocalPluginRegistry.discoverWidgets(in: pluginsDirectory).map(\.id))
+    return try store.database.read { db in
+      let scope = try BoardReportScope.destination(db, requested: boardID)
+      return try CanvasScope.$id.withValue(scope.canvasID) {
+        try diagnose(db, scope: scope, workspace: store.directory, installed: installed)
+      }
+    }
+  }
+
+  private static func diagnose(_ db: Database, scope: BoardReportScope, workspace: URL,
                                installed: Set<String>) throws -> BoardHealthReport {
     let allEntries = try AtlasStore.mapEntries(db)
     let allRegions = try AtlasStore.canvasRegions(db, viewID: scope.canvasID)
     let tree = CanvasRegionTree(allRegions)
-    let regions: [CanvasRegion], entries: [MapEntry]
-    if let boardID = scope.boardID {
-      let roots = Set(try BoardSpatialLayout.groups(db, board: boardID).map(\.id))
-      regions = allRegions.filter { tree.belongsToSelection($0.id, selected: roots) }
-      entries = allEntries.filter { entry in
-        if let owner = entry.board?.boardID { return owner == boardID }
-        return tree.belongsToSelection(entry.regionID, selected: roots)
-      }
-    } else {
-      regions = allRegions
-      entries = allEntries
-    }
+    let (regions, entries) = try scope.members(db, regions: allRegions, tree: tree, entries: allEntries)
     let regionIDs = Set(regions.map(\.id))
     let entryIDs = Set(entries.map(\.id))
     let liveIDs = Set(allEntries.map(\.id)).union(allRegions.map(\.id))
@@ -233,7 +232,7 @@ public enum BoardDoctor {
                  pendingAndRiskCards: decisions, unresolvedMarks: marks, sketchAnnotations: annotations, findings: findings)
   }
 
-  private static func missingTargetBelongs(_ db: Database, mark: BoardReviewMark, scope: Scope,
+  private static func missingTargetBelongs(_ db: Database, mark: BoardReviewMark, scope: BoardReportScope,
                                            regions: Set<String>, tree: CanvasRegionTree) throws -> Bool {
     if let target = try AtlasStore.boardReviewTarget(db, mark.targetID) {
       // The placement can still exist when its underlying content has been deleted.

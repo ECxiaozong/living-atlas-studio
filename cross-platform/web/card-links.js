@@ -4,6 +4,7 @@ import { highlighted, searchPath } from './palette.js';
 export const linkWords = {
   zh: {
     title: '语义连线', outgoing: '出向', incoming: '入向反链', add: '添加连线', remove: '移除连线',
+    direction: '连线方向', directions: { all: '全部', outgoing: '引用', incoming: '被引用' },
     find: '搜索要连接的卡片', kind: '连线类型', reason: '说明（选填）', connect: '建立连线',
     loading: '正在读取连线…', loadError: '没能读取连线。', missing: '没有匹配的卡片。',
     addError: '没能建立连线，请重试。', removeError: '没能移除连线，请重试。', exists: '这条连线已存在。',
@@ -12,6 +13,7 @@ export const linkWords = {
   },
   en: {
     title: 'Semantic links', outgoing: 'Outgoing', incoming: 'Backlinks', add: 'Add link', remove: 'Remove link',
+    direction: 'Link direction', directions: { all: 'All', outgoing: 'Links to', incoming: 'Referenced by' },
     find: 'Search for a card to connect', kind: 'Link type', reason: 'Explanation (optional)', connect: 'Connect cards',
     loading: 'Loading links…', loadError: 'Could not load links.', missing: 'No matching cards.',
     addError: 'Could not connect the cards. Try again.', removeError: 'Could not remove the link. Try again.', exists: 'This link already exists.',
@@ -33,6 +35,10 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, onE
   heading.id = 'card-links-title';
   root.setAttribute('aria-labelledby', heading.id);
   root.tabIndex = -1;
+  const filter = element('div', 'links-direction-filter');
+  filter.setAttribute('role', 'group');
+  filter.setAttribute('aria-label', text.direction);
+  filter.hidden = true;
   const groups = element('div', 'link-groups');
   const status = element('p', 'form-message');
   status.setAttribute('role', 'status');
@@ -67,8 +73,9 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, onE
   submit.type = 'submit';
   options.append(field(text.kind, kind), field(text.reason, reason), submit);
   form.append(field(text.find, input), results, searchStatus, options);
-  root.append(heading, groups, status, add, form);
+  root.append(heading, filter, groups, status, add, form);
 
+  let direction = 'all';
   let sequence = 0;
   let timer;
   let selected;
@@ -94,6 +101,16 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, onE
     return wrapper;
   }
 
+  function selectDirection(key) {
+    direction = key;
+    for (const button of filter.children) {
+      button.setAttribute('aria-pressed', String(button.getAttribute('data-direction') === key));
+    }
+    for (const section of groups.children) {
+      section.hidden = key !== 'all' && section.getAttribute('data-direction') !== key;
+    }
+  }
+
   async function refresh() {
     const version = ++revision;
     try {
@@ -102,6 +119,7 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, onE
       const grouped = groupCardLinks(links, cardId);
       groups.replaceChildren(...Object.entries(grouped).map(([key, links]) => {
         const group = element('section', 'link-group');
+        group.setAttribute('data-direction', key);
         const heading = element('h4', '', text[key]);
         heading.append(element('span', 'link-count', ' · ' + links.length));
         group.append(heading);
@@ -119,9 +137,22 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, onE
         }
         return group;
       }));
+      const outgoing = grouped.outgoing.length, incoming = grouped.incoming.length;
+      const all = outgoing + incoming;
+      filter.hidden = all < 4 || !outgoing || !incoming;
+      filter.replaceChildren();
+      if (!filter.hidden) {
+        for (const [key, count] of Object.entries({ all, outgoing, incoming })) {
+          const pill = control(text.directions[key] + ' ' + count, () => selectDirection(key), 'pill');
+          pill.setAttribute('data-direction', key);
+          filter.append(pill);
+        }
+      }
+      selectDirection(filter.hidden ? 'all' : direction);
       return true;
     } catch {
       if (!isCurrent() || version !== revision) return;
+      filter.hidden = true;
       groups.replaceChildren(element('p', 'form-message', text.loadError), control(labels.retry, refresh));
       return false;
     }

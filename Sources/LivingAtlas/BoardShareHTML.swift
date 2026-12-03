@@ -420,6 +420,11 @@ extension BoardShareExporter {
       }
       return out
     }.joined()
+    let readingFormats = ["en", "zh"].map { language -> String in
+      let single = CoreL10n.ReadingStats.template(singular: true, language: language)
+      let multiple = CoreL10n.ReadingStats.template(singular: false, language: language)
+      return #"data-\#(language)-single="\#(escape(single))" data-\#(language)-multiple="\#(escape(multiple))""#
+    }.joined(separator: " ")
     let title = escape(plan.title)
     let ridge = Bundle.module.url(forResource: "top-mountains", withExtension: "png", subdirectory: "Art")
     let art = try ridge.map { try Data(contentsOf: $0).base64EncodedString() } ?? ""
@@ -436,8 +441,13 @@ extension BoardShareExporter {
       <nav>\(nav)</nav><div id="results" aria-live="polite"></div>\(annotations)</aside>
       <div id="viewport"><div id="world" style="--board-width:\(area.isNull ? 640 : area.width + 80)px;--board-height:\(area.isNull ? 400 : area.height + 100)px">
       \(content)<svg class="links">\(paths)</svg>\(sketchPaths.isEmpty ? "" : "<svg class=\"sketches\">\(sketchPaths)</svg>")</div><output></output></div></main>
-      <dialog id="card-reader" aria-labelledby="reader-title"><button id="close" aria-label="\(AtlasL10n.Center.done)">×</button>
-      <div id="reader"><header id="reader-meta"></header>
+      <dialog id="card-reader" aria-labelledby="reader-title">
+      <div class="reader-toolbar">
+      <button type="button" id="reader-locate" aria-keyshortcuts="G">\(escape(CoreL10n.ShareReader.locate))</button>
+      <button type="button" id="close" aria-label="\(escape(AtlasL10n.Center.done))">×</button>
+      </div>
+      <div id="reader" \(readingFormats)><header id="reader-meta"></header>
+      <p id="reader-reading-meta" hidden></p>
       <nav id="reader-toc" class="reader-toc" hidden aria-label="\(escape(CoreL10n.ShareReader.headings))"></nav>
       <div id="reader-body"></div></div>
       <footer id="reader-pager" hidden>

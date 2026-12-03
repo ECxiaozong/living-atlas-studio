@@ -902,6 +902,8 @@
 "lan.refreshFailed" = "Could not refresh. Check that sharing is still on.";
 "lan.saveFailed" = "Could not confirm receipt. Refresh the board before trying again.";
 
+"readingStats.single" = "{count} word · ~{minutes} min";
+"readingStats.multiple" = "{count} words · ~{minutes} min";
 "outline.looseCards" = "Loose Cards";
 "outline.title" = "Board Outline";
 "outline.empty" = "No regions or cards in this outline.";
@@ -919,3 +921,10 @@
 "shareReader.previous" = "← Prev";
 "shareReader.next" = "Next →";
 "shareReader.headings" = "Card headings";
+"boardTags.title" = "Board Tags";
+"boardTags.statuses" = "Statuses";
+"boardTags.customTags" = "Custom Tags";
+"boardTags.empty" = "This board has no tags.";
+"boardTags.summary" = "Tagged cards: %ld · Custom tags: %ld";
+"boardTags.help" = "List status counts and custom tags for the active or specified board. Defaults to JSON.";
+"shareReader.locate" = "Locate on board";

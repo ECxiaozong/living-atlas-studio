@@ -36,6 +36,7 @@ import Testing
     let fixture = try BoardOfficeTests.Fixture()
     defer { fixture.cleanUp() }
     let registered = MapOverview(s: fixture.session, store: fixture.store).commandPaletteItems()
+    #expect(!registered.contains { $0.id == "cmd.copy-board-tags" })
     let commands = [
       ("cmd.copy-board-outline", "Copy Board Outline (Markdown)", "复制画板大纲（Markdown）"),
       ("cmd.copy-review-summary", "Copy Review Summary (Markdown)", "复制评审摘要（Markdown）"),
@@ -49,8 +50,9 @@ import Testing
     for language in ["en", "zh-Hans"] {
       var invoked: [String] = []
       let items = CanvasCommandPalette.quickCopyItems(language: language,
-        outline: { invoked.append("outline") }, review: { invoked.append("review") }, brief: { invoked.append("brief") })
-      for (id, english, chinese) in commands {
+        outline: { invoked.append("outline") }, review: { invoked.append("review") }, brief: { invoked.append("brief") },
+        tags: { invoked.append("tags") })
+      for (id, english, chinese) in commands + [("cmd.copy-board-tags", "Copy Board Tags", "复制画板标签清单")] {
         for query in [english, chinese] {
           let matches = CanvasCommandPalette.matchingItems(items, query: query)
           #expect(matches.map(\.id) == [id])
@@ -59,7 +61,7 @@ import Testing
           item.run()
         }
       }
-      #expect(invoked == ["outline", "outline", "review", "review", "brief", "brief"])
+      #expect(invoked == ["outline", "outline", "review", "review", "brief", "brief", "tags", "tags"])
     }
   }
 

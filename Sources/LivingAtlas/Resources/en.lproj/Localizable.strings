@@ -1976,6 +1976,10 @@
 "outline.title" = "Board Outline";
 "outline.copyMarkdown" = "Copy outline as Markdown";
 "outline.copied" = "Outline copied";
+"outline.collapseAll" = "Collapse all";
+"outline.expandAll" = "Expand all";
+"outline.collapse" = "Collapse %@";
+"outline.expand" = "Expand %@";
 "outline.filter" = "Filter by region, card, or tag";
 "outline.openReviews" = "Open Reviews";
 "outline.empty" = "This board has no regions or cards.";
@@ -2004,3 +2008,5 @@
 "shortcuts.marksDetail" = "Choose Reviews to see open marks.";
 "shortcuts.syncDetail" = "After connecting a repository, use the command palette.";
 "shortcuts.phoneDetail" = "Open from the command palette, then scan the QR code.";
+"share.copyBoardTags" = "Copy Board Tags";
+"share.copiedBoardTags" = "Board tags copied";

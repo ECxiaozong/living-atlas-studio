@@ -2,9 +2,57 @@ import AppKit
 import AtlasCore
 import SwiftUI
 
-private struct OutlineFilter: Equatable {
+struct OutlineFilter: Equatable {
   var query = ""
   var onlyWithOpenReviews = false
+
+  var isActive: Bool {
+    onlyWithOpenReviews || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  func showsBulkToggle(in outline: BoardOutline) -> Bool {
+    !isActive && outline.totalRegionCount >= 2
+  }
+}
+
+struct BoardOutlineDisclosure {
+  var collapsed = Set<String>()
+
+  func effectiveCollapsed(for filter: OutlineFilter) -> Set<String> {
+    filter.isActive ? [] : collapsed
+  }
+
+  mutating func toggle(_ id: String) {
+    if !collapsed.insert(id).inserted { collapsed.remove(id) }
+  }
+
+  func allCollapsed(in outline: BoardOutline) -> Bool {
+    outline.sections.allSatisfy { section in
+      guard let region = section.regionID, !section.cards.isEmpty else { return true }
+      return collapsed.contains(region)
+    }
+  }
+
+  mutating func toggleAll(in outline: BoardOutline) {
+    collapsed = allCollapsed(in: outline) ? [] : Set(outline.sections.compactMap(\.regionID))
+  }
+}
+
+private extension BoardOutlineSection {
+  func visibleCards(collapsing collapsed: Set<String>) -> [BoardOutlineCard] {
+    if let regionID, collapsed.contains(regionID) { return [] }
+    return cards
+  }
+}
+
+extension BoardOutline {
+  func visibleItems(collapsing collapsed: Set<String>) -> [Item] {
+    guard !collapsed.isEmpty else { return navigableItems }
+    return sections.flatMap { section in
+      let header = section.regionID.map { [Item.region($0)] } ?? []
+      return header + section.visibleCards(collapsing: collapsed).map { .card($0.id) }
+    }
+  }
 }
 
 struct BoardOutlineSheet: View {
@@ -13,6 +61,7 @@ struct BoardOutlineSheet: View {
   let jump: (BoardOutline.Item) -> Void
   let tour: (String) -> Void
   let close: () -> Void
+  @ViewState var disclosure = BoardOutlineDisclosure()
   @ViewState private var filter = OutlineFilter()
   @ViewState private var copied = false
   @ViewState private var copyReset: Task<Void, Never>?
@@ -21,6 +70,7 @@ struct BoardOutlineSheet: View {
   var body: some View {
     let reviews = outline.totalOpenReviewCount
     let filtered = outline.filtered(by: filter.query, onlyWithOpenReviews: filter.onlyWithOpenReviews)
+    let collapsed = disclosure.effectiveCollapsed(for: filter)
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         VStack(alignment: .leading, spacing: 4) {
@@ -32,6 +82,20 @@ struct BoardOutlineSheet: View {
             .font(.caption).monospacedDigit().foregroundStyle(AtlasPalette.umber)
         }
         Spacer()
+        if filter.showsBulkToggle(in: outline) {
+          Button {
+            disclosure.toggleAll(in: outline)
+            filterFocused = true
+          } label: {
+            Text(disclosure.allCollapsed(in: outline) ? AtlasL10n.Outline.expandAll : AtlasL10n.Outline.collapseAll)
+              .font(.caption).foregroundStyle(AtlasPalette.umber)
+              .fixedSize().padding(.horizontal, 9).frame(minHeight: 26)
+              .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+              .contentShape(Capsule())
+          }
+          .buttonStyle(.plain)
+          .disabled(outline.sections.allSatisfy { $0.regionID == nil || $0.cards.isEmpty })
+        }
         Button { copy(filtered) } label: {
           Image(systemName: copied ? "checkmark" : "doc.on.clipboard")
             .font(.system(size: 12, weight: .semibold))
@@ -50,7 +114,7 @@ struct BoardOutlineSheet: View {
           .buttonStyle(AtlasChipButtonStyle()).keyboardShortcut(.cancelAction)
       }
       .padding(16)
-      PaperRule()
+      Rectangle().fill(AtlasPalette.line.opacity(0.55)).frame(height: 0.8)
       HStack(spacing: 8) {
         AtlasTextField(AtlasL10n.Outline.filter, text: $filter.query, icon: "magnifyingglass",
           clearable: true, focus: $filterFocused)
@@ -58,10 +122,14 @@ struct BoardOutlineSheet: View {
       }
       .padding(.horizontal, 16).padding(.vertical, 10)
       OutlineResults(outline: filtered,
-        filter: filter, filterFocused: filterFocused,
+        filter: filter, filterFocused: filterFocused, collapsed: collapsed, items: filtered.visibleItems(collapsing: collapsed),
+        toggle: { id in
+          disclosure.toggle(id)
+          filterFocused = true
+        },
         emptyMessage: outline.sections.isEmpty ? AtlasL10n.Outline.empty : AtlasL10n.Canvas.没有匹配的结果,
         jump: jump, tour: tour)
-      PaperRule()
+      Rectangle().fill(AtlasPalette.line.opacity(0.55)).frame(height: 0.8)
       Text(AtlasL10n.Outline.keys)
         .font(.system(size: 10.5)).foregroundStyle(AtlasPalette.umber.opacity(0.8))
         .padding(.horizontal, 16).padding(.vertical, 9)
@@ -101,7 +169,7 @@ struct BoardOutlineSheet: View {
       .font(.caption.weight(.medium)).foregroundStyle(active ? AtlasPalette.terracotta : AtlasPalette.umber)
       .fixedSize().padding(.horizontal, 10).frame(minHeight: 28)
       .background(active ? AtlasPalette.terracotta.opacity(0.12) : AtlasPalette.paperInset, in: Capsule())
-      .overlay { Capsule().strokeBorder(active ? AtlasPalette.terracotta.opacity(0.40) : AtlasPalette.line, lineWidth: 0.7) }
+      .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)
@@ -114,15 +182,17 @@ private struct OutlineResults: View {
   let outline: BoardOutline
   let filter: OutlineFilter
   let filterFocused: Bool
+  let collapsed: Set<String>
+  let items: [BoardOutline.Item]
+  let toggle: (String) -> Void
   let emptyMessage: String
   let jump: (BoardOutline.Item) -> Void
   let tour: (String) -> Void
   @ViewState private var cursor: BoardOutline.Item?
   @ViewState private var pointerAtKeyboardSelection: CGPoint?
 
-  private var selected: BoardOutline.Item? { cursor ?? outline.navigableItems.first }
-
   var body: some View {
+    let selected = cursor.flatMap { items.contains($0) ? $0 : nil } ?? items.first
     ScrollViewReader { proxy in
       ScrollView {
         LazyVStack(spacing: 8) {
@@ -131,7 +201,21 @@ private struct OutlineResults: View {
             LazyVStack(spacing: 1) {
               HStack(spacing: 4) {
                 if let id = section.regionID {
-                  row(.region(id)) { heading(section) }
+                  if !filter.isActive && !section.cards.isEmpty {
+                    let folded = collapsed.contains(id)
+                    let action = folded ? AtlasL10n.Outline.expand(section.title) : AtlasL10n.Outline.collapse(section.title)
+                    Button {
+                      cursor = .region(id)
+                      pointerAtKeyboardSelection = NSEvent.mouseLocation
+                      toggle(id)
+                    } label: {
+                      Image(systemName: folded ? "chevron.right" : "chevron.down")
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(AtlasPalette.umber)
+                        .frame(width: 24, height: 24).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(action).help(action)
+                  }
+                  row(.region(id), selected: selected) { heading(section) }
                   if !section.cards.isEmpty {
                     Button { tour(id) } label: { Image(systemName: "play.fill") }
                       .buttonStyle(AtlasIconButtonStyle(size: 24))
@@ -141,8 +225,8 @@ private struct OutlineResults: View {
                   heading(section).padding(.horizontal, 8).padding(.vertical, 4)
                 }
               }
-              ForEach(section.cards) { card in
-                row(.card(card.id)) {
+              ForEach(section.visibleCards(collapsing: collapsed)) { card in
+                row(.card(card.id), selected: selected) {
                   HStack(spacing: 8) {
                     Circle().fill(card.status?.color.ink ?? AtlasPalette.umber.opacity(0.5))
                       .frame(width: 6, height: 6).accessibilityHidden(true)
@@ -157,7 +241,7 @@ private struct OutlineResults: View {
               }
             }
             .padding(6).background(AtlasPalette.paperInset, in: shape)
-            .overlay { shape.strokeBorder(AtlasPalette.line, lineWidth: 0.7).allowsHitTesting(false) }
+            .overlay { shape.strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8).allowsHitTesting(false) }
           }
         }
         .padding(.horizontal, 16).padding(.bottom, 12)
@@ -170,10 +254,15 @@ private struct OutlineResults: View {
       .onChange(of: filter) {
         cursor = nil
         pointerAtKeyboardSelection = NSEvent.mouseLocation
-        if let first = outline.navigableItems.first { proxy.scrollTo(first, anchor: .top) }
+        if let first = items.first { proxy.scrollTo(first, anchor: .top) }
       }
-      .onChange(of: outline.navigableItems) {
-        if let cursor, !outline.navigableItems.contains(cursor) { self.cursor = nil }
+      .onChange(of: items) {
+        if case .card(let id) = cursor, !items.contains(.card(id)),
+          let region = outline.sections.first(where: { $0.cards.contains { $0.id == id } })?.regionID {
+          self.cursor = .region(region)
+        } else if let cursor, !items.contains(cursor) {
+          self.cursor = nil
+        }
       }
       .background {
         OutlineFilterKeys { event in
@@ -189,7 +278,6 @@ private struct OutlineResults: View {
           case 36, 76:
             if let selected { jump(selected) }
           case 125, 126:
-            let items = outline.navigableItems
             guard let selected, let index = items.firstIndex(of: selected) else { return false }
             let next = items[(index + (event.keyCode == 125 ? 1 : items.count - 1)) % items.count]
             pointerAtKeyboardSelection = NSEvent.mouseLocation
@@ -205,13 +293,15 @@ private struct OutlineResults: View {
 
   private func heading(_ section: BoardOutlineSection) -> some View {
     HStack(spacing: 7) {
-      Image(systemName: "square.dashed").foregroundStyle(AtlasPalette.gold)
+      if section.regionID == nil || filter.isActive || section.cards.isEmpty {
+        Image(systemName: "square.dashed").foregroundStyle(AtlasPalette.gold)
+      }
       Text(section.title, highlighting: filter.query).font(AtlasTypeface.readingMedium.font(14.5))
         .foregroundStyle(AtlasPalette.ink).lineLimit(1)
       Text(verbatim: String(section.cards.count))
         .font(.caption).monospacedDigit().foregroundStyle(AtlasPalette.umber)
         .padding(.horizontal, 6).background(AtlasPalette.paper, in: Capsule())
-        .overlay { Capsule().strokeBorder(AtlasPalette.line, lineWidth: 0.7) }
+        .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
         .accessibilityLabel(AtlasL10n.Share.cards(section.cards.count))
       Spacer(minLength: 4)
       reviews(section.openReviewCount)
@@ -228,7 +318,7 @@ private struct OutlineResults: View {
     }
   }
 
-  private func row(_ item: BoardOutline.Item, @ViewBuilder label: () -> some View) -> some View {
+  private func row(_ item: BoardOutline.Item, selected: BoardOutline.Item?, @ViewBuilder label: () -> some View) -> some View {
     let active = selected == item
     let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
     return Button { jump(item) } label: {
@@ -237,7 +327,7 @@ private struct OutlineResults: View {
     }
     .buttonStyle(.plain)
     .background(active ? AtlasPalette.gold.opacity(0.16) : .clear, in: shape)
-    .overlay { if active { shape.strokeBorder(AtlasPalette.gold.opacity(0.35), lineWidth: 0.7).allowsHitTesting(false) } }
+    .overlay { if active { shape.strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8).allowsHitTesting(false) } }
     .accessibilityAddTraits(active ? .isSelected : [])
     .onContinuousHover { phase in
       // Scrolling a keyboard selection past a stationary pointer must preserve the selected row.
@@ -250,7 +340,7 @@ private struct OutlineResults: View {
 
 /// The native field editor consumes arrow keys. Route only this sheet's filter keys,
 /// leaving composition, caret editing, and tab traversal to AppKit.
-private struct OutlineFilterKeys: NSViewRepresentable {
+struct OutlineFilterKeys: NSViewRepresentable {
   let handle: (NSEvent) -> Bool
 
   final class KeyView: NSView {

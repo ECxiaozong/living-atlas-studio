@@ -15,20 +15,34 @@ export const statuses = [
 export const filters = ['all', 'pending', 'risk', 'final', 'core', 'cut', 'annotated'];
 export const markKinds = ['question', 'risk', 'todo', 'approved'];
 
-const englishStatuses = new Set(['pending', 'final', 'risk', 'cut']);
+export const lifecycleStatusKeys = Object.freeze(['pending', 'final', 'risk', 'cut']);
+
+/** @param {string} name */
+export function trimTagName(name) {
+  return name.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
+}
 
 /** @param {string} name */
 export function spotlightStatus(name) {
-  const key = name.trim().toLowerCase();
+  const key = trimTagName(name).replace(/[A-Z]/g, letter => letter.toLowerCase());
   if (key === '风险') return 'risk';
-  if (englishStatuses.has(key)) return key;
+  if (key === 'todo') return 'pending';
+  if (key === '已砍项') return 'cut';
+  if (lifecycleStatusKeys.includes(key)) return key;
   if (Object.hasOwn(lifecycle, key)) return lifecycle[/** @type {keyof typeof lifecycle} */ (key)];
 }
 
 /** @param {{name: string, internal?: boolean}} tag */
+export function publicTagName(tag) {
+  if (typeof tag?.name !== 'string' || tag.internal === true) return '';
+  const name = trimTagName(tag.name);
+  return /^(?:__|internal:)/i.test(name) ? '' : name;
+}
+
+/** @param {{name: string, internal?: boolean}} tag */
 export function isCustomTag(tag) {
-  const name = typeof tag?.name === 'string' ? tag.name.trim() : '';
-  return Boolean(name && !tag.internal && !/^(?:__|internal:)/i.test(name) && !spotlightStatus(name));
+  const name = publicTagName(tag);
+  return Boolean(name && !spotlightStatus(name));
 }
 
 /** @param {Tag[]} tags @param {Tag} tag */
@@ -84,7 +98,7 @@ export const STRINGS = {
     shortcutPan: '平移画布', shortcutDrag: '拖动或滚动', shortcutPinch: '双指捏合', shortcutWheel: '滚轮', shortcutFitActual: '适应画布 ↔ 100%',
     shortcutDoubleTap: '双击空白处（触屏）', shortcutPalette: '命令面板', shortcutDismiss: '关闭弹窗', shortcutAndroidBack: 'Android 返回',
     shortcutLongPress: '长按画布空白处', shortcutWiki: '补全卡片或区域链接', shortcutSaveCapture: '保存速记',
-    shortcutReaderPaging: '阅读器翻页', shortcutReaderFocus: '卡片阅读器 · 专注阅读',
+    shortcutReaderPaging: '阅读器翻页', shortcutReaderFocus: '卡片阅读器 · 专注阅读', shortcutSaveEdits: '保存卡片编辑',
     shortcutPressure: '用压感笔绘制', shortcutTourStops: '上一站 / 下一站', shortcutBoardHeader: '画板顶栏或「更多」',
     shortcutAppSettings: '应用内设置', shortcutVault: 'Obsidian 知识库 (.zip)', shortcutPhone: '手机局域网二维码',
     shortcutModifier: 'Mod 在 Windows 和 Android 上是 Ctrl，在 Mac 和 iPad 上是 ⌘。',
@@ -94,14 +108,18 @@ export const STRINGS = {
     noteExportError: '没能读取这张笔记。', obsidianNote: 'Obsidian 笔记',
     quickCapture: '速记卡片', boardOutline: '画板大纲', captureKind: '形式', stickyNote: '便签', freeCanvas: '自由画布',
     captureStatus: '初始状态（可选）',
+    captureTags: '标签（逗号分隔，可选）',
     captureTitleHint: '可留空，默认使用正文首行', captureEmpty: '请输入标题或正文。',
     captureFull: '区域内没有足够空间，请选择其他区域或自由画布。',
     outline: '大纲', filterOutline: '筛选区域或卡片', openReviews: '有待审阅', noOutlineMatches: '没有匹配的区域或卡片。',
     outlineRegion: '{n} 个区域', outlineRegions: '{n} 个区域', outlineCard: '{n} 张卡片', outlineCards: '{n} 张卡片',
     outlineReview: '{n} 条待审阅', outlineReviews: '{n} 条待审阅',
     copyOutline: '复制大纲', copyOutlineManually: '请手动复制选中的大纲。',
+    copyBoardTags: '复制画板标签清单', copyTagsManually: '请手动复制选中的标签清单。',
     outlineQuery: '筛选「{query}」', outlineOnlyOpen: '仅含待审阅项',
     collapseAll: '全部收起', expandAll: '全部展开', collapseRegion: '收起区域', expandRegion: '展开区域',
+    readerLocate: '定位到画板', shortcutReaderLocate: '定位到画板',
+    shortcutReaderEdit: '编辑当前卡片',
     readerFocus: '专注阅读', exitReaderFocus: '退出专注阅读',
     readerPrevious: '← 上一张', readerNext: '下一张 →', readerToc: '目录',
     readerUnit: '{n} 字 · 约 {minutes} 分钟', readerUnits: '{n} 字 · 约 {minutes} 分钟',
@@ -191,6 +209,7 @@ export const STRINGS = {
     rollbackImpact: '将撤销这条记录中的变更。若有关联内容在之后被修改，图谱会保留现状。',
     rollbackConflict: '这次变更无法回滚。重新打开记录可查看当前状态。', rollbackError: '没能回滚这次变更。',
     addedCards: '新增卡片', modifiedCards: '修改卡片', removedCards: '移除卡片',
+    changeKind: '变更类型', added: '新增', edited: '修改', removed: '移除',
     addedRegions: '新增大区', renamedRegions: '大区改名', removedRegions: '移除大区', addedEdges: '新增连线', removedEdges: '移除连线',
     group: '大区', statusTags: '状态', noStatusTags: '无标签', position: '位置', bodyLineCounts: '正文新增 {added} 行，移除 {removed} 行',
     fromTemplate: '从模板新建画板', createBoard: '创建画板', boardTitle: '画板名称', template: '模板', templateLanguage: '内容语言',
@@ -199,7 +218,7 @@ export const STRINGS = {
     copySummary: '复制评审摘要', copyReviewSummary: '复制评审摘要', summaryCopied: '已复制', copySummaryManually: '请手动复制选中的评审摘要。',
     copyActionBrief: '复制行动纪要', copyBriefManually: '请手动复制选中的行动纪要。',
     briefCopyError: '没能复制行动纪要。', summaryCopyError: '没能复制评审摘要。',
-    noStatus: '无状态', cardTotal: '共 {total} 张卡片', finalizeCard: '定稿',
+    boardAtAGlance: '画板概览', noStatus: '无状态', cardTotal: '共 {total} 张卡片', finalizeCard: '定稿',
     noDecisions: '没有待拍板的卡片。', noOpenReviews: '没有未解决的批注或手绘贴纸。',
     boardHealthy: '画板结构健康', doctorError: '没能读取画板体检报告。', openAnchor: '打开插件锚点',
     overlapping_cards: '卡片重叠',
@@ -212,7 +231,7 @@ export const STRINGS = {
     pupu: '噗噗 AI', reviews: '评审批注', stickers: '手绘贴纸', openReview: '添加批注',
     all: '全部', pending: '待定', risk: '风险', final: '已定稿', core: '核心', cut: '砍项', annotated: '有批注',
     needsReview: '有待审阅', clearFilters: '清除筛选', filterMatches: '匹配 {matched} 张，共 {total} 张卡片',
-    allRegions: '全部区域', spotlightTag: '在画板上筛选标签 #{tag}',
+    allRegions: '全部区域', spotlightTag: '在画板上筛选标签 #{tag}', spotlightRegion: '聚光灯筛选此大区',
     question: '待确认', todo: '待修改', approved: '已定稿', unresolved: '未解决', resolved: '已解决',
     workspace: '图谱', workspacePath: '图谱文件夹路径', openWorkspace: '打开图谱',
     chooseArchive: '导入图谱压缩包 (.latlas / .zip)', export: '导出 Markdown', archive: '导出图谱', refresh: '刷新',
@@ -257,7 +276,7 @@ export const STRINGS = {
     shortcutPan: 'Pan canvas', shortcutDrag: 'Drag or scroll', shortcutPinch: 'Pinch', shortcutWheel: 'wheel', shortcutFitActual: 'Fit ↔ 100%',
     shortcutDoubleTap: 'Double-tap empty canvas', shortcutPalette: 'Command Palette', shortcutDismiss: 'Close dialog', shortcutAndroidBack: 'Android Back',
     shortcutLongPress: 'Long-press empty canvas', shortcutWiki: 'Complete a WikiLink', shortcutSaveCapture: 'Save Quick Capture',
-    shortcutReaderPaging: 'Reader prev / next', shortcutReaderFocus: 'Card Reader focus',
+    shortcutReaderPaging: 'Reader prev / next', shortcutReaderFocus: 'Card Reader focus', shortcutSaveEdits: 'Save card edits',
     shortcutPressure: 'Draw with stylus pressure', shortcutTourStops: 'Previous / next stop', shortcutBoardHeader: 'Board header or More',
     shortcutAppSettings: 'App settings', shortcutVault: 'Obsidian Vault (.zip)', shortcutPhone: 'Phone LAN QR',
     shortcutModifier: 'Mod is Ctrl on Windows and Android, and ⌘ on Mac and iPad.',
@@ -267,14 +286,18 @@ export const STRINGS = {
     noteExportError: 'Could not read this note.', obsidianNote: 'Obsidian note',
     quickCapture: 'Quick Capture', boardOutline: 'Board Outline', captureKind: 'Presentation', stickyNote: 'Sticky Note', freeCanvas: 'Free Canvas',
     captureStatus: 'Initial status (optional)',
+    captureTags: 'Tags (comma-separated, optional)',
     captureTitleHint: 'Leave blank to use the first line', captureEmpty: 'Enter a title or some text.',
     captureFull: 'There’s no room in this region. Choose another region or Free Canvas.',
     outline: 'Outline', filterOutline: 'Filter regions or cards', openReviews: 'Open Reviews', noOutlineMatches: 'No matching regions or cards.',
     outlineRegion: '{n} region', outlineRegions: '{n} regions', outlineCard: '{n} card', outlineCards: '{n} cards',
     outlineReview: '{n} open review', outlineReviews: '{n} open reviews',
     copyOutline: 'Copy Outline', copyOutlineManually: 'Copy the selected outline manually.',
+    copyBoardTags: 'Copy Board Tags', copyTagsManually: 'Copy the selected tag list manually.',
     outlineQuery: 'Filter “{query}”', outlineOnlyOpen: 'Open reviews only',
     collapseAll: 'Collapse all', expandAll: 'Expand all', collapseRegion: 'Collapse region', expandRegion: 'Expand region',
+    readerLocate: 'Locate on board', shortcutReaderLocate: 'Locate card on board',
+    shortcutReaderEdit: 'Edit current card',
     readerFocus: 'Focus', exitReaderFocus: 'Exit Focus',
     readerPrevious: '← Previous', readerNext: 'Next →', readerToc: 'Contents',
     readerUnit: '{n} word · ~{minutes} min', readerUnits: '{n} words · ~{minutes} min',
@@ -364,6 +387,7 @@ export const STRINGS = {
     rollbackImpact: 'This reverts the changes in this entry. If later edits affect the same content, the workspace will stay as it is.',
     rollbackConflict: 'This change could not be rolled back. Reopen History to see the current state.', rollbackError: 'Could not roll back this change.',
     addedCards: 'Added cards', modifiedCards: 'Edited cards', removedCards: 'Removed cards',
+    changeKind: 'Change kind', added: 'Added', edited: 'Edited', removed: 'Removed',
     addedRegions: 'Added regions', renamedRegions: 'Renamed regions', removedRegions: 'Removed regions', addedEdges: 'Added connections', removedEdges: 'Removed connections',
     group: 'Region', statusTags: 'Status', noStatusTags: 'No tags', position: 'Position', bodyLineCounts: 'Body: {added} lines added, {removed} removed',
     fromTemplate: 'New board from template', createBoard: 'Create board', boardTitle: 'Board name', template: 'Template', templateLanguage: 'Content language',
@@ -372,7 +396,7 @@ export const STRINGS = {
     copySummary: 'Copy Summary', copyReviewSummary: 'Copy Review Summary', summaryCopied: 'Copied', copySummaryManually: 'Copy the selected summary manually.',
     copyActionBrief: 'Copy Action Brief', copyBriefManually: 'Copy the selected action brief manually.',
     briefCopyError: 'Could not copy the action brief.', summaryCopyError: 'Could not copy the review summary.',
-    noStatus: 'No status', cardTotal: 'Cards ({total})', finalizeCard: 'Finalize',
+    boardAtAGlance: 'Board at a glance', noStatus: 'No status', cardTotal: 'Cards ({total})', finalizeCard: 'Finalize',
     noDecisions: 'No cards need a decision.', noOpenReviews: 'No open reviews or sketch stickers.',
     boardHealthy: 'Board structure is healthy', doctorError: 'Could not load the board health report.', openAnchor: 'Open plugin anchor',
     overlapping_cards: 'Overlapping cards',
@@ -385,7 +409,7 @@ export const STRINGS = {
     pupu: 'Pupu AI', reviews: 'Reviews', stickers: 'Sketch stickers', openReview: 'Add review',
     all: 'All', pending: 'Pending', risk: 'Risk', final: 'Final', core: 'Core', cut: 'Cut', annotated: 'Annotated',
     needsReview: 'Needs Review', clearFilters: 'Clear filters', filterMatches: '{matched} of {total} cards match',
-    allRegions: 'All regions', spotlightTag: 'Spotlight cards tagged #{tag}',
+    allRegions: 'All regions', spotlightTag: 'Spotlight cards tagged #{tag}', spotlightRegion: 'Spotlight this region',
     question: 'Needs review', todo: 'Needs changes', approved: 'Approved', unresolved: 'Open', resolved: 'Resolved',
     workspace: 'Workspace', workspacePath: 'Workspace folder path', openWorkspace: 'Open workspace',
     chooseArchive: 'Import workspace archive (.latlas / .zip)', export: 'Export Markdown', archive: 'Export workspace', refresh: 'Refresh',

@@ -27,7 +27,7 @@ do {
     let info: [String: [String]] = [
       "commands": [
         "mcp", "workspace list", "canvas list", "canvas create", "read", "search", "content create", "proposal submit", "batch diff",
-        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "board export-obsidian", "board export-card-obsidian", "board outline", "canvas snapshot", "board list", "board doctor", "board templates", "board submit", "board create", "board sync", "board diff", "board marks", "board mark-resolve", "board link list", "board link add", "board link remove", "widget open", "widget spec", "widget doctor", "widget install",
+        "batch apply", "batch rollback", "board layout", "board move", "board delete-region", "board export", "board export-obsidian", "board export-card-obsidian", "board outline", "canvas snapshot", "board list", "board doctor", "board tags", "board templates", "board submit", "board create", "board sync", "board diff", "board marks", "board mark-resolve", "board link list", "board link add", "board link remove", "widget open", "widget spec", "widget doctor", "widget install",
       ],
       "options": [
         "--workspace ID", "--request-id ID", "--id ID", "--version ID", "--query WORDS",
@@ -41,6 +41,7 @@ do {
         "board list [--id BOARD_ID]",
         "board outline [--workspace <path>] [--query <filter>] [--only-open-reviews] [--format json|markdown]",
         "board doctor [--board BOARD_ID] [--format json|markdown]",
+        "board tags [--board BOARD_ID] [--format json|markdown]",
         "board templates",
         "canvas create --title TITLE [--focus]",
         "board create --title TITLE (--template ID | --markdown FILE|- | --json FILE|-) [--canvas ID | --new-canvas | --into-current] [--apply] [--focus]",
@@ -86,6 +87,7 @@ do {
       "board layout": [BoardCLIHelp.layout, BoardCLIHelp.warnings], "board move": [BoardCLIHelp.move, BoardCLIHelp.warnings],
       "canvas snapshot": [BoardCLIHelp.snapshot], "widget open": [BoardCLIHelp.openWidget],
       "board diff": [CoreL10n.RevisionDiff.help], "board doctor": [CoreL10n.BoardDoctor.help],
+      "board tags": [CoreL10n.BoardTags.help],
       "board templates": [CoreL10n.BoardTemplates.listHelp],
       "board link": [CoreL10n.CardLinks.help], "board link add": [CoreL10n.CardLinks.help],
       "board link remove": [CoreL10n.CardLinks.help]]

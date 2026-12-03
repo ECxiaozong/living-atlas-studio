@@ -31,6 +31,10 @@ enum AtlasL10n {
     static let copyMarkdown = tr("outline.copyMarkdown")
     static let copied = tr("outline.copied")
     static let filter = tr("outline.filter")
+    static let collapseAll = tr("outline.collapseAll")
+    static let expandAll = tr("outline.expandAll")
+    static func collapse(_ title: String) -> String { tr("outline.collapse", title) }
+    static func expand(_ title: String) -> String { tr("outline.expand", title) }
     static let openReviews = tr("outline.openReviews")
     static let empty = tr("outline.empty")
     static let keys = tr("outline.keys")
@@ -287,6 +291,11 @@ enum AtlasL10n {
       let tr: (String) -> String = { catalog.text($0, language: language) }
       return tr("share.copyBoardOutline")
     }
+    static func copyBoardTags(language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("share.copyBoardTags")
+    }
+    static let copiedBoardTags = tr("share.copiedBoardTags")
     static func copyReviewSummary(language: String?) -> String {
       let tr: (String) -> String = { catalog.text($0, language: language) }
       return tr("share.copyReviewSummary")

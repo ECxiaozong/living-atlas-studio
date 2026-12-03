@@ -240,9 +240,22 @@ impl App {
                             Json::Null => None,
                             _ => Some(required_text(body, "region_id")?),
                         },
-                        status: match &body["status"] {
-                            Json::Null => None,
-                            _ => Some(required_text(body, "status")?),
+                        status: capture_status(body)?,
+                        tags: match &body["tags"] {
+                            Json::Null => Vec::new(),
+                            Json::Array(tags) => tags
+                                .iter()
+                                .map(|tag| {
+                                    tag.as_str()
+                                        .map(str::to_owned)
+                                        .ok_or_else(|| Error::Invalid("Expected tag names".into()))
+                                })
+                                .collect::<Result<_>>()?,
+                            _ => {
+                                return Err(Error::Invalid(
+                                    "Expected an array of tag names".into(),
+                                ));
+                            }
                         },
                     },
                 )?,
@@ -338,6 +351,17 @@ fn coordinate(body: &Json, key: &str) -> Result<f64> {
     body[key]
         .f64()
         .ok_or_else(|| Error::Invalid(format!("Coordinate {key} must be a number")))
+}
+
+fn capture_status(body: &Json) -> Result<Option<&str>> {
+    let read = |key| match &body[key] {
+        Json::Null => Ok(None),
+        _ => required_text(body, key).map(Some),
+    };
+    match (read("status")?, read("initial_status")?) {
+        (Some(a), Some(b)) if a != b => Err(Error::Invalid("Conflicting initial statuses".into())),
+        (status, initial) => Ok(status.or(initial)),
+    }
 }
 
 pub struct Reply {
@@ -1140,10 +1164,12 @@ mod tests {
 
             assert_eq!(card["reader_state"]["presentation"].text(), "sticky_note");
             assert_eq!(card["parent_region_id"], Json::Null);
-            let capture = r#"{"canvas_id":"atlas","title":"Field note","body":"One line","presentation":"standard","region_id":"group","x":12,"y":48}"#;
+            let capture = r##"{"canvas_id":"atlas","title":"Field note","body":"One line","presentation":"standard","region_id":"group","x":12,"y":48,"status":"待定","tags":[" # Coast ","Coast"]}"##;
             let saved = parse(mutate("POST", "/api/cards/create", origin, capture));
             assert_eq!(saved["reader_state"]["presentation"].text(), "standard");
             assert_eq!(saved["parent_region_id"].text(), "group");
+            assert_eq!(saved["tags"].array().len(), 2);
+            assert_eq!(saved["tags"].array()[1]["name"].text(), "Coast");
             for invalid in [
                 capture.replace("group", "missing"),
                 capture.replace("standard", "unknown"),

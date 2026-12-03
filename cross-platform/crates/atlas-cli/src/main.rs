@@ -9,6 +9,7 @@ use atlas_core::{
     plugins::{self, Plugins},
     search::{format_search_results_markdown, parse_limit},
     store::{Store, format_review_marks_markdown, format_workspace_info_markdown},
+    tags::format_board_tags_markdown,
     templates::list_board_templates,
 };
 use atlas_server::{App, Server};
@@ -22,6 +23,7 @@ use std::{
 const HELP: &str = "atlas-rs info --workspace DIR [--format json|markdown]
 atlas-rs outline --workspace DIR [--board ID] [--query FILTER] [--only-open-reviews] [--format json|markdown]
 atlas-rs search --workspace DIR --query QUERY [--limit N] [--format json|markdown]
+atlas-rs tags --workspace DIR [--canvas ID] [--format json|markdown]
 atlas-rs marks --workspace DIR [--unresolved] [--canvas ID] [--format json|markdown]
 atlas-rs sticker add --workspace DIR --text TEXT --x X --y Y [--canvas ID]
 atlas-rs board templates
@@ -101,6 +103,7 @@ fn run() -> Result<()> {
         "board link list" => (&["--card"], &[]),
         "board link add" => (&["--from", "--to", "--kind", "--explanation"], &[]),
         "board link remove" => (&["--link"], &[]),
+        "tags" => (&["--canvas", "--format"], &[]),
         "marks" => (&["--canvas", "--format"], &["--unresolved"]),
         "sticker add" => (&["--canvas", "--text", "--x", "--y"], &[]),
         "export" => (&["--output", "--format"], &["--action-items-only"]),
@@ -246,6 +249,15 @@ fn run() -> Result<()> {
                 print!("{}", format_workspace_info_markdown(&info));
             } else {
                 println!("{}", info.encode());
+            }
+        }
+        "tags" => {
+            let markdown = markdown_requested()?;
+            let report = store.list_board_tags(text("--canvas")?)?;
+            if markdown {
+                print!("{}", format_board_tags_markdown(&report));
+            } else {
+                println!("{}", report.encode());
             }
         }
         "marks" => {

@@ -3,16 +3,19 @@ import Foundation
 
 extension CanvasCommandPalette {
   static func quickCopyItems(language: String? = nil, outline: @escaping () -> Void,
-                             review: @escaping () -> Void, brief: @escaping () -> Void) -> [Item] {
+                             review: @escaping () -> Void, brief: @escaping () -> Void,
+                             tags: (() -> Void)? = nil) -> [Item] {
     func item(_ id: String, _ title: (String?) -> String, _ icon: String, run: @escaping () -> Void) -> Item {
       .init(id: id, group: .command, title: title(language), subtitle: nil, icon: icon, shortcut: nil,
         keywords: [title("zh-Hans"), title("en"), "Markdown"].joined(separator: " "), run: run)
     }
-    return [
+    var items = [
       item("cmd.copy-board-outline", AtlasL10n.Share.copyBoardOutline, "list.bullet.indent", run: outline),
       item("cmd.copy-review-summary", AtlasL10n.Share.copyReviewSummary, "checklist", run: review),
       item("cmd.copy-meeting-brief", AtlasL10n.Share.copyMeetingBrief, "doc.text", run: brief),
     ]
+    if let tags { items.append(item("cmd.copy-board-tags", AtlasL10n.Share.copyBoardTags, "tag", run: tags)) }
+    return items
   }
 
   static func boardMinimapItem(isVisible: Bool, language: String? = nil, toggle: @escaping () -> Void) -> Item {

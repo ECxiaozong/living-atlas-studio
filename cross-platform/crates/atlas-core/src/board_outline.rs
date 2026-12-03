@@ -35,17 +35,7 @@ pub fn read_board_outline(
     only_open_reviews: bool,
 ) -> Result<BoardOutline> {
     store.read_only()?.transaction(false, |db| {
-        let canvas = match canvas_id {
-            Some(id) => id.to_owned(),
-            None => store::scene_canvas(db)?,
-        };
-        let board = db.one(
-            "SELECT title FROM canvas_view WHERE id=? AND id<>'reading'",
-            &[canvas.as_str().into()],
-        )?;
-        if canvas_id.is_some() && board.is_none() {
-            return Err(crate::Error::Missing("Board not found".into()));
-        }
+        let (canvas, board_title) = store::report_canvas(db, canvas_id)?;
         let mut regions = store::regions(db, &canvas)?;
         let mut cards = store::placement_summaries(db, &canvas)?;
         regions.sort_by(reading_order);
@@ -130,7 +120,7 @@ pub fn read_board_outline(
             ("sections", sections.into()),
         ]);
         Ok(BoardOutline {
-            board_title: board.unwrap_or_default()["title"].text().to_owned(),
+            board_title,
             query: query.unwrap_or_default().to_owned(),
             only_open_reviews,
             summary,

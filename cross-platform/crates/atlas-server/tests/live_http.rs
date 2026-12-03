@@ -106,7 +106,8 @@ fn exchange(address: SocketAddr, request: &str) -> Response {
 }
 
 #[test]
-fn capture_with_or_without_an_initial_status_rolls_back_in_one_batch() -> atlas_core::Result<()> {
+fn capture_with_optional_status_and_custom_tags_rolls_back_in_one_batch() -> atlas_core::Result<()>
+{
     let fixture = Fixture::new();
     let app = App::new(
         Store::open(&fixture.0)?,
@@ -121,21 +122,38 @@ fn capture_with_or_without_an_initial_status_rolls_back_in_one_batch() -> atlas_
         body.set("status", invalid)?;
         assert!(matches!(create(&body), Err(atlas_core::Error::Invalid(_))));
     }
+    for invalid in [r#""coast""#, r#"["coast",7]"#] {
+        let mut body = payload.clone();
+        body.set("tags", Json::parse(invalid)?)?;
+        assert!(matches!(create(&body), Err(atlas_core::Error::Invalid(_))));
+    }
     assert!(app.store.list_batches(10)?.is_empty());
     assert!(app.store.scene(Some("atlas"))?["cards"].array().is_empty());
-    for status in [None, Some("风险")] {
+    for (status_key, names, expected) in [
+        (None, None, "[]"),
+        (None, Some("[]"), "[]"),
+        (
+            Some("status"),
+            None,
+            r#"[{"name":"风险","color":"terracotta"}]"#,
+        ),
+        (
+            Some("initial_status"),
+            Some(r##"[" # Coast ", "山", "Coast", " # ", "#风险", "  "]"##),
+            r#"[{"name":"风险","color":"terracotta"},{"name":"Coast","color":"slate"},{"name":"山","color":"slate"}]"#,
+        ),
+    ] {
         let before = app.store.list_batches(10)?.len();
         let mut body = payload.clone();
-        if let Some(name) = status {
-            body.set("status", name)?;
+        if let Some(key) = status_key {
+            body.set(key, "风险")?;
+        }
+        if let Some(tags) = names {
+            body.set("tags", Json::parse(tags)?)?;
         }
         let response = create(&body)?;
         let saved = Json::parse(std::str::from_utf8(&response.bytes).unwrap())?;
-        let tags = if status.is_some() {
-            Json::parse(r#"[{"name":"风险","color":"terracotta"}]"#)?
-        } else {
-            Json::Array(vec![])
-        };
+        let tags = Json::parse(expected)?;
         assert_eq!(saved["tags"], tags);
         let scene = app.store.scene(Some("atlas"))?;
         let [card] = scene["cards"].array() else {
