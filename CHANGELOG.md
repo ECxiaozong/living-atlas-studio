@@ -2,6 +2,15 @@
 
 ## 未发布 / Unreleased
 
+### Wave 23–24 · macOS
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| Wave 23 · 历史差异 / History diff | 历史差异检查器可切换「全部」「新增」「修改」「移除」。 | Filter the History Diff Inspector by **All**, **Added**, **Edited**, or **Removed**. |
+| Wave 23 · 离线 HTML / Offline HTML | 阅读器可一键复制围栏代码块。画板用 `1` 恢复 100% 缩放，用 `+` 和 `-` 放大或缩小。 | Copy fenced code blocks in one click. Use `1` for 100% zoom and `+` or `-` to zoom in or out. |
+| Wave 24 · 离线 HTML / Offline HTML | 长卡片阅读器新增圆形「回到顶部」按钮。有筛选结果时，「居中匹配」可将匹配卡片移入视野，缩放最高为 100%。 | Long cards gain a circular **Back to top** button. When filters return results, **Frame matches** brings them into view at up to 100% zoom. |
+| Wave 24 · 复制整板 / Board copy | 按 `⌘K` 选择「复制整板 Markdown」，将当前画板的 Markdown 复制到剪贴板。 | Choose **Copy Full Board Markdown** in `⌘K` to copy the current board’s Markdown to the clipboard. |
+
 ### Wave 21–22 · macOS
 
 | 功能 / Feature | 简体中文 | English |

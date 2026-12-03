@@ -35,13 +35,23 @@ export function offlineShare(extraCards = [], language = 'en', readerBody) {
   const region = node({ querySelector: () => ({ textContent: 'Field <notes>' }) });
   const all = node({ dataset: { filter: 'all', matchLabel: '2 张卡片' } });
   const pending = node({ dataset: { filter: 'pending', matchLabel: '1 张卡片' } });
+  const cut = node({ dataset: { filter: 'cut', matchLabel: '0 张卡片' } });
   const nodes = Object.fromEntries(['aside', 'output', '#fit', '#menu', '#status-count', '#annotations',
-    '#show-resolved', '#close', '#card-search', '#search-results', 'nav',
+    '#show-resolved', '#close', '#shortcuts-btn', '#shortcuts-close', '#card-search', '#search-results', 'nav',
     '#reader-prev', '#reader-next', '#reader-pos', '#reader-pager', '#reader-locate'].map(key => [key, node()]));
   Object.assign(nodes, {
+    '#card-search': node({ closest: selectors => selectors.split(', ').includes('input') ? nodes['#card-search'] : null }),
+    '#frame-matches': node({ hidden: true }),
+    '#reader-top': node({ hidden: true }),
     dialog: node({
       showModal() { assert.ok(!this.open); this.open = true; },
       close() { this.open = false; this.listeners.close(); },
+    }),
+    '#shortcuts-help': node({
+      open: false,
+      showModal() { assert.ok(!this.open); this.open = true; },
+      close() { assert.ok(this.open); this.open = false; },
+      getBoundingClientRect: () => ({ left: 100, right: 560, top: 50, bottom: 400 }),
     }),
     '#reader-header': new Element('div'),
     '#reader-reading-meta': new Element('div'),
@@ -55,10 +65,11 @@ export function offlineShare(extraCards = [], language = 'en', readerBody) {
     '#world': node({ offsetWidth: 1000, offsetHeight: 1000, querySelectorAll: () => cards,
       querySelector: () => cards.find(c => 'data-located' in c.attributes) }),
     '#theme-toggle': node({ dataset: { darkLabel: '切换到暖夜深色', lightLabel: '切换到暖羊皮纸' } }),
-    '#status-filters': node({ querySelectorAll: () => [all, pending] }),
+    '#status-filters': node({ querySelectorAll: () => [all, pending, cut] }),
     '#search-count': node({ dataset: { one: '1 match', many: '{n} matches', empty: 'No matching cards' } }),
     '#search-list': new Element('div'),
   });
+  nodes['#card-reader'] = nodes.dialog;
   Object.defineProperty(nodes['#reader-body'], 'innerText', {
     get() {
       assert.ok(nodes.dialog.open, 'measure the visible dialog');
@@ -86,5 +97,5 @@ export function offlineShare(extraCards = [], language = 'en', readerBody) {
     },
   };
   runInNewContext(shareScript, context);
-  return { nodes, document, navigator: context.navigator, window: context.window, cards, region, eligible, other, all, pending, root, motion, frames };
+  return { nodes, document, navigator: context.navigator, window: context.window, cards, region, eligible, other, all, pending, cut, root, motion, frames };
 }

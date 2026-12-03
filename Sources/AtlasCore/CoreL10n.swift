@@ -19,7 +19,11 @@ public enum CoreL10n {
     public static let previous = tr("shareReader.previous")
     public static let next = tr("shareReader.next")
     public static let headings = tr("shareReader.headings")
+    public static let copyCode = tr("shareReader.copyCode")
+    public static let copied = tr("shareReader.copied")
     public static let locate = tr("shareReader.locate")
+    public static let backToTop = tr("shareReader.backToTop")
+    public static let frameMatches = tr("shareReader.frameMatches")
   }
 
   enum BoardQuery {

@@ -551,6 +551,10 @@ fn static_file(path: &str) -> Option<Reply> {
             "application/javascript; charset=utf-8",
             include_str!("../../../web/palette.js"),
         ),
+        "/command-palette.js" => (
+            "application/javascript; charset=utf-8",
+            include_str!("../../../web/command-palette.js"),
+        ),
         "/card-links.js" => (
             "application/javascript; charset=utf-8",
             include_str!("../../../web/card-links.js"),
@@ -1104,6 +1108,7 @@ mod tests {
             assert_eq!(get("/history.js").status, 200);
             assert_eq!(get("/templates.js").status, 200);
             assert_eq!(get("/palette.js").status, 200);
+            assert_eq!(get("/command-palette.js").status, 200);
             assert_eq!(get("/card-links.js").status, 200);
             let share = LanShare::new("192.168.1.20:7788".parse().unwrap());
             let lan = parse(request(

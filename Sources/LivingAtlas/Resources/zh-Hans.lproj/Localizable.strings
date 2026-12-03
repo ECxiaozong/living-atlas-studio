@@ -1756,6 +1756,10 @@
 "tour.saveFailed" = "路线没保存成功。";
 "tour.position" = "第 %ld / %ld 站 · %@";
 
+"revisionDiff.filterAll" = "全部";
+"revisionDiff.filterAdded" = "新增";
+"revisionDiff.filterEdited" = "修改";
+"revisionDiff.filterRemoved" = "移除";
 "revisionDiff.copyMarkdown" = "复制变更为 Markdown";
 "revisionDiff.copied" = "已复制变更";
 "revisionDiff.history" = "画板变更";
@@ -2023,3 +2027,6 @@
 "shortcuts.phoneDetail" = "在命令面板中打开预览，用手机扫描二维码。";
 "share.copyBoardTags" = "复制画板标签清单";
 "share.copiedBoardTags" = "已复制画板标签清单";
+"share.copyFullBoardMarkdown" = "复制整板 Markdown";
+"share.copyFullBoardMarkdownDetail" = "包含当前画板的所有卡片";
+"share.copiedFullBoardMarkdown" = "已复制整板 Markdown";

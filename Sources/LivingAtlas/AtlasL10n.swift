@@ -259,6 +259,10 @@ enum AtlasL10n {
   }
 
   enum RevisionDiff {
+    static let filterAll = tr("revisionDiff.filterAll")
+    static let filterAdded = tr("revisionDiff.filterAdded")
+    static let filterEdited = tr("revisionDiff.filterEdited")
+    static let filterRemoved = tr("revisionDiff.filterRemoved")
     static let copyMarkdown = tr("revisionDiff.copyMarkdown")
     static let copied = tr("revisionDiff.copied")
     static let history = tr("revisionDiff.history")
@@ -300,6 +304,15 @@ enum AtlasL10n {
       return tr("share.copyBoardTags")
     }
     static let copiedBoardTags = tr("share.copiedBoardTags")
+    static func copyFullBoardMarkdown(language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("share.copyFullBoardMarkdown")
+    }
+    static func copyFullBoardMarkdownDetail(language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("share.copyFullBoardMarkdownDetail")
+    }
+    static let copiedFullBoardMarkdown = tr("share.copiedFullBoardMarkdown")
     static func copyReviewSummary(language: String?) -> String {
       let tr: (String) -> String = { catalog.text($0, language: language) }
       return tr("share.copyReviewSummary")

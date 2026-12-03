@@ -41,7 +41,7 @@ for (const locale of ['en', 'zh']) {
     flush();
     const { viewport, world, sheet } = nodes;
     const controls = nodes['camera-controls'];
-    const output = controls.querySelector('output');
+    const output = controls.querySelector('.zoom-value');
     const key = (key, flags = {}, target = viewport) =>
       dispatch('keydown', target, { key, ...flags }, [target, document]);
     function clickZoom(label) {

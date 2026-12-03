@@ -59,7 +59,7 @@ for (const locale of ['en', 'zh']) {
     const t = words[locale];
     const diff = { ...added, ...edited, ...removed };
     const batch = { id: 'revision', summary: 'Board revision' };
-    const root = historyDrawer({ button, locale, t, isCurrent: () => true,
+    const { root } = historyDrawer({ button, locale, t, isCurrent: () => true,
       request: async path => path === '/api/batches' ? { batches: [batch] } : diff,
     });
     document.append(root);

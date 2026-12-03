@@ -307,7 +307,7 @@ export function cameraController(view, world, onZoom, sketch = {}, gestures = {}
     const centerY = card ? card.y + heightOf(card) / 2 : (y - camera.y) / camera.zoom;
     moveTo({ x: x - centerX, y: y - centerY, zoom: 1 }, true);
   }
-  function fit(items, animate = false, sketches = []) {
+  function frameItems(items, animate = false, sketches = []) {
     const bounds = items.reduce((box, item) => ({
       left: Math.min(box.left, item.x), top: Math.min(box.top, item.y),
       right: Math.max(box.right, item.x + widthOf(item)), bottom: Math.max(box.bottom, item.y + heightOf(item)),
@@ -322,7 +322,6 @@ export function cameraController(view, world, onZoom, sketch = {}, gestures = {}
     }
     if (!Number.isFinite(bounds.left)) {
       moveTo({ x: 24, y: 28, zoom: 0.85 }, animate);
-      fitted = true;
       return;
     }
     const width = bounds.right - bounds.left;
@@ -330,6 +329,9 @@ export function cameraController(view, world, onZoom, sketch = {}, gestures = {}
     const zoom = Math.max(0.02, Math.min(1, (view.clientWidth - 70) / width, (view.clientHeight - 90) / height));
     moveTo({ x: (view.clientWidth - width * zoom) / 2 - bounds.left * zoom,
       y: Math.max(26, (view.clientHeight - height * zoom) / 2) - bounds.top * zoom, zoom }, animate);
+  }
+  function fit(items, animate, sketches) {
+    frameItems(items, animate, sketches);
     fitted = true;
   }
   function focus(item, animate = false) {
@@ -497,5 +499,5 @@ export function cameraController(view, world, onZoom, sketch = {}, gestures = {}
   function restorePreview() {
     if (stroke?.plane && !stroke.plane.isConnected) world.append(stroke.plane);
   }
-  return { fit, focus, actualSize, zoom, set, moveTo, cancelStroke, cancelTouch, restorePreview, get: () => camera };
+  return { fit, frameItems, focus, actualSize, zoom, set, moveTo, cancelStroke, cancelTouch, restorePreview, get: () => camera };
 }

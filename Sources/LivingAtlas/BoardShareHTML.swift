@@ -174,12 +174,29 @@ extension BoardShareExporter {
       }
     }
     for line in markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-      if let marker = line.prefixMatch(of: #/^ {0,3}(`{3,}|~{3,})/#) {
-        if fence == nil { fence = marker.1 }
-        else if let open = fence, marker.1.hasPrefix(open), line[marker.range.upperBound...].allSatisfy(\.isWhitespace) {
+      let marker = line.prefixMatch(of: #/^ {0,3}(`{3,}|~{3,})/#)
+      if let open = fence {
+        if let marker, marker.1.hasPrefix(open), line[marker.range.upperBound...].allSatisfy(\.isWhitespace) {
+          html += "</code></pre>"
           fence = nil
+        } else {
+          html += escape(String(line))
+          if line.endIndex < markdown.endIndex { html += "\n" }
         }
-      } else if fence == nil, let heading = line.wholeMatch(of: #/ {0,3}(#{1,3})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*/#) {
+        continue
+      }
+      if let marker {
+        let info = line[marker.range.upperBound...]
+        if marker.1.first == "~" || !info.contains("`") {
+          try flush()
+          fence = marker.1
+          let language = info.split(whereSeparator: \.isWhitespace).first
+          let attribute = language.map { " class=\"language-\(escape(String($0)))\"" } ?? ""
+          html += "<pre><code\(attribute)>"
+          continue
+        }
+      }
+      if let heading = line.wholeMatch(of: #/ {0,3}(#{1,3})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*/#) {
         try flush()
         let level = heading.1.count
         html += "<h\(level)>" + (try inline(String(heading.2 ?? ""))) + "</h\(level)>"
@@ -187,6 +204,7 @@ extension BoardShareExporter {
       }
       paragraph.append(line)
     }
+    if fence != nil { html += "</code></pre>" }
     try flush()
     return html
   }
@@ -426,6 +444,7 @@ extension BoardShareExporter {
       return #"data-\#(language)-single="\#(escape(single))" data-\#(language)-multiple="\#(escape(multiple))""#
     }.joined(separator: " ")
     let title = escape(plan.title)
+    let backToTop = escape(CoreL10n.ShareReader.backToTop)
     let ridge = Bundle.module.url(forResource: "top-mountains", withExtension: "png", subdirectory: "Art")
     let art = try ridge.map { try Data(contentsOf: $0).base64EncodedString() } ?? ""
     return """
@@ -433,7 +452,9 @@ extension BoardShareExporter {
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
       <title>\(title)</title><style>\(try resource("BoardShare", "css"))
       .bar{background-image:var(--bar-gradient),url(data:image/png;base64,\(art));background-size:auto,auto 100%;background-position:right;background-repeat:no-repeat}</style></head><body>
-      <header class="bar"><button id="menu" aria-label="\(AtlasL10n.Share.directory)" aria-expanded="true">☰</button><em>Living Atlas</em><strong>\(title)</strong><button id="fit" aria-keyshortcuts="0">\(AtlasL10n.Canvas.全图)</button></header>
+      <header class="bar"><button id="menu" aria-label="\(AtlasL10n.Share.directory)" aria-expanded="true">☰</button><em>Living Atlas</em><strong>\(title)</strong>
+      <div class="bar-actions"><button type="button" id="frame-matches" hidden>\(escape(CoreL10n.ShareReader.frameMatches))</button>
+      <button id="fit" aria-keyshortcuts="0">\(AtlasL10n.Canvas.全图)</button></div></header>
       <main><aside><div class="sidebar-head"><h2>\(AtlasL10n.Share.directory)</h2>
       <button type="button" id="theme-toggle" aria-label="\(escape(AtlasL10n.Share.darkMode))" title="\(escape(AtlasL10n.Share.darkMode))" data-dark-label="\(escape(AtlasL10n.Share.darkMode))" data-light-label="\(escape(AtlasL10n.Share.lightMode))"><span class="theme-icon" aria-hidden="true"></span></button></div>
       <input type="search" id="search" aria-keyshortcuts="/" aria-controls="results" placeholder="\(AtlasL10n.Share.search)" aria-label="\(AtlasL10n.Share.search)">
@@ -449,12 +470,14 @@ extension BoardShareExporter {
       <div id="reader" \(readingFormats)><header id="reader-meta"></header>
       <p id="reader-reading-meta" hidden></p>
       <nav id="reader-toc" class="reader-toc" hidden aria-label="\(escape(CoreL10n.ShareReader.headings))"></nav>
-      <div id="reader-body"></div></div>
+      <div id="reader-body" data-copy="\(escape(CoreL10n.ShareReader.copyCode))" data-copied="\(escape(CoreL10n.ShareReader.copied))"></div></div>
       <footer id="reader-pager" hidden>
       <button type="button" id="reader-prev" aria-keyshortcuts="[">\(escape(CoreL10n.ShareReader.previous))</button>
       <span id="reader-position" role="status"></span>
       <button type="button" id="reader-next" aria-keyshortcuts="]">\(escape(CoreL10n.ShareReader.next))</button>
-      </footer></dialog>
+      </footer>
+      <div class="reader-top-slot"><button type="button" id="reader-top" hidden aria-label="\(backToTop)" title="\(backToTop)">↑</button></div>
+      </dialog>
       <script>\(try resource("BoardShare", "js"))</script></body></html>
       """
   }

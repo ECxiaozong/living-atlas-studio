@@ -9,9 +9,11 @@
     $('output').textContent = Math.round(scale * 100) + '%';
   }
   function stopFlight() { cancelAnimationFrame(flight); flight = 0; }
-  function fly(left, top, width, height, max = 1.5) {
+  function fly(left, top, width, height, max = 1.5, padding = 26) {
     stopFlight();
-    const target = Math.min(max, (viewport.clientWidth - 52) / width, (viewport.clientHeight - 52) / height);
+    const availableWidth = Math.max(1, viewport.clientWidth - 2 * padding);
+    const availableHeight = Math.max(1, viewport.clientHeight - 2 * padding);
+    const target = Math.min(max, availableWidth / width, availableHeight / height);
     const endX = (viewport.clientWidth - width * target) / 2 - left * target;
     const endY = (viewport.clientHeight - height * target) / 2 - top * target;
     const start = performance.now(), startX = x, startY = y, startScale = scale;
@@ -28,12 +30,35 @@
   function focus(el) { fly(el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight); }
   function fit() { fly(0, 0, world.offsetWidth, world.offsetHeight, 1); }
   function zoom(factor, px, py) {
+    zoomTo(scale * factor, px, py);
+  }
+  function zoomTo(target, px, py) {
     stopFlight();
-    const next = Math.min(24, Math.max(Math.min(.015, viewport.clientWidth/world.offsetWidth/2), scale * factor));
+    const next = Math.min(24, Math.max(Math.min(.015, viewport.clientWidth/world.offsetWidth/2), target));
     x = px - (px-x) * next/scale; y = py - (py-y) * next/scale;
     scale = next; paint();
   }
   $('#fit').onclick = fit;
+  const frameMatches = $('#frame-matches'), search = $('#search'), results = $('#results');
+  let statusFilter = 'all';
+  const isMatch = card => !card.matches('.status-dim, .search-dim');
+  function updateMatchingControls() {
+    const filtered = statusFilter !== 'all' || search.value.trim() !== '';
+    frameMatches.hidden = !filtered || !cards.some(isMatch);
+    if (dialog.open) refreshOrder(currentCard);
+  }
+  frameMatches.onclick = () => {
+    if (frameMatches.hidden) return;
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const card of cards.filter(isMatch)) {
+      const {offsetLeft, offsetTop, offsetWidth, offsetHeight} = card;
+      left = Math.min(left, offsetLeft);
+      top = Math.min(top, offsetTop);
+      right = Math.max(right, offsetLeft + offsetWidth);
+      bottom = Math.max(bottom, offsetTop + offsetHeight);
+    }
+    fly(left, top, right - left, bottom - top, 1, 48);
+  };
   const phonePreview = document.documentElement.classList.contains('phone-preview');
   if (phonePreview && matchMedia('(max-width: 640px)').matches) {
     sidebar.hidden = true;
@@ -46,17 +71,17 @@
   sidebar.querySelectorAll('button[data-group]').forEach(b => b.onclick = () => focus(document.getElementById(b.dataset.group)));
   const filters = [...$('#status-filters').querySelectorAll('button')];
   filters.forEach(button => button.onclick = () => {
-    const status = button.dataset.filter;
-    const filtered = status !== 'all';
+    statusFilter = button.dataset.filter;
+    const filtered = statusFilter !== 'all';
     for (const filter of filters) filter.setAttribute('aria-pressed', String(filter === button));
     for (const card of cards) {
-      const matches = card.dataset.status.split(' ').includes(status);
+      const matches = card.dataset.status.split(' ').includes(statusFilter);
       card.classList.toggle('status-dim', filtered && !matches);
       card.classList.toggle('status-match', filtered && matches);
     }
     $('#status-count').textContent = button.dataset.matchLabel;
     if (search.value.trim()) updateSearch();
-    else if (dialog.open) refreshOrder(currentCard);
+    else updateMatchingControls();
   });
   $('#annotations')?.addEventListener('click', e => {
     const button = e.target.closest('button');
@@ -123,9 +148,14 @@
   window.addEventListener('pointerup',release); window.addEventListener('pointercancel',release);
   const dialog = $('#card-reader'), body = $('#reader-body'), toc = $('#reader-toc');
   const pager = $('#reader-pager'), previous = $('#reader-prev'), next = $('#reader-next');
+  const topBtn = $('#reader-top');
+  dialog.addEventListener('scroll', () => { topBtn.hidden = dialog.scrollTop < 480; });
+  topBtn.onclick = () => dialog.scrollTo({
+    top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+  });
   let currentCard, readingOrder = [];
   function refreshOrder(card) {
-    const visible = cards.filter(item => !item.matches('.status-dim, .search-dim'));
+    const visible = cards.filter(isMatch);
     readingOrder = visible.length <= 1 || visible.includes(card) ? visible : cards;
     const index = readingOrder.indexOf(card);
     pager.hidden = readingOrder.length <= 1;
@@ -172,6 +202,57 @@
     }
     toc.scrollLeft = 0;
   }
+  async function copyCode(text) {
+    if (navigator.clipboard?.writeText) {
+      try { await navigator.clipboard.writeText(text); return true; }
+      catch { /* A file or an insecure origin may require the selection-based copy path. */ }
+    }
+    const field = document.createElement('textarea');
+    field.className = 'code-copy-field';
+    field.value = text;
+    field.readOnly = true;
+    const previousFocus = document.activeElement;
+    dialog.append(field);
+    try {
+      field.focus({preventScroll:true});
+      field.select();
+      return document.execCommand('copy');
+    } finally {
+      field.remove();
+      previousFocus?.focus({preventScroll:true});
+    }
+  }
+  function enhanceCodeBlocks() {
+    for (const code of body.querySelectorAll('pre > code')) {
+      const pre = code.parentElement;
+      const wrap = document.createElement('div');
+      wrap.className = 'code-block-wrap';
+      const header = document.createElement('div');
+      header.className = 'code-block-header';
+      const language = [...code.classList].find(name => name.startsWith('language-'));
+      if (language) {
+        const label = document.createElement('span');
+        label.textContent = language.slice('language-'.length);
+        header.append(label);
+      }
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'code-copy-btn';
+      button.textContent = body.dataset.copy;
+      button.setAttribute('aria-live', 'polite');
+      let reset;
+      button.onclick = async () => {
+        if (await copyCode(code.textContent)) {
+          clearTimeout(reset);
+          button.textContent = body.dataset.copied;
+          reset = setTimeout(() => { button.textContent = body.dataset.copy; }, 1600);
+        }
+      };
+      header.append(button);
+      pre.replaceWith(wrap);
+      wrap.append(header, pre);
+    }
+  }
   function read(card) {
     currentCard?.classList.remove('active');
     currentCard = card;
@@ -188,7 +269,9 @@
     refreshOrder(card);
     if (!dialog.open) dialog.showModal();
     updateReadingMeta();
+    enhanceCodeBlocks();
     dialog.scrollTop = 0;
+    topBtn.hidden = true;
   }
   function step(offset) {
     const card = readingOrder[readingOrder.indexOf(currentCard) + offset];
@@ -217,12 +300,12 @@
   });
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
+    topBtn.hidden = true;
     readingMeta.hidden = true;
     readingMeta.textContent = '';
   });
   $('#close').onclick = () => dialog.close();
   dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
-  const search = $('#search'), results = $('#results');
   const searchIndex = cards.map(card => ({
     card, title: card.querySelector('h3').textContent, text: card.innerText
   }));
@@ -265,16 +348,17 @@
       buttons.append(button);
     }
     results.replaceChildren(buttons);
-    if (dialog.open) refreshOrder(currentCard);
+    updateMatchingControls();
   }
   search.oninput = updateSearch;
   document.addEventListener('keydown', e => {
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229 ||
         e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.querySelector('dialog[open]:not(#card-reader), [aria-modal="true"]:not(dialog):not([hidden])') ||
+        (window.CSS?.supports('selector(:popover-open)') && document.querySelector(':popover-open'))) return;
     if (dialog.open) {
       if (e.target.isContentEditable || e.target.closest?.('input, textarea, select') ||
-          document.activeElement.matches('input, textarea, select') ||
-          document.querySelector(':is(dialog[open], [aria-modal="true"]:not(dialog):not([hidden]), :popover-open):not(#card-reader)')) return;
+          document.activeElement.matches('input, textarea, select')) return;
       if (e.key === 'g' || e.key === 'G') {
         e.preventDefault();
         locateOnBoard(currentCard);
@@ -296,7 +380,8 @@
       }
       return;
     }
-    if (e.target.isContentEditable || e.target.closest?.('input, textarea, select')) return;
+    if (e.target.isContentEditable || e.target.closest?.('input, textarea, select') ||
+        document.activeElement?.isContentEditable || document.activeElement?.matches('input, textarea, select')) return;
     if (e.key === '/') {
       e.preventDefault();
       if (sidebar.hidden) $('#menu').click();
@@ -304,6 +389,10 @@
     } else if (e.key === '0') {
       e.preventDefault();
       fit();
+    } else if (!e.shiftKey && ['1', '+', '=', '-'].includes(e.key)) {
+      e.preventDefault();
+      const target = e.key === '1' ? 1 : e.key === '-' ? scale / 1.2 : scale * 1.2;
+      zoomTo(target, viewport.clientWidth / 2, viewport.clientHeight / 2);
     }
   });
   fit(); window.addEventListener('resize',fit);

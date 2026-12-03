@@ -29,7 +29,8 @@ globalThis.window = {};
 Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Studio test' }, configurable: true });
 globalThis.location = { protocol: 'http:' };
 
-const { createPalette, paletteEntries, paletteResults, paletteWords, quickActionCommands } = await import('../palette.js');
+const { createPalette } = await import('../command-palette.js');
+const { paletteEntries, paletteResults, paletteWords, quickActionCommands } = await import('../palette.js');
 const { cardLinks, linkWords } = await import('../card-links.js');
 const { words } = await import('../logic.js');
 

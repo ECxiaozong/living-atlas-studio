@@ -69,7 +69,7 @@ test('history drawer renders diffs, locates visible cards and requires confirmat
   const t = words.en;
   const calls = [];
   let rolledBack = false;
-  const root = historyDrawer({
+  const { root, setBoard } = historyDrawer({
     t, button, locale: 'en', isCurrent: () => true,
     locate: (...args) => calls.push(args), refreshBoard: async () => calls.push('refresh'),
     request: async (path, body) => {
@@ -83,6 +83,7 @@ test('history drawer renders diffs, locates visible cards and requires confirmat
       rolledBack = true;
     },
   });
+  setBoard({ canvas: { id: 'canvas' }, cards: [{ id: 'card' }], regions: [] });
   await flush();
   assert.match(root.text, /Sync board/);
   const toggle = () => root.all(node => node.className === 'history-toggle')[0];
@@ -112,7 +113,7 @@ test('history drawer renders diffs, locates visible cards and requires confirmat
 
 test('rollback conflict leaves the diff visible and does not refresh the canvas', async () => {
   const t = words.zh;
-  const root = historyDrawer({
+  const { root } = historyDrawer({
     t, button, locale: 'zh', isCurrent: () => true,
     locate: () => {}, refreshBoard: () => assert.fail('no changes were applied'),
     request: async path => {

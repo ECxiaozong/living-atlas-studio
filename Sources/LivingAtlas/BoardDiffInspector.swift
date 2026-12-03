@@ -153,42 +153,93 @@ private extension ISO8601DateFormatter {
   }
 }
 
+enum BoardDiffFilter: CaseIterable {
+  case all, added, edited, removed
+
+  var label: String {
+    switch self {
+    case .all: AtlasL10n.RevisionDiff.filterAll
+    case .added: AtlasL10n.RevisionDiff.filterAdded
+    case .edited: AtlasL10n.RevisionDiff.filterEdited
+    case .removed: AtlasL10n.RevisionDiff.filterRemoved
+    }
+  }
+
+  func count(in diff: BoardRevisionDiff) -> Int {
+    switch self {
+    case .all: Self.added.count(in: diff) + Self.edited.count(in: diff) + Self.removed.count(in: diff)
+    case .added: diff.addedCards.count + diff.addedRegions.count + diff.addedEdges.count
+    case .edited: diff.modifiedCards.count + diff.renamedRegions.count
+    case .removed: diff.removedCards.count + diff.removedRegions.count + diff.removedEdges.count
+    }
+  }
+
+  static func choices(for diff: BoardRevisionDiff) -> [Self] {
+    let kinds = [Self.added, .edited, .removed].filter { $0.count(in: diff) > 0 }
+    return kinds.count >= 2 ? [.all] + kinds : []
+  }
+}
+
+/// The inspector projects the selected rows while the history keeps the complete diff for copying.
+struct BoardDiffSections {
+  let addedCards, removedCards: [BoardRevisionDiff.Card]
+  let modifiedCards: [BoardRevisionDiff.ModifiedCard]
+  let addedRegions, removedRegions: [BoardRevisionDiff.Region]
+  let renamedRegions: [BoardRevisionDiff.RenamedRegion]
+  let addedEdges, removedEdges: [BoardRevisionDiff.Edge]
+
+  init(_ diff: BoardRevisionDiff, filter: BoardDiffFilter) {
+    let added = filter == .all || filter == .added
+    let edited = filter == .all || filter == .edited
+    let removed = filter == .all || filter == .removed
+    addedCards = added ? diff.addedCards : []
+    modifiedCards = edited ? diff.modifiedCards : []
+    removedCards = removed ? diff.removedCards : []
+    addedRegions = added ? diff.addedRegions : []
+    renamedRegions = edited ? diff.renamedRegions : []
+    removedRegions = removed ? diff.removedRegions : []
+    addedEdges = added ? diff.addedEdges : []
+    removedEdges = removed ? diff.removedEdges : []
+  }
+}
+
 struct BoardDiffInspector: View {
   let diff: BoardRevisionDiff
   let locate: (BoardRevisionDiff.Card) -> Void
 
+  @ViewState private var filter: BoardDiffFilter = .all
+
   var body: some View {
-    let counts = diff.summaryCounts
+    let choices = BoardDiffFilter.choices(for: diff)
+    let selection = choices.contains(filter) ? filter : .all
+    let rows = BoardDiffSections(diff, filter: selection)
     VStack(alignment: .leading, spacing: 12) {
-      if counts.addedCards + counts.modifiedCards + counts.removedCards + counts.regionChanges + counts.edgeChanges == 0 {
+      if BoardDiffFilter.all.count(in: diff) == 0 {
         Text(AtlasL10n.RevisionDiff.noChanges).font(.callout).foregroundStyle(AtlasPalette.umber)
       } else {
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: 6) { badges }
-          VStack(alignment: .leading, spacing: 4) { badges }
-        }
-        if counts.regionChanges > 0 {
+        if !choices.isEmpty { filterBar(choices, selected: selection) }
+        if !rows.addedRegions.isEmpty || !rows.removedRegions.isEmpty || !rows.renamedRegions.isEmpty {
           section(AtlasL10n.RevisionDiff.regions) {
-            ForEach(diff.addedRegions) { item in changeRow(item.title, added: true) }
-            ForEach(diff.removedRegions) { item in changeRow(item.title, added: false) }
-            ForEach(diff.renamedRegions) { item in compare(item.title.before, item.title.after) }
+            ForEach(rows.addedRegions) { item in changeRow(item.title, added: true) }
+            ForEach(rows.removedRegions) { item in changeRow(item.title, added: false) }
+            ForEach(rows.renamedRegions) { item in compare(item.title.before, item.title.after) }
           }
         }
-        if counts.addedCards + counts.modifiedCards + counts.removedCards > 0 {
+        if !rows.addedCards.isEmpty || !rows.modifiedCards.isEmpty || !rows.removedCards.isEmpty {
           section(AtlasL10n.RevisionDiff.cards) {
-            ForEach(diff.addedCards) { card in
+            ForEach(rows.addedCards) { card in
               cardHeader(card) { changeRow(card.title, added: true) }
             }
-            ForEach(diff.modifiedCards) { change in modified(change) }
-            ForEach(diff.removedCards) { card in
+            ForEach(rows.modifiedCards) { change in modified(change) }
+            ForEach(rows.removedCards) { card in
               cardHeader(card) { changeRow(card.title, added: false) }
             }
           }
         }
-        if counts.edgeChanges > 0 {
+        if !rows.addedEdges.isEmpty || !rows.removedEdges.isEmpty {
           section(AtlasL10n.RevisionDiff.edges) {
-            ForEach(Array(diff.addedEdges.enumerated()), id: \.offset) { _, edge in edgeRow(edge, added: true) }
-            ForEach(Array(diff.removedEdges.enumerated()), id: \.offset) { _, edge in edgeRow(edge, added: false) }
+            ForEach(Array(rows.addedEdges.enumerated()), id: \.offset) { _, edge in edgeRow(edge, added: true) }
+            ForEach(Array(rows.removedEdges.enumerated()), id: \.offset) { _, edge in edgeRow(edge, added: false) }
           }
         }
       }
@@ -198,17 +249,24 @@ struct BoardDiffInspector: View {
     .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 6))
   }
 
-  @ViewBuilder private var badges: some View {
-    let counts = diff.summaryCounts
-    badge(AtlasL10n.RevisionDiff.added(counts.addedCards), AtlasPalette.sage)
-    badge(AtlasL10n.RevisionDiff.modified(counts.modifiedCards), AtlasPalette.blueInk)
-    badge(AtlasL10n.RevisionDiff.removed(counts.removedCards), AtlasPalette.terracotta)
-  }
-
-  private func badge(_ title: String, _ color: Color) -> some View {
-    Text(title).font(.caption.weight(.semibold)).monospacedDigit()
-      .foregroundStyle(AtlasPalette.ink).padding(.vertical, 4).padding(.horizontal, 8)
-      .background(color.opacity(0.12), in: Capsule())
+  private func filterBar(_ choices: [BoardDiffFilter], selected: BoardDiffFilter) -> some View {
+    HStack(spacing: 2) {
+      ForEach(choices, id: \.self) { choice in
+        Button { filter = choice } label: {
+          Text("\(choice.label) \(choice.count(in: diff).formatted())")
+            .font(.caption.weight(choice == selected ? .semibold : .regular)).monospacedDigit()
+            .foregroundStyle(choice == selected ? AtlasPalette.ink : AtlasPalette.umber)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background { if choice == selected { Capsule().fill(AtlasPalette.paper) } }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(choice == selected ? .isSelected : [])
+      }
+    }
+    .padding(3)
+    .background(AtlasPalette.paperInset, in: Capsule())
+    .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
   }
 
   private func section<T: View>(_ title: String, @ViewBuilder content: () -> T) -> some View {

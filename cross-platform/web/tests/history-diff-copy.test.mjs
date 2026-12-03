@@ -87,7 +87,7 @@ async function setup(ctx, clipboard) {
   });
   globalThis.document = makeDocument(HistoryElement);
   const other = { id: 'other', summary: 'Other batch' };
-  const root = historyDrawer({
+  const { root } = historyDrawer({
     t: words.en, locale: 'en', isCurrent: () => true,
     button(label, action, className = 'button') {
       const control = element('button', className, label);

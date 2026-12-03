@@ -2,11 +2,13 @@
   const $ = s => document.querySelector(s);
   const viewport = $('#viewport'), world = $('#world'), sidebar = $('aside');
   const cards = Array.from(world.querySelectorAll('article'));
+  const zh = /^zh(?:-|$)/i.test(navigator.language || document.documentElement.lang);
+  const zoomReadout = $('output');
   let x = 0, y = 0, scale = 1, pointer, dragged = false;
   let flight = 0;
   function paint() {
     world.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
-    $('output').textContent = Math.round(scale * 100) + '%';
+    zoomReadout.textContent = Math.round(scale * 100) + '%';
   }
   function stopFlight() { cancelAnimationFrame(flight); flight = 0; }
   function fly(left, top, width, height, max = 1.5) {
@@ -38,15 +40,43 @@
     x = px - (px-x) * next/scale; y = py - (py-y) * next/scale;
     scale = next; paint();
   }
+  function zoomAtCenter(target) { zoomTo(target, viewport.clientWidth / 2, viewport.clientHeight / 2); }
+  zoomReadout.lang = zh ? 'zh' : 'en';
+  zoomReadout.title = zh ? '切换 100% 与全图' : 'Toggle 100% and fit';
+  zoomReadout.setAttribute('aria-label', zoomReadout.title);
+  zoomReadout.onclick = () => {
+    if (Math.abs(scale - 1) < 0.01) fit();
+    else zoomAtCenter(1);
+  };
   $('#fit').onclick = fit;
   $('#menu').onclick = () => {
     sidebar.hidden = !sidebar.hidden;
     $('#menu').setAttribute('aria-expanded', String(!sidebar.hidden));
   };
   document.querySelectorAll('nav button').forEach(b => b.onclick = () => focus(document.getElementById(b.dataset.group)));
+  const frameMatches = $('#frame-matches');
+  frameMatches.lang = zh ? 'zh' : 'en';
+  frameMatches.textContent = zh ? '居中匹配' : 'Frame matches';
+  let status = 'all', searchActive = false, matchingCards = [];
+  function updateFrameMatches() {
+    matchingCards = status !== 'all' || searchActive
+      ? cards.filter(card => !card.hidden && !card.matches('.status-dim, .search-dim')) : [];
+    frameMatches.hidden = matchingCards.length === 0;
+  }
+  frameMatches.onclick = () => {
+    if (!matchingCards.length) return;
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const card of matchingCards) {
+      left = Math.min(left, card.offsetLeft);
+      top = Math.min(top, card.offsetTop);
+      right = Math.max(right, card.offsetLeft + card.offsetWidth);
+      bottom = Math.max(bottom, card.offsetTop + card.offsetHeight);
+    }
+    fly(left, top, right - left, bottom - top, 1);
+  };
   const filters = [...$('#status-filters').querySelectorAll('button')];
   filters.forEach(button => button.onclick = () => {
-    const status = button.dataset.filter;
+    status = button.dataset.filter;
     const filtered = status !== 'all';
     for (const filter of filters) filter.setAttribute('aria-pressed', String(filter === button));
     for (const card of cards) {
@@ -55,6 +85,7 @@
       card.classList.toggle('status-match', filtered && matches);
     }
     $('#status-count').textContent = button.dataset.matchLabel;
+    updateFrameMatches();
   });
   $('#annotations')?.addEventListener('click', e => {
     const button = e.target.closest('button');
@@ -102,7 +133,7 @@
     zoomTo(scale * e.scale/gestureScale, e.clientX-b.left, e.clientY-b.top); gestureScale=e.scale;
   });
   viewport.onpointerdown = e => {
-    if (e.button !== 0 || e.target.closest('a, video, audio')) return;
+    if (e.button !== 0 || e.target === zoomReadout || e.target.closest('a, video, audio')) return;
     pointer = {x:e.clientX,y:e.clientY,originX:x,originY:y}; dragged = false;
   };
   viewport.onpointermove = e => {
@@ -114,8 +145,20 @@
   };
   const release = () => { pointer = null; viewport.classList.remove('dragging'); };
   window.addEventListener('pointerup',release); window.addEventListener('pointercancel',release);
-  const dialog = $('dialog'), readerHeader = $('#reader-header'), readerBody = $('#reader-body'), pager = $('#reader-pager');
+  const dialog = $('#card-reader'), readerHeader = $('#reader-header'), readerBody = $('#reader-body'), pager = $('#reader-pager');
   const readingMeta = $('#reader-reading-meta');
+  const readerTop = $('#reader-top');
+  readerTop.lang = zh ? 'zh' : 'en';
+  readerTop.title = zh ? '回到顶部' : 'Back to top';
+  readerTop.setAttribute('aria-label', readerTop.title);
+  dialog.addEventListener('scroll', () => {
+    readerTop.hidden = !dialog.open || dialog.scrollTop < 480;
+  }, { passive: true });
+  function scrollReaderToTop() {
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    dialog.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+  }
+  readerTop.onclick = scrollReaderToTop;
   const toc = $('#reader-toc');
   const previous = $('#reader-prev'), next = $('#reader-next'), position = $('#reader-pos');
   let pages = [], pageIndex = 0, regionTitle = '';
@@ -234,7 +277,6 @@
     const latin = (text.match(/[\p{Script=Latin}\p{Nd}]+(?:['’][\p{Script=Latin}\p{Nd}]+)*/gu) || []).length;
     const units = cjk + latin;
     const minutes = Math.ceil(cjk / 300 + latin / 220);
-    const zh = /^zh(?:-|$)/i.test(navigator.language || document.documentElement.lang);
     readingMeta.lang = zh ? 'zh' : 'en';
     readingMeta.hidden = !units;
     readingMeta.textContent = !units ? '' : zh ? `${units} 字 · 约 ${minutes} 分钟` :
@@ -246,6 +288,7 @@
     next.disabled = pageIndex === pages.length - 1;
     position.textContent = pager.hidden ? '' : [`${pageIndex + 1} / ${pages.length}`, regionTitle].filter(Boolean).join(' · ');
     dialog.scrollTop = 0;
+    readerTop.hidden = true;
   }
   function read(card) {
     const region = regionOf(card);
@@ -282,6 +325,7 @@
     card.onkeydown=e=>{ if (e.key==='Enter' && e.target === card) read(card); };
   });
   dialog.addEventListener('close', () => {
+    readerTop.hidden = true;
     readerHeader.replaceChildren();
     readerBody.replaceChildren();
     readingMeta.textContent = '';
@@ -296,6 +340,20 @@
   }, true);
   $('#close').onclick = () => dialog.close();
   dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+  const shortcutsHelp = $('#shortcuts-help');
+  function toggleShortcuts() {
+    if (shortcutsHelp.open) shortcutsHelp.close();
+    else shortcutsHelp.showModal();
+  }
+  $('#shortcuts-btn').onclick = toggleShortcuts;
+  $('#shortcuts-close').onclick = () => shortcutsHelp.close();
+  shortcutsHelp.onclick = event => {
+    if (event.target !== shortcutsHelp) return;
+    const { left, right, top, bottom } = shortcutsHelp.getBoundingClientRect();
+    if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom) {
+      shortcutsHelp.close();
+    }
+  };
   const search = $('#card-search'), results = $('#search-results');
   const count = $('#search-count'), list = $('#search-list');
   const index = cards.map(card => {
@@ -321,19 +379,19 @@
   }
   function updateSearch() {
     const terms = [...new Set(search.value.match(/\S+/gu) || [])];
-    const active = terms.length > 0;
+    searchActive = terms.length > 0;
     const literals = terms.sort((a, b) => b.length - a.length)
       .map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const patterns = literals.map(literal => new RegExp(literal, 'iu'));
-    const highlight = active && new RegExp(literals.join('|'), 'giu');
+    const highlight = searchActive && new RegExp(literals.join('|'), 'giu');
     list.replaceChildren();
-    results.hidden = !active;
-    $('nav').hidden = active;
-    $('#status-count').hidden = active;
+    results.hidden = !searchActive;
+    $('nav').hidden = searchActive;
+    $('#status-count').hidden = searchActive;
     for (const {card, title, text} of index) {
-      const matches = active && patterns.every(pattern => pattern.test(text));
+      const matches = searchActive && patterns.every(pattern => pattern.test(text));
       card.classList.toggle('search-match', matches);
-      card.classList.toggle('search-dim', active && !matches);
+      card.classList.toggle('search-dim', searchActive && !matches);
       if (!matches) continue;
       const button = document.createElement('button');
       button.type = 'button';
@@ -346,20 +404,38 @@
     }
     const total = list.childElementCount;
     const {one, many, empty} = count.dataset;
-    if (!total) count.textContent = active ? empty : '';
+    if (!total) count.textContent = searchActive ? empty : '';
     else count.textContent = total === 1 ? one : many.replaceAll('{n}', total);
+    updateFrameMatches();
   }
   search.oninput = updateSearch;
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
         event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === '?') {
+      if (event.repeat || event.target.isContentEditable ||
+          event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      event.preventDefault();
+      toggleShortcuts();
+      return;
+    }
+    if (shortcutsHelp.open) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (!event.repeat) shortcutsHelp.close();
+      }
+      return;
+    }
     if (dialog.open) {
       if (event.repeat || event.shiftKey || event.target.isContentEditable ||
           event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
-      if (event.key.toLowerCase() === 'g') {
+      const key = event.key.toLowerCase();
+      if (key === 'g' || key === 't') {
         if ([...document.querySelectorAll('dialog[open]')].some(open => open !== dialog)) return;
+        if (key === 't' && (event.target.closest('[contenteditable]') || !(dialog.scrollTop > 0))) return;
         event.preventDefault();
-        locate.click();
+        if (key === 't') scrollReaderToTop();
+        else locate.click();
         return;
       }
       const button = event.key === '[' ? previous : event.key === ']' ? next : null;
@@ -383,7 +459,10 @@
     }
     if (event.target.isContentEditable || event.target.closest('input, textarea, select, [contenteditable]') ||
         document.querySelector('dialog[open]')) return;
-    if (event.key === '/') {
+    if (event.target === zoomReadout && !event.shiftKey && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      if (!event.repeat) zoomReadout.click();
+    } else if (event.key === '/') {
       event.preventDefault();
       if (sidebar.hidden) $('#menu').click();
       search.focus();
@@ -393,7 +472,7 @@
     } else if (['1', '+', '=', '-'].includes(event.key)) {
       event.preventDefault();
       const target = event.key === '1' ? 1 : event.key === '-' ? scale / 1.2 : scale * 1.2;
-      zoomTo(target, viewport.clientWidth / 2, viewport.clientHeight / 2);
+      zoomAtCenter(target);
     }
   });
   function follow(fragment) {
@@ -402,7 +481,7 @@
     try { id = decodeURIComponent(fragment.slice(1)); } catch { return false; }
     const target = document.getElementById(id);
     if (!target) return false;
-    if ($('dialog').open) $('dialog').close();
+    if (dialog.open) dialog.close();
     focus(target);
     return true;
   }

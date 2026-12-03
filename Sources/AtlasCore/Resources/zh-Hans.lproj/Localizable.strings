@@ -924,6 +924,8 @@
 "boardQuery.noCanvases" = "暂无画板。";
 "boardQuery.active" = "当前";
 "boardQuery.defaultCanvas" = "默认";
+"shareReader.copyCode" = "复制代码";
+"shareReader.copied" = "已复制";
 "shareReader.previous" = "← 上一张";
 "shareReader.next" = "下一张 →";
 "shareReader.headings" = "卡片小标题";
@@ -934,3 +936,5 @@
 "boardTags.summary" = "已标记卡片：%ld · 自定义标签：%ld";
 "boardTags.help" = "查看当前或指定画板的状态计数与自定义标签。默认输出 JSON。";
 "shareReader.locate" = "定位到画板";
+"shareReader.backToTop" = "回到顶部";
+"shareReader.frameMatches" = "居中匹配";

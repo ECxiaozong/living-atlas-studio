@@ -30,16 +30,17 @@ extension MapOverview {
     actionNotice = notice
   }
 
-  private func copyBoardMarkdown(notice: String, render: @escaping @Sendable (AtlasStore) throws -> String) {
-    Task { @MainActor in
-      do {
-        let markdown = try await Task.detached(priority: .userInitiated) { [store] in try render(store) }.value
-        try copyMarkdown(markdown, notice: notice)
-      } catch { s.error = error.localizedDescription }
+  func commandPaletteItems(onMarkdownCopy: ((String, String) throws -> Void)? = nil) -> [CanvasCommandPalette.Item] {
+    let deliverMarkdown = onMarkdownCopy ?? copyMarkdown
+    func copyBoardMarkdown(notice: String, render: @escaping @Sendable (AtlasStore) throws -> String) {
+      Task { @MainActor in
+        do {
+          let markdown = try await Task.detached(priority: .userInitiated) { [store] in try render(store) }.value
+          try deliverMarkdown(markdown, notice)
+        } catch { s.error = error.localizedDescription }
+      }
     }
-  }
 
-  func commandPaletteItems() -> [CanvasCommandPalette.Item] {
     var items: [CanvasCommandPalette.Item] = [
       .init(
         id: "cmd.ask", group: .command, title: AtlasL10n.Canvas.提问, subtitle: AtlasL10n.Canvas.在当前画布空白处展开问题面板,
@@ -90,6 +91,11 @@ extension MapOverview {
         return report.markdown(boardTitle: title)
       }
     } : nil)
+    items.append(CanvasCommandPalette.fullBoardMarkdownItem {
+      copyBoardMarkdown(notice: AtlasL10n.Share.copiedFullBoardMarkdown) { store in
+        try BoardMarkdownSpecExporter.render(store: store).markdown
+      }
+    })
     if canOpenOutline {
       items.append(.init(id: "cmd.board-outline", group: .command, title: AtlasL10n.Outline.title,
         subtitle: nil, icon: "list.bullet.indent", shortcut: "⇧⌘O", keywords: "画板大纲 board outline",

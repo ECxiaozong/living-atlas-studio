@@ -1747,6 +1747,10 @@
 "tour.saveFailed" = "The route couldn’t be saved.";
 "tour.position" = "Stop %ld of %ld · %@";
 
+"revisionDiff.filterAll" = "All";
+"revisionDiff.filterAdded" = "Added";
+"revisionDiff.filterEdited" = "Edited";
+"revisionDiff.filterRemoved" = "Removed";
 "revisionDiff.copyMarkdown" = "Copy changes as Markdown";
 "revisionDiff.copied" = "Changes copied";
 "revisionDiff.history" = "Board changes";
@@ -2014,3 +2018,6 @@
 "shortcuts.phoneDetail" = "Open from the command palette, then scan the QR code.";
 "share.copyBoardTags" = "Copy Board Tags";
 "share.copiedBoardTags" = "Board tags copied";
+"share.copyFullBoardMarkdown" = "Copy Full Board Markdown";
+"share.copyFullBoardMarkdownDetail" = "Includes every card on the current board";
+"share.copiedFullBoardMarkdown" = "Copied full board Markdown";

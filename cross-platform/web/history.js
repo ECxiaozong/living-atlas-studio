@@ -9,6 +9,7 @@ function batchTitle(batch, t) {
 export function historyDrawer({ request, button, locale, t, locate, refreshBoard, isCurrent }) {
   const root = element('div', 'history');
   let batches = [];
+  let board;
   let selected;
   let busy = false;
   let sequence = 0;
@@ -35,7 +36,7 @@ export function historyDrawer({ request, button, locale, t, locate, refreshBoard
         const detail = element('div', 'history-detail');
         if (selected.error) detail.append(status(selected.error));
         if (selected.diff) {
-          selected.view ??= renderBoardDiff(selected.diff, { button, locale, t, locate });
+          selected.view ??= renderBoardDiff(selected.diff, { button, locale, t, locate, board });
           detail.append(selected.view);
           const actions = element('div', 'history-actions');
           actions.append(copyAction(selected, detail));
@@ -159,8 +160,17 @@ export function historyDrawer({ request, button, locale, t, locate, refreshBoard
     await Promise.all([refreshBoard(), load()]);
   }
 
+  function setBoard(next) {
+    if (board === next) return;
+    board = next;
+    if (selected?.diff) {
+      selected.view = undefined;
+      render();
+    }
+  }
+
   void load();
-  return root;
+  return { root, setBoard };
 }
 
 // Both presentations use the same order and localized descriptions for journal changes.
@@ -175,7 +185,7 @@ function diffSections(diff, { locale, t }) {
     ...diff.renamedRegions.map(item => [item.id, item.title.after]),
   ]);
   const region = id => id ? regionTitles.get(id) ?? t.group : t.ungrouped;
-  const cardRow = card => ({ title: card.title || t.untitled, card });
+  const cardRow = card => ({ ...card, title: card.title || t.untitled });
   const modified = change => ({
     ...cardRow(change.card),
     details: [pair(t.title, change.title), pair(t.statusTags, change.statusTags, tags),
@@ -188,11 +198,13 @@ function diffSections(diff, { locale, t }) {
     details: item.explanation ? [item.explanation] : [],
   });
   return [
-    [t.addedCards, diff.addedCards.map(cardRow), 'added'],
-    [t.modifiedCards, diff.modifiedCards.map(modified), 'edited'],
+    [t.addedCards, diff.addedCards.map(cardRow), 'added', 'cards'],
+    [t.modifiedCards, diff.modifiedCards.map(modified), 'edited', 'cards'],
     [t.removedCards, diff.removedCards.map(cardRow), 'removed'],
-    [t.addedRegions, diff.addedRegions, 'added'],
-    [t.renamedRegions, diff.renamedRegions.map(({ title }) => ({ title: title.before + ' → ' + title.after })), 'edited'],
+    [t.addedRegions, diff.addedRegions, 'added', 'regions'],
+    [t.renamedRegions, diff.renamedRegions.map(region => ({
+      ...region, title: region.title.before + ' → ' + region.title.after,
+    })), 'edited', 'regions'],
     [t.removedRegions, diff.removedRegions, 'removed'],
     [t.addedEdges, diff.addedEdges.map(edge), 'added'],
     [t.removedEdges, diff.removedEdges.map(edge), 'removed'],
@@ -218,20 +230,26 @@ export function formatBoardDiffMarkdown(diff, { batch = diff.batch, locale, t })
   return blocks.join('\n\n') + '\n';
 }
 
-export function renderBoardDiff(diff, { button, locale, t, locate }) {
+export function renderBoardDiff(diff, { button, locale, t, locate, board }) {
   const root = element('div', 'board-diff');
   const counts = { added: 0, edited: 0, removed: 0 };
   const sections = [];
+  const canvas = board?.canvas?.id;
+  const live = {
+    cards: new Set(board?.cards?.map(card => card.id)),
+    regions: new Set(board?.regions?.map(region => region.id)),
+  };
   let total = 0;
-  for (const [label, rows, kind] of diffSections(diff, { locale, t })) {
+  for (const [label, rows, kind, collection] of diffSections(diff, { locale, t })) {
     if (!rows.length) continue;
     total += rows.length;
     counts[kind] += rows.length;
     const list = element('ul', 'diff-list');
-    for (const { title, card, details = [], body, bodySummary } of rows) {
+    for (const { title, id, canvasID, canLocate, details = [], body, bodySummary } of rows) {
       const row = element('li', 'diff-row');
-      if (card?.canLocate) row.append(button(title, () => locate(card.id, card.canvasID), 'diff-locate'));
-      else row.append(element('p', '', title));
+      if (canvas && (!canvasID || canvasID === canvas) && canLocate !== false && live[collection]?.has(id)) {
+        row.append(button(title || t.untitled, () => locate(id, canvas), 'history-jump'));
+      } else row.append(element('p', '', title));
       for (const text of details) row.append(element('p', 'history-meta', text));
       if (body) {
         const preview = element('details', 'diff-body');

@@ -61,17 +61,25 @@ export function createLiveReadingMeta(textarea, lang) {
   return meta;
 }
 
-export function createReaderProgressTracker(scrollEl, barEl) {
+export function createReaderProgressTracker(scrollEl, barEl, backToTop) {
   const controller = new AbortController();
   let editing = false;
+  function scrollToTop() {
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    scrollEl.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+  }
   function update() {
     if (controller.signal.aborted) return;
+    if (backToTop) backToTop.hidden = editing || !(scrollEl.scrollTop >= 480);
     const range = scrollEl.scrollHeight - scrollEl.clientHeight;
     barEl.hidden = editing || range <= 24;
     const ratio = barEl.hidden ? 0 : Math.min(1, Math.max(0, scrollEl.scrollTop / range));
     barEl.style.setProperty('--progress', String(ratio));
   }
   scrollEl.addEventListener('scroll', update, { passive: true, signal: controller.signal });
+  backToTop?.addEventListener('click', () => {
+    if (!backToTop.hidden) scrollToTop();
+  }, { signal: controller.signal });
   // Images, links and the pager can change the scroll range after the dialog opens.
   const resize = globalThis.ResizeObserver && new ResizeObserver(update);
   if (resize) {
@@ -80,12 +88,13 @@ export function createReaderProgressTracker(scrollEl, barEl) {
   }
   update();
   return {
-    update,
+    update, scrollToTop,
     setEditing(value) { editing = value; update(); },
     destroy() {
       controller.abort();
       resize?.disconnect();
       barEl.hidden = true;
+      if (backToTop) backToTop.hidden = true;
     },
   };
 }

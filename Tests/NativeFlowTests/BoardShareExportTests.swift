@@ -235,16 +235,16 @@ import WebKit
     try await additionalChecks?(web)
   }
 
-  private func taggedNote(_ store: AtlasStore, at x: CGFloat, title: String, body: String, tag: String) throws -> MapEntry {
-    let entry = try store.addBoardNote(at: CGPoint(x: x, y: -640), body: body, exact: true)
+  private func taggedNote(_ store: AtlasStore, at x: CGFloat, y: CGFloat = -640, title: String, body: String, tag: String) throws -> MapEntry {
+    let entry = try store.addBoardNote(at: CGPoint(x: x, y: y), body: body, exact: true)
     try store.editBoardCard(entry, title: title, body: body, tags: [.init(tag, .ochre)])
     return entry
   }
 
-  private func loadOfflineReader(_ html: String) async throws -> WKWebView {
+  private func loadOfflineReader(_ html: String, width: CGFloat = 390) async throws -> WKWebView {
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
-    let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 600), configuration: configuration)
+    let web = WKWebView(frame: CGRect(x: 0, y: 0, width: width, height: 600), configuration: configuration)
     web.loadHTMLString(html, baseURL: nil)
     for _ in 0..<100 {
       if !web.isLoading { break }
@@ -253,6 +253,162 @@ import WebKit
     try #require(!web.isLoading, "WebKit did not finish loading the offline export")
     return web
   }
+
+  @Test func offlineReaderBackToTopStaysClearOfPager() async throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    let longBody = String(repeating: "A tide gauge records the changing water level.\n\n", count: 65)
+    let gauge = try taggedNote(f.store, at: 0, title: "Tide gauge", body: longBody, tag: "待定")
+    _ = try f.store.createMapRegion(title: "Harbor", frame: CGRect(x: -20, y: -680, width: 420, height: 500), placementIDs: [gauge.id])
+    _ = try taggedNote(f.store, at: 800, title: "Sounding", body: "A short entry.", tag: "待定")
+    let exporter = try BoardShareExporter(f.store)
+    let html = try await exporter.htmlDocument(selected: Set(exporter.plan.sections.map(\.id)))
+    #expect(!html.contains("innerHTML"))
+    let web = try await loadOfflineReader(html)
+    func js(_ code: String) async throws -> Bool { try await web.evaluateJavaScript(code) as? Bool == true }
+    try #require(try await js("""
+      const el = selector => document.querySelector(selector);
+      const reader = el('#card-reader'), topButton = el('#reader-top'), next = el('#reader-next');
+      const open = () => [...document.querySelectorAll('article')].find(card =>
+        card.querySelector('h3').textContent === 'Tide gauge').click();
+      const scroll = top => {
+        reader.scrollTop = top;
+        reader.dispatchEvent(new Event('scroll'));
+      };
+      open();
+      reader.open && reader.scrollTop === 0 && topButton.hidden && topButton.type === 'button' &&
+        reader.contains(topButton) && topButton.title !== '' && topButton.title === topButton.getAttribute('aria-label') &&
+        !next.disabled
+      """))
+    #expect(try await js("""
+      const scrollHeight = reader.scrollHeight;
+      scroll(479);
+      reader.scrollTop === 479 && topButton.hidden && topButton.offsetHeight === 0
+      """))
+    #expect(try await js("""
+      const insideReader = () => {
+        const button = topButton.getBoundingClientRect(), dialog = reader.getBoundingClientRect();
+        return button.top >= dialog.top && button.bottom <= dialog.bottom && button.right <= dialog.right;
+      };
+      scroll(480);
+      reader.scrollTop === 480 && !topButton.hidden && reader.scrollHeight === scrollHeight &&
+        topButton.offsetWidth === 44 && topButton.offsetHeight === 44 && insideReader()
+      """))
+    #expect(try await js("""
+      scroll(reader.scrollHeight);
+      insideReader() && !topButton.hidden &&
+        next.getBoundingClientRect().right < topButton.getBoundingClientRect().left
+      """))
+    let scrolled = try await web.callAsyncJavaScript("""
+      const match = window.matchMedia.bind(window), scrollTo = reader.scrollTo.bind(reader);
+      let behavior;
+      reader.scrollTo = options => { behavior = options.behavior; scrollTo(options); };
+      for (const reduce of [true, false]) {
+        window.matchMedia = query => query === '(prefers-reduced-motion: reduce)' ? {matches:reduce} : match(query);
+        scroll(600);
+        topButton.click();
+        for (let i = 0; i < 50 && (reader.scrollTop !== 0 || !topButton.hidden); i++) {
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        if (reader.scrollTop !== 0 || !topButton.hidden || behavior !== (reduce ? 'instant' : 'smooth')) return false;
+      }
+      window.matchMedia = match;
+      return true;
+      """, arguments: [:], in: nil, contentWorld: .page)
+    #expect(scrolled as? Bool == true)
+    #expect(try await js("""
+      scroll(600); next.click();
+      reader.scrollTop === 0 && topButton.hidden && el('#reader-title').textContent === 'Sounding'
+      """))
+    let closed = try await web.callAsyncJavaScript("""
+      el('#reader-prev').click();
+      scroll(600);
+      if (topButton.hidden) return false;
+      const closed = new Promise(resolve => reader.addEventListener('close', resolve, {once:true}));
+      el('#close').click();
+      await closed;
+      return !reader.open && topButton.hidden;
+      """, arguments: [:], in: nil, contentWorld: .page)
+    #expect(closed as? Bool == true)
+    try #require(try await js("open(); scroll(600); !topButton.hidden && getComputedStyle(topButton).display !== 'none'"))
+    web.mediaType = "print"
+    #expect(try await js("matchMedia('print').matches && getComputedStyle(topButton).display === 'none'"))
+  }
+
+  @Test func offlineSpotlightFramesOnlyMatchingCards() async throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    _ = try taggedNote(f.store, at: 0, title: "Tide gauge", body: "Coastal observations", tag: "待定")
+    _ = try taggedNote(f.store, at: 1000, title: "Tide chart", body: "Chart legend", tag: "风险")
+    _ = try taggedNote(f.store, at: 2600, title: "Weather log", body: "Wind observations", tag: "风险")
+    let exporter = try BoardShareExporter(f.store)
+    let html = try await exporter.htmlDocument(selected: Set(exporter.plan.sections.map(\.id)))
+    let web = try await loadOfflineReader(html, width: 1200)
+    func js(_ code: String) async throws -> Bool { try await web.evaluateJavaScript(code) as? Bool == true }
+    try #require(try await js("""
+      const el = selector => document.querySelector(selector);
+      const button = el('#frame-matches'), field = el('#search'), fit = el('#fit');
+      const viewport = el('#viewport'), world = el('#world'), fitLeft = fit.getBoundingClientRect().left;
+      const cards = [...world.querySelectorAll('article')];
+      const search = query => { field.value = query; field.dispatchEvent(new Event('input')); };
+      const status = name => el('#status-filters [data-filter="' + name + '"]').click();
+      const matches = () => cards.filter(card => !card.matches('.status-dim,.search-dim'));
+      const frameVisible = () => !button.hidden && getComputedStyle(button).visibility === 'visible';
+      const match = window.matchMedia.bind(window);
+      window.matchMedia = query => query === '(prefers-reduced-motion: reduce)' ? {matches:true} : match(query);
+      button.hidden && getComputedStyle(button).visibility === 'hidden' &&
+        button.type === 'button' && button.textContent.trim().length > 0 && matches().length === 3
+      """))
+    #expect(try await js("search('   '); button.hidden"))
+    #expect(try await js("search('unlisted passage'); button.hidden && matches().length === 0"))
+    #expect(try await js("""
+      status('pending');
+      const noSearchMatches = button.hidden && matches().length === 0;
+      search('Tide chart');
+      const disjointFilters = button.hidden && matches().length === 0;
+      search('');
+      noSearchMatches && disjointFilters && frameVisible() && matches().length === 1
+      """))
+    #expect(try await js("""
+      const pendingCard = matches()[0], pendingStatus = pendingCard.dataset.status;
+      pendingCard.dataset.status = '';
+      status('pending');
+      const noStatusMatches = button.hidden && matches().length === 0;
+      pendingCard.dataset.status = pendingStatus;
+      status('pending');
+      noStatusMatches && frameVisible() && fit.getBoundingClientRect().left === fitLeft
+      """))
+    #expect(try await js("""
+      const framed = (count, capped) => {
+        const hits = matches();
+        if (!frameVisible() || hits.length !== count) return false;
+        button.click();
+        const v = viewport.getBoundingClientRect(), boxes = hits.map(card => card.getBoundingClientRect());
+        const left = Math.min(...boxes.map(box => box.left)), right = Math.max(...boxes.map(box => box.right));
+        const top = Math.min(...boxes.map(box => box.top)), bottom = Math.max(...boxes.map(box => box.bottom));
+        const scale = new DOMMatrix(getComputedStyle(world).transform).a;
+        return Math.abs((left + right) / 2 - (v.left + v.right) / 2) < 2 &&
+          Math.abs((top + bottom) / 2 - (v.top + v.bottom) / 2) < 2 &&
+          left >= v.left + 46 && right <= v.right - 46 && top >= v.top + 46 && bottom <= v.bottom - 46 &&
+          scale > 0 && (capped ? scale === 1 : scale < 1) &&
+          el('output').textContent === Math.round(scale * 100) + '%';
+      };
+      framed(1, true)
+      """))
+    #expect(try await js("""
+      status('all');
+      const unfiltered = button.hidden;
+      search('Tide');
+      unfiltered && framed(2, false) && fit.getBoundingClientRect().left === fitLeft
+      """))
+    #expect(try await js("status('risk'); framed(1, true) && matches()[0].querySelector('h3').textContent === 'Tide chart'"))
+    web.frame.size.width = 390
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(try await js("frameVisible() && button.offsetWidth >= 44 && button.offsetHeight >= 44"))
+    web.mediaType = "print"
+    #expect(try await js("match('print').matches && getComputedStyle(button).display === 'none'"))
+  }
+
 
   @Test func offlineReaderPagingAndHeadingJumps() async throws {
     let f = try Fixture()
@@ -280,7 +436,7 @@ import WebKit
     #expect(!html.contains("innerHTML"))
     let printStart = try #require(html.range(of: "@media print {")?.upperBound)
     let printEnd = try #require(html[printStart...].range(of: "</style>")?.lowerBound)
-    for id in [".reader-toolbar", "#reader-locate", "#reader-pager", "#reader-toc", "#reader-reading-meta"] {
+    for id in [".reader-toolbar", "#reader-locate", "#reader-pager", "#reader-toc", "#reader-reading-meta", ".code-block-header", ".code-copy-btn"] {
       #expect(html[printStart..<printEnd].range(of: id + #"[^{}]*\{display:none"#, options: .regularExpression) != nil)
     }
 
@@ -383,6 +539,110 @@ import WebKit
       })
       """))
     #expect(try await js("window.matchMedia = originalMatch; key('g') && key(']') && !dialog.open"))
+  }
+
+  @Test func offlineReaderFencedCodeExport() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = try AtlasStore(directory: directory)
+    let markdown = """
+      ## Samples
+      ````text
+        <tag> & **literal**
+      ```
+      ````
+      ~~~
+      # code, not a heading
+      """
+    _ = try taggedNote(store, at: 0, title: "Field scripts", body: markdown, tag: "待定")
+    let exporter = try BoardShareExporter(store)
+    let html = try await exporter.htmlDocument(selected: Set(exporter.plan.sections.map(\.id)))
+    let start = try #require(html.range(of: "<article ")?.lowerBound)
+    let end = try #require(html[start...].range(of: "</article>")?.upperBound)
+    let card = html[start..<end]
+    #expect(card.contains("<h2>Samples</h2><pre><code class=\"language-text\">  &lt;tag&gt; &amp; **literal**\n```\n</code></pre>"))
+    #expect(card.contains("<pre><code># code, not a heading</code></pre>"))
+    #expect(!card.contains("code-copy-btn") && !card.contains("code-block-header"))
+    #expect(html.contains("data-copy=\"\(CoreL10n.ShareReader.copyCode)\" data-copied=\"\(CoreL10n.ShareReader.copied)\""))
+    #expect(!html.contains("innerHTML"))
+  }
+
+  @Test func offlineReaderCodeCopyAndCanvasKeyboardZoom() async throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    let code = "  <tag> & **literal**\n\n\tvalue  \n"
+    _ = try taggedNote(f.store, at: 0, title: "Gauge script", body: "````swift\n" + code + "````", tag: "待定")
+    _ = try taggedNote(f.store, at: 800, title: "Shell sample", body: "~~~\n\necho tide\n~~~", tag: "待定")
+    let exporter = try BoardShareExporter(f.store)
+    let html = try await exporter.htmlDocument(selected: Set(exporter.plan.sections.map(\.id)))
+    #expect(!html.contains("innerHTML"))
+    let web = try await loadOfflineReader(html)
+    func js(_ script: String) async throws -> Bool {
+      try await web.evaluateJavaScript(script) as? Bool == true
+    }
+    try #require(try await js("""
+      const el = s => document.querySelector(s), reader = el('#card-reader'), body = el('#reader-body');
+      const world = el('#world'), viewport = el('#viewport'), button = () => body.querySelector('.code-copy-btn');
+      const key = (key, mods = {}, target = document.activeElement) => target.dispatchEvent(
+        new KeyboardEvent('keydown', {key, ...mods, bubbles:true, cancelable:true}));
+      const camera = () => {
+        const m = new DOMMatrixReadOnly(getComputedStyle(world).transform);
+        return [(viewport.clientWidth/2-m.e)/m.a, (viewport.clientHeight/2-m.f)/m.d, m.a];
+      };
+      const before = camera();
+      key('1'); const actual = camera();
+      const sameCenter = () => camera().slice(0,2).every((n,i) => Math.abs(n-actual[i]) < .01);
+      Math.abs(before[0]-actual[0]) < .01 && Math.abs(before[1]-actual[1]) < .01 &&
+        actual[2] === 1 && el('output').textContent === '100%'
+      """))
+    #expect(try await js("""
+      !key('+') && sameCenter() && camera()[2] > 1 && !key('-') && sameCenter() && camera()[2] === 1 &&
+        !key('=') && camera()[2] > 1 && !key('1') && sameCenter() && camera()[2] === 1
+      """))
+    #expect(try await js("""
+      const shortcuts = ['1', '+', '=', '-'];
+      const ignored = (mods, target) => shortcuts.every(k => key(k, mods, target)) && camera()[2] === 1;
+      const search = el('#search'); search.focus();
+      const typing = ignored({}); search.blur();
+      const lightbox = document.createElement('dialog'); document.body.append(lightbox); lightbox.showModal();
+      const modal = ignored({}); lightbox.close(); lightbox.remove();
+      typing && modal && ['ctrlKey','altKey','metaKey','shiftKey'].every(mod => ignored({[mod]:true}))
+      """))
+    try #require(try await js("""
+      world.querySelector('article').click();
+      reader.open && ignored({}) && !world.querySelector('.code-block-wrap,.code-block-header,.code-copy-btn') &&
+        body.querySelector('.code-block-wrap pre code') && !body.querySelector('tag') &&
+        body.querySelector('.code-block-header span').textContent === 'swift' &&
+        button().offsetHeight >= 44 && button().offsetWidth >= 44
+      """))
+    let result = try await web.callAsyncJavaScript("""
+      const b = button(), width = b.offsetWidth;
+      const clipboard = {writeText: async text => { clipboard.value = text; }};
+      Object.defineProperty(navigator, 'clipboard', {configurable:true, value:clipboard});
+      await b.onclick();
+      const success = clipboard.value === expected && b.textContent === body.dataset.copied && b.offsetWidth === width;
+      await new Promise(resolve => setTimeout(resolve, 1700));
+      return success && b.textContent === body.dataset.copy;
+      """, arguments: ["expected": code], in: nil, contentWorld: .page)
+    #expect(result as? Bool == true)
+    let fallback = try await web.callAsyncJavaScript(#"""
+      el('#reader-next').click();
+      const b = button();
+      if (!b || body.querySelector('.code-block-header span')) return false;
+      Object.defineProperty(navigator, 'clipboard', {value:undefined});
+      let selected;
+      document.execCommand = command => {
+        const field = document.activeElement;
+        selected = command === 'copy' && field.value.slice(field.selectionStart, field.selectionEnd);
+        return true;
+      };
+      b.focus(); await b.onclick();
+      const copied = selected === '\necho tide\n' && document.activeElement === b &&
+        !reader.querySelector('textarea') && b.textContent === body.dataset.copied;
+      el('#reader-prev').click();
+      return copied && body.querySelectorAll('.code-copy-btn').length === 1 && !world.querySelector('.code-copy-btn');
+      """#, arguments: [:], in: nil, contentWorld: .page)
+    #expect(fallback as? Bool == true)
   }
 
   @Test(arguments: ["en-US", "zh-Hans"])

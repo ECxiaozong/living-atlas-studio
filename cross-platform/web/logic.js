@@ -91,21 +91,39 @@ export function handleSystemBack(event, state, dismiss) {
   dismiss[layer]();
 }
 
+export const readerScaleKey = 'living-atlas:reader-scale';
+export const readerScales = Object.freeze([0.92, 1.0, 1.12]);
+
+/** @param {string} key */
+export function readLocalPreference(key) {
+  try { return globalThis.localStorage?.getItem(key) ?? null; }
+  catch { return null; }
+}
+
+/** @param {number} scale */
+export function saveReaderScale(scale) {
+  try { globalThis.localStorage?.setItem(readerScaleKey, String(scale)); }
+  catch { /* The current reading session still keeps the chosen size. */ }
+}
+
 export const STRINGS = {
   zh: {
     shortcuts: '快捷键与手势',
+    recentlyOpened: '最近打开', shortcutReaderTop: '回到阅读顶部',
     shortcutNavigation: '画布导航', shortcutCapture: '创作与链接', shortcutReview: '演示与审阅', shortcutSync: '同步与导出',
     shortcutPan: '平移画布', shortcutDrag: '拖动或滚动', shortcutPinch: '双指捏合', shortcutWheel: '滚轮', shortcutFitActual: '适应画布 ↔ 100%',
     actualSize: '实际大小 100%', shortcutActualSize: '实际大小 100%', shortcutZoomSteps: '放大 / 缩小', reviewOpen: '待解决',
     shortcutDoubleTap: '双击空白处（触屏）', shortcutPalette: '命令面板', shortcutDismiss: '关闭弹窗', shortcutAndroidBack: 'Android 返回',
     shortcutLongPress: '长按画布空白处', shortcutWiki: '补全卡片或区域链接', shortcutSaveCapture: '保存速记',
     shortcutReaderPaging: '阅读器翻页', shortcutReaderFocus: '卡片阅读器 · 专注阅读', shortcutSaveEdits: '保存卡片编辑',
-    shortcutPressure: '用压感笔绘制', shortcutTourStops: '上一站 / 下一站', shortcutBoardHeader: '画板顶栏或「更多」',
+    shortcutPressure: '用压感笔绘制', shortcutTourStops: '上一站 / 下一站', shortcutTourAutoplay: '自动播放/暂停导览', shortcutBoardHeader: '画板顶栏或「更多」',
     shortcutAppSettings: '应用内设置', shortcutVault: 'Obsidian 知识库 (.zip)', shortcutPhone: '手机局域网二维码',
     shortcutModifier: 'Mod 在 Windows 和 Android 上是 Ctrl，在 Mac 和 iPad 上是 ⌘。',
     copyObsidian: '复制为 Obsidian 笔记', copiedObsidian: '笔记已复制。', copyNoteManually: '请手动复制选中的笔记。',
     copyWikiLink: '复制 [[链接]]', copiedWikiLink: '已复制 [[链接]]', copyLinkManually: '请手动复制选中的链接。',
     copyCode: '复制代码', copiedCode: '已复制', switchBoard: '切换画板',
+    copyFullBoardMarkdown: '复制完整画板 Markdown', copyMeetingBrief: '复制会议行动简报',
+    copyMarkdownManually: '请手动复制选中的 Markdown。', backToTop: '回到顶部',
     toggleAppearance: '切换明暗外观', openReviewHealth: '打开评审与健康', fitBoard: '适应全图', copyBoardOutline: '复制画板大纲',
     noteExportError: '没能读取这张笔记。', obsidianNote: 'Obsidian 笔记',
     quickCapture: '速记卡片', boardOutline: '画板大纲', captureKind: '形式', stickyNote: '便签', freeCanvas: '自由画布',
@@ -122,8 +140,9 @@ export const STRINGS = {
     outlineQuery: '筛选「{query}」', outlineOnlyOpen: '仅含待审阅项',
     collapseAll: '全部收起', expandAll: '全部展开', collapseRegion: '收起区域', expandRegion: '展开区域',
     readerLocate: '定位到画板', shortcutReaderLocate: '定位到画板',
-    shortcutReaderEdit: '编辑当前卡片',
+    shortcutReaderEdit: '编辑当前卡片', shortcutReaderCopy: '复制当前卡片 Markdown',
     readerFocus: '专注阅读', exitReaderFocus: '退出专注阅读',
+    readerSmallerText: '减小字号', readerLargerText: '增大字号',
     readerPrevious: '← 上一张', readerNext: '下一张 →', readerToc: '目录',
     readerUnit: '{n} 字 · 约 {minutes} 分钟', readerUnits: '{n} 字 · 约 {minutes} 分钟',
     readerStatusConflict: '卡片已有更新，请核对状态后重试。',
@@ -220,6 +239,8 @@ export const STRINGS = {
     reviewHealth: '评审与体检', decisions: '待拍板', reviewTab: '批注与贴纸', health: '健康体检',
     copySummary: '复制评审摘要', copyReviewSummary: '复制评审摘要', summaryCopied: '已复制', copySummaryManually: '请手动复制选中的评审摘要。',
     copyActionBrief: '复制行动纪要', copyBriefManually: '请手动复制选中的行动纪要。',
+    copyOpenReviews: '复制待解决清单', openReviewsHeading: '待解决批注（{n}）',
+    openReviewsCopyError: '无法复制待解决清单。',
     briefCopyError: '没能复制行动纪要。', summaryCopyError: '没能复制评审摘要。',
     boardAtAGlance: '画板概览', noStatus: '无状态', cardTotal: '共 {total} 张卡片', finalizeCard: '定稿',
     noDecisions: '没有待拍板的卡片。', noOpenReviews: '没有未解决的批注或手绘贴纸。',
@@ -233,7 +254,7 @@ export const STRINGS = {
     board: '画板', marks: '批注与贴纸', plugins: '插件工作台', settings: '设置',
     pupu: '噗噗 AI', reviews: '评审批注', stickers: '手绘贴纸', openReview: '添加批注',
     all: '全部', pending: '待定', risk: '风险', final: '已定稿', core: '核心', cut: '砍项', annotated: '有批注',
-    needsReview: '有待审阅', clearFilters: '清除筛选', filterMatches: '匹配 {matched} 张，共 {total} 张卡片',
+    needsReview: '有待审阅', clearFilters: '清除筛选', frameMatches: '居中匹配', filterMatches: '匹配 {matched} 张，共 {total} 张卡片',
     allRegions: '全部区域', spotlightTag: '在画板上筛选标签 #{tag}', spotlightRegion: '聚光灯筛选此大区',
     question: '待确认', todo: '待修改', approved: '已定稿', unresolved: '未解决', resolved: '已解决',
     workspace: '图谱', workspacePath: '图谱文件夹路径', openWorkspace: '打开图谱',
@@ -245,6 +266,7 @@ export const STRINGS = {
     noMarks: '这张画板还没有批注或贴纸。', noPlugins: '没有已安装的画板插件。',
     noThreads: '这张画板还没有保存的会话。', ungrouped: '未分组', untitled: '未命名内容',
     close: '关闭', fit: '适应画板', zoomIn: '放大', zoomOut: '缩小', zoom: '缩放',
+    toggleZoomFit: '切换 100% 与全图',
     lightboxFit: '适应', actualImageSize: '实际尺寸', previousImage: '上一张', nextImage: '下一张',
     loadingImage: '正在加载图片…', imageUnavailable: '打不开这张图片。',
     read: '精读卡片', reading: '精读', status: '更改状态', focus: '定位', openPlugin: '打开插件',
@@ -256,7 +278,7 @@ export const STRINGS = {
     appearance: '外观', light: '暖羊皮纸', dark: '暖夜深色', system: '跟随系统',
     exportMenu: '导出', exportHtml: '离线 HTML', exportObsidian: '导出 Obsidian 知识库 (.zip)', pluginInstallError: '没能安装插件。请检查压缩包和插件清单。', actionBrief: '会议行动清单', newSticky: '新建便利贴', title: '标题', body: '正文',
     create: '创建便利贴', move: '移动卡片', tour: '开始巡演', tourExit: '退出巡演', previousStop: '上一站', nextStop: '下一站',
-    tourPosition: '第 {stop}/{total} 站',
+    tourPosition: '第 {stop}/{total} 站', tourAutoplay: '自动演示', tourPause: '暂停演示',
     providerSettings: '模型设置', providerScope: '发送时，问题、近期对话和画板大纲会发给所选模型服务。',
     baseUrl: 'Base URL', model: '模型', saveSettings: '保存设置', send: '发送', questionLabel: '问题', newThread: '新建会话',
     deleteThread: '删除会话', confirmThread: '删除此会话？', deleteThreadNotice: '会话将从图谱中移除，无法恢复。',
@@ -275,18 +297,21 @@ export const STRINGS = {
   },
   en: {
     shortcuts: 'Shortcuts & Gestures',
+    recentlyOpened: 'Recently opened', shortcutReaderTop: 'Back to reader top',
     shortcutNavigation: 'Canvas Navigation', shortcutCapture: 'Capture & Links', shortcutReview: 'Tour & Review', shortcutSync: 'Sync & Export',
     shortcutPan: 'Pan canvas', shortcutDrag: 'Drag or scroll', shortcutPinch: 'Pinch', shortcutWheel: 'wheel', shortcutFitActual: 'Fit ↔ 100%',
     actualSize: 'Actual Size (100%)', shortcutActualSize: 'Actual size (100%)', shortcutZoomSteps: 'Zoom in / out', reviewOpen: 'Open',
     shortcutDoubleTap: 'Double-tap empty canvas', shortcutPalette: 'Command Palette', shortcutDismiss: 'Close dialog', shortcutAndroidBack: 'Android Back',
     shortcutLongPress: 'Long-press empty canvas', shortcutWiki: 'Complete a WikiLink', shortcutSaveCapture: 'Save Quick Capture',
     shortcutReaderPaging: 'Reader prev / next', shortcutReaderFocus: 'Card Reader focus', shortcutSaveEdits: 'Save card edits',
-    shortcutPressure: 'Draw with stylus pressure', shortcutTourStops: 'Previous / next stop', shortcutBoardHeader: 'Board header or More',
+    shortcutPressure: 'Draw with stylus pressure', shortcutTourStops: 'Previous / next stop', shortcutTourAutoplay: 'Play/pause tour', shortcutBoardHeader: 'Board header or More',
     shortcutAppSettings: 'App settings', shortcutVault: 'Obsidian Vault (.zip)', shortcutPhone: 'Phone LAN QR',
     shortcutModifier: 'Mod is Ctrl on Windows and Android, and ⌘ on Mac and iPad.',
     copyObsidian: 'Copy as Obsidian Note', copiedObsidian: 'Note copied.', copyNoteManually: 'Copy the selected note manually.',
     copyWikiLink: 'Copy [[Link]]', copiedWikiLink: 'Copied [[Link]]', copyLinkManually: 'Copy the selected link manually.',
     copyCode: 'Copy code', copiedCode: 'Copied', switchBoard: 'Switch board',
+    copyFullBoardMarkdown: 'Copy Full Board Markdown', copyMeetingBrief: 'Copy Meeting Action Brief',
+    copyMarkdownManually: 'Copy the selected Markdown manually.', backToTop: 'Back to top',
     toggleAppearance: 'Toggle Appearance', openReviewHealth: 'Open Review & Health', fitBoard: 'Fit Board', copyBoardOutline: 'Copy Board Outline',
     noteExportError: 'Could not read this note.', obsidianNote: 'Obsidian note',
     quickCapture: 'Quick Capture', boardOutline: 'Board Outline', captureKind: 'Presentation', stickyNote: 'Sticky Note', freeCanvas: 'Free Canvas',
@@ -303,8 +328,9 @@ export const STRINGS = {
     outlineQuery: 'Filter “{query}”', outlineOnlyOpen: 'Open reviews only',
     collapseAll: 'Collapse all', expandAll: 'Expand all', collapseRegion: 'Collapse region', expandRegion: 'Expand region',
     readerLocate: 'Locate on board', shortcutReaderLocate: 'Locate card on board',
-    shortcutReaderEdit: 'Edit current card',
+    shortcutReaderEdit: 'Edit current card', shortcutReaderCopy: 'Copy card Markdown',
     readerFocus: 'Focus', exitReaderFocus: 'Exit Focus',
+    readerSmallerText: 'Smaller text', readerLargerText: 'Larger text',
     readerPrevious: '← Previous', readerNext: 'Next →', readerToc: 'Contents',
     readerUnit: '{n} word · ~{minutes} min', readerUnits: '{n} words · ~{minutes} min',
     readerStatusConflict: 'The card changed. Check its status and try again.',
@@ -401,6 +427,8 @@ export const STRINGS = {
     reviewHealth: 'Review & Health', decisions: 'Decisions', reviewTab: 'Reviews', health: 'Health',
     copySummary: 'Copy Summary', copyReviewSummary: 'Copy Review Summary', summaryCopied: 'Copied', copySummaryManually: 'Copy the selected summary manually.',
     copyActionBrief: 'Copy Action Brief', copyBriefManually: 'Copy the selected action brief manually.',
+    copyOpenReviews: 'Copy open reviews', openReviewsHeading: 'Open Reviews ({n})',
+    openReviewsCopyError: 'Couldn’t copy open reviews.',
     briefCopyError: 'Could not copy the action brief.', summaryCopyError: 'Could not copy the review summary.',
     boardAtAGlance: 'Board at a glance', noStatus: 'No status', cardTotal: 'Cards ({total})', finalizeCard: 'Finalize',
     noDecisions: 'No cards need a decision.', noOpenReviews: 'No open reviews or sketch stickers.',
@@ -414,7 +442,7 @@ export const STRINGS = {
     board: 'Board', marks: 'Reviews & stickers', plugins: 'Plugin workbench', settings: 'Settings',
     pupu: 'Pupu AI', reviews: 'Reviews', stickers: 'Sketch stickers', openReview: 'Add review',
     all: 'All', pending: 'Pending', risk: 'Risk', final: 'Final', core: 'Core', cut: 'Cut', annotated: 'Annotated',
-    needsReview: 'Needs Review', clearFilters: 'Clear filters', filterMatches: '{matched} of {total} cards match',
+    needsReview: 'Needs Review', clearFilters: 'Clear filters', frameMatches: 'Frame matches', filterMatches: '{matched} of {total} cards match',
     allRegions: 'All regions', spotlightTag: 'Spotlight cards tagged #{tag}', spotlightRegion: 'Spotlight this region',
     question: 'Needs review', todo: 'Needs changes', approved: 'Approved', unresolved: 'Open', resolved: 'Resolved',
     workspace: 'Workspace', workspacePath: 'Workspace folder path', openWorkspace: 'Open workspace',
@@ -426,6 +454,7 @@ export const STRINGS = {
     noMarks: 'This board has no reviews or stickers.', noPlugins: 'No board plugins are installed.',
     noThreads: 'This board has no saved conversations.', ungrouped: 'Ungrouped', untitled: 'Untitled',
     close: 'Close', fit: 'Fit board', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoom: 'Zoom',
+    toggleZoomFit: 'Toggle 100% and fit',
     lightboxFit: 'Fit', actualImageSize: 'Actual size', previousImage: 'Previous image', nextImage: 'Next image',
     loadingImage: 'Loading image…', imageUnavailable: 'Could not open this image.',
     read: 'Read card', reading: 'Reader', status: 'Change status', focus: 'Locate', openPlugin: 'Open plugin',
@@ -437,7 +466,7 @@ export const STRINGS = {
     appearance: 'Appearance', light: 'Warm Parchment', dark: 'Warm Obsidian', system: 'Follow system',
     exportMenu: 'Export', exportHtml: 'Offline HTML', exportObsidian: 'Export Obsidian Vault (.zip)', pluginInstallError: 'Could not install the plugin. Check the ZIP and its manifest.', actionBrief: 'Meeting Action Brief', newSticky: 'New sticky note', title: 'Title', body: 'Body',
     create: 'Create note', move: 'Move card', tour: 'Start tour', tourExit: 'Exit tour', previousStop: 'Previous stop', nextStop: 'Next stop',
-    tourPosition: 'Stop {stop}/{total}',
+    tourPosition: 'Stop {stop}/{total}', tourAutoplay: 'Auto-play', tourPause: 'Pause tour',
     providerSettings: 'Model settings', providerScope: 'Sending shares your question, recent conversation, and board outline with the model provider.',
     baseUrl: 'Base URL', model: 'Model', saveSettings: 'Save settings', send: 'Send', questionLabel: 'Question', newThread: 'New conversation',
     deleteThread: 'Delete conversation', confirmThread: 'Delete this conversation?', deleteThreadNotice: 'This permanently removes the conversation from the workspace.',

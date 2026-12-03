@@ -77,6 +77,12 @@ test('localized palette commands open four reference groups and Android Back clo
     assert.deepEqual(groups[2].rows.find(([action]) => action === query), [query, '?']);
     assert.deepEqual(groups[2].rows.find(([, key]) => key === '['),
       [locale === 'zh' ? '阅读器翻页' : 'Reader prev / next', '[', ']']);
+    assert.deepEqual(groups[2].rows.find(([, key]) => key === 'T'),
+      [locale === 'zh' ? '回到阅读顶部' : 'Back to reader top', 'T']);
+    assert.deepEqual(groups[2].rows.find(([, key]) => key === 'C'),
+      [locale === 'zh' ? '复制当前卡片 Markdown' : 'Copy card Markdown', 'C']);
+    assert.deepEqual(groups[2].rows.find(([, key]) => key === 'Space'),
+      [locale === 'zh' ? '自动播放/暂停导览' : 'Play/pause tour', 'Space']);
     const entries = paletteEntries({ commands: [shortcutsCommand(copy)], titles: paletteWords[locale] });
     const [entry] = paletteResults(entries, [], query, copy);
     assert.equal(entry.title, query);
@@ -87,9 +93,9 @@ test('localized palette commands open four reference groups and Android Back clo
       sheet.open = true;
     } });
     assert.equal(sheet.descendants('shortcut-group').length, 4);
-    assert.equal(sheet.descendants('shortcut-row').length, 28);
+    assert.equal(sheet.descendants('shortcut-row').length, 31);
     const badges = sheet.descendants('shortcut-kbd').map(node => node.textContent);
-    for (const key of ['Shift+Mod+O', 'M', '?', 'Mod+K', 'Esc', 'Mod+Enter', 'N', 'Mod+Shift+N', '[[', '[', ']', 'F', 'G', 'E', '▶', '←', '→']) {
+    for (const key of ['Shift+Mod+O', 'M', '?', 'Mod+K', 'Esc', 'Mod+Enter', 'N', 'Mod+Shift+N', '[[', '[', ']', 'F', 'G', 'T', 'E', 'C', '▶', '←', '→', 'Space']) {
       assert.ok(badges.includes(key), key);
     }
     const back = new Event('atlas-system-back', { cancelable: true });

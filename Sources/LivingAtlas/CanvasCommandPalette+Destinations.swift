@@ -18,6 +18,13 @@ extension CanvasCommandPalette {
     return items
   }
 
+  static func fullBoardMarkdownItem(language: String? = nil, copy: @escaping () -> Void) -> Item {
+    .init(id: "cmd.copy-full-board-markdown", group: .command,
+      title: AtlasL10n.Share.copyFullBoardMarkdown(language: language),
+      subtitle: AtlasL10n.Share.copyFullBoardMarkdownDetail(language: language),
+      icon: "doc.on.doc", shortcut: nil, keywords: "copy full board markdown export 复制整板 导出", run: copy)
+  }
+
   static func boardMinimapItem(isVisible: Bool, language: String? = nil, toggle: @escaping () -> Void) -> Item {
     let titles = ["zh-Hans", "en"].map { AtlasL10n.BoardMinimap.toggle(isVisible: isVisible, language: $0) }
     return .init(id: "cmd.minimap", group: .command,

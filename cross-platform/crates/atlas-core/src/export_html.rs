@@ -335,24 +335,41 @@ fn render(store: &Store, scene: &Json) -> String {
 </style></head><body>
 <header class="bar"><button id="menu" aria-label="目录与批注" aria-expanded="true">☰</button><em>Living Atlas</em><strong>{title}</strong>
 <div id="status-filters" role="group" aria-label="状态筛选">{filters}</div>
-<button id="theme-toggle" type="button" aria-label="切换到暖夜深色" title="切换到暖夜深色" data-dark-label="切换到暖夜深色" data-light-label="切换到暖羊皮纸"><span class="theme-icon" aria-hidden="true"></span></button><button id="fit">全图</button></header>
+<button id="frame-matches" type="button" hidden>居中匹配</button>
+<div class="bar-tools"><button id="theme-toggle" type="button" aria-label="切换到暖夜深色" title="切换到暖夜深色" data-dark-label="切换到暖夜深色" data-light-label="切换到暖羊皮纸"><span class="theme-icon" aria-hidden="true"></span></button>
+<button id="shortcuts-btn" type="button" aria-keyshortcuts="?" aria-label="快捷键 / Shortcuts" title="快捷键 / Shortcuts">?</button></div><button id="fit">全图</button></header>
 <main><aside><div class="sidebar-head"><h2>目录</h2></div>
 <input id="card-search" type="search" placeholder="搜索卡片 / Find cards" aria-label="搜索卡片 / Find cards" aria-controls="search-results" aria-keyshortcuts="/">
 <div id="search-results" hidden><p id="search-count" role="status" data-one="1 张卡片 / 1 match" data-many="{{n}} 张卡片 / {{n}} matches" data-empty="没有匹配的卡片 / No matching cards"></p><div id="search-list"></div></div>
 <p id="status-count" role="status">{} 张卡片</p><nav>{nav}</nav>{drawer}</aside>
-<div id="viewport"><div id="world" style="width:{width}px;height:{height}px">{world}</div><output title="1 实际大小 / Actual size (100%) · +/= 放大 / Zoom in · - 缩小 / Zoom out"></output></div></main>
-<dialog><div class="reader-toolbar">
+<div id="viewport"><div id="world" style="width:{width}px;height:{height}px">{world}</div><output role="button" tabindex="0" title="切换 100% 与全图 / Toggle 100% and fit" aria-label="切换 100% 与全图 / Toggle 100% and fit"></output></div></main>
+<dialog id="card-reader"><div class="reader-toolbar">
 <button id="reader-locate" type="button" aria-keyshortcuts="G">定位到画板 / Locate on board</button>
 <button id="close" type="button" aria-label="关闭 / Close">×</button></div>
 <nav id="reader-toc" class="reader-toc" hidden aria-label="卡片目录 / Card contents"></nav>
 <div id="reader"><div id="reader-header"></div>
 <div id="reader-reading-meta" hidden></div>
-<div id="reader-body"></div></div>
+<div id="reader-body"></div>
+<button id="reader-top" type="button" hidden aria-keyshortcuts="T" aria-label="回到顶部 / Back to top" title="回到顶部 / Back to top">↑</button>
+</div>
 <footer id="reader-pager" hidden>
 <button id="reader-prev" type="button" aria-keyshortcuts="[" disabled>← 上一张 / Prev</button>
 <span id="reader-pos" aria-live="polite" aria-atomic="true"></span>
 <button id="reader-next" type="button" aria-keyshortcuts="]" disabled>下一张 / Next →</button>
 </footer></dialog>
+<dialog id="shortcuts-help" aria-labelledby="shortcuts-title">
+<header><h2 id="shortcuts-title">快捷键 / <span lang="en">Shortcuts</span></h2>
+<button id="shortcuts-close" type="button" aria-label="关闭 / Close" aria-keyshortcuts="Escape" autofocus><span aria-hidden="true">×</span><kbd aria-hidden="true">Esc</kbd></button></header>
+<dl>
+<div><dt><kbd>/</kbd></dt><dd>搜索卡片 / <span lang="en">Find cards</span></dd></div>
+<div><dt><kbd>0</kbd></dt><dd>全图 / <span lang="en">Fit board</span></dd></div>
+<div><dt><kbd>1</kbd></dt><dd>实际大小 (100%) / <span lang="en">Actual size (100%)</span></dd></div>
+<div><dt><kbd>+</kbd> / <kbd>-</kbd></dt><dd>放大 / 缩小 / <span lang="en">Zoom in / out</span></dd></div>
+<div><dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>上一张 / 下一张 / <span lang="en">Previous / next card</span></dd></div>
+<div><dt><kbd>G</kbd></dt><dd>在画板上定位 / <span lang="en">Locate on board</span></dd></div>
+<div><dt><kbd>T</kbd></dt><dd>回到阅读顶部 / <span lang="en">Back to top</span></dd></div>
+<div><dt><kbd>?</kbd></dt><dd>快捷键 / <span lang="en">Shortcuts</span></dd></div>
+</dl></dialog>
 <script>{SCRIPT}</script></body></html>"#,
         counts[0]
     )
@@ -1004,7 +1021,7 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
         assert!(html.contains("<template><p>Observation</p></template>"));
         let dialog = html
-            .split_once("<dialog>")
+            .split_once(r#"<dialog id="card-reader">"#)
             .unwrap()
             .1
             .split_once("</dialog>")
@@ -1054,18 +1071,22 @@ mod tests {
         }
         assert!(html.contains(r#"id="atlas-region-a&amp;b""#));
         let dialog = html
-            .split_once("<dialog>")
+            .split_once(r#"<dialog id="card-reader">"#)
             .unwrap()
             .1
             .split_once("</dialog>")
             .unwrap()
             .0;
-        let (_, pager) = dialog
-            .split_once(
-                r#"<div id="reader-body"></div></div>
-<footer id="reader-pager" hidden>"#,
-            )
+        let (reader, pager) = dialog
+            .split_once(r#"<footer id="reader-pager" hidden>"#)
             .unwrap();
+        let (_, after_body) = reader
+            .split_once(r#"<div id="reader-body"></div>"#)
+            .unwrap();
+        assert!(
+            after_body
+                .contains(r#"<button id="reader-top" type="button" hidden aria-keyshortcuts="T""#)
+        );
         let (prev, rest) = pager.split_once(r#"<span id="reader-pos""#).unwrap();
         assert!(prev.contains(r#"id="reader-prev" type="button" aria-keyshortcuts="[" disabled>← 上一张 / Prev</button>"#));
         assert!(rest.contains(r#"id="reader-next" type="button" aria-keyshortcuts="]" disabled>下一张 / Next →</button>"#));

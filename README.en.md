@@ -4,7 +4,12 @@
 
 Living Atlas keeps questions, answers, and source material together on a board. Select a passage in a PDF, a Markdown note, or a previous answer to start a follow-up beside it. Each question keeps the quotation and document version you used, so you can return to the original passage after the document changes.
 
-## Recent updates (Waves 21–22 · macOS)
+## Recent updates (Waves 23–24 · macOS)
+
+- **Wave 23 · History diff and offline reading.** Filter the History Diff Inspector by **All**, **Added**, **Edited**, or **Removed**. Copy fenced code blocks with one click in the offline HTML reader. On the canvas, press `1` for 100% zoom, or `+` and `-` to zoom in and out.
+- **Wave 24 · Offline navigation and board copy.** Use the circular **Back to top** button on long cards or choose **Frame matches** after filtering by status or keyword. Press `⌘K` and choose **Copy Full Board Markdown** to copy the current board’s Markdown to the clipboard.
+
+## Earlier updates (Waves 21–22 · macOS)
 
 - **Wave 21 · Tags and offline navigation.** List board tags with the read-only `atlas board tags --format json|markdown` command, or press `⌘K` and choose **Copy Board Tags**. In the offline HTML card reader, choose **Locate on board** or press `G` to return to the card’s position.
 - **Wave 22 · Board at a Glance.** The Review & Health Inbox shows card and region totals, word count, and estimated reading time. Click a lifecycle status to open Board Spotlight on matching cards. When both open and resolved marks exist, the Reviews tab offers **All**, **Open**, and **Resolved**.

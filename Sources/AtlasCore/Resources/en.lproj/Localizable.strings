@@ -918,6 +918,8 @@
 "boardQuery.noCanvases" = "No canvases.";
 "boardQuery.active" = "Active";
 "boardQuery.defaultCanvas" = "Default";
+"shareReader.copyCode" = "Copy code";
+"shareReader.copied" = "Copied";
 "shareReader.previous" = "← Prev";
 "shareReader.next" = "Next →";
 "shareReader.headings" = "Card headings";
@@ -928,3 +930,5 @@
 "boardTags.summary" = "Tagged cards: %ld · Custom tags: %ld";
 "boardTags.help" = "List status counts and custom tags for the active or specified board. Defaults to JSON.";
 "shareReader.locate" = "Locate on board";
+"shareReader.backToTop" = "Back to top";
+"shareReader.frameMatches" = "Frame matches";

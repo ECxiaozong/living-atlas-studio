@@ -7,7 +7,8 @@ globalThis.location = { protocol: 'http:' };
 Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Studio test' }, configurable: true });
 
 const { createLanShare, lanShareWords } = await import('../lan-share.js');
-const { createPalette, paletteEntries, paletteWords } = await import('../palette.js');
+const { createPalette } = await import('../command-palette.js');
+const { paletteEntries, paletteWords } = await import('../palette.js');
 
 class Element extends TestElement {
   listeners = new Map();

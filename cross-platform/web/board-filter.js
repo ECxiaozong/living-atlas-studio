@@ -89,7 +89,7 @@ export function applyCardSpotlight(box, spotlight) {
   box.classList.toggle('dim', spotlight.active && !match);
 }
 
-export function renderSpotlightControls(strip, filter, spotlight, locale, change, showPresets = true) {
+export function renderSpotlightControls(strip, filter, spotlight, locale, change, showPresets = true, frameMatches) {
   const copy = words[locale];
   const { options } = spotlight;
   strip.replaceChildren();
@@ -128,7 +128,7 @@ export function renderSpotlightControls(strip, filter, spotlight, locale, change
     }
   }
   if (spotlight.active) {
-    strip.append(matchCount(spotlight, copy, change));
+    strip.append(matchCount(spotlight, copy, change, frameMatches));
   }
   if (showPresets) {
     for (const tag of options.tags) {
@@ -138,7 +138,7 @@ export function renderSpotlightControls(strip, filter, spotlight, locale, change
   }
 }
 
-function matchCount(spotlight, copy, change) {
+function matchCount(spotlight, copy, change, frameMatches) {
   const badge = element('span', 'filter-match-count');
   const count = element('span', '', spotlight.matched + ' / ' + spotlight.total);
   count.setAttribute('role', 'status');
@@ -148,6 +148,13 @@ function matchCount(spotlight, copy, change) {
   clear.title = copy.clearFilters;
   clear.setAttribute('aria-label', copy.clearFilters);
   clear.addEventListener('click', () => change({}, 'all'));
-  badge.append(count, clear);
+  badge.append(count);
+  if (spotlight.matched && frameMatches) {
+    const frame = element('button', 'filter-frame', copy.frameMatches);
+    frame.type = 'button';
+    frame.addEventListener('click', () => frameMatches(spotlight.matching));
+    badge.append(frame);
+  }
+  badge.append(clear);
   return badge;
 }

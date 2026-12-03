@@ -49,6 +49,7 @@ export class StudioElement extends Element {
 }
 
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+let studioInstance = 0;
 export async function studio(locale, configure) {
   globalThis.document = makeDocument(StudioElement);
   const nodes = {};
@@ -90,7 +91,7 @@ export async function studio(locale, configure) {
     card.content_revision++;
     return Response.json(card);
   };
-  await import('../app.js?' + locale);
+  await import('../app.js?' + ++studioInstance);
   await tick();
   return { nodes, writes, copy: words[locale] };
 }

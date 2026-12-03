@@ -10,9 +10,17 @@ const statusLabels = [
 const finalTag = statuses.find(tag => tag.name === '已定稿');
 const briefPath = '/api/export?action_items_only=1';
 const doctorPath = canvas => '/api/doctor' + (canvas ? '?canvas=' + encodeURIComponent(canvas) : '');
+const line = value => (value ?? '').replace(/\s+/gu, ' ').trim();
+
+function reviewChecklistMarkdown(marks, boardTitle, t) {
+  const literal = value => line(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replace(/[\\\[\]*_~`]/g, '\\$&');
+  const heading = t.openReviewsHeading.replace('{n}', marks.length);
+  const rows = marks.map(mark => '- [ ] [' + (literal(mark.target_title) || t.untitled) + '] ' + literal(mark.note));
+  return ['# ' + literal(boardTitle || t.untitled) + ' — ' + heading, '', ...rows, ''].join('\n');
+}
 
 export function formatReviewSummaryMarkdown(report, { boardTitle, t }) {
-  const line = value => (value ?? '').replace(/\s+/gu, ' ').trim();
   const bullet = (...parts) => '- ' + parts.map(line).filter(Boolean).join(' · ');
   const section = (heading, bullets, empty) => '## ' + heading + '\n\n' + (bullets.join('\n') || empty);
   const counts = report.status_counts;
@@ -47,7 +55,7 @@ export async function copyPaletteReview({ brief, canvas, boardTitle, t, request,
     const copied = await copyText(markdown, () => {
       if (!isCurrent()) return;
       hub = openReviews();
-      return hub.manualCopySource(markdown, brief);
+      return hub.manualCopySource(markdown, brief ? t.copyBriefManually : t.copySummaryManually);
     });
     if (copied && isCurrent()) {
       hub?.clearManualCopy();
@@ -77,12 +85,18 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
   const feedback = element('p', 'form-message');
   feedback.setAttribute('role', 'status');
   feedback.hidden = true;
-  const copyButton = button(t.copySummary, () => copy(copyButton), 'button review-copy');
-  const briefButton = button(t.copyActionBrief, () => copy(briefButton), 'button review-brief-copy');
-  for (const control of [copyButton, briefButton]) control.setAttribute('aria-live', 'polite');
-  copyButton.disabled = true;
+  const copyButton = button(t.copySummary, () => copy(copyButton,
+    () => formatReviewSummaryMarkdown(report, { boardTitle: currentBoardTitle(), t }),
+    t.copySummaryManually, t.summaryCopyError), 'button review-copy');
+  const briefButton = button(t.copyActionBrief, () => copy(briefButton,
+    () => request(briefPath), t.copyBriefManually, t.briefCopyError), 'button review-brief-copy');
+  const openButton = button(t.copyOpenReviews, () => copy(openButton,
+    () => reviewChecklistMarkdown(openMarks(), line(currentBoardTitle()) || line(board?.canvas?.title) || line(report?.title), t),
+    t.copyMarkdownManually, t.openReviewsCopyError), 'button review-copy-open');
+  for (const control of [copyButton, briefButton, openButton]) control.setAttribute('aria-live', 'polite');
+  copyButton.disabled = openButton.hidden = true;
   const copyActions = element('div', 'review-copy-actions');
-  copyActions.append(copyButton, briefButton);
+  copyActions.append(copyButton, briefButton, openButton);
   toolbar.append(tabs, copyActions);
   root.append(strip, toolbar, feedback, panel);
 
@@ -105,15 +119,29 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
     tabs.append(control);
   }
 
+  function currentBoardTitle() {
+    return typeof boardTitle === 'function' ? boardTitle() : boardTitle;
+  }
+
+  function reviewMarks() {
+    return (board?.canvas?.id === canvas ? board?.marks : null) ?? report?.unresolved_marks ?? [];
+  }
+
+  function openMarks() {
+    return reviewMarks().filter(mark => mark.resolved !== true);
+  }
+
   function updateCopyButtons() {
     copyButton.disabled = !report || failed || copying === sequence;
-    briefButton.disabled = copying === sequence;
+    openButton.hidden = openMarks().length === 0;
+    openButton.disabled = briefButton.disabled = copying === sequence;
   }
 
   function resetConfirmation() {
     clearTimeout(confirmationTimer);
     copyButton.textContent = t.copySummary;
     briefButton.textContent = t.copyActionBrief;
+    openButton.textContent = t.copyOpenReviews;
   }
 
   function clearManualCopy() {
@@ -121,9 +149,9 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
     manualCopy = undefined;
   }
 
-  function manualCopySource(markdown, brief) {
+  function manualCopySource(markdown, label) {
     clearManualCopy();
-    manualCopy = element('label', 'review-copy-manual', brief ? t.copyBriefManually : t.copySummaryManually);
+    manualCopy = element('label', 'review-copy-manual', label);
     const input = element('textarea', 'note-copy-source');
     input.readOnly = true;
     input.value = markdown;
@@ -132,21 +160,19 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
     return input;
   }
 
-  async function copy(control) {
+  async function copy(control, read, manualLabel, errorMessage) {
     const seq = sequence;
     const current = () => seq === sequence && isCurrentCanvas(canvas) && root.isConnected && !root.closest('[hidden]');
-    if (control.disabled || !current()) return;
-    const brief = control === briefButton;
+    if (control.hidden || control.disabled || !current()) return;
     copying = seq;
     updateCopyButtons();
     resetConfirmation();
     feedback.hidden = true;
     clearManualCopy();
     try {
-      const markdown = brief ? await request(briefPath) :
-        formatReviewSummaryMarkdown(report, { boardTitle: typeof boardTitle === 'function' ? boardTitle() : boardTitle, t });
+      const markdown = await read();
       if (!current()) return;
-      const copied = await copyText(markdown, () => current() ? manualCopySource(markdown, brief) : undefined);
+      const copied = await copyText(markdown, () => current() ? manualCopySource(markdown, manualLabel) : undefined);
       if (!copied || !current()) return;
       if (manualCopy) {
         clearManualCopy();
@@ -157,7 +183,7 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
       confirmationTimer = setTimeout(resetConfirmation, 1600);
     } catch {
       if (current()) {
-        feedback.textContent = brief ? t.briefCopyError : t.summaryCopyError;
+        feedback.textContent = errorMessage;
         feedback.hidden = false;
       }
     } finally {
@@ -250,7 +276,7 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
   }
 
   function reviews() {
-    const marks = (board?.canvas?.id === canvas ? board?.marks : null) ?? report.unresolved_marks;
+    const marks = reviewMarks();
     const stickers = report.sketch_annotations;
     const resolvedCount = marks.filter(mark => mark.resolved === true).length;
     const openCount = marks.length - resolvedCount;
@@ -327,6 +353,7 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
   function setBoard(nextBoard) {
     board = nextBoard;
     strip.hidden = !board?.canvas;
+    updateCopyButtons();
     if (strip.hidden) return;
     const { cards, regions } = board;
     let cjkCount = 0, latinWordCount = 0;
