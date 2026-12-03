@@ -19,6 +19,19 @@ extension BoardReviewSnapshot {
   }
 
   var showsReviewFilter: Bool { count(for: .pending) > 0 && count(for: .resolved) > 0 }
+  var showsCopyOpenReviews: Bool { count(for: .pending) > 0 }
+  var showsCopyHealthChecklist: Bool { !report.findings.isEmpty }
+
+  func copyOpenReviews(language: String = AtlasL10n.language, using copy: (String) -> Bool) -> Bool {
+    guard showsCopyOpenReviews else { return false }
+    let markdown = BoardReviewHub.openReviewsMarkdown(boardTitle: report.title, marks: marks, language: language)
+    return copy(markdown)
+  }
+
+  func copyHealthChecklist(language: String = AtlasL10n.language, using copy: (String) -> Bool) -> Bool {
+    guard showsCopyHealthChecklist else { return false }
+    return copy(BoardReviewHub.healthChecklistMarkdown(boardTitle: report.title, report: report, language: language))
+  }
 
   func effectiveFilter(_ selected: ReviewFilter) -> ReviewFilter { showsReviewFilter ? selected : .all }
 
@@ -28,6 +41,12 @@ extension BoardReviewSnapshot {
     case .pending: report.unresolvedMarks
     case .resolved: marks.filter(\.resolved)
     }
+  }
+}
+
+private extension BoardHealthFinding {
+  var healthDetails: [String] {
+    [title, otherCard?.title, file ?? pluginID].compactMap { $0 }
   }
 }
 
@@ -48,6 +67,42 @@ struct BoardReviewHub: View {
   static let shortcutModifiers: EventModifiers = [.shift, .command]
   static let shortcutLabel = "⇧⌘R"
 
+  nonisolated static func openReviewsMarkdown(boardTitle: String, marks: [BoardReviewMark], language: String) -> String {
+    let open = marks.filter { !$0.resolved }
+    guard !open.isEmpty else { return "" }
+    let heading = AtlasL10n.ReviewHub.openReviewsHeading(markdownLine(boardTitle), open.count, language: language)
+    let items = open.map { mark in
+      let target = markdownLine(mark.targetTitle)
+      let prefix = target.isEmpty ? "" : "[\(target)] "
+      return "- [ ] \(prefix)\(markdownLine(mark.note))"
+    }
+    return heading + "\n\n" + items.joined(separator: "\n") + "\n"
+  }
+
+  nonisolated static func healthChecklistMarkdown(boardTitle: String, report: BoardHealthReport, language: String) -> String {
+    guard !report.findings.isEmpty else { return "" }
+    func escape(_ text: String) -> String { markdownLine(text, escaping: "#!|()") }
+    let heading = AtlasL10n.ReviewHub.healthChecklistHeading(escape(boardTitle), report.findings.count, language: language)
+    let items = report.findings.map { finding in
+      let category = escape(CoreL10n.ReviewSummary.finding(finding.kind, language: language))
+      let detail = finding.healthDetails.map(escape).filter { !$0.isEmpty }.joined(separator: " · ")
+      return detail.isEmpty ? "- [ ] [\(category)]" : "- [ ] [\(category)] \(detail)"
+    }
+    return heading + "\n\n" + items.joined(separator: "\n") + "\n"
+  }
+
+  nonisolated private static func markdownLine(_ text: String, escaping additional: String = "") -> String {
+    let markdownSyntax: Set<Character> = ["\\", "`", "*", "_", "[", "]", "<", ">", "&", "~"]
+    let flattened = text.split(whereSeparator: \.isNewline)
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .filter { !$0.isEmpty }
+      .joined(separator: " ")
+    return flattened.reduce(into: "") { result, character in
+      if markdownSyntax.contains(character) || additional.contains(character) { result.append("\\") }
+      result.append(character)
+    }
+  }
+
   let store: AtlasStore
   let revision: UUID
   let close: () -> Void
@@ -61,7 +116,8 @@ struct BoardReviewHub: View {
   @ViewState var tab = Tab.decisions
   @ViewState var snapshot: BoardReviewSnapshot?
   @ViewState private var reviewFilter = ReviewFilter.all
-  @ViewState private var copiedSummary = false
+  private enum CopyAction { case summary, openReviews, healthChecklist }
+  @ViewState private var copied: CopyAction?
   @ViewState private var copyReset: Task<Void, Never>?
   @ViewState private var loadFailed = false
   @ViewState private var retry = UUID()
@@ -87,11 +143,7 @@ struct BoardReviewHub: View {
         .frame(maxHeight: .infinity, alignment: .topLeading)
       } else if let snapshot {
         let report = snapshot.report
-        if tab == .reviews && snapshot.showsReviewFilter {
-          filterBar(snapshot)
-            .padding(.horizontal, 14)
-            .padding(.top, 12)
-        }
+        tabActions(snapshot)
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 7) {
             switch tab {
@@ -121,7 +173,7 @@ struct BoardReviewHub: View {
     .accessibilityIdentifier("board.review.hub")
     .onDisappear {
       copyReset?.cancel()
-      copiedSummary = false
+      copied = nil
     }
     .task(id: [revision, retry]) {
       loadFailed = false
@@ -143,7 +195,8 @@ struct BoardReviewHub: View {
   }
 
   private var header: some View {
-    HStack(spacing: 10) {
+    let copiedSummary = copied == .summary
+    return HStack(spacing: 10) {
       Image(systemName: "tray")
         .foregroundStyle(AtlasPalette.blueInk)
         .accessibilityHidden(true)
@@ -186,15 +239,22 @@ struct BoardReviewHub: View {
   }
 
   private func copySummary() {
-    guard let report = snapshot?.report else { return }
+    guard let report = snapshot?.report, copyToPasteboard(BoardReviewSummaryMarkdown.render(report)) else { return }
+    showCopied(.summary)
+  }
+
+  private func copyToPasteboard(_ text: String) -> Bool {
     let pasteboard = NSPasteboard.general
     pasteboard.clearContents()
-    guard pasteboard.setString(BoardReviewSummaryMarkdown.render(report), forType: .string) else { return }
+    return pasteboard.setString(text, forType: .string)
+  }
+
+  private func showCopied(_ action: CopyAction) {
     copyReset?.cancel()
-    copiedSummary = true
+    copied = action
     copyReset = Task { @MainActor in
       try? await Task.sleep(for: .milliseconds(1600))
-      if !Task.isCancelled { copiedSummary = false }
+      if !Task.isCancelled { copied = nil }
     }
   }
 
@@ -267,6 +327,68 @@ struct BoardReviewHub: View {
       .buttonStyle(.plain)
       .help(AtlasL10n.ReviewHub.showInSpotlight(pill.preset.label))
     }
+  }
+
+  private func reviewActions(_ snapshot: BoardReviewSnapshot) -> some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 8) {
+        if snapshot.showsReviewFilter { filterBar(snapshot).fixedSize() }
+        Spacer(minLength: 0)
+        copyOpenReviewsButton(snapshot)
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        if snapshot.showsReviewFilter { filterBar(snapshot) }
+        copyOpenReviewsButton(snapshot).frame(maxWidth: .infinity, alignment: .trailing)
+      }
+    }
+  }
+
+  @ViewBuilder private func tabActions(_ snapshot: BoardReviewSnapshot) -> some View {
+    if tab == .reviews && snapshot.showsCopyOpenReviews {
+      reviewActions(snapshot)
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+    } else if tab == .health && snapshot.showsCopyHealthChecklist {
+      copyChecklistButton(.healthChecklist, title: AtlasL10n.ReviewHub.copyHealthChecklist,
+        confirmation: AtlasL10n.ReviewHub.copiedHealthChecklist, identifier: "board.review.copyHealthChecklist") {
+        snapshot.copyHealthChecklist(using: copyToPasteboard)
+      }
+      .frame(maxWidth: .infinity, alignment: .trailing)
+      .padding(.horizontal, 14)
+      .padding(.top, 12)
+    }
+  }
+
+  private func copyOpenReviewsButton(_ snapshot: BoardReviewSnapshot) -> some View {
+    copyChecklistButton(.openReviews, title: AtlasL10n.ReviewHub.copyOpenReviews,
+      confirmation: AtlasL10n.ReviewHub.copiedOpenReviews, identifier: "board.review.copyOpenReviews") {
+      snapshot.copyOpenReviews(using: copyToPasteboard)
+    }
+  }
+
+  private func copyChecklistButton(_ action: CopyAction, title: String, confirmation: String,
+                                   identifier: String, copy: @escaping () -> Bool) -> some View {
+    let confirmed = copied == action
+    let shape = RoundedRectangle(cornerRadius: 6)
+    return Button {
+      if copy() { showCopied(action) }
+    } label: {
+      ZStack {
+        Text(title).opacity(confirmed ? 0 : 1)
+        Text(confirmation).opacity(confirmed ? 1 : 0)
+      }
+      .font(.caption.weight(.medium))
+      .foregroundStyle(confirmed ? AtlasPalette.umber : AtlasPalette.ink)
+      .fixedSize()
+      .padding(.horizontal, 10)
+      .frame(minHeight: 26)
+      .background(AtlasPalette.paper, in: shape)
+      .overlay { shape.strokeBorder(AtlasPalette.line, lineWidth: 1) }
+      .contentShape(shape)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(confirmed ? confirmation : title)
+    .accessibilityIdentifier(identifier)
   }
 
   private func filterBar(_ snapshot: BoardReviewSnapshot) -> some View {
@@ -342,9 +464,8 @@ struct BoardReviewHub: View {
       status(CoreL10n.ReviewSummary.healthy, icon: "checkmark.shield", tint: AtlasPalette.sage)
     }
     ForEach(report.findings) { finding in
-      let targets = [finding.title, finding.otherCard?.title, finding.file ?? finding.pluginID].compactMap { $0 }
       row(icon: finding.kind == .orphanedMark ? "pin.slash" : "exclamationmark.triangle", tint: AtlasPalette.ochre,
-          title: CoreL10n.ReviewSummary.finding(finding.kind), detail: targets.joined(separator: " · "),
+          title: CoreL10n.ReviewSummary.finding(finding.kind), detail: finding.healthDetails.joined(separator: " · "),
           locate: finding.target.map { target in { locate(target.kind, target.id) } }) { EmptyView() }
     }
   }

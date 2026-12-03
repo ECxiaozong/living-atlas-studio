@@ -2732,6 +2732,7 @@ fn phase6_search_ranks_bilingual_cross_canvas_results_and_never_writes() {
             &["card1", "card2", "research-region", "card3"]
         );
         assert_eq!(targets.len(), 6);
+        assert_eq!(hits[2]["count"].i64(), Some(0));
         assert!(targets[4..].contains(&"sticker") && targets[4..].contains(&"card3"));
         assert!(
             hits.windows(2)
@@ -2794,6 +2795,60 @@ fn phase6_search_ranks_bilingual_cross_canvas_results_and_never_writes() {
             .is_empty()
     );
     assert_eq!(fs::read(f.0.join("workspace.sqlite")).unwrap(), bytes);
+}
+
+#[test]
+fn region_search_counts_live_direct_cards_across_boards() {
+    let f = Fixture::new();
+    let db = f.db();
+    db.batch(
+        "
+        INSERT INTO workspace_settings VALUES
+            ('region.title.child-region','\"Child group\"',1,'2026-01-01'),
+            ('region.title.other','\"Other group\"',1,'2026-01-01');
+    ",
+    )
+    .unwrap();
+    let counts = || {
+        f.store()
+            .search_workspace("group", 30)
+            .unwrap()
+            .array()
+            .iter()
+            .filter(|hit| hit["kind"].text() == "region")
+            .map(|hit| {
+                (
+                    hit["target_id"].text().to_owned(),
+                    hit["count"].i64().unwrap(),
+                )
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    assert_eq!(
+        counts(),
+        [
+            ("child-region".into(), 1),
+            ("other".into(), 2),
+            ("region".into(), 1)
+        ]
+        .into()
+    );
+    db.batch(
+        "
+        UPDATE placement SET parent_region_id='region' WHERE id='card2';
+        UPDATE content_node SET deleted_at='2026-01-02' WHERE id='n3';
+    ",
+    )
+    .unwrap();
+    assert_eq!(
+        counts(),
+        [
+            ("child-region".into(), 0),
+            ("other".into(), 1),
+            ("region".into(), 2)
+        ]
+        .into()
+    );
 }
 
 #[test]

@@ -210,6 +210,8 @@ test('offline export declares the bilingual reference, keys, touch sizing and pr
   ]);
   assert.deepEqual(rows, [
     [['/'], '搜索卡片 / Find cards'],
+    [['F'], '居中匹配 / Frame matches'],
+    [['R'], '清除筛选 / Clear filters'],
     [['0'], '全图 / Fit board'],
     [['1'], '实际大小 (100%) / Actual size (100%)'],
     [['+', '-'], '放大 / 缩小 / Zoom in / out'],

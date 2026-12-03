@@ -1,4 +1,6 @@
-import { element, highlightQueryText } from './dom.js';
+import { copyText, element, highlightQueryText } from './dom.js';
+import { formatCardWikiLink } from './export-menu.js';
+import { words } from './logic.js';
 import { highlighted, searchPath } from './palette.js';
 
 export const linkWords = {
@@ -29,12 +31,36 @@ export function groupCardLinks(links, cardId) {
   };
 }
 
-export function cardLinks({ cardId, request, text, labels, locate, onChange, onEditingChange, isCurrent, delay = 130 }) {
+const markdownText = value => (value ?? '').replace(/\s+/gu, ' ').trim().replace(/[\\`*_~\[\]<>#&]/g, '\\$&');
+
+// Use the groups from groupCardLinks and preserve the order within each group.
+export function formatCardLinksMarkdown(cardTitle, { outgoing, incoming }, copy = words.en) {
+  if (!outgoing.length && !incoming.length) return '';
+  const title = markdownText(cardTitle) || copy.untitled;
+  const sections = [`### ${title} — ${copy.cardLinksMarkdown}`];
+  for (const [heading, links, endpoint] of [[copy.linksTo, outgoing, 'to'], [copy.referencedBy, incoming, 'from']]) {
+    if (!links.length) continue;
+    const bullets = links.map(link => {
+      const wikiLink = formatCardWikiLink(link[endpoint], copy.untitled);
+      const label = markdownText(link.label);
+      return `- ${wikiLink}${label ? ' — ' + label : ''}`;
+    });
+    sections.push('#### ' + heading, bullets.join('\n'));
+  }
+  return sections.join('\n\n') + '\n';
+}
+
+export function cardLinks({ cardId, cardTitle, request, text, labels, locate, onChange, onEditingChange, isCurrent, delay = 130 }) {
   const root = element('aside', 'card-links');
+  const header = element('div', 'card-links-header');
   const heading = element('h3', '', text.title);
   heading.id = 'card-links-title';
   root.setAttribute('aria-labelledby', heading.id);
   root.tabIndex = -1;
+  const copyButton = control(labels.copyCardLinks, copyLinks, 'card-links-copy');
+  copyButton.hidden = true;
+  const copyFeedback = element('div', 'card-links-copy-manual');
+  header.append(heading, copyButton);
   const filter = element('div', 'links-direction-filter');
   filter.setAttribute('role', 'group');
   filter.setAttribute('aria-label', text.direction);
@@ -73,7 +99,7 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, onE
   submit.type = 'submit';
   options.append(field(text.kind, kind), field(text.reason, reason), submit);
   form.append(field(text.find, input), results, searchStatus, options);
-  root.append(heading, filter, groups, status, add, form);
+  root.append(header, copyFeedback, filter, groups, status, add, form);
 
   let direction = 'all';
   let sequence = 0;
@@ -81,6 +107,51 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, onE
   let selected;
   let writing = false;
   let revision = 0;
+  let linksMarkdown = '';
+  let copying = false;
+  let confirmationTimer;
+
+  function resetCopyFeedback() {
+    clearTimeout(confirmationTimer);
+    copyButton.textContent = labels.copyCardLinks;
+    copyFeedback.replaceChildren();
+  }
+
+  function setCopyMarkdown(markdown) {
+    linksMarkdown = markdown;
+    resetCopyFeedback();
+    copyButton.hidden = !markdown;
+    copyButton.disabled = false;
+  }
+
+  async function copyLinks() {
+    if (!linksMarkdown || copyButton.disabled || copying || !isCurrent()) return;
+    copying = true;
+    const version = revision;
+    const markdown = linksMarkdown;
+    const current = () => isCurrent() && version === revision;
+    resetCopyFeedback();
+    let source;
+    try {
+      const copied = await copyText(markdown, () => {
+        if (!current()) return;
+        source = element('textarea', 'note-copy-source');
+        source.readOnly = true;
+        source.value = markdown;
+        copyFeedback.append(field(labels.copyMarkdownManually, source));
+        return source;
+      });
+      if (!current() || !copied) return;
+      if (source) {
+        copyFeedback.replaceChildren();
+        copyButton.focus({ preventScroll: true });
+      }
+      copyButton.textContent = labels.summaryCopied;
+      confirmationTimer = setTimeout(resetCopyFeedback, 1600);
+    } finally {
+      copying = false;
+    }
+  }
 
   function setEditing(editing) {
     form.hidden = !editing;
@@ -113,6 +184,7 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, onE
 
   async function refresh() {
     const version = ++revision;
+    copyButton.disabled = true;
     try {
       const links = await request('/api/links?' + new URLSearchParams({ card_id: cardId }));
       if (!isCurrent() || version !== revision) return;
@@ -149,10 +221,12 @@ export function cardLinks({ cardId, request, text, labels, locate, onChange, onE
         }
       }
       selectDirection(filter.hidden ? 'all' : direction);
+      setCopyMarkdown(formatCardLinksMarkdown(cardTitle, grouped, labels));
       return true;
     } catch {
       if (!isCurrent() || version !== revision) return;
       filter.hidden = true;
+      setCopyMarkdown('');
       groups.replaceChildren(element('p', 'form-message', text.loadError), control(labels.retry, refresh));
       return false;
     }

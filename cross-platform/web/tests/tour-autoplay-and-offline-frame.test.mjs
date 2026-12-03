@@ -262,7 +262,7 @@ test('Offline HTML Share frames matching articles with padding at up to 100% zoo
 test('the offline frame button ships hidden, uses hairlines and touch sizing, and stays out of print', () => {
   const source = readFileSync(new URL('../../crates/atlas-core/src/export_html.rs', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../../crates/atlas-core/src/board_share/style.css', import.meta.url), 'utf8');
-  assert.match(source, /<header class="bar">[\s\S]*?<button id="frame-matches" type="button" hidden>居中匹配<\/button>[\s\S]*?<\/header>/);
+  assert.match(source, /<header class="bar">[\s\S]*?<button id="frame-matches" type="button"[^>]*\shidden>居中匹配<\/button>[\s\S]*?<\/header>/);
   assert.match(css, /#frame-matches\{[^}]*border-color:var\(--bar-edge\)/);
   assert.match(css, /@media \(pointer:coarse\),\(max-width:760px\)\{\s*(?:[^{}]+\{[^}]*\}\s*)*?#frame-matches\{min-height:44px;min-width:44px\}/);
   assert.match(css.split('@media print')[1], /#frame-matches[^{}]*\{display:none\}/);

@@ -91,8 +91,8 @@ test('offline pager uses both export palettes, tabular digits and touch-sized bu
   assert.match(css, /@media\s*\(pointer:\s*coarse\),\s*\(max-width:\s*760px\)\s*\{\s*#reader-pager button\s*\{[^}]*min-height:\s*44px/);
 });
 
-test('offline heading pills follow the current body, respect reduced motion and omit the card title', () => {
-  const { nodes, eligible, other, motion } = offlineShare();
+test('offline heading pills jump immediately, follow the current body and omit the card title', () => {
+  const { nodes, eligible, other } = offlineShare();
   const jumps = [];
   function heading(tag, label, title = false) {
     return { matches: () => title, cloneNode() {
@@ -120,17 +120,15 @@ test('offline heading pills follow the current body, respect reduced motion and 
   const [first, , third] = toc.children;
   first.click();
   assert.equal(first.getAttribute('aria-current'), 'location');
-  motion.matches = false;
   third.click();
   assert.equal(first.getAttribute('aria-current'), undefined);
   assert.equal(third.getAttribute('aria-current'), 'location');
-  assert.deepEqual(jumps, [['One', 'auto', 'start'], ['<Three>', 'smooth', 'start']]);
-  motion.matches = true;
+  assert.deepEqual(jumps, [['One', 'instant', 'start'], ['<Three>', 'instant', 'start']]);
   nodes['#reader-prev'].click();
   assert.equal(toc.hidden, true);
   assert.equal(toc.children.length, 0);
   nodes['#reader-next'].click();
-  assert.ok(toc.children.every(p => !p.getAttribute('aria-current')));
+  assert.deepEqual(toc.children.map(pill => pill.getAttribute('aria-current')), ['location', undefined, undefined]);
   nodes.dialog.close();
   assert.equal(toc.hidden, true);
   assert.equal(toc.children.length, 0);

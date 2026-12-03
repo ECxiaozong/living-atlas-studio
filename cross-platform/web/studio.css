@@ -607,14 +607,14 @@ code, pre, .lan-share-url, .commit-sha { font-family: var(--mono); }
 .review-copy-actions { display: flex; flex-wrap: wrap; gap: 8px; max-inline-size: 100%; }
 .review-tabs { display: flex; flex-wrap: wrap; gap: 5px; }
 .review-toolbar .button { min-height: 36px; }
-.review-copy, .review-brief-copy, .review-copy-open {
+.review-copy-decisions, .review-copy, .review-brief-copy, .review-copy-open, .review-copy-health {
   inline-size: min(10em, 100%); padding-inline: 8px; font-weight: 500;
   border: 1px solid var(--hairline); color: var(--ink); background: var(--surface);
 }
-.review-copy-open { inline-size: min(11em, 100%); white-space: nowrap; }
-:is(.review-copy, .review-brief-copy, .review-copy-open):enabled:hover { border-color: var(--brass); background: var(--paper-inset); }
-:is(.review-copy, .review-brief-copy, .review-copy-open):focus-visible { outline-color: var(--brass); }
-.review-copy-manual { display: block; font-size: .82rem; color: var(--muted); }
+.review-copy-decisions, .review-copy-open, .review-copy-health { inline-size: min(11em, 100%); white-space: nowrap; font-variant-numeric: tabular-nums; }
+:is(.review-copy, .review-brief-copy, .review-copy-open, .review-copy-health, .review-copy-decisions):enabled:hover { border-color: var(--brass); background: var(--paper-inset); }
+:is(.review-copy, .review-brief-copy, .review-copy-open, .review-copy-health, .review-copy-decisions):focus-visible { outline-color: var(--brass); }
+.review-copy-manual, .card-links-copy-manual { display: block; font-size: .82rem; color: var(--muted); }
 .review-summary { margin-bottom: 13px; }
 .review-stats {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -672,12 +672,14 @@ code, pre, .lan-share-url, .commit-sha { font-family: var(--mono); }
   .lightbox-button { min-width: 44px; min-height: 44px; }
   .code-copy-btn { min-height: 44px; }
   .review-toolbar .button, .history-actions .button, .history-confirm .button { min-height: 44px; }
+  .review-copy-decisions { min-width: 44px; }
   .review-status-pills .pill, .links-direction-filter .pill, .history-diff-filter .pill, .review-state-filter .pill { min-height: 44px; min-width: 44px; }
 }
 @media print {
   .code-block-header, .code-copy-btn, .code-block-wrap textarea { display: none; }
   .reader-back-to-top { display: none; }
   .reader-font-dec, .reader-font-inc { display: none; }
+  .card-links-copy, .card-links-copy-manual { display: none; }
 }
 
 .sheet.palette { width: min(680px, calc(100vw - 36px)); max-height: min(74dvh, 630px); margin: clamp(16px, 11dvh, 100px) auto auto; }
@@ -785,7 +787,13 @@ mark.search-hit {
 }
 .reader-links-shortcut { display: none; }
 .card-links { border-inline-start: 1px solid var(--line); padding-inline-start: 14px; }
-.sheet .card-links h3 { margin-top: 0; }
+.card-links-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+.sheet .card-links-header h3 { margin: 0; }
+.card-links-copy {
+  inline-size: 8em; min-inline-size: 8em; min-height: 32px; padding: 4px 8px; border-radius: 6px;
+  font: 500 .82rem/1.3 var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--hairline);
+}
+.card-links-copy:enabled:hover { border-color: var(--brass); background: var(--paper-inset); }
 .links-direction-filter, .history-diff-filter, .review-state-filter {
   display: inline-flex; align-items: stretch; max-width: 100%; padding: 2px;
   border: 1px solid var(--hairline); border-radius: 999px; background: var(--paper-inset);
@@ -1240,6 +1248,11 @@ button.sketch-text:hover { text-decoration: underline; text-underline-offset: .2
 }
 .outline-tour, .outline-spotlight { flex: none; min-width: 36px; text-align: center; color: var(--accent); }
 .outline-tour:disabled { cursor: default; opacity: .4; }
+.outline-region-copy {
+  flex: none; min-width: 36px; min-height: 36px; padding: 0; border-radius: 5px;
+  border: 1px solid var(--hairline); background: var(--paper-inset); color: var(--muted);
+}
+.outline-region-copy:enabled:hover { border-color: var(--brass); color: var(--ink); }
 .outline-card {
   width: 100%; padding: 6px 6px 6px 16px; border-top: 1px solid var(--hairline); font-size: .9rem;
 }
@@ -1262,8 +1275,9 @@ button.sketch-text:hover { text-decoration: underline; text-underline-offset: .2
 
 @media (pointer: coarse), (max-width: 839px) {
   .outline-hints { display: none; }
+  .outline-head { gap: 4px; }
   .board-outline :is(button, input), .card-links :is(.button, button, input, select) { min-height: 44px; }
-  .outline-disclosure, .outline-tour, .outline-spotlight { min-width: 44px; }
+  .outline-disclosure, .outline-tour, .outline-spotlight, .outline-region-copy { min-width: 44px; }
 }
 
 /* Keep capture above the minimap at either size, including when expanded by touch. */

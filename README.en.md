@@ -4,7 +4,12 @@
 
 Living Atlas keeps questions, answers, and source material together on a board. Select a passage in a PDF, a Markdown note, or a previous answer to start a follow-up beside it. Each question keeps the quotation and document version you used, so you can return to the original passage after the document changes.
 
-## Recent updates (Waves 23–24 · macOS)
+## Recent updates (Waves 25–26 · macOS)
+
+- **Wave 25 · Reviews and offline reading.** Choose **Copy open reviews** in the Review & Health Inbox to copy a Markdown checklist. Press `T` to go to the top of an offline HTML card. Click the board’s zoom pill to switch between `100%` and **Fit**.
+- **Wave 26 · Outline and offline shortcuts.** Choose **Copy region Markdown** beside a Board Outline region to copy its direct cards in outline order. In offline HTML, press `F` to frame matches, `R` to clear status and search filters, or `?` to open the shortcuts dialog.
+
+## Earlier updates (Waves 23–24 · macOS)
 
 - **Wave 23 · History diff and offline reading.** Filter the History Diff Inspector by **All**, **Added**, **Edited**, or **Removed**. Copy fenced code blocks with one click in the offline HTML reader. On the canvas, press `1` for 100% zoom, or `+` and `-` to zoom in and out.
 - **Wave 24 · Offline navigation and board copy.** Use the circular **Back to top** button on long cards or choose **Frame matches** after filtering by status or keyword. Press `⌘K` and choose **Copy Full Board Markdown** to copy the current board’s Markdown to the clipboard.

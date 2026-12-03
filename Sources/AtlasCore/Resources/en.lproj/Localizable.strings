@@ -932,3 +932,12 @@
 "shareReader.locate" = "Locate on board";
 "shareReader.backToTop" = "Back to top";
 "shareReader.frameMatches" = "Frame matches";
+"shareReader.toggleZoom" = "Toggle 100% and fit";
+"shareReader.fitZoom" = "Fit";
+"shareReader.shortcuts" = "Shortcuts";
+"shareReader.searchCards" = "Search cards";
+"shareReader.fitBoard" = "Fit board";
+"shareReader.actualSize" = "Actual size (100%)";
+"shareReader.zoomInOut" = "Zoom in / out";
+"shareReader.clearFilters" = "Clear filters";
+"shareReader.previousNextCard" = "Previous / next card";

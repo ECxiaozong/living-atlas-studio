@@ -1790,6 +1790,12 @@
 "boardTemplates.fill" = "Fill Current Board";
 "reviewHub.copySummary" = "Copy review summary as Markdown";
 "reviewHub.copiedSummary" = "Review summary copied";
+"reviewHub.copyOpenReviews" = "Copy open reviews";
+"reviewHub.copiedOpenReviews" = "Copied";
+"reviewHub.openReviewsHeading" = "# %@ — Open Reviews (%ld)";
+"reviewHub.copyHealthChecklist" = "Copy health checklist";
+"reviewHub.copiedHealthChecklist" = "Copied";
+"reviewHub.healthChecklistHeading" = "# %@ — Health Findings (%ld)";
 "reviewHub.open" = "Open Review & Health Inbox";
 "reviewHub.title" = "Review & Health Inbox";
 "reviewHub.atAGlance" = "Board at a Glance";
@@ -1983,6 +1989,8 @@
 
 "outline.title" = "Board Outline";
 "outline.copyMarkdown" = "Copy outline as Markdown";
+"outline.copyRegionMarkdown" = "Copy region Markdown";
+"outline.markdownTags" = "Tags:";
 "outline.copied" = "Outline copied";
 "outline.collapseAll" = "Collapse all";
 "outline.expandAll" = "Expand all";
@@ -1991,7 +1999,7 @@
 "outline.filter" = "Filter by region, card, or tag";
 "outline.openReviews" = "Open Reviews";
 "outline.empty" = "This board has no regions or cards.";
-"outline.keys" = "↑↓ Select · ↵ Jump · ⌘↵ Tour region · Esc Close";
+"outline.keys" = "↑↓ Select · ←→ Fold · ↩ Jump · ⌘↩ Tour region · Esc Close";
 "outline.totals" = "Regions %ld · Cards %ld";
 "outline.totalsWithReviews" = "Regions %ld · Cards %ld · Open reviews %ld";
 "outline.reviews" = "Open reviews: %ld";

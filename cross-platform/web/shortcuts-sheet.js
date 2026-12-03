@@ -6,18 +6,20 @@ export function shortcutGroups(copy) {
     { title: copy.shortcutNavigation, rows: [
       [copy.shortcutPan, copy.shortcutDrag], [copy.zoom, copy.shortcutPinch, 'Mod+' + copy.shortcutWheel],
       [copy.fitBoard, '0'], [copy.shortcutActualSize, '1'], [copy.shortcutZoomSteps, '+', '-'],
+      [copy.shortcutSpotlightFrame, 'F'], [copy.shortcutSpotlightClear, 'R'],
       [copy.shortcutFitActual, copy.shortcutDoubleTap], [copy.boardOutline, 'Shift+Mod+O'],
+      [copy.shortcutOutlineTree, '←', '→'],
       [copy.toggleMinimap, 'M'],
-      [copy.shortcutPalette, 'Mod+K'], [copy.shortcutDismiss, 'Esc', copy.shortcutAndroidBack],
+      [copy.shortcutPalette, 'Mod+K', '/'], [copy.shortcutDismiss, 'Esc', copy.shortcutAndroidBack],
     ] },
     { title: copy.shortcutCapture, rows: [
-      [copy.quickCapture, 'N', 'Mod+Shift+N'], [copy.newSticky, copy.shortcutLongPress],
+      [copy.shortcutNewCapture, 'N'], [copy.newSticky, copy.shortcutLongPress],
       [copy.shortcutWiki, '[['], [copy.shortcutSaveCapture, 'Mod+Enter'], [copy.shortcutSaveEdits, 'Mod+Enter'],
       [copy.shortcutPressure, copy.pen],
     ] },
     { title: copy.shortcutReview, rows: [
       [copy.regionTour, '▶'], [copy.shortcutTourStops, '←', '→'], [copy.shortcutTourAutoplay, 'Space'],
-      [copy.reviewHealth, 'Shift+Mod+R'],
+      [copy.reviewHealth, 'Shift+Mod+R'], [copy.shortcutReviewTabs, '1', '2', '3'],
       [copy.shortcutReaderPaging, '[', ']'], [copy.shortcutReaderFocus, 'F'],
       [copy.shortcutReaderLocate, 'G'], [copy.shortcutReaderTop, 'T'], [copy.shortcutReaderEdit, 'E'],
       [copy.shortcutReaderCopy, 'C'], [copy.shortcuts, '?'],

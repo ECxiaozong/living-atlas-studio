@@ -11,13 +11,50 @@ const finalTag = statuses.find(tag => tag.name === '已定稿');
 const briefPath = '/api/export?action_items_only=1';
 const doctorPath = canvas => '/api/doctor' + (canvas ? '?canvas=' + encodeURIComponent(canvas) : '');
 const line = value => (value ?? '').replace(/\s+/gu, ' ').trim();
+const markdownLiteral = value => line(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  .replace(/[\\\[\]*_~`]/g, '\\$&');
+const decisionCards = report => report?.pending_and_risk_cards ?? [];
+const decisionStatus = card => card.status === '风险' ? 'risk' : 'pending';
 
 function reviewChecklistMarkdown(marks, boardTitle, t) {
-  const literal = value => line(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-    .replace(/[\\\[\]*_~`]/g, '\\$&');
   const heading = t.openReviewsHeading.replace('{n}', marks.length);
-  const rows = marks.map(mark => '- [ ] [' + (literal(mark.target_title) || t.untitled) + '] ' + literal(mark.note));
-  return ['# ' + literal(boardTitle || t.untitled) + ' — ' + heading, '', ...rows, ''].join('\n');
+  const rows = marks.map(mark => '- [ ] [' + (markdownLiteral(mark.target_title) || t.untitled) + '] ' + markdownLiteral(mark.note));
+  return ['# ' + markdownLiteral(boardTitle || t.untitled) + ' — ' + heading, '', ...rows, ''].join('\n');
+}
+
+export function formatHealthChecklistMarkdown(boardTitle, report, copy) {
+  if (!report?.findings?.length) return '';
+  const title = markdownLiteral(boardTitle) || markdownLiteral(report.title) || copy.untitled;
+  const heading = copy.healthChecklistHeading.replace('{n}', report.findings.length);
+  const rows = report.findings.map(issue => {
+    const label = copy[issue.kind];
+    const category = markdownLiteral(typeof label === 'string' ? label : issue.kind) || copy.health;
+    const detail = [issue.detail, issue.file, issue.plugin_id, issue.note, issue.related_card_title]
+      .map(markdownLiteral).find(Boolean);
+    const description = [markdownLiteral(issue.title), detail].filter(Boolean).join(' · ');
+    return '- [ ] [' + category + '] ' + (description || copy.untitled);
+  });
+  return ['# ' + title + ' — ' + heading, '', ...rows, ''].join('\n');
+}
+
+export function formatDecisionsMarkdown(boardTitle, report, copy) {
+  const cards = decisionCards(report);
+  if (!cards.length) return '';
+  const title = markdownLiteral(boardTitle) || markdownLiteral(report.title) || copy.untitled;
+  const heading = copy.decisionsHeading.replace('{n}', cards.length);
+  const lines = ['# ' + title + ' — ' + heading, ''];
+  for (const status of ['pending', 'risk']) {
+    const group = cards.filter(card => decisionStatus(card) === status);
+    if (!group.length) continue;
+    lines.push('## ' + copy[status], '');
+    for (const card of group) {
+      const label = markdownLiteral(card.title)
+        .replace(/^[#+-]/, '\\$&').replace(/^(\d{1,9})([.)])(?= |$)/, '$1\\$2');
+      lines.push('- ' + (label || copy.untitled));
+    }
+    lines.push('');
+  }
+  return lines.join('\n');
 }
 
 export function formatReviewSummaryMarkdown(report, { boardTitle, t }) {
@@ -28,8 +65,8 @@ export function formatReviewSummaryMarkdown(report, { boardTitle, t }) {
   for (const [key, label] of statusLabels) {
     if (label !== 'core' && label !== 'noStatus') tally.push(t[label] + ' ' + (counts[key] ?? 0));
   }
-  const decisions = report.pending_and_risk_cards.map(card =>
-    bullet(line(card.title) || t.untitled, card.region_title, card.status === '风险' ? t.risk : t.pending));
+  const decisions = decisionCards(report).map(card =>
+    bullet(line(card.title) || t.untitled, card.region_title, t[decisionStatus(card)]));
   const reviews = [
     ...report.unresolved_marks.map(mark => bullet(mark.note, mark.target_title, t[mark.kind] || mark.kind)),
     ...report.sketch_annotations.map(note => bullet(note.text, note.target_card_title || note.region_title)),
@@ -93,10 +130,16 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
   const openButton = button(t.copyOpenReviews, () => copy(openButton,
     () => reviewChecklistMarkdown(openMarks(), line(currentBoardTitle()) || line(board?.canvas?.title) || line(report?.title), t),
     t.copyMarkdownManually, t.openReviewsCopyError), 'button review-copy-open');
-  for (const control of [copyButton, briefButton, openButton]) control.setAttribute('aria-live', 'polite');
-  copyButton.disabled = openButton.hidden = true;
+  const healthButton = button(t.copyHealthChecklist, () => copy(healthButton,
+    () => formatHealthChecklistMarkdown(line(currentBoardTitle()) || board?.canvas?.title, report, t),
+    t.copyMarkdownManually, t.healthChecklistCopyError), 'button review-copy-health');
+  const decisionsButton = button(t.copyDecisions, () => copy(decisionsButton,
+    () => formatDecisionsMarkdown(line(currentBoardTitle()) || board?.canvas?.title, report, t),
+    t.copyMarkdownManually, t.decisionsCopyError), 'button review-copy-decisions');
+  for (const control of [copyButton, briefButton, openButton, healthButton, decisionsButton]) control.setAttribute('aria-live', 'polite');
+  copyButton.disabled = openButton.hidden = healthButton.hidden = decisionsButton.hidden = true;
   const copyActions = element('div', 'review-copy-actions');
-  copyActions.append(copyButton, briefButton, openButton);
+  copyActions.append(copyButton, briefButton, decisionsButton, openButton, healthButton);
   toolbar.append(tabs, copyActions);
   root.append(strip, toolbar, feedback, panel);
 
@@ -112,11 +155,28 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
   let manualCopy;
   const pending = new Set();
   const controls = new Map();
-  for (const key of ['decisions', 'marks', 'health']) {
+  const tabShortcuts = new Map();
+  for (const [shortcut, key] of [['1', 'decisions'], ['2', 'marks'], ['3', 'health']]) {
     const control = button(t[key === 'marks' ? 'reviewTab' : key], () => { active = key; clearManualCopy(); render(); });
     control.setAttribute('aria-controls', panel.id);
+    control.setAttribute('aria-keyshortcuts', shortcut);
     controls.set(key, control);
+    tabShortcuts.set(shortcut, control);
     tabs.append(control);
+  }
+
+  function handleTabShortcut(event) {
+    const control = tabShortcuts.get(event.key);
+    if (!control || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+        event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.target.isContentEditable ||
+        event.target.closest?.('input, textarea, select, [contenteditable]')) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) {
+      control.click();
+      control.focus({ preventScroll: true });
+    }
+    return true;
   }
 
   function currentBoardTitle() {
@@ -134,7 +194,9 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
   function updateCopyButtons() {
     copyButton.disabled = !report || failed || copying === sequence;
     openButton.hidden = openMarks().length === 0;
-    openButton.disabled = briefButton.disabled = copying === sequence;
+    healthButton.hidden = active !== 'health' || failed || !report?.findings?.length;
+    decisionsButton.hidden = active !== 'decisions' || failed || decisionCards(report).length === 0;
+    openButton.disabled = briefButton.disabled = healthButton.disabled = decisionsButton.disabled = copying === sequence;
   }
 
   function resetConfirmation() {
@@ -142,6 +204,8 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
     copyButton.textContent = t.copySummary;
     briefButton.textContent = t.copyActionBrief;
     openButton.textContent = t.copyOpenReviews;
+    healthButton.textContent = t.copyHealthChecklist;
+    decisionsButton.textContent = t.copyDecisions;
   }
 
   function clearManualCopy() {
@@ -162,8 +226,8 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
 
   async function copy(control, read, manualLabel, errorMessage) {
     const seq = sequence;
-    const current = () => seq === sequence && isCurrentCanvas(canvas) && root.isConnected && !root.closest('[hidden]');
-    if (control.hidden || control.disabled || !current()) return;
+    const current = () => seq === sequence && !control.hidden && isCurrentCanvas(canvas) && root.isConnected && !root.closest('[hidden]');
+    if (control.disabled || !current()) return;
     copying = seq;
     updateCopyButtons();
     resetConfirmation();
@@ -265,9 +329,10 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
     }
     summary.append(stats);
     reportContent.append(summary);
-    if (!report.pending_and_risk_cards.length) reportContent.append(element('p', 'empty', t.noDecisions));
-    for (const card of report.pending_and_risk_cards) {
-      const item = row(card.title || t.untitled, card.region_title, () => locate(card.id, canvas), card.status === '风险' ? t.risk : t.pending);
+    const cards = decisionCards(report);
+    if (!cards.length) reportContent.append(element('p', 'empty', t.noDecisions));
+    for (const card of cards) {
+      const item = row(card.title || t.untitled, card.region_title, () => locate(card.id, canvas), t[decisionStatus(card)]);
       item.append(actionFor('final:' + card.id, t.finalizeCard, async current => {
         if (!await finalize(card, finalTag)) throw new Error(t.saveError);
         if (canvas === current) await refresh(current);
@@ -391,5 +456,5 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
     if (seq === sequence) render();
   }
 
-  return { root, setBoard, updateStatuses, refresh, manualCopySource, clearManualCopy };
+  return { root, setBoard, updateStatuses, refresh, manualCopySource, clearManualCopy, handleTabShortcut };
 }

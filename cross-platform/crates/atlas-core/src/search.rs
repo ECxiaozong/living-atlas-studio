@@ -5,7 +5,7 @@ use crate::{
     json::Json,
     store::{self, Store},
 };
-use std::{fmt::Write, ops::Range};
+use std::{collections::HashMap, fmt::Write, ops::Range};
 
 pub const DEFAULT_LIMIT: usize = 50;
 pub const MAX_LIMIT: usize = 500;
@@ -76,14 +76,19 @@ impl Store {
             for canvas in store::canvases(db)? {
                 let id = canvas["id"].text();
                 let regions = store::regions(db, id)?;
+                let mut region_counts = HashMap::new();
                 for card in store::search_placements(db, id)? {
                     let state = Json::parse(card["reader_state_json"].text())?;
                     let region = regions.iter().find(|r| r["id"] == card["parent_region_id"]);
+                    if let Some(region) = region.filter(|_| !cards_only) {
+                        *region_counts.entry(region["id"].text()).or_insert(0_usize) += 1;
+                    }
                     let hit = Hit {
                         kind: "card",
                         id: &card["id"],
                         title: &card["title"],
                         canvas: &canvas,
+                        count: None,
                     };
                     let mut fields = vec![
                         (400, card["title"].text()),
@@ -108,6 +113,7 @@ impl Store {
                         id: &region["id"],
                         title: &region["title"],
                         canvas: &canvas,
+                        count: Some(region_counts.get(region["id"].text()).copied().unwrap_or(0)),
                     }
                     .push(
                         &query,
@@ -124,6 +130,7 @@ impl Store {
                         id: &mark["target_id"],
                         title: &mark["target_title"],
                         canvas: &canvas,
+                        count: None,
                     }
                     .push_with_item(
                         &query,
@@ -149,6 +156,7 @@ impl Store {
                         id: &sketch["id"],
                         title: &title.into(),
                         canvas: &canvas,
+                        count: None,
                     }
                     .push(
                         &query,
@@ -170,6 +178,7 @@ struct Hit<'a> {
     id: &'a Json,
     title: &'a Json,
     canvas: &'a Json,
+    count: Option<usize>,
 }
 
 impl Hit<'_> {
@@ -223,8 +232,13 @@ impl Hit<'_> {
                 ("highlights", highlights.into()),
                 ("score", score.into()),
             ]);
-            if let (Some(item), Json::Object(fields)) = (item, &mut result) {
-                fields.insert("item_id".into(), item.clone());
+            if let Json::Object(fields) = &mut result {
+                if let Some(item) = item {
+                    fields.insert("item_id".into(), item.clone());
+                }
+                if let Some(count) = self.count {
+                    fields.insert("count".into(), count.into());
+                }
             }
             results.push(result);
         }

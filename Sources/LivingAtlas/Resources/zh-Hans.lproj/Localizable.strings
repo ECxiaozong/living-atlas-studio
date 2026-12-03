@@ -1799,6 +1799,12 @@
 "boardTemplates.fill" = "填入当前画板";
 "reviewHub.copySummary" = "复制 Markdown 评审摘要";
 "reviewHub.copiedSummary" = "已复制评审摘要";
+"reviewHub.copyOpenReviews" = "复制待解决清单";
+"reviewHub.copiedOpenReviews" = "已复制";
+"reviewHub.openReviewsHeading" = "# %@ — 待解决批注（%ld）";
+"reviewHub.copyHealthChecklist" = "复制体检清单";
+"reviewHub.copiedHealthChecklist" = "已复制";
+"reviewHub.healthChecklistHeading" = "# %@ — 画板体检（%ld）";
 "reviewHub.open" = "打开评审与健康体检";
 "reviewHub.title" = "评审与健康体检";
 "reviewHub.atAGlance" = "画板概览";
@@ -1992,6 +1998,8 @@
 
 "outline.title" = "画板大纲";
 "outline.copyMarkdown" = "复制大纲为 Markdown";
+"outline.copyRegionMarkdown" = "复制分区 Markdown";
+"outline.markdownTags" = "标签：";
 "outline.copied" = "已复制大纲";
 "outline.collapseAll" = "全部收起";
 "outline.expandAll" = "全部展开";
@@ -2000,7 +2008,7 @@
 "outline.filter" = "筛选分组、卡片或标签";
 "outline.openReviews" = "有待审阅";
 "outline.empty" = "此画板还没有分组或卡片。";
-"outline.keys" = "↑↓ 选择 · ↵ 定位 · ⌘↵ 导览分组 · Esc 关闭";
+"outline.keys" = "↑↓ 选择 · ←→ 折叠 · ↩ 跳转 · ⌘↩ 导览分区 · Esc 关闭";
 "outline.totals" = "%ld 个分组 · %ld 张卡片";
 "outline.totalsWithReviews" = "%ld 个分组 · %ld 张卡片 · %ld 条待审阅";
 "outline.reviews" = "待处理评审 %ld";

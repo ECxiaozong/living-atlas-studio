@@ -16,6 +16,8 @@ struct OutlineFilter: Equatable {
 }
 
 struct BoardOutlineDisclosure {
+  enum Arrow { case left, right }
+
   var collapsed = Set<String>()
 
   func effectiveCollapsed(for filter: OutlineFilter) -> Set<String> {
@@ -35,6 +37,27 @@ struct BoardOutlineDisclosure {
 
   mutating func toggleAll(in outline: BoardOutline) {
     collapsed = allCollapsed(in: outline) ? [] : Set(outline.sections.compactMap(\.regionID))
+  }
+
+  mutating func move(_ arrow: Arrow, from selected: BoardOutline.Item, in outline: BoardOutline,
+                     filter: OutlineFilter) -> BoardOutline.Item? {
+    // Even whitespace in the native field needs horizontal caret movement.
+    guard filter.query.isEmpty, !filter.isActive else { return nil }
+    switch selected {
+    case .region(let id):
+      guard let first = outline.sections.first(where: { $0.regionID == id })?.cards.first else { return nil }
+      switch arrow {
+      case .left:
+        return collapsed.insert(id).inserted ? selected : nil
+      case .right:
+        return collapsed.remove(id) != nil ? selected : .card(first.id)
+      }
+    case .card(let id):
+      guard arrow == .left,
+            let parent = outline.sections.first(where: { $0.cards.contains { $0.id == id } })?.regionID,
+            !collapsed.contains(parent) else { return nil }
+      return .region(parent)
+    }
   }
 }
 
@@ -61,6 +84,7 @@ struct BoardOutlineSheet: View {
   let jump: (BoardOutline.Item) -> Void
   let tour: (String) -> Void
   let close: () -> Void
+  let loadCardBodies: () throws -> [String: String]
   @ViewState var disclosure = BoardOutlineDisclosure()
   @ViewState private var filter = OutlineFilter()
   @ViewState private var copied = false
@@ -114,7 +138,7 @@ struct BoardOutlineSheet: View {
           .buttonStyle(AtlasChipButtonStyle()).keyboardShortcut(.cancelAction)
       }
       .padding(16)
-      Rectangle().fill(AtlasPalette.line.opacity(0.55)).frame(height: 0.8)
+      Rectangle().fill(AtlasPalette.line.opacity(0.55)).frame(height: 1)
       HStack(spacing: 8) {
         AtlasTextField(AtlasL10n.Outline.filter, text: $filter.query, icon: "magnifyingglass",
           clearable: true, focus: $filterFocused)
@@ -122,14 +146,18 @@ struct BoardOutlineSheet: View {
       }
       .padding(.horizontal, 16).padding(.vertical, 10)
       OutlineResults(outline: filtered,
+        regions: Dictionary(uniqueKeysWithValues: outline.sections.compactMap { section in
+          section.regionID.map { ($0, section) }
+        }),
         filter: filter, filterFocused: filterFocused, collapsed: collapsed, items: filtered.visibleItems(collapsing: collapsed),
+        move: { arrow, item in disclosure.move(arrow, from: item, in: filtered, filter: filter) },
         toggle: { id in
           disclosure.toggle(id)
           filterFocused = true
         },
         emptyMessage: outline.sections.isEmpty ? AtlasL10n.Outline.empty : AtlasL10n.Canvas.没有匹配的结果,
-        jump: jump, tour: tour)
-      Rectangle().fill(AtlasPalette.line.opacity(0.55)).frame(height: 0.8)
+        jump: jump, tour: tour, loadCardBodies: loadCardBodies)
+      Rectangle().fill(AtlasPalette.line.opacity(0.55)).frame(height: 1)
       Text(AtlasL10n.Outline.keys)
         .font(.system(size: 10.5)).foregroundStyle(AtlasPalette.umber.opacity(0.8))
         .padding(.horizontal, 16).padding(.vertical, 9)
@@ -144,9 +172,7 @@ struct BoardOutlineSheet: View {
   }
 
   private func copy(_ filtered: BoardOutline) {
-    let pasteboard = NSPasteboard.general
-    pasteboard.clearContents()
-    guard pasteboard.setString(filtered.markdown(boardTitle: boardTitle), forType: .string) else { return }
+    guard copyOutlineToPasteboard(filtered.markdown(boardTitle: boardTitle)) else { return }
     copyReset?.cancel()
     copied = true
     copyReset = Task { @MainActor in
@@ -178,16 +204,94 @@ struct BoardOutlineSheet: View {
   }
 }
 
+extension BoardOutlineSection {
+  func regionMarkdown(bodies: [String: String], language: String) -> String {
+    guard regionID != nil, !cards.isEmpty else { return "" }
+    let markdownSyntax: Set<Character> = ["\\", "`", "*", "_", "[", "]", "<", ">", "&", "~", "#", "!", "|"]
+
+    func escapedLine(_ text: String) -> String {
+      let lines = text.split(whereSeparator: \.isNewline)
+        .map { $0.trimmingCharacters(in: .whitespaces) }
+        .filter { !$0.isEmpty }
+      return lines.joined(separator: " ").reduce(into: "") { result, character in
+        if markdownSyntax.contains(character) { result.append("\\") }
+        result.append(character)
+      }
+    }
+
+    var blocks = ["# " + escapedLine(title)]
+    for card in cards {
+      blocks.append("## " + escapedLine(card.title))
+      let tags = card.tags.map(escapedLine).filter { !$0.isEmpty }
+      if !tags.isEmpty {
+        blocks.append("**\(AtlasL10n.Outline.markdownTags(language: language))** " + tags.joined(separator: ", "))
+      }
+      if let body = bodies[card.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !body.isEmpty {
+        blocks.append(body)
+      }
+    }
+    return blocks.joined(separator: "\n\n") + "\n"
+  }
+
+  @MainActor
+  func copyRegionMarkdown(language: String = AtlasL10n.language,
+                          loadCardBodies: () throws -> [String: String], using copy: (String) -> Bool) -> Bool {
+    guard regionID != nil, !cards.isEmpty, let bodies = try? loadCardBodies() else { return false }
+    return copy(regionMarkdown(bodies: bodies, language: language))
+  }
+}
+
+@MainActor
+private func copyOutlineToPasteboard(_ markdown: String) -> Bool {
+  let pasteboard = NSPasteboard.general
+  pasteboard.clearContents()
+  return pasteboard.setString(markdown, forType: .string)
+}
+
+private struct CopyOutlineRegionButton: View {
+  let section: BoardOutlineSection
+  let loadCardBodies: () throws -> [String: String]
+  @ViewState private var confirmation: UUID?
+
+  var body: some View {
+    Button {
+      if section.copyRegionMarkdown(loadCardBodies: loadCardBodies, using: copyOutlineToPasteboard) {
+        confirmation = UUID()
+      }
+    } label: {
+      Image(systemName: confirmation == nil ? "doc.on.doc" : "checkmark")
+        .font(.system(size: 10, weight: .semibold))
+        .foregroundStyle(confirmation == nil ? AtlasPalette.umber : AtlasPalette.sage)
+        .frame(width: 24, height: 24)
+        .background(AtlasPalette.paper, in: Circle())
+        .overlay { Circle().strokeBorder(AtlasPalette.line, lineWidth: 1) }
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .help(AtlasL10n.Outline.copyRegionMarkdown)
+    .accessibilityLabel(AtlasL10n.Outline.copyRegionMarkdown)
+    .task(id: confirmation) {
+      guard confirmation != nil else { return }
+      try? await Task.sleep(for: .milliseconds(1600))
+      if !Task.isCancelled { confirmation = nil }
+    }
+    .onDisappear { confirmation = nil }
+  }
+}
+
 private struct OutlineResults: View {
   let outline: BoardOutline
+  let regions: [String: BoardOutlineSection]
   let filter: OutlineFilter
   let filterFocused: Bool
   let collapsed: Set<String>
   let items: [BoardOutline.Item]
+  let move: (BoardOutlineDisclosure.Arrow, BoardOutline.Item) -> BoardOutline.Item?
   let toggle: (String) -> Void
   let emptyMessage: String
   let jump: (BoardOutline.Item) -> Void
   let tour: (String) -> Void
+  let loadCardBodies: () throws -> [String: String]
   @ViewState private var cursor: BoardOutline.Item?
   @ViewState private var pointerAtKeyboardSelection: CGPoint?
 
@@ -216,6 +320,9 @@ private struct OutlineResults: View {
                     .buttonStyle(.plain).accessibilityLabel(action).help(action)
                   }
                   row(.region(id), selected: selected) { heading(section) }
+                  if let region = regions[id], !region.cards.isEmpty {
+                    CopyOutlineRegionButton(section: region, loadCardBodies: loadCardBodies)
+                  }
                   if !section.cards.isEmpty {
                     Button { tour(id) } label: { Image(systemName: "play.fill") }
                       .buttonStyle(AtlasIconButtonStyle(size: 24))
@@ -283,6 +390,11 @@ private struct OutlineResults: View {
             pointerAtKeyboardSelection = NSEvent.mouseLocation
             cursor = next
             proxy.scrollTo(next)
+          case 123, 124:
+            guard let selected, let next = move(event.keyCode == 123 ? .left : .right, selected) else { return false }
+            pointerAtKeyboardSelection = NSEvent.mouseLocation
+            cursor = next
+            if next != selected { proxy.scrollTo(next) }
           default: return false
           }
           return true
@@ -384,7 +496,12 @@ extension MapOverview {
     }, tour: { id in
       outlineOpen = false
       if let region = regionTree.regions[id] { startBoardTour(in: region) }
-    }, close: { outlineOpen = false })
+    }, close: { outlineOpen = false }, loadCardBodies: {
+      let snapshot = try store.boardSnapshotScene(fullText: true)
+      return Dictionary(uniqueKeysWithValues: snapshot.map.entries.compactMap { entry in
+        snapshot.cards[entry.target].map { (entry.id, $0.body) }
+      })
+    })
     .frame(width: min(520, max(340, canvasSize.width)), height: min(560, max(260, canvasSize.height - 32)))
   }
 }

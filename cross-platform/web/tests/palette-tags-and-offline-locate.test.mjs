@@ -47,7 +47,7 @@ test('tag search spotlights matching cards and Copy Board Tags uses the plain-HT
   palette.open();
   assert.ok(!palette.rows().some(row => row.children[0].textContent.startsWith('#')));
   for (const [query, name, hit, count] of [
-    ['#combat', 'Combat', 'Combat', '2 cards'], ['#omba', 'Combat', 'omba', '2 cards'], ['战斗', '战斗', '战斗', '1 card'],
+    ['#combat', 'Combat', 'Combat', 'Tag · 2'], ['#omba', 'Combat', 'omba', 'Tag · 2'], ['战斗', '战斗', '战斗', 'Tag · 1'],
   ]) {
     const [row] = palette.rows(query);
     assert.equal(row.children[0].textContent, '#' + name);
@@ -59,7 +59,7 @@ test('tag search spotlights matching cards and Copy Board Tags uses the plain-HT
     assert.equal(active.getAttribute('aria-pressed'), 'true');
     assert.equal(document.activeElement, active);
     assert.deepEqual(nodes.world.descendants('spotlight-match').map(card => card.dataset.cardId),
-      count === '1 card' ? ['Map'] : ['Map', 'Margin']);
+      count === 'Tag · 1' ? ['Map'] : ['Map', 'Margin']);
     palette.open();
   }
 

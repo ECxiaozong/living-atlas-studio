@@ -1,16 +1,19 @@
 (() => {
   const $ = s => document.querySelector(s);
   const viewport = $('#viewport'), world = $('#world'), sidebar = $('aside');
+  const zoomReadout = $('output');
   const cards = Array.from(world.querySelectorAll('article'));
   let x = 0, y = 0, scale = 1, pointer, dragged = false;
-  let flight = 0;
+  let flight = 0, fitted = false;
   function paint() {
     world.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
-    $('output').textContent = Math.round(scale * 100) + '%';
+    const label = fitted ? zoomReadout.dataset.fitLabel : Math.round(scale * 100) + '%';
+    if (zoomReadout.textContent !== label) zoomReadout.textContent = label;
   }
   function stopFlight() { cancelAnimationFrame(flight); flight = 0; }
-  function fly(left, top, width, height, max = 1.5, padding = 26) {
+  function fly(left, top, width, height, {max = 1.5, padding = 26, fitBoard = false} = {}) {
     stopFlight();
+    fitted = fitBoard;
     const availableWidth = Math.max(1, viewport.clientWidth - 2 * padding);
     const availableHeight = Math.max(1, viewport.clientHeight - 2 * padding);
     const target = Math.min(max, availableWidth / width, availableHeight / height);
@@ -28,17 +31,23 @@
     frame(start);
   }
   function focus(el) { fly(el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight); }
-  function fit() { fly(0, 0, world.offsetWidth, world.offsetHeight, 1); }
+  function fit() { fly(0, 0, world.offsetWidth, world.offsetHeight, {max:1, fitBoard:true}); }
   function zoom(factor, px, py) {
     zoomTo(scale * factor, px, py);
   }
   function zoomTo(target, px, py) {
     stopFlight();
+    fitted = false;
     const next = Math.min(24, Math.max(Math.min(.015, viewport.clientWidth/world.offsetWidth/2), target));
     x = px - (px-x) * next/scale; y = py - (py-y) * next/scale;
     scale = next; paint();
   }
   $('#fit').onclick = fit;
+  zoomReadout.onclick = () => {
+    // Fit can itself land at 100% on a small board.
+    if (!fitted && Math.abs(scale - 1) < .01) fit();
+    else zoomTo(1, viewport.clientWidth / 2, viewport.clientHeight / 2);
+  };
   const frameMatches = $('#frame-matches'), search = $('#search'), results = $('#results');
   let statusFilter = 'all';
   const isMatch = card => !card.matches('.status-dim, .search-dim');
@@ -57,7 +66,7 @@
       right = Math.max(right, offsetLeft + offsetWidth);
       bottom = Math.max(bottom, offsetTop + offsetHeight);
     }
-    fly(left, top, right - left, bottom - top, 1, 48);
+    fly(left, top, right - left, bottom - top, {max:1, padding:48});
   };
   const phonePreview = document.documentElement.classList.contains('phone-preview');
   if (phonePreview && matchMedia('(max-width: 640px)').matches) {
@@ -104,7 +113,7 @@
     const box = viewport.getBoundingClientRect();
     if (e.ctrlKey || e.metaKey || e.deltaMode !== 0 || (!e.deltaX && Math.abs(e.deltaY) >= 45 && Number.isInteger(e.deltaY))) {
       zoom(Math.exp(-Math.sign(e.deltaY) * Math.min(.4, Math.abs(e.deltaY) * (e.deltaMode ? .06 : .008))), e.clientX-box.left, e.clientY-box.top);
-    } else { x -= e.shiftKey ? e.deltaY : e.deltaX; y -= e.shiftKey ? 0 : e.deltaY; paint(); }
+    } else { fitted = false; x -= e.shiftKey ? e.deltaY : e.deltaX; y -= e.shiftKey ? 0 : e.deltaY; paint(); }
   }, {passive:false});
   let gestureScale = 1;
   viewport.addEventListener('gesturestart', e => { e.preventDefault(); gestureScale = e.scale; });
@@ -134,7 +143,7 @@
     }, {passive:true});
   }
   viewport.onpointerdown = e => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.target.closest('output')) return;
     pointer = {x:e.clientX,y:e.clientY,originX:x,originY:y}; dragged = false;
   };
   viewport.onpointermove = e => {
@@ -142,17 +151,40 @@
     const dx = e.clientX-pointer.x, dy = e.clientY-pointer.y;
     if (!dragged && Math.hypot(dx,dy) < 4) return;
     dragged = true; viewport.setPointerCapture(e.pointerId); viewport.classList.add('dragging');
-    stopFlight(); x = pointer.originX+dx; y = pointer.originY+dy; paint();
+    stopFlight(); fitted = false; x = pointer.originX+dx; y = pointer.originY+dy; paint();
   };
   const release = () => { pointer = null; viewport.classList.remove('dragging'); };
   window.addEventListener('pointerup',release); window.addEventListener('pointercancel',release);
   const dialog = $('#card-reader'), body = $('#reader-body'), toc = $('#reader-toc');
   const pager = $('#reader-pager'), previous = $('#reader-prev'), next = $('#reader-next');
   const topBtn = $('#reader-top');
-  dialog.addEventListener('scroll', () => { topBtn.hidden = dialog.scrollTop < 480; });
-  topBtn.onclick = () => dialog.scrollTo({
-    top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let headings = [], pills = [], activeHeading = -1, jumpTop = null, returningToTop = null;
+  dialog.addEventListener('scroll', () => {
+    if (!dialog.open) return;
+    const top = dialog.scrollTop;
+    topBtn.hidden = top < 480;
+    if (top === jumpTop) return;
+    jumpTop = null;
+    // Keep the first pill selected through the smooth return. A reversal resumes the scroll spy.
+    if (returningToTop !== null && top > 8 && top <= returningToTop) {
+      returningToTop = top;
+      return;
+    }
+    returningToTop = null;
+    updateActiveHeading();
   });
+  for (const input of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
+    dialog.addEventListener(input, () => { returningToTop = null; });
+  }
+  function scrollReaderToTop() {
+    jumpTop = null;
+    const instant = reduceMotion();
+    returningToTop = !instant && !toc.hidden && dialog.scrollTop > 8 ? dialog.scrollTop : null;
+    dialog.scrollTo({top: 0, behavior: instant ? 'instant' : 'smooth'});
+    setActiveHeading(0);
+  }
+  topBtn.onclick = scrollReaderToTop;
   let currentCard, readingOrder = [];
   function refreshOrder(card) {
     const visible = cards.filter(isMatch);
@@ -183,24 +215,66 @@
     readingMeta.lang = lang;
     readingMeta.textContent = format.replace('{count}', count).replace('{minutes}', minutes);
   }
-  function updateHeadings() {
-    const headings = [...body.querySelectorAll('h1, h2, h3')].filter(h => h.textContent.trim());
+  function resetHeadings() {
+    headings = [];
+    pills = [];
+    activeHeading = -1;
+    jumpTop = null;
+    returningToTop = null;
+    toc.scrollLeft = 0;
     toc.replaceChildren();
+    toc.hidden = true;
+  }
+  function setActiveHeading(index) {
+    if (toc.hidden || index === activeHeading) return;
+    pills[activeHeading]?.removeAttribute('aria-current');
+    activeHeading = index;
+    const pill = pills[index];
+    pill.setAttribute('aria-current', 'location');
+
+    // Scroll the horizontal strip only. Scrolling the pill into view would also move the reader.
+    const bounds = pill.getBoundingClientRect();
+    const left = toc.getBoundingClientRect().left + toc.clientLeft;
+    const right = left + toc.clientWidth;
+    const offset = bounds.left < left ? bounds.left - left : Math.max(0, bounds.right - right);
+    toc.scrollBy({left: offset, behavior: offset && !reduceMotion() ? 'smooth' : 'instant'});
+  }
+  function updateActiveHeading() {
+    if (toc.hidden) return;
+    let index = 0;
+    if (dialog.scrollTop > 8) {
+      const threshold = dialog.getBoundingClientRect().top + 56;
+      for (let i = headings.length - 1; i > 0; i--) {
+        if (headings[i].getBoundingClientRect().top <= threshold) {
+          index = i;
+          break;
+        }
+      }
+    }
+    setActiveHeading(index);
+  }
+  function updateHeadings() {
+    resetHeadings();
+    headings = [...body.querySelectorAll('h1, h2, h3')].filter(h => h.textContent.trim());
     toc.hidden = headings.length < 3;
     if (toc.hidden) return;
-    for (const heading of headings) {
+    pills = headings.map((heading, index) => {
       const pill = document.createElement('button');
       pill.type = 'button';
       pill.className = 'reader-toc-pill';
       pill.textContent = heading.textContent.trim();
       pill.onclick = () => {
-        toc.querySelector('[aria-current]')?.removeAttribute('aria-current');
-        pill.setAttribute('aria-current', 'location');
-        heading.scrollIntoView({block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+        returningToTop = null;
+        const margin = parseFloat(getComputedStyle(heading).scrollMarginTop) || 0;
+        const offset = heading.getBoundingClientRect().top - dialog.getBoundingClientRect().top;
+        dialog.scrollTo({top: dialog.scrollTop + offset - dialog.clientTop - margin, behavior: 'instant'});
+        // WebKit may clamp the jump, leaving the clicked heading below the tracking threshold.
+        jumpTop = dialog.scrollTop;
+        setActiveHeading(index);
       };
       toc.append(pill);
-    }
-    toc.scrollLeft = 0;
+      return pill;
+    });
   }
   async function copyCode(text) {
     if (navigator.clipboard?.writeText) {
@@ -271,7 +345,9 @@
     updateReadingMeta();
     enhanceCodeBlocks();
     dialog.scrollTop = 0;
+    toc.scrollLeft = 0;
     topBtn.hidden = true;
+    updateActiveHeading();
   }
   function step(offset) {
     const card = readingOrder[readingOrder.indexOf(currentCard) + offset];
@@ -303,9 +379,23 @@
     topBtn.hidden = true;
     readingMeta.hidden = true;
     readingMeta.textContent = '';
+    resetHeadings();
   });
   $('#close').onclick = () => dialog.close();
   dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
+  const shortcutsHelp = $('#shortcuts-help');
+  function toggleShortcuts() {
+    if (shortcutsHelp.open) shortcutsHelp.close();
+    else shortcutsHelp.showModal();
+  }
+  $('#shortcuts-btn').onclick = toggleShortcuts;
+  $('#shortcuts-close').onclick = () => shortcutsHelp.close();
+  shortcutsHelp.onclick = e => {
+    if (e.target !== shortcutsHelp) return;
+    const rect = shortcutsHelp.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientX >= rect.right ||
+        e.clientY < rect.top || e.clientY >= rect.bottom) shortcutsHelp.close();
+  };
   const searchIndex = cards.map(card => ({
     card, title: card.querySelector('h3').textContent, text: card.innerText
   }));
@@ -351,14 +441,32 @@
     updateMatchingControls();
   }
   search.oninput = updateSearch;
+  const isEditing = element => element?.closest?.('input, textarea, select, [contenteditable]');
   document.addEventListener('keydown', e => {
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229 ||
         e.ctrlKey || e.metaKey || e.altKey) return;
-    if (document.querySelector('dialog[open]:not(#card-reader), [aria-modal="true"]:not(dialog):not([hidden])') ||
+    if (document.querySelector('dialog[open]:not(#card-reader, #shortcuts-help), [aria-modal="true"]:not(dialog):not([hidden])') ||
         (window.CSS?.supports('selector(:popover-open)') && document.querySelector(':popover-open'))) return;
+    const editing = isEditing(e.target) || isEditing(document.activeElement);
+    if (e.key === '?' && !editing) {
+      e.preventDefault();
+      if (!e.repeat) toggleShortcuts();
+      return;
+    }
+    if (shortcutsHelp.open) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        shortcutsHelp.close();
+      }
+      return;
+    }
     if (dialog.open) {
-      if (e.target.isContentEditable || e.target.closest?.('input, textarea, select') ||
-          document.activeElement.matches('input, textarea, select')) return;
+      if (editing) return;
+      if (!e.shiftKey && (e.key === 't' || e.key === 'T')) {
+        e.preventDefault();
+        scrollReaderToTop();
+        return;
+      }
       if (e.key === 'g' || e.key === 'G') {
         e.preventDefault();
         locateOnBoard(currentCard);
@@ -367,6 +475,11 @@
       if (pager.hidden || !['[', ']'].includes(e.key)) return;
       e.preventDefault();
       step(e.key === '[' ? -1 : 1);
+      return;
+    }
+    if (e.target === zoomReadout && !e.shiftKey && ['Enter', ' '].includes(e.key)) {
+      e.preventDefault();
+      if (!e.repeat) zoomReadout.click();
       return;
     }
     if (e.target === search) {
@@ -380,16 +493,24 @@
       }
       return;
     }
-    if (e.target.isContentEditable || e.target.closest?.('input, textarea, select') ||
-        document.activeElement?.isContentEditable || document.activeElement?.matches('input, textarea, select')) return;
-    if (e.key === '/') {
+    if (editing) return;
+    if (!e.shiftKey && (e.key === 'f' || e.key === 'F') && !frameMatches.hidden) {
+      e.preventDefault();
+      frameMatches.onclick();
+    } else if (!e.shiftKey && (e.key === 'r' || e.key === 'R') &&
+        (statusFilter !== 'all' || search.value.trim() !== '')) {
+      e.preventDefault();
+      search.value = '';
+      $('#status-filters [data-filter="all"]').click();
+      updateSearch();
+    } else if (e.key === '/') {
       e.preventDefault();
       if (sidebar.hidden) $('#menu').click();
       search.focus();
     } else if (e.key === '0') {
       e.preventDefault();
       fit();
-    } else if (!e.shiftKey && ['1', '+', '=', '-'].includes(e.key)) {
+    } else if (e.key === '+' || (!e.shiftKey && ['1', '=', '-'].includes(e.key))) {
       e.preventDefault();
       const target = e.key === '1' ? 1 : e.key === '-' ? scale / 1.2 : scale * 1.2;
       zoomTo(target, viewport.clientWidth / 2, viewport.clientHeight / 2);

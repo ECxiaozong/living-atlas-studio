@@ -24,6 +24,21 @@ public enum CoreL10n {
     public static let locate = tr("shareReader.locate")
     public static let backToTop = tr("shareReader.backToTop")
     public static let frameMatches = tr("shareReader.frameMatches")
+    package static let shortcuts = tr("shareReader.shortcuts")
+    package static let searchCards = tr("shareReader.searchCards")
+    package static let fitBoard = tr("shareReader.fitBoard")
+    package static let actualSize = tr("shareReader.actualSize")
+    package static let zoomInOut = tr("shareReader.zoomInOut")
+    package static let clearFilters = tr("shareReader.clearFilters")
+    package static let previousNextCard = tr("shareReader.previousNextCard")
+    package static func toggleZoom(language: String) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("shareReader.toggleZoom")
+    }
+    package static func fitZoom(language: String) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("shareReader.fitZoom")
+    }
   }
 
   enum BoardQuery {
@@ -183,10 +198,15 @@ public enum CoreL10n {
     public static let noDecisions = tr("reviewHub.noDecisions")
     public static let noReviews = tr("reviewHub.noReviews")
     public static let healthy = tr("reviewHub.healthy")
-    public static let orphanedMark = tr("reviewHub.orphanedMark")
+    public static let orphanedMark = finding(.orphanedMark)
 
     public static func finding(_ kind: BoardHealthFinding.Kind) -> String {
-      switch kind {
+      finding(kind, language: nil)
+    }
+
+    package static func finding(_ kind: BoardHealthFinding.Kind, language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return switch kind {
       case .overlappingCards: tr("reviewHub.overlappingCards")
       case .emptyRegion: tr("reviewHub.emptyRegion")
       case .ungroupedStickyNote: tr("reviewHub.ungroupedStickyNote")
@@ -194,7 +214,7 @@ public enum CoreL10n {
       case .missingWidgetPlugin: tr("reviewHub.missingWidgetPlugin")
       case .missingWidgetFile: tr("reviewHub.missingWidgetFile")
       case .missingMediaFile: tr("media.missingFileLabel")
-      case .orphanedMark: orphanedMark
+      case .orphanedMark: tr("reviewHub.orphanedMark")
       }
     }
   }

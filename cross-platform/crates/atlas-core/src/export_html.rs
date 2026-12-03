@@ -335,7 +335,7 @@ fn render(store: &Store, scene: &Json) -> String {
 </style></head><body>
 <header class="bar"><button id="menu" aria-label="目录与批注" aria-expanded="true">☰</button><em>Living Atlas</em><strong>{title}</strong>
 <div id="status-filters" role="group" aria-label="状态筛选">{filters}</div>
-<button id="frame-matches" type="button" hidden>居中匹配</button>
+<button id="frame-matches" type="button" aria-keyshortcuts="F" hidden>居中匹配</button>
 <div class="bar-tools"><button id="theme-toggle" type="button" aria-label="切换到暖夜深色" title="切换到暖夜深色" data-dark-label="切换到暖夜深色" data-light-label="切换到暖羊皮纸"><span class="theme-icon" aria-hidden="true"></span></button>
 <button id="shortcuts-btn" type="button" aria-keyshortcuts="?" aria-label="快捷键 / Shortcuts" title="快捷键 / Shortcuts">?</button></div><button id="fit">全图</button></header>
 <main><aside><div class="sidebar-head"><h2>目录</h2></div>
@@ -344,6 +344,8 @@ fn render(store: &Store, scene: &Json) -> String {
 <p id="status-count" role="status">{} 张卡片</p><nav>{nav}</nav>{drawer}</aside>
 <div id="viewport"><div id="world" style="width:{width}px;height:{height}px">{world}</div><output role="button" tabindex="0" title="切换 100% 与全图 / Toggle 100% and fit" aria-label="切换 100% 与全图 / Toggle 100% and fit"></output></div></main>
 <dialog id="card-reader"><div class="reader-toolbar">
+<button id="reader-font-dec" type="button" aria-label="减小字号 / Smaller text" title="减小字号 / Smaller text">A−</button>
+<button id="reader-font-inc" type="button" aria-label="增大字号 / Larger text" title="增大字号 / Larger text">A+</button>
 <button id="reader-locate" type="button" aria-keyshortcuts="G">定位到画板 / Locate on board</button>
 <button id="close" type="button" aria-label="关闭 / Close">×</button></div>
 <nav id="reader-toc" class="reader-toc" hidden aria-label="卡片目录 / Card contents"></nav>
@@ -362,6 +364,8 @@ fn render(store: &Store, scene: &Json) -> String {
 <button id="shortcuts-close" type="button" aria-label="关闭 / Close" aria-keyshortcuts="Escape" autofocus><span aria-hidden="true">×</span><kbd aria-hidden="true">Esc</kbd></button></header>
 <dl>
 <div><dt><kbd>/</kbd></dt><dd>搜索卡片 / <span lang="en">Find cards</span></dd></div>
+<div><dt><kbd>F</kbd></dt><dd>居中匹配 / <span lang="en">Frame matches</span></dd></div>
+<div><dt><kbd>R</kbd></dt><dd>清除筛选 / <span lang="en">Clear filters</span></dd></div>
 <div><dt><kbd>0</kbd></dt><dd>全图 / <span lang="en">Fit board</span></dd></div>
 <div><dt><kbd>1</kbd></dt><dd>实际大小 (100%) / <span lang="en">Actual size (100%)</span></dd></div>
 <div><dt><kbd>+</kbd> / <kbd>-</kbd></dt><dd>放大 / 缩小 / <span lang="en">Zoom in / out</span></dd></div>

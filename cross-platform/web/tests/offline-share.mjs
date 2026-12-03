@@ -5,7 +5,7 @@ import { Element, makeDocument } from './editor-dom.mjs';
 
 export const shareScript = readFileSync(new URL('../../crates/atlas-core/src/board_share/view.js', import.meta.url), 'utf8');
 
-export function offlineShare(extraCards = [], language = 'en', readerBody) {
+export function offlineShare(extraCards = [], language = 'en', readerBody, { storage } = {}) {
   const node = (fields = {}) => ({
     listeners: {}, attributes: {}, dataset: {}, style: {}, hidden: false,
     classList: {
@@ -38,12 +38,15 @@ export function offlineShare(extraCards = [], language = 'en', readerBody) {
   const cut = node({ dataset: { filter: 'cut', matchLabel: '0 张卡片' } });
   const nodes = Object.fromEntries(['aside', 'output', '#fit', '#menu', '#status-count', '#annotations',
     '#show-resolved', '#close', '#shortcuts-btn', '#shortcuts-close', '#card-search', '#search-results', 'nav',
-    '#reader-prev', '#reader-next', '#reader-pos', '#reader-pager', '#reader-locate'].map(key => [key, node()]));
+    '#reader-prev', '#reader-next', '#reader-pos', '#reader-pager', '#reader-locate',
+    '#reader-font-dec', '#reader-font-inc'].map(key => [key, node()]));
   Object.assign(nodes, {
     '#card-search': node({ closest: selectors => selectors.split(', ').includes('input') ? nodes['#card-search'] : null }),
     '#frame-matches': node({ hidden: true }),
     '#reader-top': node({ hidden: true }),
     dialog: node({
+      style: { setProperty(key, value) { this[key] = value; } },
+      getBoundingClientRect: () => ({ top: 50, bottom: 550 }),
       showModal() { assert.ok(!this.open); this.open = true; },
       close() { this.open = false; this.listeners.close(); },
     }),
@@ -88,7 +91,7 @@ export function offlineShare(extraCards = [], language = 'en', readerBody) {
   const motion = { matches: true };
   const frames = [];
   const context = {
-    document, navigator: { language }, setTimeout, clearTimeout,
+    document, navigator: { language }, setTimeout, clearTimeout, localStorage: storage,
     location: { protocol: 'http:', hash: '' },
     window: node({ getSelection: () => ({ isCollapsed: true }) }), performance: { now: () => 0 }, cancelAnimationFrame: () => {},
     matchMedia: () => motion, requestAnimationFrame: fn => {

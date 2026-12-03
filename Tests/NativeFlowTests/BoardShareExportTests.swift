@@ -275,10 +275,15 @@ import WebKit
         reader.scrollTop = top;
         reader.dispatchEvent(new Event('scroll'));
       };
+      const key = (value, options = {}, target = document.activeElement) => {
+        const event = new KeyboardEvent('keydown', {key:value, bubbles:true, cancelable:true, ...options});
+        if (options.keyCode) Object.defineProperty(event, 'keyCode', {value:options.keyCode});
+        return target.dispatchEvent(event);
+      };
       open();
       reader.open && reader.scrollTop === 0 && topButton.hidden && topButton.type === 'button' &&
         reader.contains(topButton) && topButton.title !== '' && topButton.title === topButton.getAttribute('aria-label') &&
-        !next.disabled
+        topButton.getAttribute('aria-keyshortcuts') === 'T' && !next.disabled
       """))
     #expect(try await js("""
       const scrollHeight = reader.scrollHeight;
@@ -301,21 +306,60 @@ import WebKit
       """))
     let scrolled = try await web.callAsyncJavaScript("""
       const match = window.matchMedia.bind(window), scrollTo = reader.scrollTo.bind(reader);
-      let behavior;
-      reader.scrollTo = options => { behavior = options.behavior; scrollTo(options); };
+      let request;
+      reader.scrollTo = options => { request = options; scrollTo(options); };
       for (const reduce of [true, false]) {
         window.matchMedia = query => query === '(prefers-reduced-motion: reduce)' ? {matches:reduce} : match(query);
-        scroll(600);
-        topButton.click();
-        for (let i = 0; i < 50 && (reader.scrollTop !== 0 || !topButton.hidden); i++) {
-          await new Promise(resolve => setTimeout(resolve, 20));
+        for (const start of [160, 520, 600]) {
+          scroll(start);
+          request = null;
+          if (reader.scrollTop !== start || topButton.hidden !== (start < 480)) return false;
+          if (start === 600) topButton.click();
+          else if (key(start < 480 ? 't' : 'T')) return false;
+          if (request?.top !== 0 || request.behavior !== (reduce ? 'instant' : 'smooth')) return false;
+          for (let i = 0; i < 50 && (reader.scrollTop !== 0 || !topButton.hidden); i++) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+          }
+          if (reader.scrollTop !== 0 || !topButton.hidden) return false;
         }
-        if (reader.scrollTop !== 0 || !topButton.hidden || behavior !== (reduce ? 'instant' : 'smooth')) return false;
       }
       window.matchMedia = match;
+      reader.scrollTo = scrollTo;
       return true;
       """, arguments: [:], in: nil, contentWorld: .page)
     #expect(scrolled as? Bool == true)
+    #expect(try await js("""
+      (() => {
+        let calls = 0;
+        const scrollTo = reader.scrollTo;
+        reader.scrollTo = () => { calls++; };
+        scroll(250);
+        const modifiers = ['ctrlKey', 'metaKey', 'altKey', 'shiftKey'];
+        const ignored = modifiers.every(mod => key('T', {[mod]:true}, reader)) &&
+          key('t', {isComposing:true}, reader) && key('t', {keyCode:229}, reader);
+        const editing = ['input', 'textarea', 'select', 'div'].every(tag => {
+          const field = document.createElement(tag);
+          if (tag === 'div') field.contentEditable = 'true';
+          if (tag === 'select') field.add(new Option('Sample'));
+          reader.append(field);
+          field.focus({preventScroll:true});
+          const safe = document.activeElement === field && key('t') && key('t', {}, document);
+          field.remove();
+          return safe;
+        });
+        const overlay = document.createElement('dialog');
+        document.body.append(overlay);
+        overlay.showModal();
+        const covered = key('t', {}, overlay);
+        overlay.close(); overlay.remove();
+        const untouched = reader.scrollTop === 250;
+        reader.close();
+        const closed = key('t', {}, document);
+        reader.scrollTo = scrollTo;
+        open();
+        return ignored && editing && covered && untouched && closed && calls === 0;
+      })()
+      """))
     #expect(try await js("""
       scroll(600); next.click();
       reader.scrollTop === 0 && topButton.hidden && el('#reader-title').textContent === 'Sounding'
@@ -333,6 +377,144 @@ import WebKit
     try #require(try await js("open(); scroll(600); !topButton.hidden && getComputedStyle(topButton).display !== 'none'"))
     web.mediaType = "print"
     #expect(try await js("matchMedia('print').matches && getComputedStyle(topButton).display === 'none'"))
+  }
+
+  @Test func offlineZoomReadoutIsAnAccessibleClickAndKeyboardToggle() async throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    _ = try taggedNote(f.store, at: 0, title: "Tide gauge", body: "Record the gauge height.", tag: "待定")
+    _ = try taggedNote(f.store, at: 1200, title: "Sounding", body: "Record the channel depth.", tag: "待定")
+    let exporter = try BoardShareExporter(f.store)
+    let html = try await exporter.htmlDocument(selected: Set(exporter.plan.sections.map(\.id)))
+    #expect(CoreL10n.ShareReader.toggleZoom(language: "en") == "Toggle 100% and fit")
+    #expect(CoreL10n.ShareReader.toggleZoom(language: "zh-Hans") == "切换 100% 与全图")
+
+    let web = try await loadOfflineReader(html)
+    func js(_ code: String) async throws -> Bool { try await web.evaluateJavaScript(code) as? Bool == true }
+    try #require(try await js("""
+      const readout = document.querySelector('output'), viewport = document.querySelector('#viewport');
+      const world = document.querySelector('#world'), fit = document.querySelector('#fit');
+      const english = document.documentElement.lang.startsWith('en');
+      const label = english ? 'Toggle 100% and fit' : '切换 100% 与全图';
+      const fitLabel = english ? 'Fit' : '全图';
+      const bounds = readout.getBoundingClientRect(), style = getComputedStyle(readout);
+      readout.getAttribute('role') === 'button' && readout.getAttribute('tabindex') === '0' &&
+        readout.title === label && readout.getAttribute('aria-label') === label &&
+        matchMedia('(max-width:640px)').matches && bounds.width >= 44 && bounds.height >= 44 &&
+        style.cursor === 'pointer' && style.alignItems === 'center' && style.justifyContent === 'center' &&
+        document.elementFromPoint(bounds.left + bounds.width/2, bounds.top + bounds.height/2) === readout
+      """))
+    #expect(try await js("""
+      const nativeMatch = window.matchMedia.bind(window);
+      window.matchMedia = query => query === '(prefers-reduced-motion: reduce)' ? {matches:true} : nativeMatch(query);
+      const matrix = () => new DOMMatrix(getComputedStyle(world).transform);
+      const key = value => readout.dispatchEvent(new KeyboardEvent('keydown', {key:value, bubbles:true, cancelable:true}));
+      const at100 = () => readout.textContent === '100%' && matrix().a === 1;
+      const atFit = () => readout.textContent === fitLabel && world.style.transform === fitTransform;
+      fit.click();
+      const fitTransform = world.style.transform, fitted = matrix();
+      const center = m => [(viewport.clientWidth / 2 - m.e) / m.a, (viewport.clientHeight / 2 - m.f) / m.d];
+      const before = center(fitted);
+      readout.click();
+      const actual = at100() && center(matrix()).every((value, i) => Math.abs(value - before[i]) < 0.01);
+      readout.click();
+      const clickFitted = atFit();
+      readout.focus();
+      fitted.a < 1 && actual && clickFitted && document.activeElement === readout &&
+        !key('Enter') && at100() && !key('Enter') && atFit() &&
+        !key(' ') && at100() && !key(' ') && atFit()
+      """))
+    #expect(try await js("""
+      world.style.setProperty('--board-width', '80px');
+      world.style.setProperty('--board-height', '80px');
+      fit.click();
+      const fitAt100 = readout.textContent === fitLabel && matrix().a === 1;
+      readout.click();
+      const reset = at100();
+      readout.click();
+      fitAt100 && reset && readout.textContent === fitLabel && matrix().a === 1
+      """))
+    web.mediaType = "print"
+    #expect(try await js("matchMedia('print').matches && getComputedStyle(readout).display === 'none'"))
+  }
+
+  @Test func offlineShortcutsReferenceOpensClosesAndStaysOutOfPrint() async throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    _ = try taggedNote(f.store, at: 0, title: "Tide gauge", body: "Coastal observations", tag: "待定")
+    let exporter = try BoardShareExporter(f.store)
+    let html = try await exporter.htmlDocument(selected: Set(exporter.plan.sections.map(\.id)))
+    #expect(!html.contains("innerHTML"))
+    let web = try await loadOfflineReader(html, width: 1200)
+    func js(_ code: String) async throws -> Bool { try await web.evaluateJavaScript(code) as? Bool == true }
+    try #require(try await js("""
+      const el = selector => document.querySelector(selector);
+      const help = el('#shortcuts-help'), button = el('#shortcuts-btn'), theme = el('#theme-toggle');
+      const close = el('#shortcuts-close'), title = el('#shortcuts-title');
+      const key = (key, mods = {}, target = document.activeElement) => target.dispatchEvent(
+        new KeyboardEvent('keydown', {key, ...mods, bubbles:true, cancelable:true}));
+      const rows = [...help.querySelectorAll('dl > div')];
+      const labels = document.documentElement.lang.startsWith('en') ?
+        ['Search cards','Fit board','Actual size (100%)','Zoom in / out','Frame matches','Clear filters',
+         'Previous / next card','Locate on board','Back to top','Shortcuts'] :
+        ['搜索卡片','查看全图','实际大小（100%）','放大／缩小','居中匹配','清除筛选',
+         '上一张／下一张','定位到画板','回到顶部','快捷键'];
+      const keys = ['/', '0', '1', '+-', 'F', 'R', '[]', 'G', 'T', '?'];
+      const size = (el, n) => el.offsetWidth === n && el.offsetHeight === n;
+      !help.open && button.type === 'button' && button.getAttribute('aria-keyshortcuts') === '?' &&
+        button.title === title.textContent && button.getAttribute('aria-label') === title.textContent &&
+        help.getAttribute('aria-labelledby') === title.id && theme.nextElementSibling === button &&
+        button.parentElement.matches('.sidebar-head > .sidebar-tools') &&
+        getComputedStyle(button.parentElement).gap === '6px' && size(button, 29) && size(theme, 29) &&
+        rows.length === keys.length && rows.every((row, i) => row.querySelector('dd').textContent === labels[i] &&
+          [...row.querySelectorAll('kbd')].map(chip => chip.textContent).join('') === keys[i])
+      """))
+    #expect(try await js("""
+      button.focus();
+      button.click();
+      const opened = help.open && document.activeElement === close && help.offsetWidth === 460;
+      close.click();
+      opened && !help.open && document.activeElement === button
+      """))
+    #expect(try await js("""
+      !key('?', {shiftKey:true}) && help.open &&
+        !key('?', {shiftKey:true, repeat:true}) && help.open &&
+        !key('?', {shiftKey:true}) && !help.open &&
+        !key('?') && help.open && !key('Escape') && !help.open
+      """))
+    #expect(try await js("""
+      button.click();
+      const rect = help.getBoundingClientRect();
+      help.dispatchEvent(new MouseEvent('click', {bubbles:true, clientX:rect.left+2, clientY:rect.top+2}));
+      const stillOpen = help.open;
+      help.dispatchEvent(new MouseEvent('click', {bubbles:true, clientX:0, clientY:0}));
+      stillOpen && !help.open
+      """))
+    #expect(try await js("""
+      const field = el('#search');
+      field.focus();
+      const typing = key('?') && key('?', {}, document) && !help.open;
+      field.blur();
+      typing && ['ctrlKey','altKey','metaKey','isComposing'].every(mod => key('?', {[mod]:true})) && !help.open
+      """))
+    #expect(try await js("""
+      const reader = el('#card-reader');
+      el('article').click();
+      const openedFromReader = reader.open && !key('?') && help.open;
+      const closedHelp = !key('Escape') && !help.open && reader.open;
+      el('#close').click();
+      openedFromReader && closedHelp && !reader.open
+      """))
+    web.frame.size.width = 390
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(try await js("""
+      button.click();
+      size(button, 44) && size(theme, 44) && size(close, 44) && help.offsetWidth <= 390 * .92 + 1
+      """))
+    web.mediaType = "print"
+    #expect(try await js("""
+      matchMedia('print').matches && [button, help].every(element => getComputedStyle(element).display === 'none')
+      """))
   }
 
   @Test func offlineSpotlightFramesOnlyMatchingCards() async throws {
@@ -354,13 +536,23 @@ import WebKit
       const status = name => el('#status-filters [data-filter="' + name + '"]').click();
       const matches = () => cards.filter(card => !card.matches('.status-dim,.search-dim'));
       const frameVisible = () => !button.hidden && getComputedStyle(button).visibility === 'visible';
+      const key = (key, mods = {}) => document.dispatchEvent(
+        new KeyboardEvent('keydown', {key, ...mods, bubbles:true, cancelable:true}));
+      const camera = () => world.style.transform;
       const match = window.matchMedia.bind(window);
       window.matchMedia = query => query === '(prefers-reduced-motion: reduce)' ? {matches:true} : match(query);
       button.hidden && getComputedStyle(button).visibility === 'hidden' &&
+        button.getAttribute('aria-keyshortcuts') === 'F' &&
         button.type === 'button' && button.textContent.trim().length > 0 && matches().length === 3
       """))
-    #expect(try await js("search('   '); button.hidden"))
-    #expect(try await js("search('unlisted passage'); button.hidden && matches().length === 0"))
+    #expect(try await js("""
+      const hiddenShortcut = shortcut => {
+        const before = camera();
+        return button.hidden && key(shortcut) && camera() === before;
+      };
+      search('   '); hiddenShortcut('f')
+      """))
+    #expect(try await js("search('unlisted passage'); matches().length === 0 && hiddenShortcut('F')"))
     #expect(try await js("""
       status('pending');
       const noSearchMatches = button.hidden && matches().length === 0;
@@ -379,10 +571,12 @@ import WebKit
       noStatusMatches && frameVisible() && fit.getBoundingClientRect().left === fitLeft
       """))
     #expect(try await js("""
-      const framed = (count, capped) => {
+      const framed = (count, capped, shortcut) => {
         const hits = matches();
         if (!frameVisible() || hits.length !== count) return false;
-        button.click();
+        if (shortcut) {
+          if (key(shortcut)) return false;
+        } else button.click();
         const v = viewport.getBoundingClientRect(), boxes = hits.map(card => card.getBoundingClientRect());
         const left = Math.min(...boxes.map(box => box.left)), right = Math.max(...boxes.map(box => box.right));
         const top = Math.min(...boxes.map(box => box.top)), bottom = Math.max(...boxes.map(box => box.bottom));
@@ -399,14 +593,89 @@ import WebKit
       status('all');
       const unfiltered = button.hidden;
       search('Tide');
-      unfiltered && framed(2, false) && fit.getBoundingClientRect().left === fitLeft
+      unfiltered && framed(2, false, 'f') && fit.getBoundingClientRect().left === fitLeft
       """))
-    #expect(try await js("status('risk'); framed(1, true) && matches()[0].querySelector('h3').textContent === 'Tide chart'"))
+    #expect(try await js("status('risk'); framed(1, true, 'F') && matches()[0].querySelector('h3').textContent === 'Tide chart'"))
     web.frame.size.width = 390
     try await Task.sleep(for: .milliseconds(50))
     #expect(try await js("frameVisible() && button.offsetWidth >= 44 && button.offsetHeight >= 44"))
     web.mediaType = "print"
     #expect(try await js("match('print').matches && getComputedStyle(button).display === 'none'"))
+  }
+
+  @Test func offlineClearFiltersShortcutRestoresTheBoardAndRespectsKeyboardGuards() async throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    _ = try taggedNote(f.store, at: 0, title: "Tide gauge", body: "Coastal observations", tag: "待定")
+    _ = try taggedNote(f.store, at: 800, title: "Tide chart", body: "Chart legend", tag: "风险")
+    _ = try taggedNote(f.store, at: 1600, title: "Weather log", body: "Wind observations", tag: "风险")
+    let exporter = try BoardShareExporter(f.store)
+    let html = try await exporter.htmlDocument(selected: Set(exporter.plan.sections.map(\.id)))
+    let web = try await loadOfflineReader(html)
+    func js(_ code: String) async throws -> Bool { try await web.evaluateJavaScript(code) as? Bool == true }
+    try #require(try await js("""
+      const el = selector => document.querySelector(selector);
+      const search = el('#search'), results = el('#results'), frame = el('#frame-matches');
+      const status = name => el('#status-filters [data-filter="' + name + '"]');
+      const setSearch = value => { search.value = value; search.dispatchEvent(new Event('input')); };
+      const key = (key, {keyCode, ...mods} = {}, target = document.activeElement) => {
+        const event = new KeyboardEvent('keydown', {key, ...mods, bubbles:true, cancelable:true});
+        if (keyCode) Object.defineProperty(event, 'keyCode', {value:keyCode});
+        return target.dispatchEvent(event);
+      };
+      const reset = () => status('all').matches('[aria-pressed="true"]') &&
+        el('#status-count').textContent === status('all').dataset.matchLabel &&
+        search.value === '' && !results.childElementCount && frame.hidden && !el('aside nav').hidden &&
+        !el('article.status-dim,article.status-match,article.search-dim,article.search-match');
+      const active = () => status('risk').matches('[aria-pressed="true"]') && search.value === 'Tide' &&
+        results.childElementCount === 1 && !frame.hidden && el('article.status-dim') && el('article.search-dim');
+      const initiallyClear = reset() && key('r') && key('R');
+      setSearch('  ');
+      const whitespaceIgnored = key('r') && search.value === '  ';
+      status('risk').click(); setSearch('Tide');
+      initiallyClear && whitespaceIgnored && Boolean(active())
+      """))
+    #expect(try await js("""
+      const ignored = (mods, target) => key('f', mods, target) && key('r', mods, target) && Boolean(active());
+      ['ctrlKey','altKey','metaKey','shiftKey','isComposing'].every(mod => ignored({[mod]:true})) &&
+        ignored({keyCode:229})
+      """))
+    #expect(try await js("""
+      const fields = [search, ...['textarea','select','div'].map(tag => document.createElement(tag))];
+      fields[3].contentEditable = 'true';
+      fields.slice(1).forEach(field => document.body.append(field));
+      fields[2].append(new Option('Option', 'value'));
+      const typing = fields.every(field => {
+        field.focus();
+        const guarded = document.activeElement === field && ignored({}, field) && ignored({}, document);
+        field.blur();
+        return guarded;
+      });
+      fields.slice(1).forEach(field => field.remove());
+      typing
+      """))
+    #expect(try await js("""
+      el('#shortcuts-btn').click();
+      const help = ignored({});
+      el('#shortcuts-close').click();
+      el('#results button').click();
+      const reader = el('#card-reader').open && ignored({});
+      el('#close').click();
+      const other = document.createElement('dialog'); document.body.append(other); other.showModal();
+      const otherModal = ignored({});
+      other.close(); other.remove();
+      help && reader && otherModal && Boolean(active())
+      """))
+    #expect(try await js("""
+      !key('R') && reset() && key('r') && key('F') && reset()
+      """))
+    #expect(try await js("""
+      status('risk').click();
+      const statusOnly = !key('r') && reset();
+      setSearch('unknown');
+      const searchOnly = frame.hidden && !key('r') && reset();
+      statusOnly && searchOnly
+      """))
   }
 
 
@@ -465,20 +734,21 @@ import WebKit
       !toc.hidden && pills.map(b => b.textContent).join('|') === 'First|Second <map>|First' &&
       !pills.some(b => b.childElementCount) && !el('#reader-body map')
       """))
-    // Capture the requested behavior and target, and perform the scroll synchronously for geometry checks.
+    // TOC jumps are immediate in either motion mode and scroll only the reader.
     #expect(try await js("""
-      const originalScroll = Element.prototype.scrollIntoView, originalMatch = window.matchMedia;
-      let behavior, target, reduced = false;
+      const originalScroll = dialog.scrollTo, originalMatch = window.matchMedia;
+      let behavior, reduced = false;
       window.matchMedia = q => q.includes('reduced-motion') ? {matches:reduced} : originalMatch.call(window,q);
-      Element.prototype.scrollIntoView = function(options) {
-        behavior = options.behavior; target = this; originalScroll.call(this, {...options, behavior:'instant'});
+      dialog.scrollTo = function(options) {
+        behavior = options.behavior; originalScroll.call(this, options);
       };
-      pills[1].click(); behavior === 'smooth' && pills[1].getAttribute('aria-current') === 'location'
+      pills[1].click(); behavior === 'instant' && pills[1].getAttribute('aria-current') === 'location'
       """))
     #expect(try await js("""
       reduced = true; pills[2].click();
-      Element.prototype.scrollIntoView = originalScroll; window.matchMedia = originalMatch;
-      behavior === 'instant' && target === el('#reader-body h3') && dialog.scrollTop > 0 &&
+      dialog.scrollTo = originalScroll; window.matchMedia = originalMatch;
+      const target = el('#reader-body h3');
+      behavior === 'instant' && dialog.scrollTop > 0 &&
       target.getBoundingClientRect().top < dialog.getBoundingClientRect().bottom &&
       toc.querySelectorAll('[aria-current]').length === 1 && pills[2].getAttribute('aria-current') === 'location'
       """))
@@ -541,6 +811,103 @@ import WebKit
     #expect(try await js("window.matchMedia = originalMatch; key('g') && key(']') && !dialog.open"))
   }
 
+  @Test func offlineReaderTracksHeadingsAndKeepsClampedTOCJumpSelected() async throws {
+    let f = try Fixture()
+    defer { f.cleanUp() }
+    let text = String(repeating: "Record the tide and compare it with the previous survey.\n\n", count: 24)
+    let coastal = try taggedNote(f.store, at: 0, title: "Coastal survey", body: """
+      # Survey overview
+
+      \(text)## Comparing morning and evening measurements across the entire estuary
+
+      \(text)## Notes on the depth readings at the outer station
+
+      ### Final observations from the coastline
+      """, tag: "待定")
+    _ = try f.store.createMapRegion(title: "Estuary", frame: CGRect(x: -20, y: -680, width: 420, height: 500), placementIDs: [coastal.id])
+    _ = try taggedNote(f.store, at: 800, title: "Inland survey", body: "# Overview\n\n## Log\n\n### Notes", tag: "待定")
+    let exporter = try BoardShareExporter(f.store)
+    let html = try await exporter.htmlDocument(selected: Set(exporter.plan.sections.map(\.id)))
+    #expect(!html.contains("inner" + "HTML"))
+    let web = try await loadOfflineReader(html)
+    func js(_ code: String) async throws -> Bool { try await web.evaluateJavaScript(code) as? Bool == true }
+
+    try #require(try await js("""
+      const el = s => document.querySelector(s), reader = el('#card-reader'), toc = el('#reader-toc');
+      const open = title => [...document.querySelectorAll('article')].find(card =>
+        card.querySelector('.card-head h3').textContent === title).click();
+      const buttons = () => [...toc.querySelectorAll('button.reader-toc-pill')];
+      const active = index => {
+        const current = toc.querySelectorAll('[aria-current="location"]');
+        return current.length === 1 && current[0] === buttons()[index];
+      };
+      const matchMediaBeforeTOCTest = window.matchMedia.bind(window);
+      window.matchMedia = q => q.includes('reduced-motion') ? {matches:true} : matchMediaBeforeTOCTest(q);
+      const scroll = top => {
+        reader.scrollTo({top, behavior:'instant'});
+        reader.dispatchEvent(new Event('scroll'));
+      };
+      const coords = heading => reader.scrollTop + heading.getBoundingClientRect().top - reader.getBoundingClientRect().top;
+      open('Coastal survey');
+      const headings = [...el('#reader-body').querySelectorAll('h1, h2, h3')];
+      reader.open && !toc.hidden && buttons().length === 4 && reader.scrollTop === 0 && active(0)
+      """))
+    #expect(try await js("""
+      const secondTop = coords(headings[1]);
+      scroll(8);
+      const nearTop = active(0);
+      scroll(Math.floor(secondTop - 58));
+      const beforeThreshold = active(0);
+      scroll(Math.ceil(secondTop - 55));
+      const expectedTop = reader.scrollTop, pill = buttons()[1].getBoundingClientRect(), strip = toc.getBoundingClientRect();
+      const observer = new MutationObserver(() => {});
+      observer.observe(toc, {subtree:true, attributes:true, attributeFilter:['aria-current']});
+      reader.dispatchEvent(new Event('scroll'));
+      const stable = observer.takeRecords().length === 0;
+      observer.disconnect();
+      nearTop && beforeThreshold && active(1) && stable && Math.abs(reader.scrollTop - (secondTop - 55)) <= 2 &&
+        reader.scrollTop === expectedTop && toc.scrollLeft > 0 && pill.left >= strip.left - 1 && pill.right <= strip.right + 1
+      """))
+    #expect(try await js("""
+      const bottom = reader.scrollHeight - reader.clientHeight;
+      const wouldScrollPastBottom = coords(headings[3]) - 56 > bottom;
+      buttons()[3].click();
+      const clampedTop = reader.scrollTop;
+      reader.dispatchEvent(new Event('scroll'));
+      wouldScrollPastBottom && Math.abs(clampedTop - bottom) <= 1 && active(3)
+      """))
+    #expect(try await js("active(3) && reader.scrollTop === clampedTop"))
+    #expect(try await js("scroll(clampedTop - 12); active(1) && reader.scrollTop < clampedTop"))
+    #expect(try await js("""
+      buttons()[3].click();
+      const t = new KeyboardEvent('keydown', {key:'T', bubbles:true, cancelable:true});
+      const handled = !reader.dispatchEvent(t);
+      handled && reader.scrollTop === 0 && active(0)
+      """))
+    #expect(try await js("""
+      buttons()[3].click();
+      reader.dispatchEvent(new Event('scroll'));
+      const topButton = el('#reader-top');
+      const visible = !topButton.hidden;
+      topButton.click();
+      visible && reader.scrollTop === 0 && active(0)
+      """))
+    #expect(try await js("""
+      buttons()[3].click();
+      el('#reader-next').click();
+      el('#reader-title').textContent === 'Inland survey' && reader.scrollTop === 0 && active(0) && toc.scrollLeft === 0
+      """))
+    let closed = try await web.callAsyncJavaScript("""
+      await new Promise(resolve => {
+        reader.addEventListener('close', resolve, {once:true});
+        reader.close();
+      });
+      return toc.hidden && !toc.childElementCount;
+      """, arguments: [:], in: nil, contentWorld: .page)
+    #expect(closed as? Bool == true)
+    #expect(try await js("open('Coastal survey'); reader.scrollTop === 0 && active(0)"))
+  }
+
   @Test func offlineReaderFencedCodeExport() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -597,7 +964,8 @@ import WebKit
       """))
     #expect(try await js("""
       !key('+') && sameCenter() && camera()[2] > 1 && !key('-') && sameCenter() && camera()[2] === 1 &&
-        !key('=') && camera()[2] > 1 && !key('1') && sameCenter() && camera()[2] === 1
+      !key('=') && camera()[2] > 1 && !key('1') && sameCenter() && camera()[2] === 1 &&
+        !key('+', {shiftKey:true}) && sameCenter() && camera()[2] > 1 && !key('1') && camera()[2] === 1
       """))
     #expect(try await js("""
       const shortcuts = ['1', '+', '=', '-'];
@@ -606,7 +974,8 @@ import WebKit
       const typing = ignored({}); search.blur();
       const lightbox = document.createElement('dialog'); document.body.append(lightbox); lightbox.showModal();
       const modal = ignored({}); lightbox.close(); lightbox.remove();
-      typing && modal && ['ctrlKey','altKey','metaKey','shiftKey'].every(mod => ignored({[mod]:true}))
+      typing && modal && ['ctrlKey','altKey','metaKey'].every(mod => ignored({[mod]:true})) &&
+        ['1', '=', '-'].every(k => key(k, {shiftKey:true})) && camera()[2] === 1
       """))
     try #require(try await js("""
       world.querySelector('article').click();

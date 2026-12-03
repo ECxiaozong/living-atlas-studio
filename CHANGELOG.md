@@ -2,6 +2,15 @@
 
 ## 未发布 / Unreleased
 
+### Wave 25–26 · macOS
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| Wave 25 · 评审收件箱 / Review & Health Inbox | 「复制待解决清单」把待解决评审复制为 Markdown 待办清单。 | **Copy open reviews** copies open reviews as a Markdown checklist. |
+| Wave 25 · 离线 HTML / Offline HTML | 阅读时按 `T` 回到顶部，点画板缩放读数在 `100%` 与「全图」之间切换。 | Press `T` to go to the top of a card. Click the zoom pill to toggle between `100%` and **Fit**. |
+| Wave 26 · 画板大纲 / Board Outline | 「复制分区 Markdown」按大纲顺序复制分区的直属卡片。 | **Copy region Markdown** copies a region’s direct cards in outline order. |
+| Wave 26 · 离线 HTML / Offline HTML | 按 `F` 居中匹配，按 `R` 清除状态和搜索筛选，按 `?` 查看快捷键。 | Press `F` to frame matches, `R` to clear status and search filters, and `?` for the shortcuts dialog. |
+
 ### Wave 23–24 · macOS
 
 | 功能 / Feature | 简体中文 | English |

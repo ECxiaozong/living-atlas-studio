@@ -55,7 +55,7 @@ export function handleBoardShortcut(event, openCapture, toggleOutline, toggleRev
     if (key === '+' || key === '=') action = zoomControls.zoomIn;
     if (key === '-') action = zoomControls.zoomOut;
   }
-  if (key === 'n' && ((mod && event.shiftKey) || (!mod && !event.shiftKey && !typing))) action = openCapture;
+  if (key === 'n' && !mod && !event.shiftKey && !typing && !event.target.closest?.('[contenteditable]')) action = openCapture;
   if (!action) return false;
   event.preventDefault();
   if (!event.repeat) action();
@@ -91,7 +91,7 @@ export function paletteEntries({ canvases = [], activeCanvasId, plugins = [], co
     })),
     ...Array.from(tags, ([name, count]) => ({
       key: 'tag:' + name, type: 'tag', id: name, title: '#' + name,
-      label: (count === 1 ? titles.outlineCard : titles.outlineCards).replace('{n}', count),
+      label: [titles.tag ?? words.en.tag, count].filter(value => value != null).join(' · '),
     })),
     ...sidebarPlugins(plugins).map(plugin => ({ key: 'plugin:' + plugin.id, type: 'plugin', id: plugin.id,
       title: plugin.widget.sidebar.label || plugin.name, label: titles.plugins, aliases: [plugin.name] })),
@@ -121,7 +121,10 @@ export function paletteResults(entries, hits, query, labels) {
     ...entries.map(entry => ({ ...entry, score: localScore(entry, terms) })).filter(entry => entry.score),
     ...hits.map(hit => ({
       key: JSON.stringify([hit.kind, hit.canvas_id, hit.item_id ?? hit.target_id]), type: 'hit', hit,
-      title: hit.title || labels.untitled, label: [labels[hit.kind], hit.canvas_title].filter(Boolean).join(' · '),
+      title: hit.title || labels.untitled,
+      label: hit.kind === 'region' && hit.count != null
+        ? [labels.region, hit.count].join(' · ')
+        : [labels[hit.kind], hit.canvas_title].filter(Boolean).join(' · '),
       score: hit.score,
     })),
   ].sort((a, b) => b.score - a.score);

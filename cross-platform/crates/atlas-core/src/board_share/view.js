@@ -75,7 +75,8 @@
     fly(left, top, right - left, bottom - top, 1);
   };
   const filters = [...$('#status-filters').querySelectorAll('button')];
-  filters.forEach(button => button.onclick = () => {
+  const allFilter = filters.find(button => button.dataset.filter === 'all');
+  function setStatusFilter(button) {
     status = button.dataset.filter;
     const filtered = status !== 'all';
     for (const filter of filters) filter.setAttribute('aria-pressed', String(filter === button));
@@ -86,7 +87,8 @@
     }
     $('#status-count').textContent = button.dataset.matchLabel;
     updateFrameMatches();
-  });
+  }
+  filters.forEach(button => button.onclick = () => setStatusFilter(button));
   $('#annotations')?.addEventListener('click', e => {
     const button = e.target.closest('button');
     if (!button) return;
@@ -146,13 +148,45 @@
   const release = () => { pointer = null; viewport.classList.remove('dragging'); };
   window.addEventListener('pointerup',release); window.addEventListener('pointercancel',release);
   const dialog = $('#card-reader'), readerHeader = $('#reader-header'), readerBody = $('#reader-body'), pager = $('#reader-pager');
+  const smaller = $('#reader-font-dec'), larger = $('#reader-font-inc');
+  const scaleKey = 'living-atlas:share-reader-scale';
+  const readerScales = [0.92, 1, 1.12];
+  let readerScaleStep = 1;
+  try {
+    const savedStep = readerScales.indexOf(Number(localStorage.getItem(scaleKey)));
+    if (savedStep !== -1) readerScaleStep = savedStep;
+  } catch {
+    // Local files can run without access to storage.
+  }
+  function applyReaderScale() {
+    dialog.style.setProperty('--reader-font-scale', String(readerScales[readerScaleStep]));
+    smaller.disabled = readerScaleStep === 0;
+    larger.disabled = readerScaleStep === readerScales.length - 1;
+  }
+  function stepReaderScale(offset, control, other) {
+    if (control.disabled) return;
+    const hadFocus = document.activeElement === control;
+    readerScaleStep += offset;
+    applyReaderScale();
+    if (hadFocus && control.disabled) other.focus({ preventScroll: true });
+    try {
+      localStorage.setItem(scaleKey, String(readerScales[readerScaleStep]));
+    } catch {
+      // Keep the selected size for this page even if saving fails.
+    }
+  }
+  smaller.onclick = () => stepReaderScale(-1, smaller, larger);
+  larger.onclick = () => stepReaderScale(1, larger, smaller);
+  applyReaderScale();
   const readingMeta = $('#reader-reading-meta');
   const readerTop = $('#reader-top');
   readerTop.lang = zh ? 'zh' : 'en';
   readerTop.title = zh ? '回到顶部' : 'Back to top';
   readerTop.setAttribute('aria-label', readerTop.title);
+  let updateActiveHeading;
   dialog.addEventListener('scroll', () => {
     readerTop.hidden = !dialog.open || dialog.scrollTop < 480;
+    if (dialog.open) updateActiveHeading?.();
   }, { passive: true });
   function scrollReaderToTop() {
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -168,12 +202,34 @@
   // The export positions cards in board coordinates. Match the outline's top, left, ID order.
   const readingOrder = [...cards].sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top) ||
     parseFloat(a.style.left) - parseFloat(b.style.left) || (a.id < b.id ? -1 : Number(a.id > b.id)));
-  function updateToc() {
+  function clearToc() {
+    updateActiveHeading = undefined;
     toc.replaceChildren();
+    toc.hidden = true;
+  }
+  function updateHeadings() {
     const headings = [...readerBody.querySelectorAll('h1, h2, h3')].filter(heading => heading.textContent.trim());
-    toc.hidden = headings.length < 3;
-    if (toc.hidden) return;
-    let current;
+    if (headings.length < 3) return;
+    toc.hidden = false;
+    let active = -1;
+    let jumpTop;
+    function setActive(index) {
+      if (index === active) return;
+      toc.children[active]?.removeAttribute('aria-current');
+      active = index;
+      const pill = toc.children[index];
+      pill.setAttribute('aria-current', 'location');
+      const { top, bottom, left, right } = pill.getBoundingClientRect();
+      const viewport = dialog.getBoundingClientRect();
+      if (top >= viewport.top && bottom <= viewport.bottom) {
+        pill.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      } else {
+        // Scroll the strip horizontally even when it has scrolled out of the reader.
+        const strip = toc.getBoundingClientRect();
+        const offset = left < strip.left ? left - strip.left : Math.max(0, right - strip.right);
+        if (offset) toc.scrollLeft += offset;
+      }
+    }
     for (const [index, heading] of headings.entries()) {
       heading.id = 'reader-heading-' + (index + 1);
       const pill = document.createElement('button');
@@ -183,14 +239,30 @@
       pill.textContent = heading.textContent.trim();
       pill.setAttribute('aria-controls', heading.id);
       pill.onclick = () => {
-        current?.removeAttribute('aria-current');
-        pill.setAttribute('aria-current', 'location');
-        current = pill;
-        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        heading.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+        setActive(index);
+        heading.scrollIntoView({ behavior: 'instant', block: 'start' });
+        jumpTop = dialog.scrollTop;
       };
       toc.append(pill);
     }
+    updateActiveHeading = () => {
+      const { scrollTop } = dialog;
+      // A clicked heading can land short of the threshold at the end of the reader.
+      if (scrollTop === jumpTop) return;
+      jumpTop = undefined;
+      let index = 0;
+      if (scrollTop > 8) {
+        const threshold = dialog.getBoundingClientRect().top + 56;
+        for (let i = headings.length - 1; i > 0; i--) {
+          if (headings[i].getBoundingClientRect().top <= threshold) {
+            index = i;
+            break;
+          }
+        }
+      }
+      setActive(index);
+    };
+    updateActiveHeading();
   }
   async function copyCode(code, button) {
     const pre = code.parentElement;
@@ -263,6 +335,7 @@
     }
   }
   function showPage(card) {
+    clearToc();
     document.querySelector('article.active')?.classList.remove('active');
     card.classList.add('active');
     readerHeader.replaceChildren();
@@ -282,12 +355,12 @@
     readingMeta.textContent = !units ? '' : zh ? `${units} 字 · 约 ${minutes} 分钟` :
       `${units} ${units === 1 ? 'word' : 'words'} · ~${minutes} min`;
     enhanceCodeBlocks(zh);
-    updateToc();
     pager.hidden = pages.length <= 1;
     previous.disabled = pageIndex === 0;
     next.disabled = pageIndex === pages.length - 1;
     position.textContent = pager.hidden ? '' : [`${pageIndex + 1} / ${pages.length}`, regionTitle].filter(Boolean).join(' · ');
     dialog.scrollTop = 0;
+    updateHeadings();
     readerTop.hidden = true;
   }
   function read(card) {
@@ -325,13 +398,13 @@
     card.onkeydown=e=>{ if (e.key==='Enter' && e.target === card) read(card); };
   });
   dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    clearToc();
     readerTop.hidden = true;
     readerHeader.replaceChildren();
     readerBody.replaceChildren();
     readingMeta.textContent = '';
     readingMeta.hidden = true;
-    toc.replaceChildren();
-    toc.hidden = true;
   });
   document.addEventListener('play', e => {
     if (e.target.matches('audio, video')) document.querySelectorAll('audio, video').forEach(player => {
@@ -459,7 +532,16 @@
     }
     if (event.target.isContentEditable || event.target.closest('input, textarea, select, [contenteditable]') ||
         document.querySelector('dialog[open]')) return;
-    if (event.target === zoomReadout && !event.shiftKey && (event.key === 'Enter' || event.key === ' ')) {
+    if (!event.shiftKey && (event.key === 'f' || event.key === 'F') && !frameMatches.hidden) {
+      event.preventDefault();
+      frameMatches.click();
+    } else if (!event.shiftKey && (event.key === 'r' || event.key === 'R') &&
+        (status !== 'all' || search.value.trim() !== '')) {
+      event.preventDefault();
+      setStatusFilter(allFilter);
+      search.value = '';
+      updateSearch();
+    } else if (event.target === zoomReadout && !event.shiftKey && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       if (!event.repeat) zoomReadout.click();
     } else if (event.key === '/') {

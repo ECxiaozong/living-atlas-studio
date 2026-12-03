@@ -217,13 +217,13 @@ test('Shift+Mod+O toggles the outline even with its filter focused, and plain N 
     assert.ok(outline);
     assert.ok(shortcut('O', true, chord));
     assert.equal(outline, false);
-    assert.ok(shortcut('N', true, chord));
+    assert.equal(shortcut('N', false, chord), false);
   }
   assert.ok(shortcut('n', false));
   assert.equal(shortcut('n', true), false);
   assert.equal(shortcut('n', false, { isComposing: true }), false);
   assert.equal(shortcut('n', false, { ctrlKey: true }), false);
-  assert.equal(captures, 3);
+  assert.equal(captures, 1);
 });
 
 test('the palette finds both board commands by their exact localized names', () => {

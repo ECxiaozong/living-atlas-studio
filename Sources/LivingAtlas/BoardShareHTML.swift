@@ -444,7 +444,12 @@ extension BoardShareExporter {
       return #"data-\#(language)-single="\#(escape(single))" data-\#(language)-multiple="\#(escape(multiple))""#
     }.joined(separator: " ")
     let title = escape(plan.title)
-    let backToTop = escape(CoreL10n.ShareReader.backToTop)
+    typealias Reader = CoreL10n.ShareReader
+    let backToTop = escape(Reader.backToTop)
+    let shortcutsTitle = escape(Reader.shortcuts)
+    let frameMatches = escape(Reader.frameMatches)
+    let toggleZoom = escape(CoreL10n.ShareReader.toggleZoom(language: AtlasL10n.language))
+    let fitZoom = escape(CoreL10n.ShareReader.fitZoom(language: AtlasL10n.language))
     let ridge = Bundle.module.url(forResource: "top-mountains", withExtension: "png", subdirectory: "Art")
     let art = try ridge.map { try Data(contentsOf: $0).base64EncodedString() } ?? ""
     return """
@@ -453,15 +458,19 @@ extension BoardShareExporter {
       <title>\(title)</title><style>\(try resource("BoardShare", "css"))
       .bar{background-image:var(--bar-gradient),url(data:image/png;base64,\(art));background-size:auto,auto 100%;background-position:right;background-repeat:no-repeat}</style></head><body>
       <header class="bar"><button id="menu" aria-label="\(AtlasL10n.Share.directory)" aria-expanded="true">☰</button><em>Living Atlas</em><strong>\(title)</strong>
-      <div class="bar-actions"><button type="button" id="frame-matches" hidden>\(escape(CoreL10n.ShareReader.frameMatches))</button>
+      <div class="bar-actions"><button type="button" id="frame-matches" aria-keyshortcuts="F" hidden>\(frameMatches)</button>
       <button id="fit" aria-keyshortcuts="0">\(AtlasL10n.Canvas.全图)</button></div></header>
       <main><aside><div class="sidebar-head"><h2>\(AtlasL10n.Share.directory)</h2>
-      <button type="button" id="theme-toggle" aria-label="\(escape(AtlasL10n.Share.darkMode))" title="\(escape(AtlasL10n.Share.darkMode))" data-dark-label="\(escape(AtlasL10n.Share.darkMode))" data-light-label="\(escape(AtlasL10n.Share.lightMode))"><span class="theme-icon" aria-hidden="true"></span></button></div>
+      <div class="sidebar-tools">
+      <button type="button" id="theme-toggle" aria-label="\(escape(AtlasL10n.Share.darkMode))" title="\(escape(AtlasL10n.Share.darkMode))" data-dark-label="\(escape(AtlasL10n.Share.darkMode))" data-light-label="\(escape(AtlasL10n.Share.lightMode))"><span class="theme-icon" aria-hidden="true"></span></button>
+      <button type="button" id="shortcuts-btn" aria-keyshortcuts="?" aria-label="\(shortcutsTitle)" title="\(shortcutsTitle)" aria-haspopup="dialog" aria-controls="shortcuts-help">?</button>
+      </div></div>
       <input type="search" id="search" aria-keyshortcuts="/" aria-controls="results" placeholder="\(AtlasL10n.Share.search)" aria-label="\(AtlasL10n.Share.search)">
       <div id="status-filters" role="group" aria-label="\(escape(AtlasL10n.Spotlight.title))">\(filters)</div><p id="status-count" role="status">\(escape(AtlasL10n.Spotlight.matches(visible.count)))</p>
       <nav>\(nav)</nav><div id="results" aria-live="polite"></div>\(annotations)</aside>
       <div id="viewport"><div id="world" style="--board-width:\(area.isNull ? 640 : area.width + 80)px;--board-height:\(area.isNull ? 400 : area.height + 100)px">
-      \(content)<svg class="links">\(paths)</svg>\(sketchPaths.isEmpty ? "" : "<svg class=\"sketches\">\(sketchPaths)</svg>")</div><output></output></div></main>
+      \(content)<svg class="links">\(paths)</svg>\(sketchPaths.isEmpty ? "" : "<svg class=\"sketches\">\(sketchPaths)</svg>")</div>
+      <output role="button" tabindex="0" title="\(toggleZoom)" aria-label="\(toggleZoom)" data-fit-label="\(fitZoom)"></output></div></main>
       <dialog id="card-reader" aria-labelledby="reader-title">
       <div class="reader-toolbar">
       <button type="button" id="reader-locate" aria-keyshortcuts="G">\(escape(CoreL10n.ShareReader.locate))</button>
@@ -476,8 +485,23 @@ extension BoardShareExporter {
       <span id="reader-position" role="status"></span>
       <button type="button" id="reader-next" aria-keyshortcuts="]">\(escape(CoreL10n.ShareReader.next))</button>
       </footer>
-      <div class="reader-top-slot"><button type="button" id="reader-top" hidden aria-label="\(backToTop)" title="\(backToTop)">↑</button></div>
+      <div class="reader-top-slot"><button type="button" id="reader-top" hidden aria-keyshortcuts="T" aria-label="\(backToTop)" title="\(backToTop)">↑</button></div>
       </dialog>
+      <dialog id="shortcuts-help" aria-labelledby="shortcuts-title">
+      <header class="shortcuts-header"><h2 id="shortcuts-title">\(shortcutsTitle)</h2>
+      <button type="button" id="shortcuts-close" aria-label="\(escape(AtlasL10n.Canvas.关闭))" autofocus>×</button></header>
+      <dl class="shortcut-list">
+      <div><dt><kbd>/</kbd></dt><dd>\(escape(Reader.searchCards))</dd></div>
+      <div><dt><kbd>0</kbd></dt><dd>\(escape(Reader.fitBoard))</dd></div>
+      <div><dt><kbd>1</kbd></dt><dd>\(escape(Reader.actualSize))</dd></div>
+      <div><dt><kbd>+</kbd> <kbd>-</kbd></dt><dd>\(escape(Reader.zoomInOut))</dd></div>
+      <div><dt><kbd>F</kbd></dt><dd>\(frameMatches)</dd></div>
+      <div><dt><kbd>R</kbd></dt><dd>\(escape(Reader.clearFilters))</dd></div>
+      <div><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>\(escape(Reader.previousNextCard))</dd></div>
+      <div><dt><kbd>G</kbd></dt><dd>\(escape(Reader.locate))</dd></div>
+      <div><dt><kbd>T</kbd></dt><dd>\(backToTop)</dd></div>
+      <div><dt><kbd>?</kbd></dt><dd>\(shortcutsTitle)</dd></div>
+      </dl></dialog>
       <script>\(try resource("BoardShare", "js"))</script></body></html>
       """
   }

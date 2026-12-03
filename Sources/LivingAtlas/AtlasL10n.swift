@@ -29,6 +29,11 @@ enum AtlasL10n {
   enum Outline {
     static let title = tr("outline.title")
     static let copyMarkdown = tr("outline.copyMarkdown")
+    static let copyRegionMarkdown = tr("outline.copyRegionMarkdown")
+    static func markdownTags(language: String) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("outline.markdownTags")
+    }
     static let copied = tr("outline.copied")
     static let filter = tr("outline.filter")
     static let collapseAll = tr("outline.collapseAll")
@@ -135,6 +140,18 @@ enum AtlasL10n {
     static func showInSpotlight(_ status: String) -> String { tr("reviewHub.showInSpotlight", status) }
     static let copySummary = tr("reviewHub.copySummary")
     static let copiedSummary = tr("reviewHub.copiedSummary")
+    static let copyOpenReviews = tr("reviewHub.copyOpenReviews")
+    static let copiedOpenReviews = tr("reviewHub.copiedOpenReviews")
+    static func openReviewsHeading(_ title: String, _ count: Int, language: String) -> String {
+      let tr: (String, String, Int) -> String = { String(format: catalog.text($0, language: language), $1, $2) }
+      return tr("reviewHub.openReviewsHeading", title, count)
+    }
+    static let copyHealthChecklist = tr("reviewHub.copyHealthChecklist")
+    static let copiedHealthChecklist = tr("reviewHub.copiedHealthChecklist")
+    static func healthChecklistHeading(_ title: String, _ count: Int, language: String) -> String {
+      let tr: (String, String, Int) -> String = { String(format: catalog.text($0, language: language), $1, $2) }
+      return tr("reviewHub.healthChecklistHeading", title, count)
+    }
     static let reviews = tr("reviewHub.reviews")
     static let finalized = tr("reviewHub.finalized")
     static let pending = tr("reviewHub.pending")

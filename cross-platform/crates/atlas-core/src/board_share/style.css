@@ -209,12 +209,26 @@ dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(2px)}
   display:inline-grid;place-items:center;min-width:1.45em;padding:1px 4px;border:1px solid var(--line);
   border-radius:4px;background:var(--code);color:var(--ink);font:600 .75rem/1.4 ui-monospace,monospace
 }
-dialog .card-head h3{font-size:20px;margin-right:32px}
-dialog p{font:15.5px/1.72 var(--font-read);color:var(--reader-ink);margin-top:10px}
-dialog table{font-size:13.5px}
+#reader-header .card-head h3{font-size:calc(20px * var(--reader-font-scale,1));margin-right:32px}
+#reader-body{
+  font:calc(15.5px * var(--reader-font-scale,1))/1.75 var(--font-read);
+  color:var(--reader-ink);font-variant-numeric:tabular-nums;
+}
+#reader-body p{margin-top:10px}
+#reader-body :is(h1,h2,h3,h4,h5,h6){line-height:1.3}
+#reader-body code{font-size:.85em;line-height:inherit}
+#reader-body pre{line-height:1.55}
+#reader-body table{font-size:.87em}
 dialog td,dialog th{padding:6px 9px}
 dialog img{width:100%;max-height:60vh;margin-top:8px}
-.reader-toolbar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-bottom:12px}
+.reader-toolbar{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;margin-bottom:12px}
+:is(#reader-font-dec,#reader-font-inc){
+  min-width:34px;min-height:30px;padding:3px 6px;border:1px solid var(--field-line);
+  border-radius:5px;background:var(--paper);color:var(--muted);font:600 12px/1.4 var(--font-ui);
+  font-variant-numeric:tabular-nums;
+}
+:is(#reader-font-dec,#reader-font-inc):enabled:hover{border-color:var(--accent);background:var(--hover);color:var(--ink)}
+:is(#reader-font-dec,#reader-font-inc):disabled{opacity:.55;cursor:default}
 #close{border:0;background:transparent;font-size:22px;color:var(--umber);padding:0 4px;line-height:1}
 #close:hover{color:var(--ink)}
 .reader-toc:not([hidden]){
@@ -265,7 +279,7 @@ dialog img{width:100%;max-height:60vh;margin-top:8px}
   #reader-pager button{min-height:44px;min-width:44px}
   #theme-toggle,#shortcuts-btn,#shortcuts-close{min-height:44px;min-width:44px}
   .code-copy-btn{min-height:44px}
-  #reader-locate,#close{min-height:44px;min-width:44px}
+  #reader-font-dec,#reader-font-inc,#reader-locate,#close{min-height:44px;min-width:44px}
   #frame-matches{min-height:44px;min-width:44px}
   output{min-height:44px;min-width:44px}
   .reader-toc-pill{min-height:44px;min-width:44px}
@@ -320,6 +334,7 @@ blockquote{border-left:3px solid var(--line);margin:6px 0;padding:1px 10px}
   .bar button,.bar-tools,#frame-matches,#status-filters,.sidebar-head,#card-search,#search-results,#status-count,nav,#reader-toc,#reader-reading-meta,#reader-locate,#reader-top,
   #annotations summary,#annotations label,#sketch-stickers,output,dialog,dialog::backdrop,
   .links,.freehand-layer,article::before{display:none}
+  #reader-font-dec,#reader-font-inc{display:none}
   .code-block-header,.code-copy-btn,.code-block-wrap textarea{display:none}
 
   main,#viewport,#world{display:block;position:static;height:auto!important;width:auto!important;overflow:visible;background:none}

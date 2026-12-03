@@ -8,6 +8,7 @@ import { words } from '../logic.js';
 export class StudioElement extends Element {
   dataset = {};
   get ownerDocument() { return document; }
+  get tagName() { return this.tag.toUpperCase(); }
   style = { setProperty(name, value) { this[name] = value; } };
   classList = {
     contains: name => (this.className ?? '').split(' ').includes(name),

@@ -39,15 +39,16 @@ const create = tag => document.createElement(tag);
 test('short cards clear a previously visible TOC for zero, one or two non-empty headings', () => {
   setup();
   const nav = create('nav');
+  const scrollContainer = Object.assign(create('div'), { scrollTop: 0 });
   for (const count of [0, 1, 2]) {
-    renderReaderToc(nav, markdown('# One\n## Two\n### Three', '', {}, 0), words.en.readerToc);
+    renderReaderToc(nav, markdown('# One\n## Two\n### Three', '', {}, 0), words.en.readerToc, scrollContainer);
     assert.equal(nav.hidden, false);
     const body = create('article');
     body.append(markdown(['# One', '## Two'].slice(0, count).join('\n') + '\n#### Four', '', {}, 0));
     const empty = create('h3');
     empty.textContent = '  ';
     body.append(empty);
-    renderReaderToc(nav, body, words.en.readerToc);
+    renderReaderToc(nav, body, words.en.readerToc, scrollContainer);
     assert.equal(nav.hidden, true);
     assert.deepEqual(nav.children, []);
     assert.ok(!empty.id);
@@ -73,12 +74,13 @@ test('reader headings preserve levels, DOM order, existing IDs and repeated labe
   assert.equal(markdown(source, '').children[0].tag, 'h3');
 });
 
-test('localized pills jump with the preferred motion, move aria-current and reset for editing and saving', () => {
+test('localized pills jump immediately, move aria-current and reset for editing and saving', () => {
   setup();
   const nav = create('nav');
+  const scrollContainer = Object.assign(create('div'), { scrollTop: 0 });
   const body = markdown('# <img onerror=alert(1)>\n## Middle\n### End', '', {}, 0);
   for (const [copy, label] of [[words.en, 'Contents'], [words.zh, '目录']]) {
-    renderReaderToc(nav, body, copy.readerToc);
+    renderReaderToc(nav, body, copy.readerToc, scrollContainer);
     assert.equal(nav.getAttribute('aria-label'), label);
     const headings = collectReaderHeadings(body);
     assert.equal(nav.children.length, 3);
@@ -90,18 +92,17 @@ test('localized pills jump with the preferred motion, move aria-current and rese
       assert.equal(pill.textContent, headings[i].text);
       assert.equal(pill.getAttribute('aria-controls'), headings[i].id);
       assert.equal(pill.children.length, 0);
-      window.matchMedia = query => ({ matches: query === '(prefers-reduced-motion: reduce)' && i === 2 });
       pill.click();
-      assert.deepEqual(headings[i].element.scrollOptions, { behavior: i === 2 ? 'auto' : 'smooth', block: 'start' });
+      assert.deepEqual(headings[i].element.scrollOptions, { behavior: 'instant', block: 'start' });
       assert.deepEqual(nav.children.filter(p => p.getAttribute('aria-current') === 'location'), [pill]);
     });
     clearReaderToc(nav);
     assert.equal(nav.hidden, true);
     assert.deepEqual(nav.children, []);
   }
-  renderReaderToc(nav, markdown('# New\n## Saved\n### Card', '', {}, 0), words.en.readerToc);
+  renderReaderToc(nav, markdown('# New\n## Saved\n### Card', '', {}, 0), words.en.readerToc, scrollContainer);
   assert.deepEqual(nav.children.map(p => p.textContent), ['New', 'Saved', 'Card']);
-  assert.ok(nav.children.every(p => !p.getAttribute('aria-current')));
+  assert.deepEqual(nav.children.map(pill => pill.getAttribute('aria-current')), ['location', undefined, undefined]);
   const source = readFileSync(new URL('../reader-toc.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /innerHTML/);
 });

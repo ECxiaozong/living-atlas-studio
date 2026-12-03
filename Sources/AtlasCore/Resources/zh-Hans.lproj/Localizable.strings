@@ -938,3 +938,12 @@
 "shareReader.locate" = "定位到画板";
 "shareReader.backToTop" = "回到顶部";
 "shareReader.frameMatches" = "居中匹配";
+"shareReader.toggleZoom" = "切换 100% 与全图";
+"shareReader.fitZoom" = "全图";
+"shareReader.shortcuts" = "快捷键";
+"shareReader.searchCards" = "搜索卡片";
+"shareReader.fitBoard" = "查看全图";
+"shareReader.actualSize" = "实际大小（100%）";
+"shareReader.zoomInOut" = "放大／缩小";
+"shareReader.clearFilters" = "清除筛选";
+"shareReader.previousNextCard" = "上一张／下一张";

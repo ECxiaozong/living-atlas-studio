@@ -147,11 +147,13 @@ function matchCount(spotlight, copy, change, frameMatches) {
   clear.type = 'button';
   clear.title = copy.clearFilters;
   clear.setAttribute('aria-label', copy.clearFilters);
+  clear.setAttribute('aria-keyshortcuts', 'R');
   clear.addEventListener('click', () => change({}, 'all'));
   badge.append(count);
   if (spotlight.matched && frameMatches) {
     const frame = element('button', 'filter-frame', copy.frameMatches);
     frame.type = 'button';
+    frame.setAttribute('aria-keyshortcuts', 'F');
     frame.addEventListener('click', () => frameMatches(spotlight.matching));
     badge.append(frame);
   }

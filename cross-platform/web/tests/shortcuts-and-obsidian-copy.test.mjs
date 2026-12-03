@@ -68,10 +68,17 @@ test('localized palette commands open four reference groups and Android Back clo
     assert.deepEqual(groups.map(g => g.title), titles);
     assert.deepEqual(groups[0].rows.find(([action]) => action === copy.shortcutFitActual),
       [copy.shortcutFitActual, copy.shortcutDoubleTap]);
+    assert.deepEqual(groups[0].rows.find(([, key]) => key === '←'),
+      [locale === 'zh' ? '大纲中收起/展开区域' : 'Collapse/expand outline regions', '←', '→']);
     assert.deepEqual(groups[0].rows.filter(([, key]) => ['0', '1', '+'].includes(key)),
       [[copy.fitBoard, '0'], [copy.shortcutActualSize, '1'], [copy.shortcutZoomSteps, '+', '-']]);
     assert.ok(groups[2].rows.find(([action]) => action === copy.reviewHealth).includes('Shift+Mod+R'));
+    assert.deepEqual(groups[2].rows.find(([action]) => action === copy.shortcutReviewTabs),
+      [locale === 'zh' ? '切换评审与体检标签页' : 'Switch Review & Health tabs', '1', '2', '3']);
     assert.deepEqual(groups[0].rows.find(([action]) => action === copy.toggleMinimap), [copy.toggleMinimap, 'M']);
+    assert.deepEqual(groups[0].rows.find(([action]) => action === copy.shortcutPalette), [copy.shortcutPalette, 'Mod+K', '/']);
+    assert.deepEqual(groups[1].rows.find(([, key]) => key === 'N'),
+      [locale === 'zh' ? '新建速记卡片' : 'New quick-capture card', 'N']);
     assert.deepEqual(groups[1].rows.filter(([, key]) => key === 'Mod+Enter'),
       [[copy.shortcutSaveCapture, 'Mod+Enter'], [locale === 'zh' ? '保存卡片编辑' : 'Save card edits', 'Mod+Enter']]);
     assert.deepEqual(groups[2].rows.find(([action]) => action === query), [query, '?']);
@@ -93,11 +100,12 @@ test('localized palette commands open four reference groups and Android Back clo
       sheet.open = true;
     } });
     assert.equal(sheet.descendants('shortcut-group').length, 4);
-    assert.equal(sheet.descendants('shortcut-row').length, 31);
+    assert.equal(sheet.descendants('shortcut-row').length, 35);
     const badges = sheet.descendants('shortcut-kbd').map(node => node.textContent);
-    for (const key of ['Shift+Mod+O', 'M', '?', 'Mod+K', 'Esc', 'Mod+Enter', 'N', 'Mod+Shift+N', '[[', '[', ']', 'F', 'G', 'T', 'E', 'C', '▶', '←', '→', 'Space']) {
+    for (const key of ['Shift+Mod+O', 'M', '?', 'Mod+K', '/', 'Esc', 'Mod+Enter', 'N', '[[', '[', ']', 'F', 'R', 'G', 'T', 'E', 'C', '▶', '←', '→', 'Space']) {
       assert.ok(badges.includes(key), key);
     }
+    assert.ok(!badges.includes('Mod+Shift+N'));
     const back = new Event('atlas-system-back', { cancelable: true });
     handleSystemBack(back, { sheet: sheet.open, drawer: 'outline', page: 'board' }, {
       sheet: () => { sheet.open = false; },

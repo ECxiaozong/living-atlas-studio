@@ -94,7 +94,7 @@ spotHint.hidden = true;
 const captureButton = icon('+', t.quickCapture, openCapture);
 captureButton.className = 'quick-capture-fab';
 captureButton.setAttribute('aria-haspopup', 'dialog');
-captureButton.setAttribute('aria-keyshortcuts', 'N Meta+Shift+N Control+Shift+N');
+captureButton.setAttribute('aria-keyshortcuts', 'N');
 const captureDock = element('div', 'capture-dock');
 captureDock.hidden = true;
 captureDock.append(captureButton, minimap.root);
@@ -285,7 +285,7 @@ async function load(id, { reset = false, fallback = false, animate = false } = {
     }
     scene = fresh;
     render();
-    palette.refreshRecents();
+    palette.refreshBoard();
     if (tour) {
       const stops = tour.regionId ? regionTour(scene, tour.regionId) : tourStops(scene);
       if (stops.length) {
@@ -475,7 +475,7 @@ function renderBoard() {
   for (const audio of nodes.world.querySelectorAll('audio')) audio.pause();
   nodes.world.replaceChildren();
   tools.hidden = !scene?.canvas;
-  captureDock.hidden = !scene?.canvas;
+  captureDock.hidden = !workspaceReady || !scene?.canvas;
   updateReturn();
   minimap.setScene(scene);
   renderBatchBar();
@@ -1088,15 +1088,15 @@ function pauseTour() {
   renderTourAutoplay();
 }
 
-function tourModalOpen() {
+function isModalOpen() {
   return nodes.sheet.open || palette.isOpen || theaterOpen() || lightbox.isOpen || document.querySelector('dialog[open]');
 }
 
 function toggleTourAutoplay() {
-  if (!tour || tourAutoplay.disabled || tourModalOpen()) return;
+  if (!tour || tourAutoplay.disabled || isModalOpen()) return;
   if (tour.timer != null) { pauseTour(); return; }
   tour.timer = setInterval(() => {
-    if (tourModalOpen()) pauseTour();
+    if (isModalOpen()) pauseTour();
     else stepTour(1, true);
   }, 5000);
   renderTourAutoplay();
@@ -1228,7 +1228,7 @@ function openReader(card) {
   let pager;
   let editingLink = false;
   const links = cardLinks({
-    cardId: card.id, request, text: linkText,
+    cardId: card.id, cardTitle: card.title, request, text: linkText,
     labels: { ...t, searchLoading: searchText.loading, searchFailed: searchText.failed,
       invalidLink: locale === 'zh' ? '请选择两张内容不同且已保存的卡片。' : 'Choose two saved cards with different content.' },
     locate: (id, canvasId) => {
@@ -1260,7 +1260,6 @@ function openReader(card) {
   layout.before(readerProgress);
   layout.after(readerBackToTop);
   content.before(readerToc);
-  renderReaderToc(readerToc, content, t.readerToc);
   if ([...inlineJumps(title(card))].length) {
     heading.replaceChildren();
     heading.dataset.cardId = card.id;
@@ -1288,6 +1287,8 @@ function openReader(card) {
     if (hadFocus) heading.focus({ preventScroll: true });
   };
   refreshOpenReader();
+  layout.scrollTop = 0;
+  renderReaderToc(readerToc, content, t.readerToc, layout);
   progressTracker = createReaderProgressTracker(layout, readerProgress, readerBackToTop);
   detachReaderSwipe = createReaderSwipeController(layout, {
     isEditing: () => editingLink || !isCurrent(),
@@ -1550,7 +1551,8 @@ function renderDrawer() {
     const input = previous?.querySelector('input');
     const toggle = previous?.querySelector('.outline-review-toggle');
     const sameCanvas = previous?.dataset.canvasId === currentCanvas();
-    const panel = renderBoardOutline(scene, {
+    const board = scene;
+    const panel = renderBoardOutline(board, {
       copy: t, activeId: focusId, onJumpRegion: locateBoardItem,
       onJumpCard: id => locateBoardItem(id, { readCard: true }),
       onStartRegionTour: startTour, initialFilter: sameCanvas ? input?.value : '',
@@ -1561,6 +1563,10 @@ function renderDrawer() {
         render();
         focusSpotlightControl('region');
       },
+      onCopyRegion: (markdown, trigger) => copyBoardMarkdown(
+        () => scene === board && (!boardLoad || boardLoad.id === board?.canvas?.id) &&
+          drawer === 'outline' && !nodes.drawer.hidden && nodes.drawer.contains(trigger),
+        markdown, t.copyRegionMarkdown, t.copyMarkdownManually, trigger),
       onlyOpenReviews: sameCanvas && toggle?.getAttribute('aria-pressed') === 'true',
     });
     panel.dataset.canvasId = currentCanvas();
@@ -2311,11 +2317,12 @@ bindBoardLightbox(nodes.world, lightbox, {
   fallbackTitle: t.untitled,
 });
 
-async function copyBoardMarkdown(isCurrent, markdown, title, manualLabel) {
+async function copyBoardMarkdown(isCurrent, markdown, title, manualLabel, trigger) {
   if (!isCurrent()) return;
   let manual;
   const copied = await copyText(markdown, () => {
-    if (!isCurrent()) return;
+    if (!isCurrent() || (trigger && nodes.sheet.open)) return;
+    trigger?.focus({ preventScroll: true });
     manual = element('div', 'sheet-body');
     const source = element('textarea', 'note-copy-source');
     source.readOnly = true;
@@ -2402,15 +2409,16 @@ function paletteCommands(tags) {
   ];
 }
 
+const paletteLabels = { ...t, command: searchText.command, card: searchText.card, review_mark: t.reviews, sticker: t.stickers };
 const palette = createPalette({
   dialog: document.getElementById('command-palette'), text: searchText,
   request: path => workspaceReady && scene ? request(path) : [],
-  labels: { ...t, card: searchText.card, region: t.group, review_mark: t.reviews, sticker: t.stickers },
+  labels: paletteLabels,
   entries: () => {
     const tags = boardTagInventory(scene);
     return paletteEntries({
       canvases: scene?.canvases, activeCanvasId: currentCanvas(), plugins,
-      commands: paletteCommands(tags), tags: tags.custom, titles: { ...t, command: searchText.command },
+      commands: paletteCommands(tags), tags: tags.custom, titles: paletteLabels,
     });
   },
   recentCards: () => {
@@ -2487,11 +2495,11 @@ tourControls.append(tourPrevious, tourText, tourNext, tourAutoplay, tourExit);
 tourControls.hidden = true;
 nodes.board.append(tourControls);
 document.addEventListener('focusin', () => {
-  if (tour?.timer != null && tourModalOpen()) pauseTour();
+  if (tour?.timer != null && isModalOpen()) pauseTour();
 });
 document.addEventListener('keydown', event => {
   if (!tour || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
-      event.altKey || event.ctrlKey || event.metaKey || tourModalOpen()) return;
+      event.altKey || event.ctrlKey || event.metaKey || isModalOpen()) return;
   if (event.key === ' ') {
     if (event.shiftKey || tourAutoplay.hidden || tourAutoplay.disabled || event.target.isContentEditable ||
         event.target.closest?.('input, textarea, select, [contenteditable]')) return;
@@ -2507,13 +2515,26 @@ document.addEventListener('keydown', event => {
   else stepTour(event.key === 'ArrowRight' ? 1 : -1);
 }, true);
 document.addEventListener('keydown', event => {
-  if (document.querySelector('dialog[open]')) return;
+  if (isModalOpen()) return;
   handleShortcutsKey(event, openShortcuts);
   if (!currentCanvas() || page !== 'board' || event.defaultPrevented) return;
-  if (handleBoardShortcut(event, openCapture, toggleOutline, toggleReviews, fit, !drawer && !tour && zoomControls)) return;
-  if (tour || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
+  if (drawer === 'reviews' && reviewPanel?.handleTabShortcut(event)) return;
+  const captureAvailable = !tour && !captureDock.hidden && !captureButton.hidden && !captureButton.disabled;
+  if (handleBoardShortcut(event, captureAvailable ? openCapture : undefined,
+    toggleOutline, toggleReviews, fit, !drawer && !tour && zoomControls)) return;
+  if (tour || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+      event.altKey || event.ctrlKey || event.metaKey || event.target.isContentEditable ||
       event.target.closest?.('input, select, textarea, [contenteditable]')) return;
-  if (event.key.toLowerCase() === 'm' && !event.repeat) {
+  const key = event.key.toLowerCase();
+  if (event.key === '/') {
+    event.preventDefault();
+    if (!event.repeat) palette.open();
+  } else if (!event.shiftKey && (key === 'f' || key === 'r')) {
+    const control = nodes.filters.querySelector(key === 'f' ? '.filter-frame' : '.filter-clear');
+    if (!control || control.hidden || control.disabled) return;
+    event.preventDefault();
+    control.click();
+  } else if (key === 'm' && !event.repeat) {
     event.preventDefault();
     minimap.toggle();
   } else if (event.key === 'Enter' && placingSticker && event.target === nodes.viewport) {

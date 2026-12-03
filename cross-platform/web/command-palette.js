@@ -99,11 +99,12 @@ export function createPalette({
     status.hidden = !status.textContent;
   }
 
-  function refresh() {
+  function refresh(preserve = false) {
     clearTimeout(timer);
     const version = ++sequence;
     const query = input.value.trim();
-    show([], query ? text.loading : '');
+    const hits = preserve ? current.flatMap(entry => entry.hit ? [entry.hit] : []) : [];
+    show(hits, query ? text.loading : '', preserve);
     if (!query) return;
     timer = setTimeout(async () => {
       try {
@@ -133,7 +134,7 @@ export function createPalette({
   }
 
   input.addEventListener('input', event => { if (!event.isComposing) refresh(); });
-  input.addEventListener('compositionend', refresh);
+  input.addEventListener('compositionend', () => refresh());
   dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
   document.addEventListener('keydown', event => {
     if (event.isComposing || event.keyCode === 229) return;
@@ -163,9 +164,9 @@ export function createPalette({
       }
     }
   }, true);
-  function refreshRecents() {
-    if (dialog.open && !input.value.trim()) show([], '', true);
+  function refreshBoard() {
+    if (dialog.open) refresh(true);
   }
 
-  return { open, dismiss, refreshRecents, get isOpen() { return dialog.open; } };
+  return { open, dismiss, refreshBoard, get isOpen() { return dialog.open; } };
 }

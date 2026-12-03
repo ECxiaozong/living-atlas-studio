@@ -1,6 +1,6 @@
 import { cardsByRegion } from './atlas-jump.js';
 import { copyText, element, highlightQueryText } from './dom.js';
-import { matchesFilter, words } from './logic.js';
+import { matchesFilter, publicTagName, words } from './logic.js';
 
 export function readingOrder(a, b) {
   return a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : Number(a.id > b.id));
@@ -81,13 +81,32 @@ export function formatOutlineMarkdown(outline, { boardTitle, query = '', onlyOpe
   return ['# ' + (line(boardTitle) || t.untitled), caption.join(' · '), ...sections].join('\n\n') + '\n';
 }
 
+export function formatRegionMarkdown(board, regionId, t = words.en) {
+  const region = board?.regions?.find(item => item.id === regionId);
+  if (!region) return '';
+  const cards = (board.cards ?? []).filter(card => card.parent_region_id === regionId).sort(readingOrder);
+  if (!cards.length) return '';
+
+  const plain = value => line(value).replace(/[\\`*_~\[\]<>#&]/g, '\\$&');
+  const blocks = ['# ' + (plain(region.title) || t.untitled)];
+  for (const card of cards) {
+    blocks.push('## ' + (plain(card.title) || t.untitled));
+    const tags = (card.tags ?? []).map(tag => plain(publicTagName(tag))).filter(Boolean);
+    if (tags.length) blocks.push(`**${t.regionMarkdownTags}:** ${tags.join(', ')}`);
+    const body = (card.markdown ?? card.saved_markdown ?? card.display_markdown ?? '')
+      .replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+|\n[ \t\n]*$/g, '');
+    if (body.trim()) blocks.push(body);
+  }
+  return blocks.join('\n\n') + '\n';
+}
+
 const statusColors = { risk: 'terracotta', final: 'sage', pending: 'brass', cut: 'muted', core: 'brass' };
 
 const collapsedByBoard = new Map();
 export function clearOutlineCollapseState() { collapsedByBoard.clear(); }
 
 export function renderBoardOutline(board, { copy = words.en, activeId, onJumpRegion, onJumpCard, onStartRegionTour,
-  onSpotlightRegion, initialFilter = '', onlyOpenReviews = false }) {
+  onSpotlightRegion, onCopyRegion, initialFilter = '', onlyOpenReviews = false }) {
   const outline = buildBoardOutline(board);
   const boardId = board?.canvas?.id;
   const collapsed = collapsedByBoard.get(boardId) ?? new Set();
@@ -189,11 +208,38 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
     } else input.removeAttribute('aria-activedescendant');
   }
 
-  function register(button, group, members) {
-    const row = { button, group, members };
+  function register(button, group, members, parent) {
+    const row = { button, group, members, parent };
     button.id = 'outline-row-' + rows.length;
     rows.push(row);
     button.addEventListener('focus', () => select(row));
+    return row;
+  }
+
+  function moveSelection(row, target) {
+    if (target === input) select(row);
+    else row.button.focus({ preventScroll: true });
+    row.button.scrollIntoView({ block: 'nearest' });
+  }
+
+  function moveInTree(event) {
+    const { target } = event;
+    if (target === input ? input.value !== '' : target !== list && target !== selected.button) return;
+    const left = event.key === 'ArrowLeft';
+    const { branch, parent } = selected;
+    const expand = !left;
+    let next;
+    if (branch?.setExpanded && branch.members.hidden === expand) {
+      branch.setExpanded(expand);
+      next = selected;
+    } else if (left) {
+      next = parent;
+    } else if (branch && !branch.members.hidden) {
+      next = rows.find(row => row.parent === selected);
+    }
+    if (!next) return;
+    event.preventDefault();
+    moveSelection(next, target);
   }
 
   root.addEventListener('keydown', event => {
@@ -205,9 +251,9 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
       const shown = rows.filter(row => !row.members?.hidden);
       const step = event.key === 'ArrowDown' ? 1 : -1;
       const next = shown[(shown.indexOf(selected) + step + shown.length) % shown.length];
-      if (event.target === input) select(next);
-      else next.button.focus({ preventScroll: true });
-      next.button.scrollIntoView({ block: 'nearest' });
+      moveSelection(next, event.target);
+    } else if (!mod && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      moveInTree(event);
     } else if (event.key === 'Enter') {
       // Keep native Enter on disclosure, review, copy and other toolbar buttons.
       if (!mod && event.target !== input && event.target !== selected.button && event.target !== root) return;
@@ -234,15 +280,19 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
       const section = element('section', 'outline-group');
       const header = element('div', 'outline-head');
       const members = element('div', 'outline-members');
+      let branch;
       if (region) {
         members.id = 'outline-members-' + encodeURIComponent(region.id);
         const disclosure = action('', 'outline-disclosure', () => {
-          if (members.hidden) collapsed.delete(region.id);
+          setExpanded(members.hidden);
+          select(rows[0]);
+        });
+        function setExpanded(expanded) {
+          if (expanded) collapsed.delete(region.id);
           else collapsed.add(region.id);
           syncDisclosure();
-          select(rows[0]);
           bulk.textContent = allCollapsed() ? copy.expandAll : copy.collapseAll;
-        });
+        }
         function syncDisclosure() {
           members.hidden = !filtering && collapsed.has(region.id);
           disclosure.textContent = members.hidden ? '▸' : '▾';
@@ -252,11 +302,13 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
         disclosure.setAttribute('aria-controls', members.id);
         disclosure.disabled = filtering;
         syncDisclosure();
+        branch = { members, setExpanded: filtering ? undefined : setExpanded };
         header.append(disclosure);
       }
       const heading = element('h3');
       const label = region ? action('', 'outline-region', () => onJumpRegion(region.id)) : element('span', 'outline-region');
-      if (region) register(label, group);
+      const regionRow = region ? register(label, group) : undefined;
+      if (regionRow) regionRow.branch = branch;
       label.append(outlineTitle(title));
       if (region && activeId === region.id) label.setAttribute('aria-current', 'location');
       const count = element('span', 'outline-count', cardCount);
@@ -283,12 +335,26 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
           spotlight.title = copy.spotlightRegion;
           spotlight.setAttribute('aria-label', copy.spotlightRegion);
           header.append(spotlight);
+          let copying = false;
+          const copyRegion = action('⧉', 'outline-region-copy', async () => {
+            if (copying) return;
+            copying = true;
+            try {
+              const markdown = formatRegionMarkdown(board, region.id, copy);
+              if (markdown) await onCopyRegion(markdown, copyRegion);
+            } finally {
+              copying = false;
+            }
+          });
+          copyRegion.title = copy.copyRegionMarkdown;
+          copyRegion.setAttribute('aria-label', copy.copyRegionMarkdown);
+          header.append(copyRegion);
         }
       }
       section.append(header);
       for (const card of cards) {
         const row = action('', 'outline-card', () => onJumpCard(card.id));
-        register(row, group, members);
+        register(row, group, members, regionRow);
         const status = Object.keys(statusColors).find(key => matchesFilter(card, key, [], []));
         const dot = element('span', 'outline-dot ' + (statusColors[status] ?? 'muted'));
         dot.setAttribute('role', 'img');
