@@ -216,8 +216,22 @@ dialog img{width:100%;max-height:60vh;margin-top:8px}
 #reader-pager button:enabled:hover,#reader-locate:hover{border-color:var(--accent);background:var(--hover)}
 #reader-pager button:disabled{color:var(--muted);border-color:var(--rule);background:var(--paper);cursor:default}
 #reader-pos{color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
+.code-block-wrap{min-width:0;margin-block:.55em;border:1px solid var(--line);border-radius:6px}
+.code-block-header{
+  display:flex;align-items:center;gap:.5em;padding:2px .5em;border-bottom:1px solid var(--rule);
+  color:var(--muted);font:12px/1.5 var(--font-ui);font-variant-numeric:tabular-nums;
+}
+.code-block-header span{min-width:0;overflow-wrap:anywhere}
+.code-block-wrap pre{margin:0;overflow-x:auto;white-space:pre;border-radius:0 0 6px 6px}
+.code-block-wrap textarea{width:100%;color:var(--ink);background:var(--code);border:1px solid var(--line)}
+.code-copy-btn{
+  flex:none;margin-inline-start:auto;min-inline-size:6.5em;padding:.35em .5em;border:0;
+  background:var(--paper);color:var(--muted);font:inherit;white-space:nowrap;
+}
+.code-copy-btn:hover,.code-copy-btn:focus-visible{color:var(--accent)}
 @media (pointer:coarse),(max-width:760px){
   #reader-pager button{min-height:44px;min-width:44px}
+  .code-copy-btn{min-height:44px}
   #reader-locate,#close{min-height:44px;min-width:44px}
   .reader-toc-pill{min-height:44px;min-width:44px}
 }
@@ -272,6 +286,7 @@ blockquote{border-left:3px solid var(--line);margin:6px 0;padding:1px 10px}
   .bar button,#status-filters,.sidebar-head,#card-search,#search-results,#status-count,nav,#reader-toc,#reader-reading-meta,#reader-locate,
   #annotations summary,#annotations label,#sketch-stickers,output,dialog,dialog::backdrop,
   .links,.freehand-layer,article::before{display:none}
+  .code-block-header,.code-copy-btn,.code-block-wrap textarea{display:none}
 
   main,#viewport,#world{display:block;position:static;height:auto!important;width:auto!important;overflow:visible;background:none}
   #world{transform:none!important;will-change:auto}

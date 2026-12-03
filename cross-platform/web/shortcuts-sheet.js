@@ -5,7 +5,8 @@ export function shortcutGroups(copy) {
   return [
     { title: copy.shortcutNavigation, rows: [
       [copy.shortcutPan, copy.shortcutDrag], [copy.zoom, copy.shortcutPinch, 'Mod+' + copy.shortcutWheel],
-      [copy.shortcutFitActual, '0', copy.shortcutDoubleTap], [copy.boardOutline, 'Shift+Mod+O'],
+      [copy.fitBoard, '0'], [copy.shortcutActualSize, '1'], [copy.shortcutZoomSteps, '+', '-'],
+      [copy.shortcutFitActual, copy.shortcutDoubleTap], [copy.boardOutline, 'Shift+Mod+O'],
       [copy.toggleMinimap, 'M'],
       [copy.shortcutPalette, 'Mod+K'], [copy.shortcutDismiss, 'Esc', copy.shortcutAndroidBack],
     ] },

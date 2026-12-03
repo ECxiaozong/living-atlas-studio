@@ -5,7 +5,7 @@ import { Element, makeDocument } from './editor-dom.mjs';
 import { words } from '../logic.js';
 
 // Run the Studio entry point with a local board and an in-memory DOM.
-class StudioElement extends Element {
+export class StudioElement extends Element {
   dataset = {};
   get ownerDocument() { return document; }
   style = { setProperty(name, value) { this[name] = value; } };

@@ -4,7 +4,12 @@
 
 Living Atlas keeps questions, answers, and source material together on a board. Select a passage in a PDF, a Markdown note, or a previous answer to start a follow-up beside it. Each question keeps the quotation and document version you used, so you can return to the original passage after the document changes.
 
-## Recent updates (Waves 19–20 · macOS)
+## Recent updates (Waves 21–22 · macOS)
+
+- **Wave 21 · Tags and offline navigation.** List board tags with the read-only `atlas board tags --format json|markdown` command, or press `⌘K` and choose **Copy Board Tags**. In the offline HTML card reader, choose **Locate on board** or press `G` to return to the card’s position.
+- **Wave 22 · Board at a Glance.** The Review & Health Inbox shows card and region totals, word count, and estimated reading time. Click a lifecycle status to open Board Spotlight on matching cards. When both open and resolved marks exist, the Reviews tab offers **All**, **Open**, and **Resolved**.
+
+## Earlier updates (Waves 19–20 · macOS)
 
 - **Wave 19 · Board Outline and Card Detail.** Press `⇧⌘O` to collapse individual regions or choose **Collapse all** or **Expand all**. Filtering opens matching regions automatically. Card Detail shows the word count and estimated reading time in English or Chinese.
 - **Wave 20 · Editing and offline reading.** The count and reading time update as you edit the card body. Open a card in an offline HTML share or page with `[` and `]` to see its reading stats in the browser’s language. Cards without readable words and printed pages omit the summary.

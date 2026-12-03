@@ -340,7 +340,7 @@ fn render(store: &Store, scene: &Json) -> String {
 <input id="card-search" type="search" placeholder="搜索卡片 / Find cards" aria-label="搜索卡片 / Find cards" aria-controls="search-results" aria-keyshortcuts="/">
 <div id="search-results" hidden><p id="search-count" role="status" data-one="1 张卡片 / 1 match" data-many="{{n}} 张卡片 / {{n}} matches" data-empty="没有匹配的卡片 / No matching cards"></p><div id="search-list"></div></div>
 <p id="status-count" role="status">{} 张卡片</p><nav>{nav}</nav>{drawer}</aside>
-<div id="viewport"><div id="world" style="width:{width}px;height:{height}px">{world}</div><output></output></div></main>
+<div id="viewport"><div id="world" style="width:{width}px;height:{height}px">{world}</div><output title="1 实际大小 / Actual size (100%) · +/= 放大 / Zoom in · - 缩小 / Zoom out"></output></div></main>
 <dialog><div class="reader-toolbar">
 <button id="reader-locate" type="button" aria-keyshortcuts="G">定位到画板 / Locate on board</button>
 <button id="close" type="button" aria-label="关闭 / Close">×</button></div>
@@ -810,7 +810,11 @@ fn render_inline(mut text: &str, mut media: Option<&mut Media<'_>>, depth: usize
 }
 
 fn markdown(out: &mut String, body: &str, media: &mut Media<'_>, width: f64) {
-    let lines: Vec<_> = body.lines().collect();
+    // Match the Studio reader's final blank line when a fence is still open.
+    let lines: Vec<_> = body
+        .lines()
+        .chain(body.ends_with('\n').then_some(""))
+        .collect();
     blocks(out, &lines, media, width, 0);
 }
 
@@ -841,12 +845,11 @@ fn blocks(out: &mut String, lines: &[&str], media: &mut Media<'_>, width: f64, d
                 i += 1;
                 continue;
             }
-            write!(
-                out,
-                "<pre><code>{}</code></pre>",
-                h(&lines[start..i].join("\n"))
-            )
-            .unwrap();
+            out.push_str("<pre><code");
+            if let Some(label) = language.split_whitespace().next() {
+                write!(out, r#" data-lang="{}""#, h(label)).unwrap();
+            }
+            write!(out, ">{}</code></pre>", h(&lines[start..i].join("\n"))).unwrap();
             i += 1;
         } else if i + 1 < lines.len() && line.contains('|') && md::table_separator(lines[i + 1]) {
             let start = i;
@@ -968,6 +971,26 @@ fn blocks(out: &mut String, lines: &[&str], media: &mut Media<'_>, width: f64, d
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fenced_code_escapes_language_and_text_without_adding_preview_controls() {
+        let root = std::env::temp_dir().join(Store::new_id().unwrap());
+        let store = Store::create(&root, "Board").unwrap();
+        let scene = Json::parse(
+            r#"{"cards":[{"id":"code","title":"Code","display_markdown":"~~~a\"<& more info\n\n\t<tag> &  \n\n~~~\n\n~~~\nplain\n~~~\n\n~~~\nunfinished\n"}]}"#,
+        )
+        .unwrap();
+        let html = render(&store, &scene);
+        std::fs::remove_dir_all(root).unwrap();
+        let (_, card) = html.split_once(r#"id="atlas-card-code""#).unwrap();
+        let (preview, _) = card.split_once("</article>").unwrap();
+        assert!(preview.contains(
+            "<pre><code data-lang=\"a&quot;&lt;&amp;\">\n\t&lt;tag&gt; &amp;  \n</code></pre>"
+        ));
+        assert!(preview.contains("<pre><code>plain</code></pre>"));
+        assert!(preview.contains("<pre><code>unfinished\n</code></pre>"));
+        assert!(!preview.contains("code-block-wrap") && !preview.contains("code-copy-btn"));
+    }
 
     #[test]
     fn reader_exports_one_hidden_reading_meta_between_header_and_body_and_hides_it_in_print() {

@@ -2,6 +2,13 @@
 
 ## 未发布 / Unreleased
 
+### Wave 21–22 · macOS
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| Wave 21 · 标签与定位 / Tags and navigation | 用只读命令 `atlas board tags --format json\|markdown` 查看标签，或按 `⌘K` 选择「复制画板标签清单」。离线 HTML 卡片阅读器可用「定位到画板」或 `G` 返回卡片位置。 | List tags with the read-only `atlas board tags --format json\|markdown` command or choose **Copy Board Tags** in the `⌘K` palette. In the offline HTML card reader, **Locate on board** or `G` returns to the card’s position. |
+| Wave 22 · 画板概览 / Board at a Glance | 评审收件箱显示卡片数、分组数、字数和预计阅读时长。点选状态即可聚焦对应卡片。待解决与已解决标记并存时，可按解决状态筛选。 | The Review & Health Inbox shows board totals and reading time. Click a lifecycle status to open Board Spotlight. Reviews offers **All**, **Open**, and **Resolved** when both kinds of mark are present. |
+
 ### Wave 19–20 · macOS
 
 | 功能 / Feature | 简体中文 | English |

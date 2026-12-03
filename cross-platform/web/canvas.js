@@ -300,6 +300,13 @@ export function cameraController(view, world, onZoom, sketch = {}, gestures = {}
     return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   };
   function zoom(factor, x = view.clientWidth / 2, y = view.clientHeight / 2) { set(zoomAt(camera, factor, x, y)); }
+  function actualSize(card) {
+    const x = view.clientWidth / 2;
+    const y = view.clientHeight / 2;
+    const centerX = card ? card.x + widthOf(card) / 2 : (x - camera.x) / camera.zoom;
+    const centerY = card ? card.y + heightOf(card) / 2 : (y - camera.y) / camera.zoom;
+    moveTo({ x: x - centerX, y: y - centerY, zoom: 1 }, true);
+  }
   function fit(items, animate = false, sketches = []) {
     const bounds = items.reduce((box, item) => ({
       left: Math.min(box.left, item.x), top: Math.min(box.top, item.y),
@@ -484,12 +491,11 @@ export function cameraController(view, world, onZoom, sketch = {}, gestures = {}
       const [x, y] = offsets[event.key];
       event.preventDefault();
       set({ ...camera, x: camera.x + x, y: camera.y + y });
-    } else if (event.key === '+' || event.key === '=') zoom(1.2);
-    else if (event.key === '-') zoom(1 / 1.2);
+    }
   });
   draw();
   function restorePreview() {
     if (stroke?.plane && !stroke.plane.isConnected) world.append(stroke.plane);
   }
-  return { fit, focus, zoom, set, moveTo, cancelStroke, cancelTouch, restorePreview, get: () => camera };
+  return { fit, focus, actualSize, zoom, set, moveTo, cancelStroke, cancelTouch, restorePreview, get: () => camera };
 }

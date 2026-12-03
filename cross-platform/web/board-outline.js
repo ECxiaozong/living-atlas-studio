@@ -107,6 +107,10 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
   input.placeholder = copy.filterOutline;
   input.setAttribute('aria-label', copy.filterOutline);
   const list = element('div', 'outline-list');
+  list.id = 'outline-results';
+  list.setAttribute('role', 'group');
+  list.setAttribute('aria-label', copy.outline);
+  input.setAttribute('aria-controls', list.id);
   controls.append(input);
   if (total > 0) {
     const toggle = action(copy.openReviews, 'outline-review-toggle', () => {
@@ -129,7 +133,9 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
   });
   if (outline.groups.length >= 2) controls.append(bulk);
   controls.append(copyButton);
-  root.append(totals, controls, list);
+  root.append(totals, controls, list, element('p', 'outline-hints', copy.outlineHints));
+  const rows = [];
+  let selected;
   let visible;
   let manualCopy;
   let confirmationTimer;
@@ -174,10 +180,49 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
     return span;
   }
 
+  function select(row) {
+    selected?.button.removeAttribute('data-selected');
+    selected = row;
+    if (row) {
+      row.button.setAttribute('data-selected', 'true');
+      input.setAttribute('aria-activedescendant', row.button.id);
+    } else input.removeAttribute('aria-activedescendant');
+  }
+
+  function register(button, group, members) {
+    const row = { button, group, members };
+    button.id = 'outline-row-' + rows.length;
+    rows.push(row);
+    button.addEventListener('focus', () => select(row));
+  }
+
+  root.addEventListener('keydown', event => {
+    if (!selected || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+        event.altKey || event.shiftKey || event.target.closest('textarea')) return;
+    const mod = event.metaKey || event.ctrlKey;
+    if (!mod && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      const shown = rows.filter(row => !row.members?.hidden);
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const next = shown[(shown.indexOf(selected) + step + shown.length) % shown.length];
+      if (event.target === input) select(next);
+      else next.button.focus({ preventScroll: true });
+      next.button.scrollIntoView({ block: 'nearest' });
+    } else if (event.key === 'Enter') {
+      // Keep native Enter on disclosure, review, copy and other toolbar buttons.
+      if (!mod && event.target !== input && event.target !== selected.button && event.target !== root) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (!mod) selected.button.click();
+      else if (selected.group.hasTour) onStartRegionTour(selected.group.region.id);
+    }
+  });
+
   function render() {
     clearTimeout(confirmationTimer);
     manualCopy = undefined;
     list.replaceChildren();
+    rows.length = 0;
     visible = filterBoardOutline(outline, { query: input.value, onlyOpenReviews, copy });
     const filtering = Boolean(input.value.trim()) || onlyOpenReviews;
     bulk.hidden = filtering;
@@ -195,6 +240,7 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
           if (members.hidden) collapsed.delete(region.id);
           else collapsed.add(region.id);
           syncDisclosure();
+          select(rows[0]);
           bulk.textContent = allCollapsed() ? copy.expandAll : copy.collapseAll;
         });
         function syncDisclosure() {
@@ -210,6 +256,7 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
       }
       const heading = element('h3');
       const label = region ? action('', 'outline-region', () => onJumpRegion(region.id)) : element('span', 'outline-region');
+      if (region) register(label, group);
       label.append(outlineTitle(title));
       if (region && activeId === region.id) label.setAttribute('aria-current', 'location');
       const count = element('span', 'outline-count', cardCount);
@@ -241,6 +288,7 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
       section.append(header);
       for (const card of cards) {
         const row = action('', 'outline-card', () => onJumpCard(card.id));
+        register(row, group, members);
         const status = Object.keys(statusColors).find(key => matchesFilter(card, key, [], []));
         const dot = element('span', 'outline-dot ' + (statusColors[status] ?? 'muted'));
         dot.setAttribute('role', 'img');
@@ -254,6 +302,7 @@ export function renderBoardOutline(board, { copy = words.en, activeId, onJumpReg
       list.append(section);
     }
     if (!list.children.length) list.append(element('p', 'empty', input.value.trim() ? copy.noOutlineMatches : copy.noCards));
+    select(rows[0]);
   }
   input.addEventListener('input', render);
   render();

@@ -1788,6 +1788,10 @@
 "reviewHub.copiedSummary" = "Review summary copied";
 "reviewHub.open" = "Open Review & Health Inbox";
 "reviewHub.title" = "Review & Health Inbox";
+"reviewHub.atAGlance" = "Board at a Glance";
+"reviewHub.openMarks" = "Open";
+"reviewHub.totals" = "Cards %ld · Regions %ld";
+"reviewHub.showInSpotlight" = "Show %@ cards in Spotlight";
 "reviewHub.reviews" = "Reviews";
 "reviewHub.finalized" = "Finalized";
 "reviewHub.pending" = "Pending";

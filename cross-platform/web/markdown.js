@@ -1,5 +1,5 @@
 import { codeSpanEnd, inlineTokens } from './atlas-jump.js';
-import { tableWidths } from './logic.js';
+import { tableWidths, words } from './logic.js';
 import { assetUrl } from './transport.js';
 import { element } from './dom.js';
 import { inlineMedia, localAsset, parseMediaBlock, renderMediaCard } from './media-cards.js';
@@ -93,7 +93,59 @@ function table(rows, fallback, refs) {
   return wrapper;
 }
 
-export function markdown(source, fallback, refs = {}, headingOffset = 2) {
+function fencedBlock(text, language, { copyCode, labels = words.en } = {}) {
+  const pre = element('pre');
+  const code = element('code', '', text);
+  pre.append(code);
+  if (!copyCode) return pre;
+
+  const wrap = element('div', 'code-block-wrap');
+  const header = element('div', 'code-block-header');
+  const button = element('button', 'code-copy-btn', labels.copyCode);
+  button.type = 'button';
+  button.setAttribute('aria-live', 'polite');
+  if (language) header.append(element('span', '', language));
+  header.append(button);
+  wrap.append(header, pre);
+
+  let timer;
+  let manual;
+  let pending = false;
+  button.addEventListener('click', async () => {
+    if (pending) return;
+    pending = true;
+    clearTimeout(timer);
+    button.textContent = labels.copyCode;
+    manual?.remove();
+    manual = undefined;
+    const raw = code.textContent;
+    try {
+      const copied = await copyCode(raw, () => {
+        if (!document.body.contains(wrap)) return;
+        manual = element('textarea', 'note-copy-source');
+        manual.setAttribute('aria-label', labels.copyCode);
+        manual.readOnly = true;
+        manual.value = raw;
+        pre.before(manual);
+        return manual;
+      });
+      if (copied === false) return; // The selected fallback remains available for manual copying.
+      if (manual) {
+        const restoreFocus = document.activeElement === manual;
+        manual.remove();
+        manual = undefined;
+        if (restoreFocus) button.focus({ preventScroll: true });
+      }
+      button.textContent = labels.copiedCode;
+      timer = setTimeout(() => { button.textContent = labels.copyCode; }, 1500);
+    } finally {
+      pending = false;
+    }
+  });
+  return wrap;
+}
+
+export function markdown(source, fallback, refs = {}, headingOffset = 2, options) {
   const node = element('div', 'markdown');
   const lines = (source ?? '').split(/\r?\n/);
   let index = 0;
@@ -119,13 +171,12 @@ export function markdown(source, fallback, refs = {}, headingOffset = 2) {
         if (candidate.startsWith(delimiter) && [...candidate].every(char => char === delimiter[0])) { closed = true; break; }
         contents.push(lines[index - 1]);
       }
-      if (closed && line.slice(code[0].length).trim() === 'atlas-media') {
+      const info = line.slice(code[0].length).trim();
+      if (closed && info === 'atlas-media') {
         node.append(renderMediaCard(parseMediaBlock(contents, refs)));
         continue;
       }
-      const pre = element('pre');
-      pre.append(element('code', '', contents.join('\n')));
-      node.append(pre);
+      node.append(fencedBlock(contents.join('\n'), info.split(/\s+/, 1)[0], options));
     } else if (tableStart(index)) {
       const rows = [cells(line)];
       index += 2;
@@ -163,7 +214,7 @@ export function markdown(source, fallback, refs = {}, headingOffset = 2) {
       const quote = element('blockquote');
       const contents = [];
       while (/^\s*>/.test(lines[index] || '')) contents.push(lines[index++].replace(/^\s*> ?/, ''));
-      quote.append(markdown(contents.join('\n'), fallback, refs, headingOffset));
+      quote.append(markdown(contents.join('\n'), fallback, refs, headingOffset, options));
       node.append(quote);
     } else {
       const p = element('p');

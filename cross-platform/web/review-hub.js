@@ -87,6 +87,8 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
   root.append(strip, toolbar, feedback, panel);
 
   let active = 'decisions';
+  let board;
+  let markState = 'all';
   let report;
   let canvas;
   let failed = false;
@@ -183,7 +185,7 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
     }
   }
 
-  function row(title, detail, action, label) {
+  function row(title, detail, action, label, parent = reportContent) {
     const item = element('article', 'review-row');
     const content = element('div', 'review-detail');
     if (action) content.append(button(title, action, 'button review-locate'));
@@ -191,7 +193,7 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
     if (detail) content.append(element('p', '', detail));
     if (label) content.append(element('small', '', label));
     item.append(content);
-    reportContent.append(item);
+    parent.append(item);
     return item;
   }
 
@@ -248,26 +250,57 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
   }
 
   function reviews() {
-    const { unresolved_marks: marks, sketch_annotations: stickers } = report;
-    if (!marks.length && !stickers.length) reportContent.append(element('p', 'empty', t.noOpenReviews));
-    for (const mark of marks) {
-      const item = row(mark.target_title || t.untitled, mark.note,
-        () => locate(mark.target_id, mark.canvas_id || canvas), t[mark.kind]);
-      if (mark.anchor && Object.keys(mark.anchor).length && openAnchor && hasAnchor(mark)) {
-        item.firstChild.append(button(t.openAnchor, () => openAnchor(mark), 'button review-locate'));
+    const marks = (board?.canvas?.id === canvas ? board?.marks : null) ?? report.unresolved_marks;
+    const stickers = report.sketch_annotations;
+    const resolvedCount = marks.filter(mark => mark.resolved === true).length;
+    const openCount = marks.length - resolvedCount;
+    const list = element('div');
+    const filter = element('div', 'review-state-filter');
+    function showMarks() {
+      list.replaceChildren();
+      for (const control of filter.children) control.setAttribute('aria-pressed', String(markState === control.dataset.state));
+      for (const mark of marks) {
+        const state = mark.resolved === true ? 'resolved' : 'open';
+        if (markState === 'all' || markState === state) markRow(mark, list);
       }
-      item.append(actionFor('resolve:' + mark.id, t.resolve, async current => {
-        await request('/api/marks/resolve', { id: mark.id });
-        if (canvas === current) {
-          await refreshBoard(current);
-          if (canvas === current) await refresh(current);
-        }
-      }));
     }
+    if (openCount && resolvedCount) {
+      filter.setAttribute('role', 'group');
+      filter.setAttribute('aria-label', t.reviews);
+      for (const [state, label, count] of [['all', t.all, marks.length], ['open', t.reviewOpen, openCount], ['resolved', t.resolved, resolvedCount]]) {
+        const control = button(label + ' ' + count, () => { markState = state; showMarks(); }, 'pill');
+        control.dataset.state = state;
+        filter.append(control);
+      }
+      reportContent.append(filter);
+    } else {
+      markState = 'all';
+    }
+    if (marks.length) reportContent.append(list);
+    else if (!stickers.length) reportContent.append(element('p', 'empty', t.noMarks));
+    showMarks();
     for (const sticker of stickers) {
       row(sticker.text, sticker.target_card_title || sticker.region_title,
         () => locate(sticker.target_card_id || sticker.region_id || sticker.id, canvas), t.stickers);
     }
+  }
+
+  function markRow(mark, list) {
+    const kind = t[mark.kind];
+    const resolved = mark.resolved === true;
+    const label = resolved ? [kind, t.resolved].filter(Boolean).join(' · ') : kind;
+    const item = row(mark.target_title || t.untitled, mark.note,
+      () => locate(mark.target_id, mark.canvas_id || canvas), label, list);
+    if (mark.anchor && Object.keys(mark.anchor).length && openAnchor && hasAnchor(mark)) {
+      item.firstChild.append(button(t.openAnchor, () => openAnchor(mark), 'button review-locate'));
+    }
+    if (!resolved) item.append(actionFor('resolve:' + mark.id, t.resolve, async current => {
+      await request('/api/marks/resolve', { id: mark.id });
+      if (canvas === current) {
+        await refreshBoard(current);
+        if (canvas === current) await refresh(current);
+      }
+    }));
   }
 
   function health() {
@@ -291,7 +324,8 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
     statusRow.hidden = !statusRow.children.length;
   }
 
-  function setBoard(board) {
+  function setBoard(nextBoard) {
+    board = nextBoard;
     strip.hidden = !board?.canvas;
     if (strip.hidden) return;
     const { cards, regions } = board;
@@ -313,6 +347,7 @@ export function reviewHub({ t, locale, button, request, boardTitle, onSpotlightS
     const seq = ++sequence;
     resetConfirmation();
     clearManualCopy();
+    if (canvas !== id) markState = 'all';
     if (canvas !== id || failed) {
       report = undefined;
       feedback.hidden = true;

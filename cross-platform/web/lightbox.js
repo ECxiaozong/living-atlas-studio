@@ -211,14 +211,19 @@ export function createLightbox(text) {
     returnFocus = null;
   }
 
+  const zoomKeys = new Map([['0', fit], ['1', actual], ['+', larger], ['=', larger], ['-', smaller]]);
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
   dialog.addEventListener('keydown', event => {
     const { key } = event;
-    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
-        !['Escape', ' ', 'ArrowLeft', 'ArrowRight'].includes(key)) return;
+    if (!dialog.open || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    const zoomControl = zoomKeys.get(key);
+    if (zoomControl) {
+      if (event.shiftKey && key !== '+') return;
+    } else if (!['Escape', ' ', 'ArrowLeft', 'ArrowRight'].includes(key)) return;
     event.preventDefault();
     event.stopPropagation();
-    if (key === 'Escape' || key === ' ') close();
+    if (zoomControl) zoomControl.click();
+    else if (key === 'Escape' || key === ' ') close();
     else step(key === 'ArrowLeft' ? -1 : 1);
   });
   dialog.addEventListener('click', event => {

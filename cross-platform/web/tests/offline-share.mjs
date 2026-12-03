@@ -5,7 +5,7 @@ import { Element, makeDocument } from './editor-dom.mjs';
 
 export const shareScript = readFileSync(new URL('../../crates/atlas-core/src/board_share/view.js', import.meta.url), 'utf8');
 
-export function offlineShare(extraCards = [], language = 'en') {
+export function offlineShare(extraCards = [], language = 'en', readerBody) {
   const node = (fields = {}) => ({
     listeners: {}, attributes: {}, dataset: {}, style: {}, hidden: false,
     classList: {
@@ -45,7 +45,7 @@ export function offlineShare(extraCards = [], language = 'en') {
     }),
     '#reader-header': new Element('div'),
     '#reader-reading-meta': new Element('div'),
-    '#reader-body': Object.assign(new Element('div'), {
+    '#reader-body': readerBody ?? Object.assign(new Element('div'), {
       querySelectorAll(selectors) {
         return this.children.filter(child => selectors.split(', ').includes(child.tag));
       },
@@ -77,8 +77,8 @@ export function offlineShare(extraCards = [], language = 'en') {
   const motion = { matches: true };
   const frames = [];
   const context = {
-    document, navigator: { language },
-    location: { hash: '' },
+    document, navigator: { language }, setTimeout, clearTimeout,
+    location: { protocol: 'http:', hash: '' },
     window: node({ getSelection: () => ({ isCollapsed: true }) }), performance: { now: () => 0 }, cancelAnimationFrame: () => {},
     matchMedia: () => motion, requestAnimationFrame: fn => {
       assert.equal(motion.matches, false, 'reduced motion should skip animation');
@@ -86,5 +86,5 @@ export function offlineShare(extraCards = [], language = 'en') {
     },
   };
   runInNewContext(shareScript, context);
-  return { nodes, document, window: context.window, cards, region, eligible, other, all, pending, root, motion, frames };
+  return { nodes, document, navigator: context.navigator, window: context.window, cards, region, eligible, other, all, pending, root, motion, frames };
 }

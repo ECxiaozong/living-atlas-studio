@@ -45,9 +45,24 @@ public struct BoardReadingStats: Equatable, Sendable {
     latinWordCount = words
   }
 
+  public init(cardBodies: some Sequence<String>) {
+    var cjk = 0
+    var words = 0
+    for body in cardBodies {
+      let card = Self(BoardWidgetDescriptor.extract(from: body).displayMarkdown)
+      cjk += card.cjkCount
+      words += card.latinWordCount
+    }
+    cjkCount = cjk
+    latinWordCount = words
+  }
+
+  public func summary(language: String? = nil) -> String {
+    guard totalUnits > 0 else { return "" }
+    return CoreL10n.ReadingStats.summary(totalUnits, estimatedMinutes, language: language)
+  }
+
   public static func summary(for markdown: String, language: String? = nil) -> String {
-    let stats = Self(markdown)
-    guard stats.totalUnits > 0 else { return "" }
-    return CoreL10n.ReadingStats.summary(stats.totalUnits, stats.estimatedMinutes, language: language)
+    Self(markdown).summary(language: language)
   }
 }

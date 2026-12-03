@@ -18,6 +18,16 @@ struct BoardSpotlightFilter: Equatable {
       }
     }
 
+    var lifecycleStatus: BoardTagsReport.Status? {
+      switch self {
+      case .pending: .pending
+      case .finalized: .final
+      case .risk: .risk
+      case .cut: .cut
+      default: nil
+      }
+    }
+
     var requiredTags: Set<String> {
       switch self {
       case .pending: BoardTag.pendingStatuses
@@ -42,7 +52,9 @@ struct BoardSpotlightFilter: Equatable {
     let unresolved = preset == .unresolved ? Set(marks.lazy.filter { !$0.resolved }.map(\.targetID)) : []
     return entries.filter { entry in
       if preset == .unresolved && !unresolved.contains(entry.id) { return false }
-      if !requiredTags.isEmpty, !entry.statusTags.contains(where: { requiredTags.contains($0.name) }) {
+      if let status = preset.lifecycleStatus {
+        guard BoardTagsReport.statuses(on: entry).contains(status) else { return false }
+      } else if !requiredTags.isEmpty, !entry.statusTags.contains(where: { requiredTags.contains($0.name) }) {
         return false
       }
       guard !words.isEmpty else { return true }

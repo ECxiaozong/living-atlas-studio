@@ -1,4 +1,5 @@
 import { element, highlightQueryText } from './dom.js';
+import { words } from './logic.js';
 import { sidebarPlugins } from './workbench.js';
 
 export const paletteWords = {
@@ -18,6 +19,7 @@ export function quickActionCommands(copy, { nextAppearance, toggleAppearance, bo
     ...(board ? [
       { id: 'review', title: copy.openReviewHealth, detail: 'Shift+Mod+R', run: board.openReviews },
       { id: 'fit', title: copy.fitBoard, detail: '0', run: board.fit },
+      { id: 'actual-size', title: copy.actualSize, detail: '1', run: board.actualSize },
       { id: 'minimap', title: copy.toggleMinimap, detail: 'M', run: board.toggleMinimap },
       { id: 'copy-outline', title: copy.copyBoardOutline, detail: 'Markdown', run: board.copyOutline },
       ...(board.copyTags ? [{ id: 'copy-tags', title: copy.copyBoardTags, detail: 'Markdown', run: board.copyTags }] : []),
@@ -34,7 +36,7 @@ export function boardEditingCommands(copy) {
   ];
 }
 
-export function handleBoardShortcut(event, openCapture, toggleOutline, toggleReviews, fit) {
+export function handleBoardShortcut(event, openCapture, toggleOutline, toggleReviews, fit, zoomControls) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return false;
   const mod = event.metaKey || event.ctrlKey;
   const key = event.key.toLowerCase();
@@ -44,6 +46,11 @@ export function handleBoardShortcut(event, openCapture, toggleOutline, toggleRev
   if (mod && event.shiftKey && key === 'o') action = toggleOutline;
   if (!typing && mod && !(event.metaKey && event.ctrlKey) && event.shiftKey && key === 'r') action = toggleReviews;
   if (!typing && !mod && !event.shiftKey && key === '0') action = fit;
+  if (zoomControls && !typing && !mod && !event.target.closest?.('[contenteditable]')) {
+    if (key === '1') action = zoomControls.actualSize;
+    if (key === '+' || key === '=') action = zoomControls.zoomIn;
+    if (key === '-') action = zoomControls.zoomOut;
+  }
   if (key === 'n' && ((mod && event.shiftKey) || (!mod && !event.shiftKey && !typing))) action = openCapture;
   if (!action) return false;
   event.preventDefault();
@@ -67,12 +74,17 @@ export function highlighted(text, ranges = []) {
   return line;
 }
 
-export function paletteEntries({ canvases = [], plugins = [], commands = [], tags = [], titles }) {
+export function paletteEntries({ canvases = [], activeCanvasId, plugins = [], commands = [], tags = [], titles }) {
+  const destinations = canvases.length > 1 ? canvases.filter(canvas => canvas.id !== activeCanvasId) : [];
+  const switchLabel = titles.switchBoard ?? words.en.switchBoard;
+  const alternateLabel = switchLabel === words.zh.switchBoard ? words.en.switchBoard : words.zh.switchBoard;
   return [
     ...commands.map(({ id, title, detail, run }) => ({
       key: 'command:' + id, type: 'command', id, title, label: [titles.command, detail].filter(Boolean).join(' · '), run,
     })),
-    ...canvases.map(({ id, title }) => ({ key: 'canvas:' + id, type: 'canvas', id, title: title || titles.untitled, label: titles.board })),
+    ...destinations.map(({ id, title }) => ({
+      key: 'canvas:' + id, type: 'canvas', id, title: title || titles.untitled, label: switchLabel, aliases: [alternateLabel],
+    })),
     ...Array.from(tags, ([name, count]) => ({
       key: 'tag:' + name, type: 'tag', id: name, title: '#' + name,
       label: (count === 1 ? titles.outlineCard : titles.outlineCards).replace('{n}', count),
@@ -179,7 +191,14 @@ export function createPalette({ dialog, text, labels, entries, request, actions,
       const query = entry.type === 'tag' ? input.value.trim().replace(/^#(?=.)/u, '') : input.value;
       title.append(highlightQueryText(entry.title, query));
       const label = element('small');
-      label.append(highlightQueryText(entry.label ?? '', input.value));
+      let detail = entry.label ?? '';
+      if (entry.type === 'canvas' && entry.aliases?.length) {
+        // Show the matching action in the other language only when it explains the result.
+        const [alias] = entry.aliases;
+        const terms = query.toLowerCase().match(/\S+/gu) ?? [];
+        if (terms.some(term => alias.toLowerCase().includes(term) && !detail.toLowerCase().includes(term))) detail = alias;
+      }
+      label.append(highlightQueryText(detail, input.value));
       row.append(title, label);
       if (entry.hit?.snippet) {
         const snippet = element('span', 'search-snippet');

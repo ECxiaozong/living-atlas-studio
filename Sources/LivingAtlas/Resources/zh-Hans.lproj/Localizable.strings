@@ -1797,6 +1797,10 @@
 "reviewHub.copiedSummary" = "已复制评审摘要";
 "reviewHub.open" = "打开评审与健康体检";
 "reviewHub.title" = "评审与健康体检";
+"reviewHub.atAGlance" = "画板概览";
+"reviewHub.openMarks" = "待解决";
+"reviewHub.totals" = "%ld 张卡片 · %ld 个分组";
+"reviewHub.showInSpotlight" = "在聚焦模式中查看%@卡片";
 "reviewHub.reviews" = "批注与贴纸";
 "reviewHub.finalized" = "已定稿";
 "reviewHub.pending" = "待定";

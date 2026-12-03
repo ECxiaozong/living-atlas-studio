@@ -2,8 +2,37 @@ import AppKit
 import AtlasCore
 import SwiftUI
 
+extension BoardReviewSnapshot {
+  var statusPills: [(preset: BoardSpotlightFilter.Preset, count: Int)] {
+    BoardSpotlightFilter.Preset.allCases.compactMap { preset in
+      guard let status = preset.lifecycleStatus, let count = statusCounts[status], count > 0 else { return nil }
+      return (preset, count)
+    }
+  }
+
+  func count(for filter: ReviewFilter) -> Int {
+    switch filter {
+    case .all: marks.count
+    case .pending: report.unresolvedMarks.count
+    case .resolved: marks.count - report.unresolvedMarks.count
+    }
+  }
+
+  var showsReviewFilter: Bool { count(for: .pending) > 0 && count(for: .resolved) > 0 }
+
+  func effectiveFilter(_ selected: ReviewFilter) -> ReviewFilter { showsReviewFilter ? selected : .all }
+
+  func visibleMarks(for selected: ReviewFilter) -> [BoardReviewMark] {
+    switch effectiveFilter(selected) {
+    case .all: marks
+    case .pending: report.unresolvedMarks
+    case .resolved: marks.filter(\.resolved)
+    }
+  }
+}
+
 struct BoardReviewHub: View {
-  private enum Tab: CaseIterable {
+  enum Tab: CaseIterable {
     case decisions, reviews, health
 
     var title: String {
@@ -22,14 +51,16 @@ struct BoardReviewHub: View {
   let store: AtlasStore
   let revision: UUID
   let close: () -> Void
+  let spotlight: (BoardSpotlightFilter.Preset) -> Void
   let locate: (BoardHealthFinding.Target.Kind, String) -> Void
   let openMark: (BoardReviewMark) -> Void
   let openSticker: (CGRect) -> Void
   let finalize: (String) -> Void
   let resolve: (BoardReviewMark) -> Void
 
-  @ViewState private var tab = Tab.decisions
-  @ViewState private var report: BoardHealthReport?
+  @ViewState var tab = Tab.decisions
+  @ViewState var snapshot: BoardReviewSnapshot?
+  @ViewState private var reviewFilter = ReviewFilter.all
   @ViewState private var copiedSummary = false
   @ViewState private var copyReset: Task<Void, Never>?
   @ViewState private var loadFailed = false
@@ -38,10 +69,14 @@ struct BoardReviewHub: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       header
+      if let snapshot {
+        atAGlance(snapshot)
+        PaperRule(opacity: 0.55, thickness: 0.8)
+      }
       tabs
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-      PaperRule()
+      PaperRule(opacity: 0.55, thickness: 0.8)
       if loadFailed {
         VStack(alignment: .leading, spacing: 10) {
           status(AtlasL10n.ReviewHub.loadFailed, icon: "exclamationmark.circle", tint: AtlasPalette.terracotta)
@@ -50,21 +85,23 @@ struct BoardReviewHub: View {
         }
         .padding(14)
         .frame(maxHeight: .infinity, alignment: .topLeading)
-      } else if let report {
-        if tab == .decisions {
-          stats(report.statusCounts)
-            .padding(14)
+      } else if let snapshot {
+        let report = snapshot.report
+        if tab == .reviews && snapshot.showsReviewFilter {
+          filterBar(snapshot)
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
         }
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 7) {
             switch tab {
             case .decisions: decisions(report)
-            case .reviews: reviews(report)
+            case .reviews: reviews(snapshot)
             case .health: health(report)
             }
           }
           .padding(.horizontal, 14)
-          .padding(.top, tab == .decisions ? 0 : 14)
+          .padding(.top, 14)
           .padding(.bottom, 14)
         }
         .id(tab)
@@ -78,7 +115,8 @@ struct BoardReviewHub: View {
     .foregroundStyle(AtlasPalette.ink)
     .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 14))
     .clipShape(RoundedRectangle(cornerRadius: 14))
-    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(AtlasPalette.line.opacity(0.55)) }
+    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+    .compositingGroup()
     .shadow(color: AtlasPalette.shadowInk.opacity(0.19), radius: 16, x: -3, y: 6)
     .accessibilityIdentifier("board.review.hub")
     .onDisappear {
@@ -88,13 +126,16 @@ struct BoardReviewHub: View {
     .task(id: [revision, retry]) {
       loadFailed = false
       do {
-        let snapshot = try await Task.detached(priority: .userInitiated) { [store] in
-          try BoardDoctor.inspect(store, boardID: store.canvasID)
+        let updated = try await Task.detached(priority: .userInitiated) { [store] in
+          try BoardDoctor.reviewSnapshot(store)
         }.value
-        if !Task.isCancelled { report = snapshot }
+        if !Task.isCancelled {
+          reviewFilter = updated.effectiveFilter(reviewFilter)
+          snapshot = updated
+        }
       } catch {
         if !Task.isCancelled {
-          report = nil
+          snapshot = nil
           loadFailed = true
         }
       }
@@ -117,8 +158,8 @@ struct BoardReviewHub: View {
                    tint: copiedSummary ? AtlasPalette.sage : AtlasPalette.umber)
       }
       .buttonStyle(.plain)
-      .disabled(report == nil)
-      .opacity(report == nil ? 0.45 : 1)
+      .disabled(snapshot == nil)
+      .opacity(snapshot == nil ? 0.45 : 1)
       .help(copiedSummary ? AtlasL10n.ReviewHub.copiedSummary : AtlasL10n.ReviewHub.copySummary)
       .accessibilityLabel(copiedSummary ? AtlasL10n.ReviewHub.copiedSummary : AtlasL10n.ReviewHub.copySummary)
       Button(action: close) {
@@ -145,7 +186,7 @@ struct BoardReviewHub: View {
   }
 
   private func copySummary() {
-    guard let report else { return }
+    guard let report = snapshot?.report else { return }
     let pasteboard = NSPasteboard.general
     pasteboard.clearContents()
     guard pasteboard.setString(BoardReviewSummaryMarkdown.render(report), forType: .string) else { return }
@@ -178,26 +219,76 @@ struct BoardReviewHub: View {
     .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 9))
   }
 
-  private func stats(_ counts: BoardHealthReport.StatusCounts) -> some View {
-    HStack(spacing: 0) {
-      tally(counts.finalized, AtlasL10n.ReviewHub.finalized, AtlasPalette.sage)
-      tally(counts.pending, AtlasL10n.ReviewHub.pending, AtlasPalette.ochre)
-      tally(counts.risk, AtlasL10n.ReviewHub.risk, AtlasPalette.terracotta)
-      tally(counts.cut, AtlasL10n.ReviewHub.cut, AtlasPalette.plum)
+  private func atAGlance(_ snapshot: BoardReviewSnapshot) -> some View {
+    let pills = snapshot.statusPills
+    let reading = snapshot.readingStats.summary()
+    return VStack(alignment: .leading, spacing: 9) {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 10) {
+          boardTotals(snapshot)
+          Spacer(minLength: 0)
+          if !reading.isEmpty { Text(reading).foregroundStyle(AtlasPalette.umber) }
+        }
+        VStack(alignment: .leading, spacing: 4) {
+          boardTotals(snapshot)
+          if !reading.isEmpty { Text(reading).foregroundStyle(AtlasPalette.umber) }
+        }
+      }
+      .font(.callout).monospacedDigit()
+      if !pills.isEmpty {
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 6) { statusButtons(pills) }
+          ScrollView(.horizontal) { HStack(spacing: 6) { statusButtons(pills) } }
+        }
+      }
     }
-    .padding(.vertical, 9)
-    .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 9))
+    .padding(.horizontal, 16)
+    .padding(.vertical, 12)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(AtlasL10n.ReviewHub.atAGlance)
   }
 
-  private func tally(_ count: Int, _ label: String, _ tint: Color) -> some View {
-    VStack(spacing: 2) {
-      Text(count, format: .number)
-        .font(.system(size: 17, weight: .semibold)).monospacedDigit()
-        .foregroundStyle(tint)
-      Text(label).font(.caption).foregroundStyle(AtlasPalette.umber)
+  private func boardTotals(_ snapshot: BoardReviewSnapshot) -> some View {
+    Text(AtlasL10n.ReviewHub.totals(snapshot.report.statusCounts.total, snapshot.regionCount))
+      .fontWeight(.medium)
+  }
+
+  @ViewBuilder private func statusButtons(_ pills: [(preset: BoardSpotlightFilter.Preset, count: Int)]) -> some View {
+    ForEach(pills, id: \.preset) { pill in
+      Button { spotlight(pill.preset) } label: {
+        Text("\(pill.preset.label) \(pill.count.formatted())")
+          .font(.caption.weight(.medium)).monospacedDigit()
+          .foregroundStyle(AtlasPalette.ink)
+          .fixedSize().padding(.horizontal, 9).padding(.vertical, 4)
+          .background(AtlasPalette.paperInset, in: Capsule())
+          .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+          .contentShape(Capsule())
+      }
+      .buttonStyle(.plain)
+      .help(AtlasL10n.ReviewHub.showInSpotlight(pill.preset.label))
     }
-    .frame(maxWidth: .infinity)
-    .accessibilityElement(children: .combine)
+  }
+
+  private func filterBar(_ snapshot: BoardReviewSnapshot) -> some View {
+    HStack(spacing: 2) {
+      ForEach([ReviewFilter.all, .pending, .resolved], id: \.self) { choice in
+        let selected = choice == reviewFilter
+        let label = choice == .pending ? AtlasL10n.ReviewHub.openMarks : choice.label
+        Button { reviewFilter = choice } label: {
+          Text("\(label) \(snapshot.count(for: choice).formatted())")
+            .font(.caption.weight(selected ? .semibold : .regular)).monospacedDigit()
+            .foregroundStyle(selected ? AtlasPalette.ink : AtlasPalette.umber)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background { if selected { Capsule().fill(AtlasPalette.paper) } }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+      }
+    }
+    .padding(3)
+    .background(AtlasPalette.paperInset, in: Capsule())
+    .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
   }
 
   @ViewBuilder private func decisions(_ report: BoardHealthReport) -> some View {
@@ -218,25 +309,31 @@ struct BoardReviewHub: View {
     }
   }
 
-  @ViewBuilder private func reviews(_ report: BoardHealthReport) -> some View {
-    let orphanIDs = Set(report.findings.compactMap(\.markID))
-    if report.unresolvedMarks.isEmpty && report.sketchAnnotations.isEmpty {
+  @ViewBuilder private func reviews(_ snapshot: BoardReviewSnapshot) -> some View {
+    let report = snapshot.report
+    if snapshot.marks.isEmpty && report.sketchAnnotations.isEmpty {
       status(CoreL10n.ReviewSummary.noReviews, icon: "checkmark.circle", tint: AtlasPalette.sage)
     }
-    ForEach(report.unresolvedMarks) { mark in
-      let orphaned = orphanIDs.contains(mark.id)
-      row(icon: "pin", tint: AtlasPalette.terracotta, title: mark.note,
-          detail: [mark.targetTitle, orphaned ? CoreL10n.ReviewSummary.orphanedMark : mark.kind.label].joined(separator: " · "),
+    ForEach(snapshot.visibleMarks(for: reviewFilter)) { mark in
+      let orphaned = snapshot.missingMarkIDs.contains(mark.id)
+      row(icon: mark.resolved ? "checkmark.circle" : "pin",
+          tint: mark.resolved ? AtlasPalette.sage : AtlasPalette.terracotta, title: mark.note,
+          detail: [mark.targetTitle, orphaned ? CoreL10n.ReviewSummary.orphanedMark : mark.kind.label,
+                   mark.resolved ? AtlasL10n.Review.已解决 : nil].compactMap { $0 }.joined(separator: " · "),
           locate: orphaned ? nil : { openMark(mark) }) {
-        Button(AtlasL10n.ReviewHub.resolve) { resolve(mark) }
-          .buttonStyle(PaperButton(compact: true))
+        if !mark.resolved {
+          Button(AtlasL10n.ReviewHub.resolve) { resolve(mark) }
+            .buttonStyle(PaperButton(compact: true))
+        }
       }
     }
-    ForEach(report.sketchAnnotations) { sticker in
-      row(icon: "pencil.and.scribble", tint: AtlasPalette.ochre, title: sticker.text,
+    if snapshot.effectiveFilter(reviewFilter) == .all {
+      ForEach(report.sketchAnnotations) { sticker in
+        row(icon: "pencil.and.scribble", tint: AtlasPalette.ochre, title: sticker.text,
           detail: sticker.targetCardTitle ?? sticker.regionTitle, locate: {
             openSticker(CGRect(x: sticker.x, y: sticker.y, width: sticker.width, height: sticker.height))
           }) { EmptyView() }
+      }
     }
   }
 
@@ -306,7 +403,12 @@ extension MapOverview {
   @ViewBuilder var reviewHubOverlay: some View {
     if s.boardReviewHubOpen, isVisible {
       BoardReviewHub(store: store, revision: reviewHubRevision, close: closeReviewHub,
-        locate: { kind, id in
+        spotlight: { preset in
+          closeReviewHub()
+          if boardReview != nil { closeBoardReview() }
+          if canvasDiffPreview != nil { abandonCanvasDiffPreview() }
+          applySpotlight(preset)
+        }, locate: { kind, id in
           closeReviewHub()
           locateDirectoryDestination(kind == .card ? .entry(id) : .region(id))
         }, openMark: { mark in

@@ -1060,8 +1060,11 @@ struct AtlasCompassEmblem: View {
 }
 
 struct PaperRule: View {
+  var opacity: Double = 0.32
+  var thickness: CGFloat = 0.75
+
   var body: some View {
-    Rectangle().fill(AtlasPalette.line.opacity(0.32)).frame(height: 0.75)
+    Rectangle().fill(AtlasPalette.line.opacity(opacity)).frame(height: thickness)
   }
 }
 

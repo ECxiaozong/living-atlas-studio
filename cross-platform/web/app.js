@@ -223,6 +223,15 @@ function fit(animate = false) {
   camera.fit(items, animate === true, scene.sketches);
 }
 
+const zoomControls = {
+  actualSize() {
+    const card = selectedCards.size === 1 && scene.cards.find(item => selectedCards.has(item.id));
+    camera.actualSize(card);
+  },
+  zoomIn: () => camera.zoom(1.2),
+  zoomOut: () => camera.zoom(1 / 1.2),
+};
+
 function boardMessage(message) {
   nodes['board-message'].textContent = message;
   nodes['board-message'].hidden = !message;
@@ -807,17 +816,19 @@ nodes.viewport.addEventListener('contextmenu', event => {
 });
 
 function cardContents(container, card, full) {
-  const headingOffset = full ? 0 : 2;
+  const renderPart = (source, refs) => full
+    ? markdown(source, t.assetUnavailable, refs, 0, { copyCode: copyText, labels: t })
+    : markdown(source, t.assetUnavailable, refs);
   const image = card.reader_state.image_asset ||
     (card.reader_state.presentation === 'image_card' ? card.original_asset_sha256 : null);
   if (image) container.append(imageElement(image, title(card), t.assetUnavailable));
   const [question, body, ocr] = cardReadingParts(card);
-  if (full && question) container.append(markdown(question, t.assetUnavailable, {}, headingOffset));
+  if (full && question) container.append(renderPart(question));
   if (body) {
     const source = full ? body : body.slice(0, 18000);
-    container.append(markdown(source, t.assetUnavailable, card.image_refs ?? {}, headingOffset));
+    container.append(renderPart(source, card.image_refs ?? {}));
   }
-  if (full && ocr) container.append(markdown(ocr, t.assetUnavailable, {}, headingOffset));
+  if (full && ocr) container.append(renderPart(ocr));
   if (full && card.original_asset_sha256) {
     const link = element('a', 'button', t.download);
     link.href = assetUrl(card.original_asset_sha256);
@@ -2224,6 +2235,10 @@ function paletteCommands(tags) {
         showBoard();
         fit();
       },
+      actualSize: () => {
+        showBoard();
+        zoomControls.actualSize();
+      },
       toggleMinimap: () => {
         showBoard();
         minimap.toggle();
@@ -2259,8 +2274,10 @@ const palette = createPalette({
   labels: { ...t, card: searchText.card, region: t.group, review_mark: t.reviews, sticker: t.stickers },
   entries: () => {
     const tags = boardTagInventory(scene);
-    return paletteEntries({ canvases: scene?.canvases, plugins, commands: paletteCommands(tags), tags: tags.custom,
-      titles: { ...t, command: searchText.command } });
+    return paletteEntries({
+      canvases: scene?.canvases, activeCanvasId: currentCanvas(), plugins,
+      commands: paletteCommands(tags), tags: tags.custom, titles: { ...t, command: searchText.command },
+    });
   },
   enabled: () => !lightbox.isOpen && !theaterOpen(),
   actions: {
@@ -2323,7 +2340,7 @@ document.addEventListener('keydown', event => {
   if (document.querySelector('dialog[open]')) return;
   handleShortcutsKey(event, openShortcuts);
   if (!currentCanvas() || page !== 'board' || event.defaultPrevented) return;
-  if (handleBoardShortcut(event, openCapture, toggleOutline, toggleReviews, fit)) return;
+  if (handleBoardShortcut(event, openCapture, toggleOutline, toggleReviews, fit, !drawer && !tour && zoomControls)) return;
   if (tour || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
       event.target.closest?.('input, select, textarea, [contenteditable]')) return;
   if (event.key.toLowerCase() === 'm' && !event.repeat) {
@@ -2338,8 +2355,8 @@ document.addEventListener('keydown', event => {
 systemAppearance.addEventListener('change', () => { if (appearance === 'system') applyAppearance(); });
 applyAppearance();
 
-tools.append(icon('−', t.zoomOut, () => camera.zoom(1 / 1.2)), zoomText,
-  icon('+', t.zoomIn, () => camera.zoom(1.2)), icon('⊡', t.fit, fit), tourButton);
+tools.append(icon('−', t.zoomOut, zoomControls.zoomOut), zoomText,
+  icon('+', t.zoomIn, zoomControls.zoomIn), icon('⊡', t.fit, fit), tourButton);
 zoomText.setAttribute('aria-label', t.zoom);
 window.addEventListener('resize', () => { if (!cameras.size && currentCanvas() && camera.get().zoom < 0.08) fit(); });
 

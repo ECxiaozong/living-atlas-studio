@@ -67,7 +67,9 @@ test('localized palette commands open four reference groups and Android Back clo
     const groups = shortcutGroups(copy);
     assert.deepEqual(groups.map(g => g.title), titles);
     assert.deepEqual(groups[0].rows.find(([action]) => action === copy.shortcutFitActual),
-      [copy.shortcutFitActual, '0', copy.shortcutDoubleTap]);
+      [copy.shortcutFitActual, copy.shortcutDoubleTap]);
+    assert.deepEqual(groups[0].rows.filter(([, key]) => ['0', '1', '+'].includes(key)),
+      [[copy.fitBoard, '0'], [copy.shortcutActualSize, '1'], [copy.shortcutZoomSteps, '+', '-']]);
     assert.ok(groups[2].rows.find(([action]) => action === copy.reviewHealth).includes('Shift+Mod+R'));
     assert.deepEqual(groups[0].rows.find(([action]) => action === copy.toggleMinimap), [copy.toggleMinimap, 'M']);
     assert.deepEqual(groups[1].rows.filter(([, key]) => key === 'Mod+Enter'),
@@ -85,7 +87,7 @@ test('localized palette commands open four reference groups and Android Back clo
       sheet.open = true;
     } });
     assert.equal(sheet.descendants('shortcut-group').length, 4);
-    assert.equal(sheet.descendants('shortcut-row').length, 25);
+    assert.equal(sheet.descendants('shortcut-row').length, 28);
     const badges = sheet.descendants('shortcut-kbd').map(node => node.textContent);
     for (const key of ['Shift+Mod+O', 'M', '?', 'Mod+K', 'Esc', 'Mod+Enter', 'N', 'Mod+Shift+N', '[[', '[', ']', 'F', 'G', 'E', '▶', '←', '→']) {
       assert.ok(badges.includes(key), key);

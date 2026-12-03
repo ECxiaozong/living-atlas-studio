@@ -32,9 +32,9 @@
     fly(el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight);
   }
   function fit() { fly(0, 0, world.offsetWidth, world.offsetHeight, 1); }
-  function zoom(factor, px, py) {
+  function zoomTo(target, px, py) {
     stopFlight();
-    const next = Math.min(24, Math.max(Math.min(.015, viewport.clientWidth/world.offsetWidth/2), scale * factor));
+    const next = Math.min(24, Math.max(Math.min(.015, viewport.clientWidth/world.offsetWidth/2), target));
     x = px - (px-x) * next/scale; y = py - (py-y) * next/scale;
     scale = next; paint();
   }
@@ -91,7 +91,7 @@
     e.preventDefault(); stopFlight();
     const box = viewport.getBoundingClientRect();
     if (e.ctrlKey || e.metaKey || e.deltaMode !== 0 || (!e.deltaX && Math.abs(e.deltaY) >= 45 && Number.isInteger(e.deltaY))) {
-      zoom(Math.exp(-Math.sign(e.deltaY) * Math.min(.4, Math.abs(e.deltaY) * (e.deltaMode ? .06 : .008))), e.clientX-box.left, e.clientY-box.top);
+      zoomTo(scale * Math.exp(-Math.sign(e.deltaY) * Math.min(.4, Math.abs(e.deltaY) * (e.deltaMode ? .06 : .008))), e.clientX-box.left, e.clientY-box.top);
     } else { x -= e.shiftKey ? e.deltaY : e.deltaX; y -= e.shiftKey ? 0 : e.deltaY; paint(); }
   }, {passive:false});
   let gestureScale = 1;
@@ -99,7 +99,7 @@
   viewport.addEventListener('gesturechange', e => {
     e.preventDefault();
     const b = viewport.getBoundingClientRect();
-    zoom(e.scale/gestureScale, e.clientX-b.left, e.clientY-b.top); gestureScale=e.scale;
+    zoomTo(scale * e.scale/gestureScale, e.clientX-b.left, e.clientY-b.top); gestureScale=e.scale;
   });
   viewport.onpointerdown = e => {
     if (e.button !== 0 || e.target.closest('a, video, audio')) return;
@@ -149,6 +149,76 @@
       toc.append(pill);
     }
   }
+  async function copyCode(code, button) {
+    const pre = code.parentElement;
+    const wrap = pre.parentElement;
+    wrap.querySelector('textarea')?.remove();
+    const raw = code.textContent;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(raw);
+        return true;
+      }
+    } catch {
+      // A webview can expose the clipboard and still deny the write.
+    }
+    if (!dialog.open || !readerBody.contains(wrap)) return false;
+    const input = document.createElement('textarea');
+    input.readOnly = true;
+    input.setAttribute('aria-label', button.textContent);
+    input.value = raw;
+    pre.before(input);
+    input.focus({ preventScroll: true });
+    input.select();
+    try {
+      if (!document.execCommand('copy')) return false;
+    } catch {
+      return false; // Leave the text selected for manual copying.
+    }
+    input.remove();
+    button.focus({ preventScroll: true });
+    return true;
+  }
+  function enhanceCodeBlocks(zh) {
+    const label = zh ? '复制代码' : 'Copy code';
+    for (const code of readerBody.querySelectorAll('pre > code')) {
+      const pre = code.parentElement;
+      const wrap = document.createElement('div');
+      wrap.className = 'code-block-wrap';
+      const header = document.createElement('div');
+      header.className = 'code-block-header';
+      const language = code.dataset.lang || code.className.match(/(?:^|\s)language-(\S+)/)?.[1];
+      if (language) {
+        const name = document.createElement('span');
+        name.textContent = language;
+        header.append(name);
+      }
+      const button = document.createElement('button');
+      button.className = 'code-copy-btn';
+      button.type = 'button';
+      button.lang = zh ? 'zh' : 'en';
+      button.setAttribute('aria-live', 'polite');
+      button.textContent = label;
+      header.append(button);
+      pre.replaceWith(wrap);
+      wrap.append(header, pre);
+
+      let timer, pending = false;
+      button.onclick = async () => {
+        if (pending) return;
+        pending = true;
+        clearTimeout(timer);
+        button.textContent = label;
+        try {
+          if (!await copyCode(code, button)) return;
+          button.textContent = zh ? '已复制' : 'Copied';
+          timer = setTimeout(() => { button.textContent = label; }, 1500);
+        } finally {
+          pending = false;
+        }
+      };
+    }
+  }
   function showPage(card) {
     document.querySelector('article.active')?.classList.remove('active');
     card.classList.add('active');
@@ -169,6 +239,7 @@
     readingMeta.hidden = !units;
     readingMeta.textContent = !units ? '' : zh ? `${units} 字 · 约 ${minutes} 分钟` :
       `${units} ${units === 1 ? 'word' : 'words'} · ~${minutes} min`;
+    enhanceCodeBlocks(zh);
     updateToc();
     pager.hidden = pages.length <= 1;
     previous.disabled = pageIndex === 0;
@@ -310,7 +381,8 @@
       }
       return;
     }
-    if (event.target.isContentEditable || event.target.closest('input, textarea, select')) return;
+    if (event.target.isContentEditable || event.target.closest('input, textarea, select, [contenteditable]') ||
+        document.querySelector('dialog[open]')) return;
     if (event.key === '/') {
       event.preventDefault();
       if (sidebar.hidden) $('#menu').click();
@@ -318,6 +390,10 @@
     } else if (event.key === '0') {
       event.preventDefault();
       fit();
+    } else if (['1', '+', '=', '-'].includes(event.key)) {
+      event.preventDefault();
+      const target = event.key === '1' ? 1 : event.key === '-' ? scale / 1.2 : scale * 1.2;
+      zoomTo(target, viewport.clientWidth / 2, viewport.clientHeight / 2);
     }
   });
   function follow(fragment) {

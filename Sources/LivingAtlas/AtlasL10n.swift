@@ -129,6 +129,10 @@ enum AtlasL10n {
       return tr("reviewHub.open")
     }
     static let title = tr("reviewHub.title")
+    static let atAGlance = tr("reviewHub.atAGlance")
+    static let openMarks = tr("reviewHub.openMarks")
+    static func totals(_ cards: Int, _ regions: Int) -> String { tr("reviewHub.totals", cards, regions) }
+    static func showInSpotlight(_ status: String) -> String { tr("reviewHub.showInSpotlight", status) }
     static let copySummary = tr("reviewHub.copySummary")
     static let copiedSummary = tr("reviewHub.copiedSummary")
     static let reviews = tr("reviewHub.reviews")

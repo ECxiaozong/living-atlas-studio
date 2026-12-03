@@ -100,21 +100,56 @@ struct BoardReportScope {
   }
 }
 
+package struct BoardReviewSnapshot: Sendable {
+  package let report: BoardHealthReport
+  package let regionCount: Int
+  package let marks: [BoardReviewMark]
+  package let missingMarkIDs: Set<String>
+  package let readingStats: BoardReadingStats
+  package let statusCounts: [BoardTagsReport.Status: Int]
+}
+
 public enum BoardDoctor {
+  private struct Inspection {
+    let report: BoardHealthReport
+    let entries: [MapEntry]
+    let cards: [String: BoardCard]
+    let regionCount: Int
+    let marks: [BoardReviewMark]
+    let missingMarkIDs: Set<String>
+  }
+
   /// A named canvas or imported board can be selected by ID. By default the whole active canvas is checked.
   public static func inspect(_ store: AtlasStore, boardID: String? = nil,
                              pluginsDirectory: URL = LocalPluginRegistry.defaultDirectory) throws -> BoardHealthReport {
+    try inspection(store, boardID: boardID, pluginsDirectory: pluginsDirectory, includeResolved: false).report
+  }
+
+  package static func reviewSnapshot(_ store: AtlasStore) throws -> BoardReviewSnapshot {
+    let board = try inspection(store, boardID: store.canvasID, pluginsDirectory: LocalPluginRegistry.defaultDirectory,
+                               includeResolved: true)
+    var counts: [BoardTagsReport.Status: Int] = [:]
+    for entry in board.entries {
+      for status in BoardTagsReport.statuses(on: entry) { counts[status, default: 0] += 1 }
+    }
+    let reading = BoardReadingStats(cardBodies: board.entries.lazy.compactMap { board.cards[$0.target]?.body })
+    return .init(report: board.report, regionCount: board.regionCount, marks: board.marks,
+                 missingMarkIDs: board.missingMarkIDs, readingStats: reading, statusCounts: counts)
+  }
+
+  private static func inspection(_ store: AtlasStore, boardID: String?, pluginsDirectory: URL,
+                                 includeResolved: Bool) throws -> Inspection {
     let installed = Set(LocalPluginRegistry.discoverWidgets(in: pluginsDirectory).map(\.id))
     return try store.database.read { db in
       let scope = try BoardReportScope.destination(db, requested: boardID)
       return try CanvasScope.$id.withValue(scope.canvasID) {
-        try diagnose(db, scope: scope, workspace: store.directory, installed: installed)
+        try diagnose(db, scope: scope, workspace: store.directory, installed: installed, includeResolved: includeResolved)
       }
     }
   }
 
   private static func diagnose(_ db: Database, scope: BoardReportScope, workspace: URL,
-                               installed: Set<String>) throws -> BoardHealthReport {
+                               installed: Set<String>, includeResolved: Bool) throws -> Inspection {
     let allEntries = try AtlasStore.mapEntries(db)
     let allRegions = try AtlasStore.canvasRegions(db, viewID: scope.canvasID)
     let tree = CanvasRegionTree(allRegions)
@@ -213,13 +248,15 @@ public enum BoardDoctor {
     }
 
     var marks: [BoardReviewMark] = []
-    for mark in try AtlasStore.boardReviewMarks(db) where !mark.resolved {
+    var missingMarkIDs = Set<String>()
+    for mark in try AtlasStore.boardReviewMarks(db) where includeResolved || !mark.resolved {
       if entryIDs.contains(mark.targetID) || regionIDs.contains(mark.targetID) {
         marks.append(mark)
       } else if !liveIDs.contains(mark.targetID),
                 try missingTargetBelongs(db, mark: mark, scope: scope, regions: regionIDs, tree: tree) {
         marks.append(mark)
-        findings.append(.init(.orphanedMark, title: mark.targetTitle, markID: mark.id))
+        missingMarkIDs.insert(mark.id)
+        if !mark.resolved { findings.append(.init(.orphanedMark, title: mark.targetTitle, markID: mark.id)) }
       }
     }
     let sketches = try AtlasStore.canvasSketches(db).filter(\.isValid)
@@ -228,8 +265,11 @@ public enum BoardDoctor {
         scope.boardID == nil || (annotation.targetCardID.map(entryIDs.contains)
           ?? (annotation.regionID.map(regionIDs.contains) == true))
       }
-    return .init(canvasID: scope.canvasID, title: scope.title, boardID: scope.boardID, statusCounts: counts,
-                 pendingAndRiskCards: decisions, unresolvedMarks: marks, sketchAnnotations: annotations, findings: findings)
+    let report = BoardHealthReport(canvasID: scope.canvasID, title: scope.title, boardID: scope.boardID,
+      statusCounts: counts, pendingAndRiskCards: decisions, unresolvedMarks: marks.filter { !$0.resolved },
+      sketchAnnotations: annotations, findings: findings)
+    return .init(report: report, entries: entries, cards: cardText, regionCount: regions.count,
+                 marks: marks, missingMarkIDs: missingMarkIDs)
   }
 
   private static func missingTargetBelongs(_ db: Database, mark: BoardReviewMark, scope: BoardReportScope,

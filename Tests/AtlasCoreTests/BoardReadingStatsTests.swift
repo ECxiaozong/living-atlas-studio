@@ -36,6 +36,20 @@ struct BoardReadingStatsTests {
     #expect(BoardReadingStats(String(repeating: "field ", count: 221)).estimatedMinutes == 2)
   }
 
+  @Test func aggregatesCardBodiesBeforeRoundingAndResetsMarkdownContextBetweenCards() {
+    let bodies = [String(repeating: "山", count: 150), String(repeating: "field ", count: 110)]
+    let stats = BoardReadingStats(cardBodies: bodies)
+    #expect(stats.cjkCount == 150 && stats.latinWordCount == 110)
+    #expect(stats.estimatedMinutes == 1)
+    #expect(BoardReadingStats(cardBodies: bodies + ["图"]).estimatedMinutes == 2)
+
+    let independent = BoardReadingStats(cardBodies: ["```\nfield", "[map](https://example.org)"])
+    #expect(independent.totalUnits == 2)
+    for empty in [[], ["", "## … 📝", "```atlas-widget\nplugin: timer\n```"]] {
+      #expect(BoardReadingStats(cardBodies: empty).summary().isEmpty)
+    }
+  }
+
   @Test func countsVisibleMarkdownAndFencedContent() {
     let stats = BoardReadingStats("""
       ## **Field** _notes_

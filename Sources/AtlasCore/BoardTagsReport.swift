@@ -13,10 +13,10 @@ public struct BoardTagsReport: Codable, Equatable, Sendable {
   public let uniqueCustomTagCount: Int
   public let isEmpty: Bool
 
-  private enum Status: String, CaseIterable {
+  package enum Status: String, CaseIterable, Sendable {
     case pending, final, risk, cut
 
-    init?(name: String) {
+    package init?(name: String) {
       let normalized = BoardTag.statusPill(forCell: name)?.name ?? name.lowercased()
       if BoardTag.pendingStatuses.contains(normalized) { self = .pending }
       else if BoardTag.finalizedStatuses.contains(normalized) { self = .final }
@@ -45,6 +45,10 @@ public struct BoardTagsReport: Codable, Equatable, Sendable {
     let name = tag.name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !name.isEmpty, !name.hasPrefix("__"), !name.lowercased().hasPrefix("internal:") else { return nil }
     return name
+  }
+
+  package static func statuses(on entry: MapEntry) -> Set<Status> {
+    Set(entry.placementTags.compactMap { Status(name: $0.name) })
   }
 
   package static func hasTags(in entries: [MapEntry]) -> Bool {
