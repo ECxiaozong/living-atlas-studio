@@ -150,6 +150,70 @@ extension AtlasStore {
     }
   }
 
+  package func captureInboxCards(title: String, body: String, tags: [String],
+                                 images: [(BoardImage, String?)], status: BoardTag? = nil,
+                                 regionID: String? = nil, at center: CGPoint,
+                                 firstEntryID: String? = nil) throws -> [MapEntry] {
+    guard center.x.isFinite, center.y.isFinite else { throw AtlasStoreError.invalid(CoreL10n.CardLinks.invalidPosition) }
+    let staged = try images.map { image, ocr in (image, try stageAsset(image.bytes, mime: image.mime), ocr) }
+    let customTags = tags.map { BoardTag($0, .sage) }
+    let boardTags = status.map { chosen in customTags.filter { $0.name != chosen.name } + [chosen] } ?? customTags
+    return try canvasDatabase.write { db in
+      let regions = try Self.canvasRegions(db, viewID: CanvasScope.id)
+      let members = try Self.mapEntries(db)
+      var start = center
+      var obstacles = members.map { CanvasFootprint.reserved($0) } + regions.map(\.frame)
+      if let regionID {
+        guard let region = regions.first(where: { $0.id == regionID }) else {
+          throw AtlasStoreError.invalid(CoreL10n.Errors.分组不存在)
+        }
+        start = CGPoint(x: region.frame.minX + BoardLayoutEngine.padding, y: region.frame.minY + BoardLayoutEngine.header)
+        obstacles = members.filter { $0.regionID == regionID }.map { CanvasFootprint.reserved($0) }
+          + regions.filter { $0.parentID == regionID }.map(\.frame)
+      }
+      var entries: [MapEntry] = [], edits: [RegionEdit] = []
+      for index in 0..<max(1, staged.count) {
+        var meta = BoardPlacement(presentation: regionID == nil ? .stickyNote : .standard)
+        meta.role = .note
+        meta.pinnedByUser = true
+        meta.tags = boardTags
+        let size: CGSize
+        if !staged.isEmpty {
+          let (image, asset, _) = staged[index]
+          try asset.register(db)
+          meta.presentation = .imageCard
+          meta.role = .image
+          meta.imageAsset = asset.hash
+          meta.aspect = image.aspect
+          let width = min(440, max(150, image.aspect * 220))
+          size = CGSize(width: width, height: width / image.aspect + 32)
+        } else {
+          size = BoardReadingText(title: title, body: body).size(for: .note, tags: boardTags)
+        }
+        let point: CGPoint
+        if regionID != nil {
+          point = CanvasFootprint.belowObstacles(CGRect(origin: start, size: size), obstacles: obstacles).origin
+        } else {
+          let origin = CGPoint(x: start.x - size.width / 2, y: start.y - size.height / 2)
+          point = CanvasFootprint.available(near: origin, size: size, obstacles: obstacles,
+            viewport: CGSize(width: 1200, height: 800))
+        }
+        let (entry, journal) = try Self.prepareManualBoardEntry(db, meta: meta, title: title, body: body,
+          at: point, size: size, region: regionID, entryID: index == 0 ? firstEntryID : nil)
+        entries.append(entry)
+        edits += journal
+        obstacles.append(CGRect(origin: point, size: size))
+      }
+      try saveRegionBatch(db, edits, title: CoreL10n.CardLinks.capture) {
+        try Self.canvasNudge(db, cards: Set(entries.map(\.id)), regions: Set(regionID.map { [$0] } ?? []))
+      }
+      for (entry, image) in zip(entries, staged) {
+        if let ocr = image.2 { try Self.saveBoardOCR(db, ocr, for: entry) }
+      }
+      return entries
+    }
+  }
+
   public func capturePhoneNote(_ input: QuickNoteInput, at center: CGPoint) throws -> MapEntry {
     let status = QuickNoteInput.tags.first { $0.name == input.tag }
     let kind: BoardReviewMark.Kind?
@@ -230,10 +294,11 @@ extension AtlasStore {
   }
 
   private static func prepareManualBoardEntry(_ db: Database, meta: BoardPlacement, title: String, body: String,
-                                               at point: CGPoint, size: CGSize, region: String? = nil) throws -> (MapEntry, [RegionEdit]) {
+                                               at point: CGPoint, size: CGSize, region: String? = nil,
+                                               entryID: String? = nil) throws -> (MapEntry, [RegionEdit]) {
     let target = writingID()
     try newBoardContent(db, id: target)
-    let entry = MapEntry(id: writingID(), kind: "content", target: target, topic: region, x: point.x, y: point.y,
+    let entry = MapEntry(id: entryID ?? writingID(), kind: "content", target: target, topic: region, x: point.x, y: point.y,
       readingWidth: size.width, readingHeight: size.height, expanded: false, board: meta)
     let content = try boardContentEdit(db, id: target, title: title, body: body, imageAsset: meta.imageAsset)
     return (entry, [content, try addBoardPlacement(entry)])
@@ -438,18 +503,20 @@ extension AtlasStore {
   }
 
   public func saveBoardOCR(_ text: String, for entry: MapEntry) throws {
+    try canvasDatabase.write { db in try Self.saveBoardOCR(db, text, for: entry) }
+  }
+
+  private static func saveBoardOCR(_ db: Database, _ text: String, for entry: MapEntry) throws {
     guard let hash = entry.board?.imageAsset, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-    try canvasDatabase.write { db in
-      let asset = try String.fetchOne(db, sql: "SELECT sha256 FROM asset WHERE sha256=?", arguments: [hash])
-      guard asset != nil else { return }
-      try db.execute(sql: """
-        INSERT OR IGNORE INTO workspace_settings(key,value_json,revision,updated_at) VALUES (?,json_quote(?),1,?)
-        """, arguments: ["board.ocr." + hash, text, writingDate()])
-      try db.execute(sql: """
-        INSERT INTO index_outbox(entity_kind,entity_id,version_id,operation,created_at)
-        SELECT 'content',id,current_version_id,'upsert',? FROM content_node WHERE id=? AND deleted_at IS NULL
-        """, arguments: [writingDate(), entry.target])
-    }
+    let asset = try String.fetchOne(db, sql: "SELECT sha256 FROM asset WHERE sha256=?", arguments: [hash])
+    guard asset != nil else { return }
+    try db.execute(sql: """
+      INSERT OR IGNORE INTO workspace_settings(key,value_json,revision,updated_at) VALUES (?,json_quote(?),1,?)
+      """, arguments: ["board.ocr." + hash, text, writingDate()])
+    try db.execute(sql: """
+      INSERT INTO index_outbox(entity_kind,entity_id,version_id,operation,created_at)
+      SELECT 'content',id,current_version_id,'upsert',? FROM content_node WHERE id=? AND deleted_at IS NULL
+      """, arguments: [writingDate(), entry.target])
   }
 
   static let boardOCRJoin = """

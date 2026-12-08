@@ -939,6 +939,76 @@ struct BoardTextEditor: NSViewRepresentable {
   @Binding var text: String
   let placeholder: String
   let focus: Bool
+  var onPasteImage: (() -> Bool)? = nil
+  var onDropImages: (([URL]) -> Bool)? = nil
+  var onSave: (() -> Void)? = nil
+
+  private final class CaptureTextView: BoardWikiLinkTextView {
+    var pasteImage: (() -> Bool)?
+    var dropImages: (([URL]) -> Bool)?
+    var submit: (() -> Void)?
+    var focusOnAttachment = false
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      guard focusOnAttachment, window != nil else { return }
+      focusOnAttachment = false
+      DispatchQueue.main.async { [weak self] in
+        if let self { window?.makeFirstResponder(self) }
+      }
+    }
+
+    override func paste(_ sender: Any?) {
+      if !hasMarkedText(), pasteImage?() == true { return }
+      super.paste(sender)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+      if handleCaptureShortcut(event) { return true }
+      return super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+      if !handleCaptureShortcut(event) { super.keyDown(with: event) }
+    }
+
+    private func handleCaptureShortcut(_ event: NSEvent) -> Bool {
+      guard event.modifierFlags.intersection([.command, .option, .shift, .control]) == .command else { return false }
+      if pasteImage != nil, event.charactersIgnoringModifiers?.lowercased() == "v" {
+        paste(nil)
+        return true
+      }
+      if let submit, ["\r", "\u{3}"].contains(event.charactersIgnoringModifiers ?? "") {
+        if !hasMarkedText() { submit() }
+        return true
+      }
+      return false
+    }
+
+    private func files(_ sender: NSDraggingInfo) -> [URL] {
+      guard dropImages != nil else { return [] }
+      return sender.draggingPasteboard.readObjects(forClasses: [NSURL.self],
+        options: [.urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: ["public.image"]]) as? [URL] ?? []
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+      files(sender).isEmpty ? super.draggingEntered(sender) : .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+      files(sender).isEmpty ? super.draggingUpdated(sender) : .copy
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+      !files(sender).isEmpty || super.prepareForDragOperation(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+      let urls = files(sender)
+      if !urls.isEmpty { return dropImages?(urls) == true }
+      return super.performDragOperation(sender)
+    }
+  }
 
   final class Coordinator: NSObject, NSTextViewDelegate {
     var text: Binding<String>
@@ -950,7 +1020,9 @@ struct BoardTextEditor: NSViewRepresentable {
 
   func makeCoordinator() -> Coordinator { .init($text) }
   func makeNSView(context: Context) -> NSScrollView {
-    let field = BoardWikiLinkTextView(frame: .zero)
+    let field = CaptureTextView(frame: .zero)
+    field.focusOnAttachment = focus
+    if onDropImages != nil { field.registerForDraggedTypes(field.registeredDraggedTypes + [.fileURL]) }
     field.string = text
     field.delegate = context.coordinator
     field.drawsBackground = false
@@ -969,14 +1041,14 @@ struct BoardTextEditor: NSViewRepresentable {
     scroll.documentView = field
     scroll.hasVerticalScroller = true
     scroll.autohidesScrollers = true
-    if focus { DispatchQueue.main.async { [weak field] in
-      if let field { field.window?.makeFirstResponder(field) }
-    } }
     return scroll
   }
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     context.coordinator.text = $text
-    guard let field = scroll.documentView as? BoardWikiLinkTextView else { return }
+    guard let field = scroll.documentView as? CaptureTextView else { return }
+    field.pasteImage = onPasteImage
+    field.dropImages = onDropImages
+    field.submit = onSave
     field.wikiLinkTargets = wikiLinkTargets
     if !field.hasMarkedText(), field.string != text { field.string = text }
   }

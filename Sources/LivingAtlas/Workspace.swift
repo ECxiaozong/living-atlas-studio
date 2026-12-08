@@ -78,7 +78,7 @@ struct Workspace: View {
       HStack(spacing: 0) {
         if !canvasPresentation { navigation.transition(.opacity) }
         ZStack {
-          if s.store == nil || s.area != .overview {
+          if s.area != .inbox && (s.store == nil || s.area != .overview) {
             MapGround(prominentTerrain: s.store == nil)
           }
           if let store = s.store {
@@ -99,7 +99,7 @@ struct Workspace: View {
               .accessibilityHidden(s.area != .overview)
             if s.area == .history {
               history(store).id(store.workspaceID)
-            } else if s.area != .overview && s.area != .workbench {
+            } else if s.area != .overview && s.area != .workbench && s.area != .inbox {
               VStack(spacing: 0) {
                 Group {
                   if s.area == .graph {
@@ -124,7 +124,7 @@ struct Workspace: View {
               }
             }
             PluginWorkbenchHost(session: s)
-          } else {
+          } else if s.area != .inbox {
             VStack(spacing: 18) {
               AtlasArt.compass.resizable().scaledToFit().frame(width: 34, height: 34)
               VStack(spacing: 6) {
@@ -143,8 +143,13 @@ struct Workspace: View {
             .padding(.vertical, 34)
             .paperSheet(cornerRadius: 16, elevated: true)
           }
+          if s.area == .inbox {
+            GlobalInboxView(controller: s.inbox, board: s.store) { board in
+              NotificationCenter.default.post(name: .atlasLifecycleChanged, object: board)
+            }
+          }
         }.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
-        if let store = s.store, s.assistantShown && !canvasPresentation && s.area != .workbench {
+        if let store = s.store, s.assistantShown && !canvasPresentation && s.area != .workbench && s.area != .inbox {
           AtlasAssistant(session: s, store: store)
             .transition(.move(edge: .trailing).combined(with: .opacity))
         }
@@ -484,8 +489,8 @@ struct Workspace: View {
 
   private var navigation: some View {
     VStack(spacing: 6) {
-      ForEach([Session.Area.overview, .library, .history], id: \.self) { area in
-        let icon = [Session.Area.overview: "map", .library: "books.vertical", .history: "clock"][area]!
+      ForEach([Session.Area.overview, .library, .history, .inbox], id: \.self) { area in
+        let icon = [Session.Area.overview: "map", .library: "books.vertical", .history: "clock", .inbox: "tray.and.arrow.down"][area]!
         let active = area == .overview ? (s.area == .overview || s.area == .graph)
           : (area == .library ? (s.area == .library || s.area == .notes) : s.area == area)
         Button {
@@ -494,7 +499,7 @@ struct Workspace: View {
         } label: {
           RailNavItem(title: area.navigationTitle, icon: icon, active: active, indicatorNamespace: railNamespace)
         }
-        .disabled(s.store == nil)
+        .disabled(s.store == nil && area != .inbox)
         .help(area.navigationTitle)
       }
       if !s.sidebarPlugins.isEmpty {

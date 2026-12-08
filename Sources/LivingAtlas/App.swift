@@ -64,6 +64,12 @@ struct LivingAtlasApp: App {
     .defaultSize(width: initialWindow.width, height: initialWindow.height)
     .commands {
       CanvasHistoryCommands()
+      CommandMenu(AtlasL10n.Inbox.title) {
+        OpenGlobalInboxButton(session: session, title: AtlasL10n.Inbox.openInboxCommand)
+          .keyboardShortcut("i", modifiers: [.command, .shift])
+        Button(AtlasL10n.Inbox.floating, action: session.toggleInboxPanel)
+          .keyboardShortcut("n", modifiers: [.option, .shift])
+      }
       CommandGroup(replacing: .help) {
         Button(AtlasL10n.Navigation.画布操作帮助) { session.canvasHelp = true }
         Button(AtlasL10n.Shortcuts.title, action: session.openBoardShortcuts)
@@ -118,6 +124,13 @@ struct LivingAtlasApp: App {
         }
       }
     }
+    MenuBarExtra(AtlasL10n.Inbox.title, systemImage: "tray.and.arrow.down") {
+      GlobalInboxPopoverView(controller: session.inbox,
+        openInbox: OpenGlobalInboxButton(session: session, title: AtlasL10n.Inbox.openInbox))
+        .defaultAppStorage(session.defaults)
+        .preferredColorScheme(session.appearancePreference.colorScheme)
+    }
+    .menuBarExtraStyle(.window)
   }
 }
 

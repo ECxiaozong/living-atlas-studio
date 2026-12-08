@@ -76,12 +76,22 @@ extension MapOverview {
   private var quickCaptureSheet: some View {
     let selected = selectedRegions.count == 1 ? selectedRegions.first : nil
     let region = selected ?? (chosen.count == 1 && selectedRegions.isEmpty ? chosen.first?.regionID : nil)
-    return QuickCaptureCardSheet(regions: regions, defaultRegionID: region, close: closeQuickCapture) {
-      title, body, status, region in
+    return QuickCaptureCardSheet(regions: regions, defaultRegionID: region, inbox: s.inbox, close: closeQuickCapture) {
+      title, body, status, region, attachments in
       let center = worldPoint(CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2))
-      let entry = try store.quickCaptureCard(title: title, body: body, status: status, regionID: region, at: center)
+      let tags = GlobalInboxTags.extract(from: body)
+      if attachments.isEmpty && tags.isEmpty {
+        let entry = try store.quickCaptureCard(title: title, body: body, status: status, regionID: region, at: center)
+        update()
+        focusStudioCard(entry.id)
+        return
+      }
+      let images = try attachments.map { (try BoardImage.decode($0.data), $0.ocr) }
+      let entries = try store.captureInboxCards(title: title, body: body, tags: tags, images: images,
+        status: status, regionID: region, at: center)
       update()
-      focusStudioCard(entry.id)
+      if let first = entries.first { focusStudioCard(first.id) }
+      for (entry, image) in zip(entries, images) { recognizeBoardImage(entry, supplied: image.0) }
     }
   }
 

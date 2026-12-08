@@ -947,3 +947,10 @@
 "shareReader.zoomInOut" = "放大／缩小";
 "shareReader.clearFilters" = "清除筛选";
 "shareReader.previousNextCard" = "上一张／下一张";
+
+/* Quick Inbox */
+"globalInbox.photoNote" = "图片便签";
+"globalInbox.emptyNote" = "写点内容或添加图片。";
+"globalInbox.missingNote" = "这条随手记已删除。";
+"globalInbox.invalidImage" = "图片丢失或无法读取。";
+"globalInbox.unsupportedVersion" = "请更新 Living Atlas 以打开这个随手记。";

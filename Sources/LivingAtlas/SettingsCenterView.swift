@@ -129,6 +129,7 @@ struct SettingsCenterView: View {
       shortcut(AtlasL10n.Center.horizontal, AtlasL10n.Center.shiftWheel)
     }
     AtlasSectionCard(title: AtlasL10n.Center.commands) {
+      GlobalInboxShortcutSetting(hotKey: session.inboxHotKey)
       shortcut(AtlasL10n.Center.search, AtlasL10n.Center.shortcutK)
       shortcut(AtlasL10n.Center.assistant, AtlasL10n.Center.shortcutL)
       shortcut(AtlasL10n.Center.present, AtlasL10n.Center.shortcutP)
@@ -256,6 +257,21 @@ private struct UpdateSectionCard: View {
     .sheet(isPresented: $updater.showingReleaseNotes, onDismiss: { previewedRelease = nil }) {
       UpdateReleaseNotesSheet(mode: previewedRelease.map(UpdateReleaseNotesSheet.Mode.available) ?? .history,
         updater: updater)
+    }
+  }
+}
+
+
+private struct GlobalInboxShortcutSetting: View {
+  @ObservedObject var hotKey: GlobalInboxHotKey
+  @AppStorage(GlobalInboxHotKey.preferenceKey) private var enabled = true
+
+  var body: some View {
+    Toggle(AtlasL10n.Inbox.globalShortcut, isOn: $enabled)
+      .toggleStyle(AtlasSwitchStyle())
+      .onChange(of: enabled) { _, value in hotKey.setEnabled(value) }
+    if hotKey.unavailable {
+      Text(AtlasL10n.Inbox.shortcutUnavailable).font(.caption).foregroundStyle(AtlasPalette.umber)
     }
   }
 }

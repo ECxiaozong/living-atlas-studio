@@ -7,6 +7,11 @@ actor BoardOCRQueue {
   func recognize(_ entry: MapEntry, image: BoardImage?, store: AtlasStore) throws -> String {
     try Task.checkCancellation()
     let asset = try image ?? store.readBoardImage(placement: entry.id)
+    return try recognize(asset)
+  }
+
+  func recognize(_ asset: BoardImage) throws -> String {
+    try Task.checkCancellation()
     do {
       return try asset.recognizeText()
     } catch {

@@ -3,6 +3,56 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Inbox {
+    static var title: String { title(language: nil) }
+    static func title(language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("inbox.title")
+    }
+    static let openInbox = tr("inbox.openInbox")
+    static let openInboxCommand = tr("inbox.openInboxCommand")
+    static let floating = tr("inbox.floating")
+    static var globalShortcut: String { globalShortcut(language: nil) }
+    static func globalShortcut(language: String?) -> String {
+      let tr: (String) -> String = { catalog.text($0, language: language) }
+      return tr("inbox.globalShortcut")
+    }
+    static let placeholder = tr("inbox.placeholder")
+    static let body = tr("inbox.body")
+    static let optionalTitle = tr("inbox.optionalTitle")
+    static let addImage = tr("inbox.addImage")
+    static let pasteImage = tr("inbox.pasteImage")
+    static let removeImage = tr("inbox.removeImage")
+    static let previewImage = tr("inbox.previewImage")
+    static let imageUnavailable = tr("inbox.imageUnavailable")
+    static let imageMissing = tr("inbox.imageMissing")
+    static let save = tr("inbox.save")
+    static let saveHint = tr("inbox.saveHint")
+    static let saved = tr("inbox.saved")
+    static let saveFailed = tr("inbox.saveFailed")
+    static let loadFailed = tr("inbox.loadFailed")
+    static let search = tr("inbox.search")
+    static let clearSearch = tr("inbox.clearSearch")
+    static let all = tr("inbox.all")
+    static let images = tr("inbox.images")
+    static let pinned = tr("inbox.pinned")
+    static let noResults = tr("inbox.noResults")
+    static let pin = tr("inbox.pin")
+    static let unpin = tr("inbox.unpin")
+    static let ocr = tr("inbox.ocr")
+    static let copyOCR = tr("inbox.copyOCR")
+    static let sendToBoard = tr("inbox.sendToBoard")
+    static let sent = tr("inbox.sent")
+    static let sendFailed = tr("inbox.sendFailed")
+    static let deleted = tr("inbox.deleted")
+    static let undoDelete = tr("inbox.undoDelete")
+    static let changeFailed = tr("inbox.changeFailed")
+    static let destination = tr("inbox.destination")
+    static let currentBoard = tr("inbox.currentBoard")
+    static let globalDestination = tr("inbox.globalDestination")
+    static let shortcutUnavailable = tr("inbox.shortcutUnavailable")
+  }
+
   enum Shortcuts {
     static let title = tr("shortcuts.title")
     static let subtitle = tr("shortcuts.subtitle")

@@ -941,3 +941,10 @@
 "shareReader.zoomInOut" = "Zoom in / out";
 "shareReader.clearFilters" = "Clear filters";
 "shareReader.previousNextCard" = "Previous / next card";
+
+/* Quick Inbox */
+"globalInbox.photoNote" = "Photo Note";
+"globalInbox.emptyNote" = "Write a note or add an image.";
+"globalInbox.missingNote" = "This note is no longer in the Inbox.";
+"globalInbox.invalidImage" = "The image is missing or unreadable.";
+"globalInbox.unsupportedVersion" = "This Inbox format requires a newer version of Living Atlas.";

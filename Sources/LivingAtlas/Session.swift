@@ -45,6 +45,7 @@ final class Session: ObservableObject {
     case library = "资料"
     case notes = "笔记"
     case history = "历史"
+    case inbox = "随手记"
 
     var navigationTitle: String {
       switch self {
@@ -53,6 +54,7 @@ final class Session: ObservableObject {
       case .graph: return AtlasL10n.Navigation.问答
       case .library: return AtlasL10n.Navigation.资料库
       case .history: return AtlasL10n.Navigation.记录
+      case .inbox: return AtlasL10n.Inbox.title
       case .notes: return AtlasL10n.Navigation.笔记
       }
     }
@@ -365,6 +367,18 @@ final class Session: ObservableObject {
   private var stores: [URL: AtlasStore] = [:]
   // Model credentials stay outside UserDefaults.
   let defaults: UserDefaults
+  let inbox: GlobalInboxController
+  private var lastInboxPanelToggle: TimeInterval?
+  lazy var inboxHotKey = GlobalInboxHotKey { [weak self] in self?.toggleInboxPanel() }
+  private lazy var inboxPanel = GlobalInboxFloatingPanel(controller: inbox)
+
+  func toggleInboxPanel() {
+    let now = ProcessInfo.processInfo.systemUptime
+    if let lastInboxPanelToggle, now - lastInboxPanelToggle < 0.15 { return }
+    lastInboxPanelToggle = now
+    inboxPanel.toggle(appearance: appearancePreference)
+  }
+
   private weak var application: NSApplication?
   private let credential: (ProviderProfile) throws -> String?
   init(
@@ -372,17 +386,23 @@ final class Session: ObservableObject {
     application: NSApplication? = nil,
     agentAccess: AtlasAgentService? = nil,
     githubTokenStore: any GitHubTokenStore = KeychainGitHubTokenStore(),
+    inbox: GlobalInboxController? = nil,
     credential: @escaping (ProviderProfile) throws -> String? = Credentials.read
   ) {
     self.agentAccess = agentAccess ?? AtlasAgentService(preferences: defaults, snapshot: BoardSnapshotRenderer.render, export: BoardShareExporter.export)
     self.credential = credential
     self.defaults = defaults
+    let liveApp = application != nil && !GlobalInboxHotKey.isTestProcess
+    self.inbox = inbox ?? GlobalInboxController(recognizeImage: liveApp ? GlobalInboxController.visionRecognizer : nil)
     self.githubSync = GitHubSyncModel(defaults: defaults, vault: githubTokenStore)
     self.boardMinimapVisible = defaults.bool(forKey: Self.boardMinimapKey)
     self.application = application
     self.appearancePreference = AtlasAppearancePreference(defaults: defaults)
     self.updater = AppUpdateController(defaults: defaults)
-    if let application { appearancePreference.apply(to: application) }
+    if let application {
+      appearancePreference.apply(to: application)
+      inboxHotKey.setEnabled(defaults.object(forKey: GlobalInboxHotKey.preferenceKey) as? Bool ?? true)
+    }
     githubSync.schedulingChanged = { [weak self] in self?.restartGitHubAutoSync() }
     self.updater.startAutomaticChecksIfNeeded()
     if let data = defaults.data(forKey: "modelProfile") {
@@ -456,7 +476,7 @@ final class Session: ObservableObject {
   }
 
   func openFirstAtlas() {
-    guard store == nil, error.isEmpty, defaults.string(forKey: "recentAtlas") == nil else { return }
+    guard area != .inbox, store == nil, error.isEmpty, defaults.string(forKey: "recentAtlas") == nil else { return }
     perform {
       let support = try FileManager.default.url(
         for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)

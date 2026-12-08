@@ -2,6 +2,14 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  enum Inbox {
+    static let photoNote = tr("globalInbox.photoNote")
+    static let emptyNote = tr("globalInbox.emptyNote")
+    static let missingNote = tr("globalInbox.missingNote")
+    static let invalidImage = tr("globalInbox.invalidImage")
+    static let unsupportedVersion = tr("globalInbox.unsupportedVersion")
+  }
+
   package enum ReadingStats {
     package static func template(singular: Bool, language: String?) -> String {
       let tr: (String) -> String = { catalog.text($0, language: language) }
