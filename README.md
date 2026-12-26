@@ -1,125 +1,139 @@
-# Living Atlas · macOS 原生客户端
+<div align="center">
 
-[English](README.en.md)
+# Living Atlas
 
-## v0.31.0 重磅更新（2026-12-26）
+**本地优先的非线性探究式超文本空间工作台**  
+*把原文、提问、AI 回答、语义连线与手绘板书放在同一张可追溯的无限画板上*
 
-- **首次打开即用与模型配置重塑**：首次启动统一存放于 `~/Documents/Living Atlas`，内置无需连接模型即可探索的**示例图谱**；「设置 → 模型与 AI」新增 **DeepSeek / OpenAI / Anthropic / Gemini / Ollama** 一键预设与「测试并保存」，彻底修复改地址清空 API Key 与测通关闭未保存的问题。
-- **核心工作流体验打磨**：修复打开「噗噗」侧栏导致画布卡片正文变白；选中微浮条升级为带文字标签操作栏；「AI 整理」改为**理顺布局 / 归类连线 / 深度梳理**三档意图预设并自动勾选可见卡片；「记录」页修复 SQLite 时间戳并支持**行内确认撤回**；「资料库 → 原文」新增 196pt 左侧 PDF 文档目录与拖放导入；Markdown 笔记切入预览时自动发布版本，立即可高亮、批注与选句追问；`⌘K` 高频动作前置并支持底部渐隐。
-- **网课演播室（可选插件 `atlas-lecture-studio`）**：常规用户零顶栏干扰，开启插件后解锁完整教学工作台——黑板顶栏直出激光笔、撤销与学生窗（含绿/橙**直播 / 已冻结**状态胶囊），欢迎卡支持拖入 PDF/题图自动铺卷；暗色毛玻璃提词器补齐题号进度与无讲稿一键生成随堂备课卡；画笔弹窗与下课小结统一暖纸质感，支持自由板书课统计与点击直开导出讲义。
-- **本地多窗口语义检索与 300 卡片 60 Hz 概览**：本地 CoreML 语义检索升级多窗口最大池化 + 混合 RRF 融合（18 题独立留出集 Top-1 从 9/18 提升至 **15/18**，MRR 达 **0.8981**）；新增 GPU 合批 `DenseOverview` 与共享无持久化 WebKit 宿主，同屏 300 卡平移回调 p95 降至 **16.73 ms**（改善 47.6%）。
+[![Release](https://img.shields.io/github/v/release/ECxiaozong/living-atlas-studio?style=flat-square&color=2C4A5E)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
+[![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
+[![Swift](https://img.shields.io/badge/Swift-6%20%7C%20SwiftUI%20%2B%20AppKit-B86B4B?style=flat-square&logo=swift&logoColor=white)](#架构与技术栈)
+[![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite-4A6B5D?style=flat-square)](#本地优先与开放生态)
 
-### 下载安装与首次打开指引（macOS）
+[English](README.en.md) · [下载最新版](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
 
-从 [Releases](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) 下载 `Living-Atlas-0.31.0-arm64.zip` 解压并将 `Living Atlas.app` 拖入「应用程序」文件夹。由于当前发行版采用本机临时签名（暂未经过 Apple 公证），首次打开若遇到 macOS 提示“无法验证开发者”或“已损坏”，请在终端执行一次以下命令解除隔离属性后即可正常打开：
+<br/>
+
+<img src="docs/screenshots/canvas-starter.png" alt="Living Atlas 空间画板与引用溯源示例" width="960" />
+
+</div>
+
+---
+
+## 为什么做 Living Atlas？
+
+传统的 AI 对话是一条越滚越长的线性消息流：追问一多就丢上下文，引用过的 PDF 或笔记一旦修改就再也找不到出处，AI 帮改东西也没法逐条预览或一键撤回。
+
+**Living Atlas** 换了一种方式组织深度阅读、研究与思考：
+
+- **非线性空间画板**：在 PDF 原文、Markdown 笔记或任意一段回答旁划词追问，直接长出可视化的知识分支，用分组和语义连线（支持、反驳、比较、依赖等）把零散念头织成图谱。
+- **冻结来源，跨版本精准回源**：每一次提问都会冻结当时的原文片段与文档版本号。哪怕原文档后来大改甚至重排页码，点击「回到引用的原文」仍能精准定位并高亮当时那一句。
+- **可控、可撤回的 AI 协作**：无论是右侧随行助手「噗噗」还是「AI 整理」，修改画板前都会先生成可读对照（Diff），由你勾选应用，并支持在「记录」页随时原子撤回。
+- **真正本地优先，数据完全归你**：每个图谱都是一个独立文件夹（`workspace.sqlite` + `assets/`），离线可运行本地 CoreML 语义检索，支持导出 Obsidian Markdown 库、独立离线 HTML 与 GitHub 云同步。
+
+---
+
+## 核心功能一览
+
+### 1. 无限空间画板与阅读工作台
+- **多形态卡片同屏协作**：支持 PDF 原文、Markdown 笔记、AI 问答卡片、便签、图片、视频/音频与本地 HTML 预览卡；双击图片或 Mermaid 流程图可进入全分辨率只读灯箱。
+- **无缝阅读与批注**：在「资料库」通过左侧目录快速切换多份 PDF 与 Markdown 笔记，支持拖拽导入；Markdown 切入预览即自动提交版本，立即可高亮、划线、文字批注与选句追问。
+- **大规模画板流畅导航**：采用 GPU 合批密集概览（`DenseOverview`）、交互式画板小地图（`⇧⌘M`）、画板大纲（`⇧⌘O`）与全图/阅读位置往返，同屏 300 张卡片平移稳守 60 Hz 帧率。
+- **全局随手记**：菜单栏与全局快捷键随时记下灵感与图片，一键送入当前画板。
+
+### 2. 多模型接入与可控 AI 整理
+- **零摩擦上手**：内置免配模型即可探索的**示例图谱**；「设置 → 模型与 AI」提供 **DeepSeek / OpenAI / Anthropic / Gemini / Ollama（本机）** 一键预设，也支持 ChatGPT 账户与本机 Codex CLI，凭据仅存于此 Mac 钥匙串。
+- **AI 整理意图预设**：提供「理顺布局 / 归类与连线 / 深度梳理」三档一键整理，先对照差异再应用，拒绝“黑盒乱改”。
+- **旧聊天迁移**：直接拖入 ChatGPT 导出包（`.zip` / `.json`）或粘贴文本，将历史对话转化为可溯源的画板卡片。
+- **离线多窗口语义检索**：内置本机 CoreML 中文语义向量与混合 RRF 排序，按记得的大意即可召回相关片段，同时保留短词与代码精确查找。
+
+<div align="center">
+<img src="docs/screenshots/settings-models.png" alt="模型预设与安全配置" width="470" />
+<img src="docs/screenshots/settings-plugins.png" alt="插件中心与扩展生态" width="470" />
+</div>
+
+### 3. 网课演播室与黑板教学（可选插件 `atlas-lecture-studio`）
+普通用户默认零顶栏干扰；在「设置 → 插件」启用 **`atlas-lecture-studio`** 后，一键开启专业在线教学工作台：
+
+- **铺卷与压感板书**：支持直接拖入试卷 PDF 或题目截图自动排题并预留演算区，支持 4 支自定义压感笔、荧光笔、激光笔、一键撤销与框选复制。
+- **教师专属悬浮提词器（`⌥⌘T`）**：支持「讲授 / 解析」双页拆分、题号进度、LaTeX 多行公式渲染与无讲稿一键生成随堂备课卡，并内置圈问、查板书、AI 辅助画图。
+- **双屏学生画面 & 课后讲义**：一键打开零教师控件泄露的学生投屏窗（支持实时直播/冻结切换）；下课后自动汇总讲授进度或自由板书统计，一键导出带板书的 PDF / HTML 学生讲义。
+
+<div align="center">
+<img src="docs/screenshots/lecture-studio.png" alt="网课演播室与双屏直播" width="880" />
+</div>
+
+### 4. 本地优先与开放生态
+- **命令行与 MCP 协议**：内置 `atlas` CLI 与 `atlas mcp` 服务，供外部 AI Agent 按授权读取、搜索、建卡、生成整理提案与撤回批次。
+- **多格式分享与导出**：一键导出独立离线交互式 HTML（支持深色阅读、搜索与打印）、Obsidian Markdown 知识库（含 YAML Frontmatter 与 `[[WikiLinks]]`）、PNG 图集、PDF 合集，或开启手机局域网扫码预览与速记。
+- **插件与多端同步**：通过官方 `atlas-github-sync` 插件基于 Git 仓库同步图谱与三方冲突对照，并可与 [跨平台 / Android 客户端](cross-platform/README.md) 共享同一仓库。
+
+---
+
+## 安装与使用
+
+### 方式一：下载预编译版本（推荐 · macOS 14+ Apple Silicon）
+
+1. 前往 [GitHub Releases](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) 下载 `Living-Atlas-*-arm64.zip`。
+2. 解压后将 `Living Atlas.app` 拖入 `/Applications`（「应用程序」文件夹）。
+3. 由于当前开源发行版采用本机临时签名（暂未经过 Apple 公证），首次打开如遇 macOS 拦截提示，在终端执行一次以下命令即可正常使用：
 
 ```sh
 xattr -cr "/Applications/Living Atlas.app"
 open "/Applications/Living Atlas.app"
 ```
 
-## 近期更新（Wave 25–26 · macOS）
+### 方式二：从源码构建
 
-- **Wave 25 · 评审与离线阅读。** 在评审收件箱选择「复制待解决清单」，将待解决评审复制为 Markdown 待办清单。离线 HTML 阅读器中按 `T` 回到顶部，点画板上的缩放读数可在 `100%` 和「全图」之间切换。
-- **Wave 26 · 大纲与离线快捷键。** 在画板大纲的分区标题旁选择「复制分区 Markdown」，按大纲顺序复制直属卡片。离线 HTML 中按 `F` 居中匹配、按 `R` 清除状态和搜索筛选，按 `?` 查看快捷键。
+需要 macOS 14+ 与 Swift 6.1+ 工具链（首次构建将自动通过 SwiftPM 拉取锁定版本的 GRDB）：
 
-## 此前更新（Wave 23–24 · macOS）
+```sh
+git clone https://github.com/ECxiaozong/living-atlas-studio.git
+cd living-atlas-studio
+./Tools/构建应用.sh
+open 'dist/Living Atlas.app'
+```
 
-- **Wave 23 · 历史差异与离线阅读。** 历史差异检查器可按「全部」「新增」「修改」「移除」筛选。离线 HTML 阅读器可一键复制围栏代码块，画板支持用 `1` 恢复 100% 缩放、用 `+` 和 `-` 放大或缩小。
-- **Wave 24 · 离线导航与整板复制。** 阅读长卡片时可点圆形「回到顶部」按钮。按状态或关键词筛选后，点「居中匹配」可将匹配卡片移入视野。按 `⌘K` 选择「复制整板 Markdown」，将当前画板的 Markdown 复制到剪贴板。
+按英文界面启动单次会话：
 
-## 此前更新（Wave 21–22 · macOS）
+```sh
+open -n 'dist/Living Atlas.app' --args -AppleLanguages '(en)'
+```
 
-- **Wave 21 · 标签与离线定位。** 用只读命令 `atlas board tags --format json|markdown` 查看画板标签，或按 `⌘K` 选择「复制画板标签清单」。在离线 HTML 卡片阅读器中，选择「定位到画板」或按 `G` 即可回到卡片所在位置。
-- **Wave 22 · 画板概览。** 评审收件箱顶部显示卡片数、分组数、字数和预计阅读时长。点选状态标签可聚焦对应卡片。有待解决和已解决两种标记时，可在「批注与贴纸」中切换「全部」「待解决」「已解决」。
+---
 
-## 此前更新（Wave 19–20 · macOS）
+## 常用快捷键
 
-- **Wave 19 · 画板大纲与卡片详情。** 按 `⇧⌘O` 打开大纲，可逐个收起分组，也可选择「全部收起」或「全部展开」。筛选时，匹配的分组自动展开。卡片详情按界面语言显示字数和预计阅读时长。
-- **Wave 20 · 编辑与离线阅读。** 编辑卡片正文时，字数和预计阅读时长随输入更新。打开离线 HTML 中的卡片或按 `[`、`]` 翻页时，阅读器按浏览器语言显示中英文统计。正文没有可计数字词时隐藏统计，打印时也隐藏。
+| 快捷键 | 功能 | 快捷键 | 功能 |
+| --- | --- | --- | --- |
+| `⌘K` | 打开命令面板与全局快速跳转 | `⌘L` | 打开 / 收起 AI 助手「噗噗」 |
+| `⇧⌘O` | 打开画板大纲 | `⇧⌘M` | 显示 / 隐藏画板小地图 |
+| `⇧⌘R` | 打开画板评审与健康体检 | `⇧⌘F` | 全文与语义检索当前图谱 |
+| `⌥⌘C` | 快速捕获卡片 | `⌘0` / `1` | 全图适配 / 恢复 100% 缩放 |
+| `⌘,` | 打开设置中心 | `⌘/` | 查看完整快捷键与手势速查 |
 
-## 此前更新（Wave 17–18 · macOS）
+---
 
-- **Wave 17 · 命令行与快捷键。** 用 `atlas search --format markdown --query "潮汐"` 输出搜索结果，用 `atlas canvas list --format markdown` 输出画板清单。按 `⌘/` 打开「快捷键与手势」速查表，其中已同步画板大纲、巡览和评审命令。
-- **Wave 18 · 离线 HTML 阅读。** 打开卡片后，点「上一张」「下一张」或按 `[`、`]`，按状态筛选与搜索结果的顺序翻页。页脚用等宽数字显示当前位置（如 `2 / 5`）和所属分组。正文有至少三个非空的一至三级标题时，点标题可跳到对应段落。
+## 命令行（`atlas` CLI）与 MCP
 
-## 此前更新（Wave 15–16 · macOS）
+在「设置 → 外部 Agent 与 CLI」中可一键安装 `atlas` 命令行与 Agent Skill，或直接运行仓库内封装脚本：
 
-- **复制卡片链接。** 右键单张卡片，在「复制为 Obsidian 笔记」旁选择「复制 [[链接]]」，即可将 `[[卡片标题]]` 粘贴到笔记中。
-- **复制画板 Markdown。** 按 `⌘K`，搜索「复制画板大纲（Markdown）」「复制评审摘要（Markdown）」或「复制会议行动纪要」，可直接复制当前画板的相应内容。
-- **分享变更摘要。** 在历史差异检查器中选择「复制变更为 Markdown」。在终端运行 `atlas board diff --format markdown --batch <批次ID>` 可查看指定批次的变更，使用 `--since <批次ID>` 可查看此后的变更。
-- **快速新建卡片。** 标题和正文采用暖纸色的 `AtlasInputWell` 输入框。可选「待定」「已定稿」「风险」或「砍项」状态标签，再点一次即可取消。
+```sh
+atlas workspace list
+atlas board outline --format markdown
+atlas search --query "状态恢复" --format markdown
+atlas card create --title "新观察" --apply
+atlas batch rollback --id <batch-id>
+atlas mcp
+```
 
-## 此前更新（Wave 12–14 · macOS）
+带 `--apply` 的写操作默认只输出预览，所有已应用批次均支持通过 `batch_id` 原子撤回。详见 `atlas --help` 与 [画板协作指南](Resources/Skills/living-atlas-board/SKILL.md)、[网课授课指南](Resources/Skills/living-atlas-lecture/SKILL.md)。
 
-- **复制 Markdown。** 在评审收件箱（⇧⌘R）复制评审摘要，在画板大纲（⇧⌘O）复制当前筛选的大纲。命令行可用 `atlas board doctor --format markdown` 和 `atlas board outline --format markdown` 获取相同内容。两条命令默认输出 JSON。
-- **卡片关系。** 关系面板用暖黄铜色标出匹配的卡片标题和分组名，链接数量采用等宽数字，便于逐行对照。
-- **离线 HTML 搜索。** 按 `/` 搜索卡片标题和正文，多个词可分散在两处，结果标题用暖黄铜色标出命中词。`Enter` 打开首条结果，`Esc` 清空搜索，再按一次退出搜索框。在搜索框外按 `0` 查看全图。清空搜索后仍保留状态筛选。
+---
 
-## 此前更新（Wave 10–11）
+## 自定义阅读主题
 
-- **搜索高亮。** Mac 命令面板（`⌘K`）在结果标题和副标题中用淡黄铜色标出搜索词。画板大纲（`⇧⌘O`）也会在区域和卡片标题中标出匹配文字。
-- **单卡 Obsidian 笔记。** Mac 上运行 `atlas board export-card-obsidian --id <card-id>` 可获取一张卡片的 Markdown。跨平台客户端的 MCP stdio 工具 `export_card_obsidian` 接受 `card_id`。
-- **待审阅大纲。** 为 Mac 的 `atlas board outline` 或跨平台的 `atlas-rs outline` 加上 `--only-open-reviews`，可查看仍有待审阅标记的卡片和区域。跨平台 MCP stdio 工具 `board_outline` 的对应参数为 `"only_open_reviews": true`。
-- **离线 HTML 分享。** Mac 和跨平台客户端导出的画板都支持暖夜深色阅读。打印或另存为 PDF 时，浏览器通过 `@media print` 切换为适合纸面的版式。
-
-## 此前更新（Wave 8–9）
-
-- **快捷键与手势。** 在 Mac 上按 `⌘/`，在跨平台客户端（含 Android）按 `?`，即可打开快捷键与手势速查表。
-- **画板大纲。** Mac 大纲显示分组、卡片和待审阅标记的总数。有待处理标记时，选择搜索框旁的「有待审阅」，可按分组名、卡片标题或标签进一步筛选。直接标在分组上的审阅也会保留。
-- **命令行。** Mac 上的 `atlas board outline` 和跨平台的 `atlas-rs outline` 均可只读输出结构化画板大纲。
-- **跨平台速记与审阅。** 点击快速捕捉浮动按钮，或按 `N` / `Mod+Shift+N` 打开速记面板。单张卡片可选择「复制为 Obsidian 笔记」。Canvas Spotlight 支持按审阅状态筛选，并实时显示匹配数。
-
-## 此前更新（Wave 5–7）
-
-- **画板大纲与快速跳转。** 在 Mac 上按 ⇧⌘O 打开大纲，搜索区域或卡片，用方向键选择，按 Return 跳转。跨平台客户端（含 Android）也提供画板大纲、正文 `[[` 链接补全和 GitHub 同步冲突的双栏对照。
-- **Obsidian 笔记。** 右键单张卡片，选择「复制为 Obsidian 笔记」，即可粘贴带 YAML 属性、WikiLink 和未解决评审标注的 Markdown。整库可用 `atlas board export-obsidian --output <目录>` 导出。跨平台客户端支持导出为目录或 `.zip`。
-- **GitHub 同步。** 点击 Mac 顶栏的同步按钮，查看仓库、分支、最近提交和自动同步间隔。可直接同步，也可在发现冲突时选择「查看冲突对比」打开工作台。
-- **跨平台构建。** GitHub Actions 模板可按需构建 Windows x64 的 NSIS、MSI 安装包和 Android ARM64 APK。[工作流模板](Tools/github-crossplatform-ci.yml)
-
-## v0.30.0 画板与云同步
-
-- **阅读媒体卡片。** 画板支持视频、音频、网页和本地 HTML。可在媒体剧场中展开查看，也可用 `kind: file` 卡片在内置全窗口 PDF 阅读器里翻页。打开图片可查看原始分辨率，播放 GIF、APNG 或动态 WebP，放大后用触控板双指平移。
-- **链接与演示。** 在卡片正文、快速捕捉或 Markdown 笔记里输入 `[[`，用方向键选中区域或卡片，再按 Tab 或 Return 插入标题。阅读时点击 `[[WikiLinks]]` 或 `#atlas:` 跳转胶囊，按 ⌘[ 沿访问记录返回。点击区域的 ▶ 开始分区演示，也可用 ⇧⌘P 启动巡览。
-- **讲课与板书。** 按 ⇧⌘P 开始巡览，← / → 换题。P 或 7 写字，E 或 0 擦除，再按 E 返回上个工具。松手前按住 ⌥ 往回擦，可恢复这一次误擦的笔迹。L 画直线，K 用激光笔。⌥1、⌥2、⌥3 切换三支笔，初始为黑笔、红笔和荧光笔。C 轮换。点顶部的色点和线宽可选色、输入 HEX、调粗细和不透明度，普通笔还可调压感变化。用 `[` 和 `]` 快速调粗细。每支笔单独记住设置。新笔迹用 Excalidraw 的可变宽度算法，粗细值 1 对应常用细笔，实际笔迹随压力或速度变化。荧光笔保持定宽。讲课时 ⌘Z 和 ⇧⌘Z 只撤销和重做本次临时板书，一次擦除手势算一步。
-- **固定题干。** 批量铺卷后，右栏按标题中的原题号显示，例如「B8 第 20 题」显示 20。没有题号时沿用站序。题图滑到顶部时，左上角自动显示原图，点标题回到原题。可放大或关闭，右侧图钉可重新开启。授课中跟随所选站，普通黑板按滚动位置切换。
-- **批量识别。** 铺卷先保存题图、站点和演算区。缺少题干文字的图片会在项目打开时排队识别，进度显示在左下角。关闭进度条不影响识别。命令行用 `atlas blackboard ocr-status --batch 批次号` 查询。未打开应用时，指定 `--project` 后用 `blackboard ocr-next` 每次处理一张。不要为了等待识别再次导入。
-- **教师提词器。** ⌥⌘T 开关半透明悬浮窗。默认背景不透明度为 62%，点右上方的授课工具可调背景、计时、字号，也可查看站点列表、画笔和学情速记。请只共享主窗口，并检查学生端预览。共享整个屏幕或整个应用可能露出讲稿。要给学生发讲义，请用黑板讲义导出，普通巡览 HTML 包含讲稿。
-- **讲授与解析。** 将详细推导放在讲稿末尾，另起一行写 `**【答案解析】**` 或 `## 解析`。提词器会拆出「解析」，其余内容留在「讲授」。同一窗口内每站分别记住当前页和两个滚动位置，勾选编号仍按原稿顺序。没有分节的旧稿继续显示「讲稿」。多行公式可直接写 `aligned` 和 `&=`。
-- **提词器 AI。** 展开「备课」，点「知识点」「同类题」「题型」或「延伸」，用当前模型生成一段教师提示。点击时只发送本题标题、题干文字（缺少时用 OCR）和本站讲稿。图片、板书和学情速记不发送。点「讲稿」或「讲授／解析」返回，切题、切换方向或关窗会停止当前生成。相同材料和模型的完整结果仅在本次开窗期间复用，可复制或重新生成。请核对公式、条件与答案，生成内容不会自动写入讲稿或讲义。
-- **圈问。** 在黑板题图上按 ⌥⌘5，或点提词器左下角「圈问」，用笔或鼠标围住一个式子。松手后，支持图片的本机 Codex 接入会收到整道题图和圈内放大图。可圈印刷内容、固定题干或题下板书。题图上的红线只标位置，圈内图保留手写内容。固定题干只取原图。不会截取桌面或附带讲稿。按 Esc 取消，圈线不写入画板。普通画笔画圆不会触发发送。
-- **画图。** 按 ⌥⌘6 或点底部「画图」。提词器读取本题标题和题干文字（或 OCR），支持图片的 Codex 接入同时读取可用的题图。核对图形关系和坐标后点「放到黑板」。图会插入题下可见空白区，自动选中，可整体移动、缩放、一次撤销，也能分开编辑。位置不足时向下滚动或缩小再试。
-- **边写边改。** 橡皮擦扫过的笔迹在按住时变浅，松开后成批擦除。松开前按住 ⌥ 再扫过可保留误选的笔迹。按 1 框选后拖动或缩放，过程中只显示新位置。
-- **复制框选内容。** 按 `1` 框选，按 `⌘D` 或点绘图工具栏的「复制选区」生成一组可独立编辑的副本。按住 `⌥` 拖选区内部可直接拖出副本，加按 `Shift` 沿水平或竖直方向拖动。拖手柄仍是缩放。用 `⌘C` 和 `⌘V` 可以跨题粘贴到指针附近。每次复制产生的全部笔迹可用一次 `⌘Z` 撤销。
-- **命令行遥控。** 用 `atlas ui actions` 列出当前命令，用 `atlas ui controls --window presenter` 查找提词窗按钮。`atlas ui drawing` 设置笔、选择和擦除，`atlas ui history` 撤销或重做。`atlas ui journal --action search --query 导数` 可在当前工作区的各条授课路线检索本机学情。详见[授课操作](Resources/Skills/living-atlas-lecture/SKILL.md)。
-- **排字与手写。** 内置霞鹜文楷（LXGW WenKai Lite）与 Excalifont，分别呈现中文笔形和手绘拉丁字母、数字，两款字体均采用 SIL OFL-1.1。兼容的数位笔支持随压感变宽的笔迹、翻转笔尾擦除和悬停笔尖预览。
-- **GitHub 云同步。** 在插件设置中安装并启用首款官方插件 `atlas-github-sync`，配置仓库、分支和个人访问令牌（PAT）。令牌存入 macOS 钥匙串。同步通过一次 Git 提交发布 gzip 快照、去重附件和可选的 `boards/*.md`。三方比较会标出两端各自修改的冲突，拉取替换前先保存本地 `.latlas` 备份。打开顶栏同步面板并选择「立即同步」，或在 ⌘K 选择「GitHub 立即同步」。开启自动同步后，打开图谱即可按设定间隔同步。
-- **导出 Obsidian Markdown 库。** 可导出当前画板或整个图谱。从 `README.md` 索引打开 `Boards/*.md` 画板笔记。默认同时生成 `Cards/*.md` 卡片笔记，保留 YAML frontmatter，并将待处理的评审标记转为 Obsidian 标注块。附件在 `assets/` 中去重保存。
-- **并排预览 GitHub 同步冲突。** 在决定保留哪个版本或另存副本前，可对照本机与云端的设备、画板数、附件数、快照大小和各端独有的画板。
-- **手机扫码预览与速记。** 打开「手机扫码直连」，用手机扫描二维码，经 Wi-Fi 或 Tailscale 在浏览器中阅读画板，写下的速记会添加到当前画板。原生共享服务无需额外依赖，每次开启都会生成新的配对令牌。
-- **跨平台与 Android。** Android v0.30.0 的 `arm64-v8a` 客户端可与 Mac 使用同一 GitHub 仓库同步，支持 `atlas-media` 媒体卡片、`[[WikiLinks]]` 跳转和区域巡览。可在手机上编辑卡片、触屏绘图、用压感笔调整笔迹粗细，并用 Android 返回键导航。客户端内置 Excalifont 和 FiraCode。
-
-[v10 画布缩放、阅读图版与界面精修实机验收](验证/核心画布体验打磨_v10_缩放性能与细节精修/README.md)
-
-选中入口后，按 ⌥⌘F 或从 ⌘K 选择「聚焦当前脉络」。卡片边缘可折叠下游追问，也可「由此分叉」。追问框中的快捷词条可编辑并保存在本机。[v9 实机验收](验证/核心画布体验打磨_v9_吸收Synapse精华/README.md)
-
-[Beta 就绪评审、候选构建与执行结果](验证/Beta就绪评审_2026-11-25/README.md)
-
-[日常使用复核 · 撤销、生成、整理与项目聊天样本](验证/日常使用复核/README.md)
-
-[首次回答的原地追问与 300 对象全图平移复测](验证/首次追问与全图平移.md)
-
-[核心画布整改的使用入口、源码构建和复核方法](验证/原生综合整改.md)
-
-按 ⌘K 可搜索画布命令、地域和入口。同名文档会列出各入口的页码和版本。直接拖选 PDF 原文或回答中的文字，即可带着所选片段追问。拖动图版或地域后，点左下角「撤销移动 ⌘Z」可以恢复位置。
-
-在任一主页面点顶栏「噗噗」或按 ⌥⌘K。输入「打开《状态恢复笔记》」可定位画布入口，同名时可按版本、页码、地域选定。输入「把这个节点移到《学习笔记》下面」可确认移动并撤销。「整理这篇文章」先显示所选材料，点击「生成整理预览」才向当前模型发送该版本正文。原文可直接查看梳理结果，可修改的笔记会先显示差异供你决定是否应用。上述打开与移动指令也支持离线使用。
-
-在画布搜索里可以输入记得的大意。中文完整句会优先匹配实词，并在系统提供对应词向量时补入相近词；结果仍能定位到获准材料的具体版本。短词和代码保留精确查找。[冻结样本复核](验证/R5本地检索/README.md)
-
-画布 Markdown 笔记和追问框共用「画布 → 平滑输入光标（笔记与追问）」开关。中文拼音组字和系统减弱动态效果使用原生光标。笔记预览与回答支持 Obsidian 的 `> [!tip] 标题` 引用块和带 `title:` 的 `ad-tip` 围栏块，也可使用 `note`、`warning`、`question`。早期发布的笔记继续按当时的渲染版本定位选句。
-
-本机可选阅读主题放在 `~/Library/Application Support/Living Atlas/theme.json`，重新打开 App 后生效。删掉文件即可恢复默认外观。以下示例给工作纸面、正文、选区和代码字体换色或换字；省略的字段沿用默认值。
+可在 `~/Library/Application Support/Living Atlas/theme.json` 覆盖纸面色彩与阅读/代码字体（重启生效，删除即恢复默认）：
 
 ```json
 {
@@ -129,106 +143,41 @@ open "/Applications/Living Atlas.app"
 }
 ```
 
-颜色支持 `paper`、`inset`、`ink`、`secondaryInk`、`line`、`accent`、`selection`，格式为 `#RRGGBB`。字体支持 `reading` 和 `code`，填写已安装字体的 PostScript 名称。此版范围为共享纸板、文本输入和 Markdown 阅读样式；地图插画与应用外框沿用内置设计。
+支持的颜色字段：`paper`、`inset`、`ink`、`secondaryInk`、`line`、`accent`、`selection`（`#RRGGBB`）；字体字段支持已安装字体的 PostScript 名称（`reading`、`code`）。
 
-画布右下角的「诊断」默认关闭。点击开始记录，再点「诊断中」结束。右键可在访达显示最近一次日志。日志只留在本机的 `~/Library/Logs/Living Atlas/试用诊断/`，记录手势起点类别、滚动方向与惯性、实际响应及窗口出帧间隔。文章、问题、回答、按键内容和屏幕图像均不写入日志。
+---
 
-触控板双指从图版标题、连线、空白或单页 PDF 起手可以平移。定高回答和宽表格在还有内容可滚动的方向优先阅读，滚到边界后再次起手可以移动画布。
+## 架构与技术栈
 
-从画布右下角的问号或系统「帮助」菜单可重看画布操作说明。首用提示和异常生成后的镜头已在签名应用中走查。[首用与终态镜头记录](验证/体验原则_v1.0/首用与终态镜头.json)
+```text
+living-atlas-studio/
+├── Sources/
+│   ├── AtlasCore/        # SQLite (GRDB) 持久化、版本回源、本地 CoreML 语义检索、导出与同步引擎
+│   ├── AtlasIPC/         # 本机 IPC 协议与共享双语资源
+│   ├── AtlasCLI/         # `atlas` 命令行与 MCP Server
+│   └── LivingAtlas/      # macOS 原生 SwiftUI + AppKit 空间画板、PDFKit/WebKit 阅读器与网课模块
+├── Tests/                # AtlasCoreTests、LivingAtlasTests、NativeFlowTests 自动化测试套件
+├── Resources/Skills/     # 面向外部 AI Agent 的 SKILL.md 协作规范
+├── Tools/                # 构建、签名、文案校验、自动化测试与 UI 烟测脚本
+└── cross-platform/       # 跨平台桌面端与 Android 客户端（Tauri / Rust / Web）
+```
 
-[当前体验进度与试用说明](progress.md) · [验收覆盖和未验证项](coverage.md)
+---
 
-新建 Atlas 后可以直接在空白画布输入第一问，也可放入资料。从回答选中一句继续问，分支会保存当时的原句与版本。顶部「新建」用于添加材料，「目录」按标题、类型和地域区分各处入口。一般回答在固定读窗内增长，遇到空间冲突时可以临时聚焦阅读，再回到出发位置。
-
-[核心画布 v1.2 复评](验证/核心画布v1.2/README.md)含原尺寸画面、连续录屏、验收逐项结果和复现命令。历史混合样本见[同画布写作](验证/R3同画布写作/README.md)。
-
-在阅读时点「概览视图」，地图上的「阅读位置」框标出刚才看到的范围。可以在概览里继续缩放，也可以关闭项目。点「返回阅读位置」恢复此前的倍率和位置。用 `./Tools/living-ui smoke-overview` 可在独立样本中复核历史 Markdown 阅读、概览、重开和返回。[发布窗口与恢复记录](验证/巨大画布专项/概览往返/)
-
-当地域距离很远，点「全图」可缩至 15% 以下。远景用点表示材料分布，密集处合成较大的点。双击单个材料点会打开对应入口，双击密集点会放大到这组材料。点击地域名可查看局部，名字重叠时可从菜单选择。「返回出发位置」回到远景，「返回阅读位置」回到先前的阅读窗。用 `./Tools/living-ui smoke-overview --distant` 可复跑远距离样本。[远景实拍与定位记录](验证/巨大画布专项/全图远景/)
-
-同一视口先自动加载约六份正文，还可点「继续阅读」逐个打开更多。在 M 级样本的发布窗口里，十二个入口同时展开，关闭重开后仍能读到这十二份正文。视口移远时，带选区的 PDF 和 Markdown 保留原句，空闲正文可以释放。本机 M 级六窗在三种 PDF 倍率下的平移和缩放 p95 均低于 33 ms。L 级十二窗的缩放 p95 为 36.82 ms。[十二窗实拍](验证/R10规模与性能/十二窗重开.png) · [不同规模的实测记录](验证/R10规模与性能/README.md)
-
-画布与专注阅读共用 DeepSeek 流式生成、停止、重试、来源和版本历史。工程采用 SwiftUI、AppKit、PDFKit、WKWebView 和 GRDB。所选项目文件夹内的 `workspace.sqlite` 和 `assets/` 保存项目数据，模型凭据保存在此 Mac 的钥匙串。
-
-R1 专注阅读复评见[「原文＋当前追问」运行对照](验证/原文与当前追问/运行对照.html)。默认展示同一份 PDF、问题与回答在首段前停止、生成中和完成时的同尺寸效果。历史实流截图、窄窗与跨版本回源在同页下方。点击资料菜单可调整 PDF 缩放。[上一轮执行单逐页核对与本轮结果](验证/原文与当前追问/README.md)
-
-## 复核 R1 专注阅读
-
-1. 打开构建产物 `dist/Living Atlas.app`。按 ⌘O 选择项目文件夹；上轮复评包内的「阅读追问实测 Atlas」含六条实际生成记录。本机同名样本还保存了本次双栏复评的三条记录。也可按 ⌘N 新建空项目。
-2. 在「历史」中打开“根据这句原文，为什么页面旋转和进程结束要分开处理？”这一问。回答 1 在停止时保留了 80 个字符，回答 2 是点击重试后生成的 844 字符完整回答。单独的搜索词恢复问题还保留了等待首段时停止的记录。
-3. 打开“根据这句原文，进程结束后对象会怎样？”这一问，点「回到引用的原文」。项目里已有版本 2，修订时把原来的首页移到了末页；这里仍应打开版本 1 的第 1 页，高亮原句「进程结束后，ViewModel 中的对象也随之释放。」退出应用再打开，仍能从问题回到同一处。
-4. 用自己的材料实测时，从「资料」导入可选字的 PDF，选中一段后点「选句追问」。输入问题并提交（⌘↩）。模型生成期间可点停止，并重试该次回答。需要配置时，按 ⌘, 打开模型设置，测试连接、保存后可回到草稿。DeepSeek 的默认服务是 `https://api.deepseek.com`，本轮实测模型为 `deepseek-flash`。
-
-## 画布追问的模型连接
-
-按 ⌘, 打开「模型与 AI」。选择「ChatGPT 账户」可在系统浏览器授权套餐用量，凭证保存在本机钥匙串。「API 密钥」支持现有的服务地址与模型配置。「本机 Codex CLI」可检测已登录的官方命令行，也可以指定可执行文件。
-
-在画布上打开已保存版本的 Markdown，拖选原句，点「追问」并提交问题。Codex CLI 在临时工作目录通过标准输入输出接收当前请求并传回回答。点「停止」封存已收到的文字，点「重试」为同一问题新增回答版本。[《状态恢复笔记》实机记录](验证/Codex画布追问/运行.json)
-
-## 构建与验证
-
-在本目录使用含 Swift 6.1 或更新版本的 macOS 工具链。首次构建由 SwiftPM 下载锁定版本的 GRDB。
+## 开发、校验与文档
 
 ```sh
+# 校验中英双语文案键、占位符与术语一致性
+python3 Tools/校验文案.py
+
+# 运行测试套件（自动加载 Swift Testing 宏插件）
+./Tools/运行测试.sh --filter AtlasCoreTests
 ./Tools/运行测试.sh
+
+# 打包签名应用并校验双语资源
 ./Tools/构建应用.sh
-open 'dist/Living Atlas.app'
 ```
 
-[云端实测记录](验证/DeepSeek原生闭环.json)包含两次实测的六条持久化记录。第一次用两个独立测试进程验证终止及重开；第二次在正式 .app 里输入问题，点击停止、重试、回源，真正退出并重启应用后再次确认。正式客户端通过 URLSession 接收增量，用户主动停止时取消网络任务并封存已有内容。重试新增记录。PDF 引用保存提交时的文件版本、页码、位置和原句，回源读取该版本的 PDF 副本。
-
-默认测试在临时项目中运行。显式联调使用 `ATLAS_REVIEW_PROJECT`（新项目路径）、`ATLAS_REVIEW_PDF`（含测试原句的 PDF）和进程环境中的 `DEEPSEEK_API_KEY`，执行 `./Tools/运行测试.sh --filter liveRoundTrip`。退出后，在保留项目路径的另一个进程中设置 `ATLAS_REOPEN=1` 再执行同一命令，即可单独复核重开和定位。复开验证可离线运行。
-
-本轮在 Apple Silicon、macOS 27.0.1 上实测。构建目标从 macOS 14 起，较早系统和其他机器仍待实测。应用采用本机临时签名。聊天导入、画布写作与批注、整理对照的原生进度可分别查看对应记录。[聊天迁移](验证/R4聊天迁移/) · [同画布写作](验证/R3同画布写作/README.md) · [整理对照](验证/R6整理对照/README.md)
-
-## 上一轮单栏客户端的四个运行节点
-
-| 在窗口中做的操作 | 原尺寸效果 |
-| --- | --- |
-| 从 PDF 已选原句点「选句追问」，在自动获焦的输入框输入问题 | [问题与冻结的引文](验证/01-从原句输入问题.png) |
-| 点「提交问题」，收到输出后点「停止生成」 | [回答 1 · 已保留的片段](验证/02-停止保留80字符.png) |
-| 点「重试」，等待回答 2 完成，两版都能重新打开 | [回答 2 · 完整结果](验证/03-重试后的完整回答.png) |
-| 点「回到引用的原文」，退出应用再启动，版本 1 第 1 页仍选中原句 | [重启后的历史原句](验证/04-重开回到版本1原句.png) |
-
-窗口截图来自本机发布构建。系统窗口级输入用于复核提问、停止、重试、回源和重启。中文输入法组合确认、滚轮和标题拖动另用原生控件事件验证；真人输入法候选、触控板手势及其他 macOS 版本仍待试用。
-
-本轮渲染回归实际执行 18 项离线与原生测试，全部通过。回答面板随应用内置 markdown-it 和 KaTeX，数学公式由 WebKit 以 MathML 排版。测试用逐字分片重放中文表格、行内和独立公式，并在未闭合的公式处停止，重新打开临时项目核对原始回答与排版。另检查已有选区、阅读位置和离线资源请求。真实 DeepSeek 联调和截图取证未在本轮重跑，先前结果见上述记录。
-
-原生窗口自动化使用 `./Tools/living-ui --help`。运行 `./Tools/living-ui smoke` 会复制隔离样本，在发布版窗口走查比较、回源与原句选区，将实拍窗口及断言写入本机临时目录。
-
-用终端操作当前图谱时，运行 `./Tools/atlas launch` 和 `./Tools/atlas workspace list`。本机访问默认随当前图谱切换。可在「设置 → 外部 Agent 与 CLI」关闭接口，或在高级选项中保存单个图谱的权限。用 `./Tools/atlas smoke-app` 可在隔离样本和签名窗口复核提案、应用和撤回。[命令、权限与复核记录](验证/R9本机接口/README.md)
-
-### 探究流程
-
-运行 `atlas --help` 查看命令目录，或用 `atlas inquiry ask --help` 查看单条命令。默认连接应用当前打开的图谱。指定 `--project DIR` 后，若应用正打开该图谱则通过应用执行，否则按相同权限在本地运行。带 `--apply` 选项的命令默认只预览。
-
-```sh
-atlas doc create-markdown --project "$project" --title Notes --body notes.md --apply
-atlas ask --project "$project" --from "$document_id" --quote "high tide" --question "When?" --answer-body "At noon" --apply
-atlas inquiry locate-source --project "$project" --turn "$turn_id"
-atlas organize inspect --project "$project"
-atlas organize submit --project "$project" --json plan.json --apply
-atlas batch rollback --project "$project" --id "$batch_id"
-```
-
-引用时提供唯一匹配的文本，或用从零开始的 Unicode 码点指定左闭右开区间。Markdown 以 `doc get` 返回的 `plain_text` 为准，PDF 页码从 1 开始。应用运行时可加 `--focus` 定位来源。提供 `--answer-body` 会直接记录回答及来源。省略时调用当前模型，也可用 `--provider codex-cli` 指定本机服务。
-
-`chat preview` 在本地解析文件。导入后用 `chat project --mode raw` 生成带来源的摘录。提案模式的 JSON 包含 `items` 数组，每项提供 `kind`（excerpt、interpretation 或 question）、`title`、`body` 和 `sources`。来源数组取自 `chat messages` 返回的 `source`，摘录正文须与来源一致。向 `organize submit` 提交以下示例时，将 A、B 替换为 `organize inspect` 返回的放置标识。
-
-```json
-{"title":"Pair","edits":[{"action":"move","target":"A","peer":"B","reason":"Related evidence"}]}
-```
-
-`research record-source` 保存提供的证据。`research fetch --apply` 使用已配置的 DeepSeek 凭据，搜索时读取首条结果。`pupu send` 直接追加消息，可用 `--reply-body` 离线记录回复。运行 `atlas mcp` 后，通过 `tools/list` 查看参数约定，按需传入 `project_dir`、`apply: true` 和 `proposal` 对象。
-
-指定 `--project DIR` 时，命令会核对图谱路径。应用已打开该目录时通过本机接口执行，其他可用目录由命令行直接打开。两种方式都遵循本机授权。省略 `--project` 时，图谱命令仍需应用运行。首次离线创建或导入时，请让 `--project` 指向目标目录。
-
-```sh
-atlas --project ./notes workspace create --path ./notes --title Notes
-atlas --project ./notes card create --title Example
-atlas --project ./notes card create --title Example --apply
-atlas --project ./notes batch rollback --id BATCH_ID
-```
-
-带 `--apply` 选项的新命令默认只预览。执行后可用返回的 `batch_id` 撤回画板变更。`canvas switch` 直接切换画板，速记的新增、编辑和删除也直接生效。`atlas mcp` 的工具参数使用 `project_dir` 和 `apply`。运行 `atlas --help` 或 `atlas card move --help` 查看命令和参数。
+- 完整版本变更记录见 [CHANGELOG.md](CHANGELOG.md)
+- 测试覆盖与验收说明见 [coverage.md](coverage.md) 与 [progress.md](progress.md)
+- 内置字体 **霞鹜文楷（LXGW WenKai Lite）** 与 **Excalifont** 均遵循 SIL OFL-1.1 协议，压感笔迹参考 Perfect Freehand（[许可声明](Sources/LivingAtlas/Resources/perfect-freehand-LICENSE.txt)）。
