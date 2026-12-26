@@ -167,6 +167,7 @@ struct MapOverview: View {
   @ViewState var sketchTool: CanvasSketchTool = .select
   @ViewState var blackboard = BlackboardSettings()
   @ViewState var dismissedBlackboardWelcome = false
+  @ViewState var plotRequest: BlackboardClassroom.PlotRequest?
   @ViewState var showClassroomGuide = false
   @ViewState var pendingClassroomAction: BlackboardClassroom.Action?
   @ViewState var confirmClearScratch = false
@@ -1130,6 +1131,9 @@ struct MapOverview: View {
           if presenterWasVisible { presenter?.orderFront(nil) }
         })
         .interactiveDismissDisabled()
+    }
+    .sheet(item: $plotRequest, onDismiss: focusLayout) { request in
+      BlackboardFunctionPlotSheet { insertFunctionPlot($0, request: request) }
     }
     .sheet(isPresented: $showClassroomGuide, onDismiss: finishClassroomGuide) {
       BlackboardGuideSheet { pendingClassroomAction = $0 }

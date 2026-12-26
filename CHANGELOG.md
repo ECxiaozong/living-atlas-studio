@@ -1,5 +1,15 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.32.0（2026-12-26）
+
+### 空间知识综合、斜杠编辑、磁吸参考线与理工科网课演播室跃升 / Spatial Synthesis, Slash Commands, Magnetic Guides & STEM Lecture Studio
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 多卡空间综合与智能排布 / Multi-Card Synthesis & Smart Layouts | 框选 2+ 画板卡片一键发起「综合对比」（共识与分歧 / 结构化综述 / 行动清单），自动建卡、嵌入 `[[双链]]` 与语义连线（联网实时流式推理、离线结构化降级、单步 `⌘Z` 撤回）；新增「整齐网格」与「脉络树」智能排布；卡片头部新增 O(1) 外链计数徽章一键直达关系面板。 | Select 2+ cards for one-click **Synthesize** (Consensus & Tensions / Structured Synthesis / Action Checklist) with inline `[[WikiLinks]]`, automatic semantic edges, live streaming, offline structured fallback, and single-step `⌘Z` undo; added **Tidy Grid** and **Flow Tree** layouts plus clickable card link-count pills. |
+| Markdown `/` 斜杠菜单与磁吸参考线 / Slash Menu & Snap Guides | 全应用编辑器新增 `/` 斜杠命令菜单（11 类结构化块、智能光标落点、IME 与代码块保护、`/link` 无缝衔接 `[[` 双链）；拖拽画板卡片或分组实时显示 Figma 级 1pt 金色磁吸对齐线与等距胶囊，按住 `⌘` 随时切换自由拖拽。 | Added a `/` Markdown Slash Command Menu across all editors (11 structured blocks, smart caret placement, IME/fence protection, and `/link` handoff to `[[` WikiLinks); added Figma-grade 1pt golden magnetic snap guides & equal-spacing pills when dragging cards or regions (hold `⌘` to bypass). |
+| 网课函数作图与板书回放 / STEM Function Plotter & HTML Ink Replay | 网课演播室新增交互式向量「函数作图」（安全递归下降公式解析、隐式乘法、渐近线断点、自动零点/极值标注、实时预览与单步撤销）；升级离线 `.html` 学生讲义导出，内置零外链的「播放板书推导」时序回放器（播放/暂停/单步/倍速/进度条）与干净 `@media print` 打印排版。 | Added an interactive vector **Function Plotter** to Lecture Studio (safe recursive-descent parser, implicit multiplication, asymptote splitting, auto root/extrema annotations, live preview, single-step undo); upgraded offline `.html` handouts with a zero-CDN chronological **Board Derivation Replay** scrubber and print-safe CSS. |
+
 ## v0.31.1（2026-12-26）
 
 ### 网课多模态识图、离线样卷与二轮体验精修 / Multimodal Lecture Vision, Sample Worksheet & Round-2 UX Polish

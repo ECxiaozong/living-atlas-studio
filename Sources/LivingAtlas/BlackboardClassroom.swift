@@ -32,15 +32,22 @@ enum BlackboardClassroom {
     }
   }
 
+  struct PlotRequest: Identifiable {
+    let id = UUID()
+    let origin: Origin
+    let source: ClassroomTelemetry.Source
+  }
+
   enum Action {
     case openStage, closeStage, toggleFreeze
-    case load, sample, axes, numberLine, table, space, prompter, guide, write, timer(Int), pdf, completePDF, inkPDF, html
+    case load, sample, axes, numberLine, plotFunction, table, space, prompter, guide, write, timer(Int), pdf, completePDF, inkPDF, html
 
     var detail: ClassroomTelemetry.Detail? {
       switch self {
       case .openStage: return .openStage
       case .closeStage, .toggleFreeze, .sample: return nil
       case .load: return .load
+      case .plotFunction: return .plotFunction
       case .axes: return .axes
       case .numberLine: return .numberLine
       case .table: return .table
@@ -305,6 +312,7 @@ struct BlackboardSimpleBar: View {
     }
     Section(C.mathTools) {
       Button(C.axes) { board.classroomAction(.axes) }
+      Button(AtlasL10n.Plot.menu, systemImage: "function") { board.classroomAction(.plotFunction) }
       Button(C.line) { board.classroomAction(.numberLine) }
       Button(C.table) { board.classroomAction(.table) }
     }
@@ -696,6 +704,9 @@ extension MapOverview {
   func classroomAction(_ action: BlackboardClassroom.Action, source: ClassroomTelemetry.Source = .menu) {
     if source == .welcome { track(.welcome, source, action.detail) }
     switch action {
+    case .plotFunction:
+      guard blackboard.enabled, !classroomBusy else { return }
+      plotRequest = .init(origin: .init(store), source: source)
     case .openStage:
       if !s.studentStage.isOpen { classroomStats.record(.openStage, source) }
       s.studentStage.open(near: coordinates.surface?.window)
@@ -889,6 +900,19 @@ extension MapOverview {
       pose.y = max(80, (canvasSize.height - box.height * pose.zoom) / 2) - box.minY * pose.zoom
       glideCamera(to: pose, persistTarget: !lecturing)
     }
+  }
+
+  func insertFunctionPlot(_ marks: [CanvasSketchElement], request: BlackboardClassroom.PlotRequest) {
+    guard blackboard.enabled, request.origin.isActive(in: store), !marks.isEmpty else { return }
+    let bounds = marks.reduce(CGRect.null) { $0.union($1.geometryBounds) }
+    let viewport = classroomViewport
+    let offset = CGSize(width: viewport.midX - bounds.midX, height: viewport.midY - bounds.midY)
+    let placed = marks.map { $0.translated(by: offset) }
+    appendClassroomMarks(placed, diagram: true)
+    guard editableSketches.last?.id == placed.last?.id else { return }
+    activateSketchTool(.select)
+    sketchController.selection.ids = Set(placed.map(\.id))
+    track(.insert, request.source, .plotFunction)
   }
 
   private func insertClassroomGuide(_ action: BlackboardClassroom.Action, source: ClassroomTelemetry.Source) {

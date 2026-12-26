@@ -2,6 +2,21 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  enum Plot {
+    static let empty = tr("plot.empty")
+    static let syntax = tr("plot.syntax")
+    static let function = tr("plot.function")
+    static let complex = tr("plot.complex")
+    static let range = tr("plot.range")
+    static let replay = tr("plot.replay")
+    static let play = tr("plot.play")
+    static let pause = tr("plot.pause")
+    static let back = tr("plot.back")
+    static let forward = tr("plot.forward")
+    static let speed = tr("plot.speed")
+    static let step = tr("plot.step")
+  }
+
   struct Synthesis {
     let language: String?
     private func tr(_ key: String) -> String { catalog.text(key, language: language) }

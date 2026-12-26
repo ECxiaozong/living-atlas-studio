@@ -184,6 +184,9 @@ public struct CanvasSketchElement: Codable, Equatable, Identifiable, Sendable {
   public var isValid: Bool {
     guard strokeHex.map(Self.validColor) != false, (0...1).contains(strokeOpacity ?? 1),
       strokeWidth.isFinite, strokeWidth > 0, points.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return false }
+    // A diagram's ticks and point markers can shrink below the gesture threshold
+    // together. Reject degenerate geometry while allowing the whole group to scale.
+    let minimumLength = diagramID == nil ? 6.0 : 0.05
     switch kind {
     case .text:
       return points.count == 1 && !(text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -191,10 +194,10 @@ public struct CanvasSketchElement: Codable, Equatable, Identifiable, Sendable {
       return !points.isEmpty
     case .arrow, .line:
       guard let a = points.first else { return false }
-      return points.dropFirst().contains { hypot($0.x - a.x, $0.y - a.y) >= 6 }
+      return points.dropFirst().contains { hypot($0.x - a.x, $0.y - a.y) >= minimumLength }
     case .rectangle, .ellipse, .diamond:
       guard let a = points.first, let b = points.last else { return false }
-      return hypot(b.x - a.x, b.y - a.y) >= 6
+      return hypot(b.x - a.x, b.y - a.y) >= minimumLength
     }
   }
 

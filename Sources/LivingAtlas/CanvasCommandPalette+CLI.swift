@@ -7,6 +7,7 @@ extension CanvasCommandPalette {
     "cmd.synthesize": "ui.command",
     "cmd.ask": "inquiry.ask",
     "cmd.assistant": "ui.command",
+    "cmd.blackboard-plot-function": "ui.command",
     "cmd.blackboard.completePDF": "ui.command",
     "cmd.blackboard.freezeStage": "ui.command",
     "cmd.blackboard.guide": "ui.command",

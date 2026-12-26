@@ -316,7 +316,10 @@ extension MapOverview {
           icon: icon, shortcut: nil, keywords: "blackboard classroom lecture " + (commandID.split(separator: ".").last ?? ""), run: { classroomAction(action, source: .palette) }))
       }
       classroom("cmd.blackboard.import", C.importCommand, "photo.stack", .load)
-      if blackboard.enabled { classroom("cmd.blackboard.space", C.space, "arrow.down.to.line", .space) }
+      if blackboard.enabled {
+        classroom("cmd.blackboard.space", C.space, "arrow.down.to.line", .space)
+        classroom("cmd.blackboard-plot-function", AtlasL10n.Plot.menu, "function", .plotFunction)
+      }
       classroom("cmd.blackboard.pdf", C.pdf, "doc.richtext", .pdf)
       classroom("cmd.blackboard.completePDF", C.completePDF, "doc.on.doc", .completePDF)
       classroom("cmd.blackboard.inkPDF", C.inkPDF, "pencil.tip", .inkPDF)

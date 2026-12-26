@@ -226,7 +226,7 @@ extension MapOverview {
             !CanvasHistoryRoute.isEditingText(in: presenter),
             !chosen.contains(where: { $0.board?.presentation == .compactNode }),
             !CanvasHistoryRoute.isEditingText(in: window), coordinates.surface?.canvasOverlayOpen != true,
-            !showClassroomGuide, !confirmClearScratch, !spotlightOpen.wrappedValue,
+            !showClassroomGuide, plotRequest == nil, !confirmClearScratch, !spotlightOpen.wrappedValue,
             question == nil, stickyDraft == nil, editingRegion == nil, reviewTarget == nil,
             boardReview == nil, canvasDiffPreview == nil, sketchController.draft == nil,
             presenter.assistant?.circling != true else { return false }

@@ -3,6 +3,18 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Plot {
+    static let menu = tr("plot.menu")
+    static let title = tr("plot.title")
+    static let formula = tr("plot.formula")
+    static let features = tr("plot.features")
+    static let insert = tr("plot.insert")
+    static let preview = tr("plot.preview")
+    static let lower = tr("plot.lower")
+    static let upper = tr("plot.upper")
+    static let outside = tr("plot.outside")
+  }
+
   enum Slash {
     static let h2 = tr("slash.h2")
     static let h3 = tr("slash.h3")
@@ -860,6 +872,10 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0320Headline = tr("changelog.0.32.0.headline")
+    static let v0320SynthesisLayouts = tr("changelog.0.32.0.synthesisLayouts")
+    static let v0320SlashSnap = tr("changelog.0.32.0.slashSnap")
+    static let v0320StemReplay = tr("changelog.0.32.0.stemReplay")
     static let v0311Headline = tr("changelog.0.31.1.headline")
     static let v0311LectureVision = tr("changelog.0.31.1.lectureVision")
     static let v0311DarkPolish = tr("changelog.0.31.1.darkPolish")

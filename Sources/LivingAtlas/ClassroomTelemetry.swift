@@ -34,7 +34,7 @@ final class ClassroomTelemetry: Sendable {
 
   enum Detail {
     case tool(CanvasSketchTool), pen(Int), ai(LectureAction), count(Int), minutes(Int)
-    case erased, restoredWithOption, on, off, axes, numberLine, table, lesson, solution
+    case erased, restoredWithOption, on, off, axes, numberLine, plotFunction, table, lesson, solution
     case pdf, html, load, guide, write, space, prompter, openStage
 
     var token: String {
@@ -48,6 +48,7 @@ final class ClassroomTelemetry: Sendable {
       case .restoredWithOption: return "restored_with_option"
       case .on: return "on"
       case .off: return "off"
+      case .plotFunction: return "plotFunction"
       case .axes: return "axes"
       case .numberLine: return "numberLine"
       case .table: return "table"

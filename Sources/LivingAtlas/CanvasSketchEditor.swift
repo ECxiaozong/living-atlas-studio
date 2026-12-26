@@ -352,6 +352,14 @@ struct CanvasSketchEditor: View {
         controller.marquee = CGRect(origin: point, size: .zero)
         return
       }
+      if telemetry?.blackboard == true, let diagram = target.diagramID, clicks == 1, replaceGroup != nil {
+        let parts = sketches.filter { $0.diagramID == diagram }
+        if parts.count > 1, let frame = CanvasSketchGesture.outline(parts) {
+          selection.ids = Set(parts.map(\.id))
+          controller.gesture = CanvasSketchGesture(originals: parts, frame: frame, down: point, handle: nil, copying: copying)
+          return
+        }
+      }
       selection.id = target.id
       if !copying && clicks == 2 && target.kind != .freehand { edit(target, original: target); return }
       controller.gesture = CanvasSketchGesture(originals: [target], frame: target, down: point, handle: nil, copying: copying)

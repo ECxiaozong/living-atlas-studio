@@ -1,3 +1,7 @@
+"changelog.0.32.0.headline" = "Multi-Card Spatial Synthesis, Smart Layouts, Markdown Slash Menu, Magnetic Snap Guides & STEM Plotter/Replay";
+"changelog.0.32.0.synthesisLayouts" = "Select 2+ cards to launch one-click Synthesize (Consensus & Tensions / Structured Synthesis / Action Checklist), generating a linked synthesis card with [[WikiLinks]], live streaming, offline structured fallback, and single-step ⌘Z undo; added Tidy Grid & Flow Tree smart layouts plus clickable card link-count pills.";
+"changelog.0.32.0.slashSnap" = "Added a `/` Markdown Slash Command Menu across all editors (11 structured blocks, smart cursor landing, IME safety, and seamless `/link` handoff to WikiLink autocomplete); added Figma-grade magnetic alignment guides and equal-spacing pills when dragging cards or groups (hold ⌘ to bypass).";
+"changelog.0.32.0.stemReplay" = "Added an interactive vector Function Plotter to Lecture Studio (implicit multiplication, asymptote breaks, automatic root/extrema annotations, and live preview), plus a self-contained chronological Board Derivation Replay scrubber in exported offline HTML handouts.";
 "changelog.0.31.1.headline" = "Multimodal Lecture Vision, One-Click Sample Worksheet, Warm Obsidian Contrast & UX Polish";
 "changelog.0.31.1.lectureVision" = "Wired OpenAI-compatible multimodal vision across GPT-4o/4.1/5, Gemini, Claude, and Qwen-VL for blackboard Circle & Ask, handwriting check/hints, and visual diagram prompts; added a 1-click offline 3-problem Sample Worksheet and restored in-teleprompter student observation & Reveal Answer controls.";
 "changelog.0.31.1.darkPolish" = "Raised Warm Obsidian dark mode contrast to WCAG AA/AAA; fixed remaining English localization leaks in Settings and Plugins; added a safe Continue Class escape hatch on End-of-Class, Pupu error recovery & retry, share/LAN confirmation gates, and unified archival controls.";
@@ -2475,3 +2479,13 @@
 "slash.divider" = "Divider";
 "slash.keys" = "↑↓ · ↵ · Esc";
 "slash.headers" = "| Column 1 | Column 2 |";
+
+"plot.menu" = "Plot Function…";
+"plot.title" = "Plot Function";
+"plot.formula" = "Formula";
+"plot.features" = "Annotate roots & extrema";
+"plot.insert" = "Insert on Blackboard";
+"plot.preview" = "Graph preview";
+"plot.lower" = "Minimum";
+"plot.upper" = "Maximum";
+"plot.outside" = "No curve in view. Check the formula or adjust the ranges.";

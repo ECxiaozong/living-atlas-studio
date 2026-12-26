@@ -1014,3 +1014,16 @@
 "synthesis.gaps" = "待解问题";
 "synthesis.gapQuestion" = "哪些判断有多份独立材料支持？还缺哪些证据？";
 "synthesis.archive" = "已按本地摘录整理。连接模型后可进一步综合分析。";
+
+"plot.empty" = "请输入含 x 的函数式。";
+"plot.syntax" = "请检查数字、运算符和括号。";
+"plot.function" = "请使用 x、π、e 或 sin(x) 等支持的函数。";
+"plot.complex" = "请缩短函数式或减少嵌套层数。";
+"plot.range" = "请输入有限的范围值，下限应小于上限。";
+"plot.replay" = "板书回放";
+"plot.play" = "播放";
+"plot.pause" = "暂停";
+"plot.back" = "上一步";
+"plot.forward" = "下一步";
+"plot.speed" = "播放速度";
+"plot.step" = "回放进度";

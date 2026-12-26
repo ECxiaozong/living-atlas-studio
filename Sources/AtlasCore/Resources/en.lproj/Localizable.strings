@@ -1008,3 +1008,16 @@
 "synthesis.gaps" = "Open questions";
 "synthesis.gapQuestion" = "Which claims have independent support? What evidence is still missing?";
 "synthesis.archive" = "Compiled from local excerpts. Connect a model to enrich the synthesis.";
+
+"plot.empty" = "Enter a formula using x.";
+"plot.syntax" = "Check the numbers, operators and parentheses.";
+"plot.function" = "Use x, π, e or a supported function such as sin(x).";
+"plot.complex" = "Shorten the formula or use fewer nested operations.";
+"plot.range" = "Use finite bounds with each minimum below its maximum.";
+"plot.replay" = "Board replay";
+"plot.play" = "Play";
+"plot.pause" = "Pause";
+"plot.back" = "Previous step";
+"plot.forward" = "Next step";
+"plot.speed" = "Playback speed";
+"plot.step" = "Replay step";

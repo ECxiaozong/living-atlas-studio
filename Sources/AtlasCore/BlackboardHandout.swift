@@ -161,7 +161,7 @@ private struct WorkPage {
     return result
   }
 
-  func render(_ context: CGContext, slice: CGRect, store: AtlasStore) throws {
+  func render(_ context: CGContext, slice: CGRect, store: AtlasStore, includeInk: Bool) throws {
     let box = slice.insetBy(dx: -24, dy: -24)
     context.saveGState()
     defer { context.restoreGState() }
@@ -182,10 +182,10 @@ private struct WorkPage {
     }
     context.strokePath()
     context.clip(to: slice)
-    try draw(context, slice: slice, store: store)
+    try draw(context, slice: slice, store: store, includeInk: includeInk)
   }
 
-  func draw(_ context: CGContext, slice: CGRect, store: AtlasStore, printScale: CGFloat = 1) throws {
+  func draw(_ context: CGContext, slice: CGRect, store: AtlasStore, printScale: CGFloat = 1, includeInk: Bool = true) throws {
     if let hash = image {
       let image = try store.readBoardImage(hash: hash)
       guard let bitmap = NSImage(data: image.bytes)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
@@ -198,6 +198,7 @@ private struct WorkPage {
       context.restoreGState()
     }
     for label in labels where slice.intersects(label.frame) { label.draw(context, slice: slice) }
+    guard includeInk else { return }
     func label(_ text: String, at point: CGPoint, size: CGFloat, hex: String) {
       context.saveGState()
       defer { context.restoreGState() }
@@ -336,11 +337,12 @@ private struct HandoutPage {
   var cards = [CGRect]()
   var legacy: (WorkPage, CGRect)?
   var blocks = [(items: [HandoutBlock], offset: CGPoint, scale: CGFloat)]()
+  var drawingOrder = [String: Int]()
   var header = ""
   var footer = ""
 
-  func render(_ ctx: CGContext, store: AtlasStore, number: Int, total: Int) throws {
-    if let (work, slice) = legacy { return try work.render(ctx, slice: slice, store: store) }
+  func render(_ ctx: CGContext, store: AtlasStore, number: Int, total: Int, includeInk: Bool = true) throws {
+    if let (work, slice) = legacy { return try work.render(ctx, slice: slice, store: store, includeInk: includeInk) }
     ctx.setFillColor(color("#FFFFFF"))
     ctx.fill(CGRect(origin: .zero, size: size))
     let margin = Self.margin(for: size)
@@ -375,7 +377,7 @@ private struct HandoutPage {
       ctx.saveGState()
       ctx.translateBy(x: block.offset.x, y: size.height - block.offset.y)
       ctx.scaleBy(x: block.scale, y: -block.scale)
-      for item in block.items { try item.draw(ctx, store: store, scale: block.scale) }
+      for item in block.items where includeInk || item.marks.isEmpty { try item.draw(ctx, store: store, scale: block.scale) }
       ctx.restoreGState()
     }
   }
@@ -489,7 +491,9 @@ private struct HandoutPlan {
       guard pages.count > start else { continue }
       let clean = BlackboardHandout.studentFacingTitle(unit.title)
       let title = clean.isEmpty ? CoreL10n.Lecture.problem(ranges.count + 1) : clean
+      let order = Dictionary(marks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: min)
       for index in start..<pages.count {
+        pages[index].drawingOrder = order
         switch options.mode {
         case .classroomNotes: pages[index].footer = CoreL10n.Lecture.notes
         case .completeHandout: pages[index].footer = CoreL10n.Lecture.handout
@@ -783,13 +787,7 @@ extension AtlasStore {
             PDFDocument(data: bytes)?.outlineRoot?.numberOfChildren == plan.ranges.count else { throw AgentFault.invalid }
       data = bytes
     } else {
-      func escaped(_ text: String) -> String {
-        text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-          .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
-      }
-      var html = """
-        <!doctype html><meta charset="utf-8"><title>\(escaped(plan.pages[0].header))</title><style>body{margin:0;background:#eee}section{max-width:\(options.pageWidth)px;margin:1rem auto;break-after:page}img{display:block;width:100%}section:last-child{break-after:auto}@media print{section{margin:0}img{max-height:96vh;object-fit:contain}}</style>
-        """
+      var html = HandoutHTML.header(plan.pages[0].header, width: options.pageWidth)
       for (i, page) in plan.pages.enumerated() {
         try autoreleasepool {
           let box = page.size
@@ -797,13 +795,14 @@ extension AtlasStore {
           guard let ctx = CGContext(data: nil, width: Int(ceil(box.width * scale)), height: Int(ceil(box.height * scale)),
             bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
           else { throw AgentFault.invalid }
-          ctx.scaleBy(x: scale, y: scale)
-          try page.render(ctx, store: self, number: i + 1, total: plan.pages.count)
+          ctx.scaleBy(x: CGFloat(ctx.width) / box.width, y: CGFloat(ctx.height) / box.height)
+          try page.render(ctx, store: self, number: i + 1, total: plan.pages.count, includeInk: false)
           guard let image = ctx.makeImage(), let bytes = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
           else { throw AgentFault.invalid }
-          html += "<section title=\"\(escaped(page.header))\"><img alt=\"\(i + 1)\" src=\"data:image/png;base64,\(bytes.base64EncodedString())\"></section>"
+          html += HandoutHTML.section(page, number: i + 1, png: bytes)
         }
       }
+      html += HandoutHTML.script
       data = Data(html.utf8)
     }
     if overwrite { try data.write(to: destination, options: .atomic) }
@@ -816,4 +815,170 @@ extension AtlasStore {
     try recordHandout(result, sessionID: plan.sessionID)
     return result
   }
+}
+
+private enum HandoutHTML {
+  typealias L = CoreL10n.Plot
+
+  static func escaped(_ text: String) -> String {
+    text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+      .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
+  }
+
+  static func header(_ title: String, width: CGFloat) -> String {
+    """
+    <!doctype html><html lang="\(CoreL10n.language)"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1"><title>\(escaped(title))</title>
+    <style>
+    body{margin:0;background:#EFECE6;color:#302b24;font:14px system-ui,sans-serif}
+    section{max-width:\(width)px;margin:24px auto;background:#FBF8F2;box-shadow:0 5px 22px #49351f16;border:1px solid #ddd5c7}
+    .page{position:relative} img,.ink-layer{position:absolute;inset:0;width:100%;height:100%}
+    .ink-layer{stroke-linecap:round;stroke-linejoin:round;white-space:pre}
+    .replay-bar{position:sticky;bottom:0;display:flex;align-items:center;gap:8px;padding:12px;background:#FBF8F2;border-top:1px solid #ddd5c7}
+    strong{margin-right:6px;font-weight:600}output{font-variant-numeric:tabular-nums;white-space:nowrap}
+    input{flex:1;min-width:30px;accent-color:#906936}
+    button{font:inherit;color:inherit;background:#f5efe2;min-width:34px;height:34px;border:1px solid #d8cbb5;border-radius:9px;cursor:pointer}
+    button:hover{border-color:#906936}button.play{color:#fff;background:#304c54}
+    @media(max-width:560px){strong{display:none}.replay-bar{gap:4px;padding:8px;font-size:12px}}
+    @media print{
+      body{background:white}.replay-bar,.toolbar{display:none!important}
+      [data-step] { opacity: 1 !important; visibility: visible !important; }
+      section{break-inside:avoid;break-after:page;border:none;box-shadow:none;margin:0 auto;max-width:none}
+      section:last-of-type{break-after:auto}
+      .page{width:min(100%,var(--print-width));margin:auto}
+    }
+    </style></head><body>
+    """
+  }
+
+  // Blocks are in page layout order. Recover source order before grouping diagrams
+  // and the individually paginated lines of a single text element.
+  static func section(_ page: HandoutPage, number: Int, png: Data) -> String {
+    let w = page.size.width, h = page.size.height
+    var parts = [(mark: CanvasSketchElement, transform: String)]()
+    var clip = ""
+    if let (work, slice) = page.legacy {
+      let transform = "translate(\(24 - slice.minX) \(24 - slice.minY))"
+      for mark in work.strokes where slice.intersects(mark.bounds) { parts.append((mark, transform)) }
+      clip = """
+        <defs><clipPath id="slice\(number)"><rect x="24" y="24" width="\(slice.width)" height="\(slice.height)"/></clipPath></defs>
+        <g clip-path="url(#slice\(number))">
+        """
+    } else {
+      for block in page.blocks {
+        let transform = "translate(\(block.offset.x) \(block.offset.y)) scale(\(block.scale))"
+        for item in block.items {
+          for mark in item.marks { parts.append((mark, transform)) }
+        }
+      }
+    }
+    parts.sort {
+      let a = $0.mark, b = $1.mark
+      return (a.createdAt ?? .distantPast, page.drawingOrder[a.id] ?? 0) <
+             (b.createdAt ?? .distantPast, page.drawingOrder[b.id] ?? 0)
+    }
+    var indices = [String: Int](), steps = [String]()
+    for (mark, transform) in parts {
+      let key = mark.diagramID.map { "diagram-" + $0 } ?? "mark-" + mark.id
+      if indices[key] == nil { indices[key] = steps.count; steps.append("") }
+      steps[indices[key]!] += svg(mark, transform: transform)
+    }
+    let n = steps.count
+    var html = """
+      <section title="\(escaped(page.header))"><div class="page" style="aspect-ratio:\(w)/\(h);--print-width:\(96 * w / h)vh">
+      <img alt="\(number)" src="data:image/png;base64,\(png.base64EncodedString())">
+      """
+    if n > 0 {
+      html += #"<svg class="ink-layer" viewBox="0 0 \#(w) \#(h)" preserveAspectRatio="xMidYMid meet">"# + clip
+      for (i, step) in steps.enumerated() { html += #"<g data-step="\#(i + 1)">\#(step)</g>"# }
+      if !clip.isEmpty { html += "</g>" }
+      html += "</svg>"
+    }
+    html += "</div>"
+    if n > 0 {
+      html += """
+        <div class="replay-bar" role="group" aria-label="\(L.replay)">
+        <strong>\(L.replay)</strong>
+        <button class="play" aria-label="\(L.play)" data-play="\(L.play)" data-pause="\(L.pause)">▶</button>
+        <button class="back" aria-label="\(L.back)">−</button><button class="next" aria-label="\(L.forward)">+</button>
+        <input type="range" aria-label="\(L.step)" min="0" max="\(n)" value="\(n)">
+        <output>\(n) / \(n)</output><button class="speed" title="\(L.speed)">1×</button></div>
+        """
+    }
+    return html + "</section>"
+  }
+
+  static func svg(_ mark: CanvasSketchElement, transform: String) -> String {
+    let hex = mark.lectureInk ?? mark.ink.hex
+    var result = #"<g transform="\#(transform)" opacity="\#(mark.inkOpacity)" fill="\#(hex)">"#
+    if mark.kind != .text {
+      let shape = CanvasSketchGeometry.compile(mark)
+      func path(_ p: CGPath, _ attributes: String) -> String {
+        #"<path d="\#(CanvasSketchGeometry.svgPathData(from: p))" \#(attributes)/>"#
+      }
+      if let fill = shape.fill { result += path(fill, #"fill-opacity="0.16""#) }
+      if let hatch = shape.hachure {
+        result += path(hatch, #"fill="none" stroke="\#(hex)" stroke-opacity="0.43" stroke-width="\#(mark.hatchWidth)""#)
+      }
+      let dash = mark.dash.map { String(Double($0)) }.joined(separator: " ")
+      let style = #"fill="none" stroke="\#(hex)" stroke-width="\#(mark.strokeWidth)""# +
+        (dash.isEmpty ? "" : #" stroke-dasharray="\#(dash)""#)
+      result += path(shape.stroke, shape.isFilledRibbon ? "" : style)
+      if mark.kind == .arrow, let tip = mark.points.last, let prev = mark.points.dropLast().last {
+        let angle = atan2(tip.y - prev.y, tip.x - prev.x)
+        let length = min(16, hypot(tip.x - prev.x, tip.y - prev.y) / 3)
+        func wing(_ a: Double) -> String { "\(tip.x - length * cos(a)),\(tip.y - length * sin(a))" }
+        result += #"<polygon points="\#(tip.x),\#(tip.y) \#(wing(angle - 0.42)) \#(wing(angle + 0.42))"/>"#
+      }
+    }
+    if mark.kind == .text || mark.hasLabel {
+      let origin = mark.kind == .text ? mark.geometryBounds.origin : mark.labelBounds.origin
+      for (i, line) in (mark.text ?? "").components(separatedBy: "\n").enumerated() {
+        let y = origin.y + mark.textSize * (1 + Double(i) * 1.3)
+        result += #"<text x="\#(origin.x)" y="\#(y)" font-size="\#(mark.textSize)">\#(escaped(line))</text>"#
+      }
+    }
+    return result + "</g>"
+  }
+
+  static let script = """
+    <script>
+    for (const bar of document.querySelectorAll('.replay-bar')) {
+      const find = selector => bar.querySelector(selector);
+      const steps = bar.parentElement.querySelectorAll('[data-step]');
+      const play = find('.play'), slider = find('input'), speed = find('.speed');
+      let current = steps.length, timer = null, rate = 1;
+      function pause() {
+        clearInterval(timer);
+        timer = null;
+        play.textContent = '▶';
+        play.setAttribute('aria-label', play.dataset.play);
+      }
+      function seek(target) {
+        const next = Math.max(0, Math.min(steps.length, target));
+        for (let i = Math.min(next,current); i < Math.max(next,current); i++)
+          steps[i].style.visibility = i < next ? 'visible' : 'hidden';
+        current = next;
+        slider.value = current;
+        find('output').textContent = current + ' / ' + steps.length;
+        if (current === steps.length) pause();
+      }
+      function start() {
+        if (current === steps.length) seek(0);
+        play.textContent = '⏸';
+        play.setAttribute('aria-label', play.dataset.pause);
+        timer = setInterval(() => seek(current + 1), 450 / rate);
+      }
+      play.onclick = () => timer === null ? start() : pause();
+      find('.back').onclick = () => { pause(); seek(current - 1); };
+      find('.next').onclick = () => { pause(); seek(current + 1); };
+      slider.oninput = () => { pause(); seek(+slider.value); };
+      speed.onclick = () => {
+        rate = 3 - rate;
+        speed.textContent = rate + '×';
+        if (timer !== null) { pause(); start(); }
+      };
+    }
+    </script></body></html>
+    """
 }
