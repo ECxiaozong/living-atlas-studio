@@ -65,11 +65,14 @@ public enum DailyJournalBuilder {
   }
 
   public static func initialMarkdown(date: Date, captures: [GlobalInboxNote], isChinese: Bool,
-                                     calendar: Calendar = .current) -> String {
+                                     calendar: Calendar = .current, dueRecallCards: [RecallCard] = []) -> String {
     let text = CoreL10n.Journal(isChinese: isChinese)
     let lines = fresh(captures, date: date, calendar: calendar, body: "")
       .map { captureLine(for: $0, calendar: calendar) }.joined(separator: "\n")
-    return "## \(text.focus)\n\n- [ ] \n\n## \(text.captures)\n\n\(lines)\n\n## \(text.reflections)\n\n"
+    let journal = "## \(text.focus)\n\n- [ ] \n\n## \(text.captures)\n\n\(lines)\n\n## \(text.reflections)\n\n"
+    guard !dueRecallCards.isEmpty else { return journal }
+    let links = dueRecallCards.prefix(5).map { "- " + BoardInlineMarkdown.wikiLink(title: $0.title, fallback: $0.placementID) }
+    return journal + "## " + text.due + "\n\n" + links.joined(separator: "\n") + "\n"
   }
 }
 
@@ -106,7 +109,8 @@ extension AtlasStore {
         }
         return (existing, false, fresh.count)
       }
-      body = DailyJournalBuilder.initialMarkdown(date: date, captures: fresh, isChinese: isChinese, calendar: calendar)
+      body = DailyJournalBuilder.initialMarkdown(date: date, captures: fresh, isChinese: isChinese, calendar: calendar,
+        dueRecallCards: try Self.dueLocks(db, date))
       var meta = BoardPlacement(presentation: .standard)
       meta.journalDate = title
       meta.role = .note

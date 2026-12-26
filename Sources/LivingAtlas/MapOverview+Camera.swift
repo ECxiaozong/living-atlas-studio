@@ -1126,6 +1126,9 @@ extension MapOverview {
     s.canvasJump = nil
     DispatchQueue.main.async {
       switch jump.target {
+      case .excerpt(let id, let source): openRecallPDF(id, source)
+      case .neighborhood(let id): focusStudioCard(id); focusNeighborhood(id)
+      case .analogy(let pair): sparkBridge(pair)
       case .entry(let id): locateDirectoryDestination(.entry(id))
       case .region(let id): locateDirectoryDestination(.region(id))
       case .board(let id): fitDesignBoard(id)

@@ -90,6 +90,12 @@ struct LivingAtlasApp: App {
         Button(AtlasL10n.Exploration.neighborhood) { session.neighborhoodRequest = UUID() }
           .keyboardShortcut("h", modifiers: [.shift, .command])
           .disabled(session.store == nil || session.area != .overview || session.assistantPresentation || session.boardTourActive)
+        Button(AtlasL10n.Lens.recall) { session.recallRequest = UUID() }
+          .keyboardShortcut("r", modifiers: [.option, .command])
+          .disabled(session.store == nil || session.area != .overview || session.assistantPresentation || session.boardTourActive)
+        Button(AtlasL10n.Lens.graph) { session.graphRequest = UUID() }
+          .keyboardShortcut("g", modifiers: [.shift, .command])
+          .disabled(session.store == nil || session.area != .overview || session.assistantPresentation || session.boardTourActive)
         Button(AtlasL10n.Table.view) { session.tableKanbanRequest = UUID() }
           .keyboardShortcut("b", modifiers: [.option, .command])
           .disabled(session.store == nil || session.area != .overview || session.assistantPresentation || session.boardTourActive)

@@ -1064,3 +1064,9 @@
 
 "table.excerpt" = "PDF excerpt";
 "table.synthesis" = "Synthesis";
+
+"journal.dueLocks" = "Due Knowledge Locks";
+"recall.minutes" = "m";
+"recall.hours" = "h";
+"recall.days" = "d";
+"recall.weeks" = "w";

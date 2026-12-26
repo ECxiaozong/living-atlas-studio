@@ -1070,3 +1070,9 @@
 
 "table.excerpt" = "PDF 摘录";
 "table.synthesis" = "综述";
+
+"journal.dueLocks" = "待复习知识锁";
+"recall.minutes" = "分钟";
+"recall.hours" = "小时";
+"recall.days" = "天";
+"recall.weeks" = "周";

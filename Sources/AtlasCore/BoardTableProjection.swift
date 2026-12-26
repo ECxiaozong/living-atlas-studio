@@ -5,7 +5,7 @@ public struct BoardTableRow: Identifiable, Equatable, Sendable {
   public let regionID, regionTitle, primaryStatus: String?
   public let customTags: [String]
   public let linkCount, unresolvedReviewCount, wordCount: Int
-  public let isSynthesis, hasPDFSource: Bool
+  public let isSynthesis, hasPDFSource, isRecallDue: Bool
 }
 
 public enum BoardTableSort: String, CaseIterable, Identifiable, Sendable {
@@ -38,7 +38,7 @@ public enum BoardTableProjection {
 
   public static func rows(entries: [MapEntry], regions: [CanvasRegion], cards: [String: BoardCard],
                           linkCounts: [String: Int], marks: [BoardReviewMark], title: (MapEntry) -> String,
-                          body: (MapEntry) -> String) -> [BoardTableRow] {
+                          body: (MapEntry) -> String, dueRecallCardIDs: Set<String> = []) -> [BoardTableRow] {
     let names = Dictionary(uniqueKeysWithValues: regions.map { ($0.id, $0.title) })
     let reviews = marks.reduce(into: [String: Int]()) { if !$1.resolved { $0[$1.targetID, default: 0] += 1 } }
     let labels = CoreL10n.Synthesis(language: nil)
@@ -63,7 +63,8 @@ public enum BoardTableProjection {
         primaryStatus: entry.primaryStatusTag.map { canonical($0.name) },
         customTags: entry.placementTags.filter { !$0.isStatus }.map(\.name),
         linkCount: linkCounts[entry.id] ?? 0, unresolvedReviewCount: reviews[entry.id] ?? 0, wordCount: words,
-        isSynthesis: synthesis, hasPDFSource: excerpt || entry.page != nil || entry.board?.anchor?.page != nil)
+        isSynthesis: synthesis, hasPDFSource: excerpt || entry.page != nil || entry.board?.anchor?.page != nil,
+        isRecallDue: dueRecallCardIDs.contains(entry.id))
     }
   }
 

@@ -599,7 +599,9 @@ extension MapOverview {
         card(e, mounted: mounted && quickEntry?.id != e.id, overlaps: overlaps)
       }
     }
+      .overlay(alignment: .topTrailing) { recallBadge(e) }
       .contextMenu {
+        recallAction(e)
         if let media = e.board?.media, media.kind == .file {
           let url = availableMediaURL(for: media, workspaceRoot: store.directory)
           let kind = url.map(BoardLocalFileKind.init(url:)) ?? media.fileKind
@@ -668,7 +670,12 @@ extension MapOverview {
 
   private func citationPill(_ entry: MapEntry) -> PDFCitationPill? {
     guard let source = entry.board?.pdfExcerptSource else { return nil }
-    return PDFCitationPill(entryID: entry.id, source: source) {
+    return PDFCitationPill(entryID: entry.id, source: source) { openRecallPDF(entry.id, source) }
+  }
+
+  func openRecallPDF(_ id: String, _ source: PDFExcerptSource) {
+    focusStudioCard(id)
+    if let entry = entries.first(where: { $0.id == id }) {
       s.perform {
         guard let anchor = try store.canvasPDFAnchor(reference: source.referenceID),
           anchor.versionID == source.documentVersionID, anchor.segments.first?.pageIndex == source.pageIndex else {
@@ -898,7 +905,9 @@ extension MapOverview {
     .accessibilityElement(children: .contain)
     .accessibilityValue(live && file(e) != nil ? AtlasL10n.Canvas.PDF正文阅读 : AtlasL10n.Canvas.PDF页面预览)
     .accessibilityIdentifier("canvas.entrance." + e.id)
+    .overlay(alignment: .topTrailing) { recallBadge(e) }
     .contextMenu {
+      recallAction(e)
       askAssistantAction(e)
       inspectCardLinksAction(e)
       Button(AtlasL10n.Canvas.记疑问M) { openReviewBubble(e.id, mode: .add) }

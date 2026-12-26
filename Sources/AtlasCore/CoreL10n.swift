@@ -7,9 +7,19 @@ public enum CoreL10n {
     static let synthesis = tr("table.synthesis")
   }
 
+  struct Recall {
+    let isChinese: Bool
+    private func tr(_ key: String) -> String { catalog.text(key, language: isChinese ? "zh-Hans" : "en") }
+    var minutes: String { tr("recall.minutes") }
+    var hours: String { tr("recall.hours") }
+    var days: String { tr("recall.days") }
+    var weeks: String { tr("recall.weeks") }
+  }
+
   struct Journal {
     let isChinese: Bool
     private func tr(_ key: String) -> String { catalog.text(key, language: isChinese ? "zh-Hans" : "en") }
+    var due: String { tr("journal.dueLocks") }
     var focus: String { tr("journal.focus") }
     var captures: String { tr("journal.captures") }
     var reflections: String { tr("journal.reflections") }

@@ -17,6 +17,8 @@ extension MapOverview {
     guard tableKanbanOpen || (allowsCardStudio && !quickCaptureOpen && !blackboard.enabled) else { return }
     s.commandPalette = false
     if !tableKanbanOpen {
+      closeLens()
+      refreshRecall()
       clearNeighborhood()
       closeSpotlight()
       cardRelationsEntry = nil
@@ -44,7 +46,7 @@ extension MapOverview {
 
   var tableKanbanView: BoardTableKanbanView {
     let rows = BoardTableProjection.rows(entries: entries, regions: regions, cards: boardCards,
-      linkCounts: cardLinkCounts, marks: reviewMarks, title: title, body: projectionBody)
+      linkCounts: cardLinkCounts, marks: reviewMarks, title: title, body: projectionBody, dueRecallCardIDs: dueRecallCardIDs)
     return BoardTableKanbanView(board: self, rows: rows)
   }
 
@@ -79,11 +81,13 @@ struct BoardTableKanbanView: View {
   @State private var status: String?
   @State private var tag: String?
   @State private var sort = BoardTableSort.title
+  @State private var dueOnly = false
   @State private var ascending = true
   @State private var selectedIDs = Set<String>()
 
   private var filtered: [BoardTableRow] {
-    BoardTableProjection.filterAndSort(rows, query: query, statusFilter: status, tagFilter: tag,
+    let subset = dueOnly && rows.contains(where: \.isRecallDue) ? rows.filter(\.isRecallDue) : rows
+    return BoardTableProjection.filterAndSort(subset, query: query, statusFilter: status, tagFilter: tag,
       sort: sort, ascending: ascending)
   }
 
@@ -129,6 +133,11 @@ struct BoardTableKanbanView: View {
             Button(name) { tag = name }
           }
         } label: { pill(tag ?? L.allTags) }.menuStyle(.borderlessButton).fixedSize()
+        if rows.contains(where: \.isRecallDue) {
+          Button(AtlasL10n.Lens.due) { dueOnly.toggle() }
+            .buttonStyle(AtlasChipButtonStyle(emphasized: dueOnly))
+            .accessibilityIdentifier("board.tableKanban.dueFilter")
+        }
         Spacer()
         if kanban {
           Picker(L.region, selection: $grouping) {

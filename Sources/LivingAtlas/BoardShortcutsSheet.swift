@@ -24,6 +24,8 @@ struct BoardShortcutsSheet: View {
           group(Copy.navigation, icon: "map") {
             row(AtlasL10n.Exploration.journal, keys: "⇧⌘D")
             row(AtlasL10n.Exploration.neighborhood, keys: "⇧⌘H")
+            row(AtlasL10n.Lens.recall, keys: "⌥⌘R")
+            row(AtlasL10n.Lens.graph, keys: "⇧⌘G")
             row(AtlasL10n.Table.view, keys: "⌥⌘B")
             row(AtlasL10n.Outline.title, keys: "⇧⌘O")
             row(Copy.palette, keys: "⌘K", detail: Copy.paletteDetail)

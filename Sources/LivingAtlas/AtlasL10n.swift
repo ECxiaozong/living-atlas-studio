@@ -3,6 +3,37 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Lens {
+    static let recall = tr("lens.recall")
+    static let lock = tr("lens.lock")
+    static let unlock = tr("lens.unlock")
+    static let due = tr("lens.due")
+    static func progress(_ due: Int, _ total: Int) -> String { tr("lens.progress", due, total) }
+    static func stats(_ total: Int, _ mastered: Int, _ today: Int) -> String { tr("lens.stats", total, mastered, today) }
+    static let reveal = tr("lens.reveal")
+    static let again = tr("lens.again")
+    static let hard = tr("lens.hard")
+    static let good = tr("lens.good")
+    static let easy = tr("lens.easy")
+    static let source = tr("lens.source")
+    static func pdf(_ page: Int) -> String { tr("lens.pdf", page) }
+    static let clear = tr("lens.clear")
+    static let tip = tr("lens.tip")
+    static let graph = tr("lens.graph")
+    static func counts(_ boards: Int, _ cards: Int, _ links: Int) -> String { tr("lens.counts", boards, cards, links) }
+    static let search = tr("lens.search")
+    static let bridges = tr("lens.bridges")
+    static let hubs = tr("lens.hubs")
+    static let orphans = tr("lens.orphans")
+    static let spark = tr("lens.spark")
+    static let fit = tr("lens.fit")
+    static let focus = tr("lens.focus")
+    static let empty = tr("lens.empty")
+    static let noBridges = tr("lens.noBridges")
+    static func degree(_ count: Int) -> String { tr("lens.degree", count) }
+    static let locked = tr("lens.locked")
+  }
+
   enum Table {
     static let view = tr("table.view")
     static let scope = tr("table.scope")
@@ -1005,6 +1036,10 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0360Headline = tr("changelog.0.36.0.headline")
+    static let v0360TableKanban = tr("changelog.0.36.0.tableKanban")
+    static let v0360RecallGraph = tr("changelog.0.36.0.recallGraph")
+    static let v0360Hardening = tr("changelog.0.36.0.hardening")
     static let v0350Headline = tr("changelog.0.35.0.headline")
     static let v0350LocalGraph = tr("changelog.0.35.0.localGraph")
     static let v0350DailyJournal = tr("changelog.0.35.0.dailyJournal")

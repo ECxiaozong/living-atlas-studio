@@ -91,6 +91,12 @@ extension MapOverview {
       items.append(.init(id: "cmd.daily-journal", group: .command, title: AtlasL10n.Exploration.journal,
         subtitle: nil, icon: "calendar", shortcut: "⇧⌘D", keywords: "日志 每日 今天 journal daily today inbox",
         run: s.requestDailyJournal))
+      items.append(.init(id: "cmd.knowledge-locks", group: .command, title: AtlasL10n.Lens.recall,
+        subtitle: nil, icon: "lock", shortcut: "⌥⌘R", keywords: "复习 记忆 闪卡 知识锁 间隔 recall spaced repetition flashcard lock",
+        run: { openLens(.recall) }))
+      items.append(.init(id: "cmd.atlas-graph", group: .command, title: AtlasL10n.Lens.graph,
+        subtitle: nil, icon: "network", shortcut: "⇧⌘G", keywords: "全局图谱 桥接 孤岛 枢纽 跨界 graph bridges hubs orphans radar analogy",
+        run: { openLens(.graph) }))
       items.append(.init(id: "cmd.table-kanban", group: .command, title: AtlasL10n.Table.view,
         subtitle: nil, icon: "tablecells", shortcut: "⌥⌘B",
         keywords: "表格 看板 数据库 状态 列表 table kanban board database view", run: toggleTableKanban))
@@ -501,8 +507,8 @@ extension MapOverview {
       v.boardBackLabel = { backStack.last?.label }
       #endif
       v.participatesInCanvasCommands = isVisible
-      v.tableShortcut = tableKanbanOpen ? handleTableShortcut : nil
-      v.canvasOverlayOpen = s.commandPalette || quickCaptureOpen || tableKanbanOpen
+      v.tableShortcut = lens != nil ? handleLensShortcut : (tableKanbanOpen ? handleTableShortcut : nil)
+      v.canvasOverlayOpen = s.commandPalette || quickCaptureOpen || tableKanbanOpen || lens != nil
       v.settleCamera = {
         interruptCameraGlide()
         settleGestureCamera()
@@ -545,6 +551,12 @@ extension MapOverview {
       v.cancelEraserHold = { _ = eraserKeyUp(nil) }
       v.spotlightShortcut = { event in
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if allowsCardStudio, !CanvasHistoryRoute.isEditingText(in: event.window),
+           (modifiers == [.option, .command] && event.canvasShortcut == "r") ||
+           (modifiers == [.shift, .command] && event.canvasShortcut == "g") {
+          if !event.isARepeat { openLens(event.canvasShortcut == "r" ? .recall : .graph) }
+          return true
+        }
         if modifiers == [.option, .command], event.canvasShortcut == "b", allowsCardStudio,
            !CanvasHistoryRoute.isEditingText(in: event.window) {
           if !event.isARepeat { toggleTableKanban() }

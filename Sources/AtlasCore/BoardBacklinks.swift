@@ -50,7 +50,7 @@ public struct BoardConnectionIndex: Sendable {
   }
 }
 
-private struct GraphCard {
+struct GraphCard {
   let wiki: BoardWikiTarget
   let target, body, rawTitle: String
 }
@@ -93,7 +93,9 @@ private struct MentionMatcher {
   }
 }
 
-private struct BoardGraph {
+struct BoardGraph {
+  var atlasCards: [GraphCard] = []
+  var atlasLinks: [String: Set<String>] = [:]
   var index = BoardConnectionIndex()
   var mentions: [BoardBacklink] = []
   var presences: [BoardCardPresence] = []
@@ -101,7 +103,8 @@ private struct BoardGraph {
   var replacement: String?
 
   // Read text once per refresh. Keep only titles and counts for the canvas view.
-  init(_ db: Database, detail: String? = nil, targetsOnly: Bool = false, converting: BoardUnlinkedMention? = nil) throws {
+  init(_ db: Database, detail: String? = nil, targetsOnly: Bool = false,
+       collectAtlas: Bool = false, onlyCard: String? = nil, converting: BoardUnlinkedMention? = nil) throws {
     let current = CanvasScope.id
     let rows = try Row.fetchCursor(db, sql: """
       WITH cards AS (
@@ -110,7 +113,7 @@ private struct BoardGraph {
         coalesce(p.content_id,p.document_id,p.turn_id) AS target,
         coalesce(nullif(n.title,''),nullif(d.title,''),nullif(q.title,''),qv.plain_text,
           substr(ltrim(draft.body_text,char(10)),1,60)) AS title,
-        CASE WHEN av.id IS NOT NULL THEN qv.body_markdown || char(10) ELSE '' END ||
+        CASE WHEN av.id IS NOT NULL AND ?=0 THEN qv.body_markdown || char(10) ELSE '' END ||
           coalesce(CASE WHEN json_extract(md.value_json,'$.pinnedVersion') IS NULL THEN draft.body_text END,
             v.body_markdown,dv.markdown_text,av.body_markdown,qv.body_markdown,'') AS body
       FROM placement p JOIN canvas_view c ON c.id=p.view_id
@@ -127,13 +130,13 @@ private struct BoardGraph {
         THEN 'view.map.shown-runs' ELSE 'view.canvas.'||c.id||'.map.shown-runs' END
       LEFT JOIN generation_run g ON g.turn_id=t.id AND g.id=(SELECT value FROM json_each(shown.value_json) WHERE key=p.id)
       LEFT JOIN content_version av ON av.id=CASE WHEN g.id IS NULL THEN a.current_version_id ELSE g.answer_version_id END
-      WHERE c.id<>'reading' AND n.deleted_at IS NULL AND q.deleted_at IS NULL
+      WHERE c.id<>'reading' AND (? IS NULL OR p.id=?) AND n.deleted_at IS NULL AND q.deleted_at IS NULL
         AND (n.id IS NOT NULL OR d.id IS NOT NULL OR t.id IS NOT NULL)
       )
       SELECT id,view_id,canvas,target,title,page,title=body AS same_title,
-        CASE WHEN ?=0 AND instr(body,'[[')>0 THEN body ELSE '' END AS mentions
+        CASE WHEN ? OR (?=0 AND instr(body,'[[')>0) THEN body ELSE '' END AS mentions
       FROM cards ORDER BY view_id='atlas' DESC,board_order,placement_order
-      """, arguments: [targetsOnly])
+      """, arguments: [onlyCard != nil, onlyCard, onlyCard, collectAtlas, targetsOnly])
     var cards: [GraphCard] = []
     var local: [String: [String]] = [:]
     var names: [String: [String: Int]] = [:]
@@ -163,7 +166,8 @@ private struct BoardGraph {
       }
       cards.append(.init(wiki: wiki, target: target, body: row["mentions"], rawTitle: raw))
     }
-    if targetsOnly { return }
+    if collectAtlas { atlasCards = cards }
+    if targetsOnly || onlyCard != nil { return }
     if let detail {
       guard let i = cards.firstIndex(where: { $0.wiki.cardID == detail && $0.wiki.canvasID == current }) else {
         throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard)
@@ -198,6 +202,9 @@ private struct BoardGraph {
           let name = key(query)
           guard let i = path ?? names[source.canvasID]?[name] ?? first[name] else { continue }
           let destination = cards[i]
+          if collectAtlas, destination.target != card.target {
+            atlasLinks[source.cardID, default: []].insert(destination.wiki.cardID)
+          }
           guard destination.target != card.target, let ids = local[destination.target] else { continue }
           let destinations = destination.wiki.canvasID == current ? [destination.wiki.cardID] : ids
           for id in destinations where seen.insert(id).inserted {

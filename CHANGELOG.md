@@ -1,5 +1,16 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.36.0（2026-12-26）
+
+### 零冗余表格与看板双视图、知识锁主动回忆、全图谱桥接雷达与深度打磨 / Zero-Duplication Table & Kanban, Knowledge Locks Active Recall, Atlas Bridge Radar & Hardening
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 零冗余表格与看板双视图 / Zero-Duplication Table & Kanban (`⌥⌘B`) | 无需维护独立数据库，直接将画板真实空间卡片投影为可多选排序的**表格**与按状态/分组拖拽的**看板**；每次状态更改与列拖拽均为单事务原子修改（支持 `⌘Z` 撤回），多选可直接触发「跨界类比（Analogy Spark）」与综合综述。 | Project live spatial cards with zero duplication into a sortable multi-select **Table** and drag-and-drop **Kanban** (grouped by Status or Region); every edit is an atomic undoable canvas batch, and multi-select feeds straight into **Analogy Spark** & **Synthesis**. |
+| 涌现式知识锁主动回忆 / Emergent Knowledge Locks (`⌥⌘R`) | 原生附着在任意卡片、PDF 冻结摘录、跨界类比卡与 Markdown `{{填空}}` 上的间隔复习引擎（SM-2+ / FSRS-lite）：`Space` 揭示、`1–4` 评分与下期间隔预览、`⌘O` 一键跳回冻结高亮的 PDF 原页与画板邻域；自动联动到期琥珀微标、表格/看板「待复习」筛选与 `⇧⌘D` 今日日志 `[[双链]]`。 | Native spaced-repetition overlay on any card, frozen PDF excerpt, Analogy Spark card, or Markdown `{{cloze}}` span (SM-2+ / FSRS-lite): `Space` reveal, `1–4` ratings, `⌘O` jump straight to the highlighted PDF page & spatial neighborhood; multiplies with due badges, Table/Kanban `Due Recall` filter, and Today's Journal `[[WikiLinks]]`. |
+| 全图谱桥接雷达 / Atlas-Wide Graph & Bridge Radar (`⇧⌘G`) | 在可取消后台线程对全图谱所有画板执行秒级布局与关系分析（360 节点布局仅 4.3 ms），交互画布配套「桥接发现 / 核心枢纽 / 孤岛卡片」三栏雷达：自动识别远距离共享信号的跨域桥接对，支持一键跨板激发「跨界类比」并自动建立可追溯连线。 | Off-`@MainActor` workspace-wide graph & discovery engine (360-node layout in 4.3 ms) with an interactive pan/zoom canvas and **Bridges / Hubs / Orphans** rail: surfaces distant cross-cluster/cross-board bridge pairs with 1-click **Spark Analogy Bridge** synthesis & linking. |
+| 第五轮 8 项深度加固 / Round-5 Hardening (8 Fixes) | 移除 `WKProcessPool` 编译警告；邻域聚焦迁至 `⇧⌘H` 并补齐中文输入法键码；消除异步图谱刷新徽章闪烁；PDF 页内搜升级非阻塞异步查找并隔离分屏快捷键；行内 AI 补传 ±500 字上下文、展示真实报错并防失焦断流；学术引用按 PDF 摘录去重；修复演示网格键盘穿透与改名日志重复建卡。 | Removed deprecated `WKProcessPool` warnings; moved Neighborhood Spotlight to `⇧⌘H` with IME keyCodes; fixed async link-pill flicker; made in-PDF search async without hijacking Split Studio keys; added ±500-char context, real error diagnostics & stream resilience to Inline AI; deduplicated PDF excerpt citations; fixed Slide Grid key leaks and renamed daily journal deduplication. |
+
 ## v0.35.0（2026-12-26）
 
 ### 局部关系迷你图、邻域聚焦、每日日志时间线、学术引用导出与演示总览网格 / Interactive Local Mini-Graph, Neighborhood Spotlight, Daily Journal, Academic Citations & Slide Grid

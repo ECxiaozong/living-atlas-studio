@@ -439,15 +439,15 @@ extension AtlasStore {
     return AtlasMap(entries: entries, edges: edges, topics: topics, citationEdges: citationEdges)
   }
 
-  static func semanticMapEdges(_ db: Database, entries: [MapEntry]) throws -> [MapEdge] {
+  static func semanticMapEdges(_ db: Database, entries: [MapEntry], allBoards: Bool = false) throws -> [MapEdge] {
     let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
     let pins = try Row.fetchAll(db, sql: """
       SELECT coalesce(json_extract(value_json,'$.version'),json_extract(value_json,'$.relation')) AS relation,
         json_extract(value_json,'$.lhs') AS lhs,
         json_extract(value_json,'$.rhs') AS rhs FROM workspace_settings
-        WHERE NOT EXISTS (SELECT 1 FROM placement other WHERE other.id=json_extract(value_json,'$.lhs') AND other.view_id<>atlas_canvas_id())
+        WHERE (? OR NOT EXISTS (SELECT 1 FROM placement other WHERE other.id=json_extract(value_json,'$.lhs') AND other.view_id<>atlas_canvas_id()))
         AND key GLOB 'view.map.relation-pair.*'
-      """)
+      """, arguments: [allBoards])
     var pairs = [String: MapEdge.EntrancePair]()
     if !pins.isEmpty {
       for pin in pins {

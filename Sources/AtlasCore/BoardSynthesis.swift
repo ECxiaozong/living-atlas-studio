@@ -22,8 +22,11 @@ public struct BoardSynthesisMeta: Codable, Equatable, Sendable {
   public let sourceIDs: [String]
   public let intent: BoardSynthesisIntent
   public let customInstruction: String?
+  public let sourceCanvases: [String: String]?
 
-  public init(sourceIDs: [String], intent: BoardSynthesisIntent, customInstruction: String? = nil) {
+  public init(sourceIDs: [String], intent: BoardSynthesisIntent, customInstruction: String? = nil,
+              sourceCanvases: [String: String]? = nil) {
+    self.sourceCanvases = sourceCanvases
     var seen = Set<String>()
     self.sourceIDs = sourceIDs.filter { seen.insert($0).inserted }
     self.intent = intent
@@ -181,6 +184,18 @@ public enum BoardSynthesisBuilder {
 }
 
 extension AtlasStore {
+  public func crossBoardSynthesisSources(pairs: [(canvasID: String, cardID: String)]) throws -> [BoardSynthesisSource] {
+    let titles = Dictionary(uniqueKeysWithValues: try canvasViews().map { ($0.id, $0.title) })
+    return try pairs.prefix(10).map { pair in
+      guard let board = titles[pair.canvasID],
+        let source = try canvas(pair.canvasID).synthesisSources(for: [pair.cardID]).first else {
+        throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard)
+      }
+      return .init(cardID: source.cardID, title: board + "/" + source.title,
+        kindLabel: source.kindLabel, excerpt: source.excerpt)
+    }
+  }
+
   public func synthesisSources(for cardIDs: [String], limit: Int = 10) throws -> [BoardSynthesisSource] {
     let ids = Set(cardIDs)
     let shown = try readViewState([String: String].self, key: "map.shown-runs") ?? [:]
@@ -235,7 +250,8 @@ extension AtlasStore {
   @discardableResult
   public func createSynthesisCard(sourceIDs: [String], intent: BoardSynthesisIntent, title: String,
                                   body: String, customInstruction: String? = nil, at point: CGPoint? = nil,
-                                  measuredHeights: [String: Double] = [:]) throws -> MapEntry {
+                                  measuredHeights: [String: Double] = [:],
+                                  sourceCanvases: [String: String]? = nil) throws -> MapEntry {
     let ids = Set(sourceIDs)
     let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
     guard ids.count >= 2, !name.isEmpty, name.count <= 240, body.utf8.count <= 1_048_576,
@@ -245,7 +261,20 @@ extension AtlasStore {
     return try canvasDatabase.write { db in
       let cards = try Self.mapEntries(db)
       let selected = cards.filter { ids.contains($0.id) }
-      guard selected.count == ids.count else { throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard) }
+      var sources = selected
+      if let sourceCanvases {
+        guard !selected.isEmpty, Set(sourceCanvases.keys) == ids,
+              selected.allSatisfy({ sourceCanvases[$0.id] == canvasID }) else {
+          throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard)
+        }
+        for board in Set(sourceCanvases.values).sorted() where board != canvasID {
+          try Self.requireCanvas(db, board)
+          sources += try CanvasScope.$id.withValue(board) {
+            try Self.mapEntries(db).filter { sourceCanvases[$0.id] == board }
+          }
+        }
+      }
+      guard sources.count == ids.count else { throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard) }
       // Natural-height answers may extend below the persisted default reader size.
       func footprint(_ card: MapEntry) -> CGRect {
         CanvasFootprint.reserved(card, measuredHeight: measuredHeights[card.id].map { CGFloat($0) })
@@ -257,7 +286,7 @@ extension AtlasStore {
       let frame = CanvasFootprint.belowObstacles(CGRect(origin: start, size: CGSize(width: 460, height: 340)),
                                                   obstacles: obstacles)
       var meta = BoardPlacement(presentation: .standard)
-      meta.synthesisMeta = .init(sourceIDs: sourceIDs, intent: intent, customInstruction: customInstruction)
+      meta.synthesisMeta = .init(sourceIDs: sourceIDs, intent: intent, customInstruction: customInstruction, sourceCanvases: sourceCanvases)
       meta.role = .note
       meta.pinnedByUser = true
       let batch = writingID()
@@ -265,21 +294,24 @@ extension AtlasStore {
         at: frame.origin, size: frame.size)
       let marker = try BoardSpatialLayout.setting(db, key: "board.synthesis." + entry.id, value: writingJSON(batch))
       try saveRegionBatch(db, edits + marker, title: intent.label, id: batch) {
-        let shown = try String.fetchOne(db, sql: "SELECT value_json FROM workspace_settings WHERE key=?",
-          arguments: ["view." + CanvasScope.key("map.shown-runs")]) ?? "{}"
         let endpoints = try Self.cardLinkEndpoints(db)
         guard let result = endpoints[entry.id] else { throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard) }
         let destination = try result.freeze(db)
-        return try selected.map { source in
-          // Resolve pinned versions with the same joins as the excerpts.
-          guard let endpoint = endpoints[source.id] else { throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard) }
-          let version = try String.fetchOne(db, sql: """
-            SELECT coalesce(dv.id,v.id,av.id,qv.id) \(Self.organizationSources)
-            WHERE p.id=? AND p.view_id=atlas_canvas_id()
-            """, arguments: [shown, source.id]) ?? Self.synthesisDraftVersion(db, entry: source)
-          let pinned = CardLinkEndpoint(id: source.id, target: source.target, title: endpoint.title,
-            version: version, isDocument: endpoint.isDocument)
-          return try Self.newCanvasRelation(db, fromReference: pinned.freeze(db), toReference: destination,
+        return try sources.map { source in
+          let board = sourceCanvases?[source.id] ?? self.canvasID
+          let reference = try CanvasScope.$id.withValue(board) {
+            let scoped = board == self.canvasID ? endpoints : try Self.cardLinkEndpoints(db)
+            guard let endpoint = scoped[source.id] else { throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard) }
+            let shown = try String.fetchOne(db, sql: "SELECT value_json FROM workspace_settings WHERE key=?",
+              arguments: ["view." + CanvasScope.key("map.shown-runs")]) ?? "{}"
+            let version = try String.fetchOne(db, sql: """
+              SELECT coalesce(dv.id,v.id,av.id,qv.id) \(Self.organizationSources)
+              WHERE p.id=? AND p.view_id=atlas_canvas_id()
+              """, arguments: [shown, source.id]) ?? Self.synthesisDraftVersion(db, entry: source)
+            return try CardLinkEndpoint(id: source.id, target: source.target, title: endpoint.title,
+              version: version, isDocument: endpoint.isDocument).freeze(db)
+          }
+          return try Self.newCanvasRelation(db, fromReference: reference, toReference: destination,
             kind: intent.relation, directed: intent.relation.directed, reason: "", actor: "user",
             entrances: (source.id, entry.id)).1
         }
@@ -321,10 +353,20 @@ extension AtlasStore {
       let entries = try Self.mapEntries(db)
       guard var entry = entries.first(where: { $0.id == cardID }), var meta = entry.board,
         let previous = meta.synthesisMeta, previous.sourceIDs.count >= 2,
-        !previous.sourceIDs.contains(cardID), Set(previous.sourceIDs).isSubset(of: Set(entries.map(\.id))),
+        !previous.sourceIDs.contains(cardID),
         body.utf8.count <= 1_048_576 else { throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard) }
+      var available = Set(entries.map(\.id))
+      if let boards = previous.sourceCanvases {
+        for board in Set(boards.values) where board != canvasID {
+          let remote = try CanvasScope.$id.withValue(board) { try Self.mapEntries(db) }
+          available.formUnion(remote.filter { boards[$0.id] == board }.map(\.id))
+        }
+      }
+      guard Set(previous.sourceIDs).isSubset(of: available) else {
+        throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard)
+      }
       let title = BoardSynthesisBuilder.title(intent: intent, customInstruction: customInstruction)
-      meta.synthesisMeta = .init(sourceIDs: previous.sourceIDs, intent: intent, customInstruction: customInstruction)
+      meta.synthesisMeta = .init(sourceIDs: previous.sourceIDs, intent: intent, customInstruction: customInstruction, sourceCanvases: previous.sourceCanvases)
       entry.board = meta
       let raw = try Self.placementState(db, cardID)["reader_state_json"] as? String ?? "{}"
       let placement = try RegionEdit.patch(db, .placement, cardID,

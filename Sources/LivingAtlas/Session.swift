@@ -154,6 +154,8 @@ final class Session: ObservableObject {
   @Published var assistantUnpinned = false
   @Published var presentationRequest: UUID?
   @Published var dailyJournalRequest: UUID?
+  @Published var recallRequest: UUID?
+  @Published var graphRequest: UUID?
   @Published var tableKanbanRequest: UUID?
   @Published var neighborhoodRequest: UUID?
 
@@ -363,6 +365,7 @@ final class Session: ObservableObject {
   @Published var canvasEditor: CanvasEditorRequest?
   enum CanvasJump {
     case entry(String), region(String), board(String), mark(BoardReviewMark), widgetMark(BoardReviewMark), widget(String, String?)
+    case excerpt(String, PDFExcerptSource), neighborhood(String), analogy(AtlasBridgePair)
     case atlasHistory([MapOverview.BackStep], returning: MapOverview.CanvasLocation?)
   }
   var canvasJump: (id: String, target: CanvasJump)?

@@ -244,6 +244,14 @@ struct MapOverview: View {
   @ViewState var cardRelationsEntry: MapEntry?
   @ViewState var outlineOpen = false
   @ViewState var phoneShare = false
+  enum Lens { case recall, graph }
+  @ViewState var lens: Lens?
+  @ViewState var lockedCardIDs = Set<String>()
+  @ViewState var dueRecallCardIDs = Set<String>()
+  @ViewState var recallQueue: [RecallCard] = []
+  @ViewState var recallStats = RecallStats(cards: [])
+  @ViewState var recallRevealed = false
+  @ViewState var nextRecallDate: Date?
   @ViewState var tableKanbanOpen = false
   @ViewState var quickCaptureID: UUID?
   @ViewState var paletteItems: [CanvasCommandPalette.Item] = []
@@ -471,6 +479,7 @@ struct MapOverview: View {
       let hasContent = !snapshot.entries.isEmpty || !regions.isEmpty
       if s.currentCanvasHasContent != hasContent { s.currentCanvasHasContent = hasContent }
       invalidateReviewHub()
+      refreshRecall()
       refreshNeighborhood()
       refreshConnectionIndex(linkCounts)
     }
@@ -1603,6 +1612,9 @@ struct MapOverview: View {
       .overlay(alignment: .top) { paletteOverlay }
       .overlay { quickCaptureOverlay }
       .overlay { if tableKanbanOpen { tableKanbanView.id(store.canvasID) } }
+      .overlay { lensOverlay }
+      .onChange(of: s.recallRequest) { _, _ in if isVisible { openLens(.recall) } }
+      .onChange(of: s.graphRequest) { _, _ in if isVisible { openLens(.graph) } }
       .onChange(of: s.tableKanbanRequest) { _, _ in if isVisible { toggleTableKanban() } }
 
       .sheet(item: $quickReader, onDismiss: finishReader) { target in

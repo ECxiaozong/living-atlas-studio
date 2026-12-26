@@ -8,7 +8,12 @@ import SwiftUI
   @Published private(set) var preview = ""
   private var task: Task<Void, Never>?
 
-  init(cardID: String) { self.cardID = cardID }
+  private let sourceLinks: [String]
+
+  init(cardID: String, crossBoardSources: [BoardSynthesisSource] = []) {
+    self.cardID = cardID
+    sourceLinks = crossBoardSources.map { BoardInlineMarkdown.wikiLink(title: $0.title, fallback: $0.cardID) }
+  }
 
   static func canStream(profile: ProviderProfile, key: String?) -> Bool {
     !profile.requiresAPIKey || key?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
@@ -40,9 +45,12 @@ import SwiftUI
         }
       }
     } catch { interrupted = true }
-    let body = output.trimmingCharacters(in: .whitespacesAndNewlines)
+    var body = output.trimmingCharacters(in: .whitespacesAndNewlines)
     // The offline version was saved before the first network request.
     guard !body.isEmpty else { return AtlasL10n.Synthesis.offline }
+    // Keep provenance on partial streams too. An empty stream leaves the offline mapping untouched.
+    let missing = sourceLinks.filter { !body.contains($0) }
+    if !missing.isEmpty { body += "\n\n" + missing.joined(separator: " · ") }
     do {
       try store.updateSynthesisCardBody(cardID: cardID, body: body, expectedBatchID: batch)
       return interrupted || Task.isCancelled ? AtlasL10n.Synthesis.partial : nil
@@ -228,11 +236,17 @@ extension MapOverview {
   }
 
   func synthesize(_ intent: BoardSynthesisIntent, sourceIDs ids: [String],
-                  question: String? = nil, replacing cardID: String? = nil) {
+                  question: String? = nil, replacing cardID: String? = nil, sourceCanvases: [String: String]? = nil) {
     guard ids.count >= 2 else { return }
     let chinese = !AtlasL10n.language.hasPrefix("en")
     do {
-      let sources = try store.synthesisSources(for: ids)
+      let canvases = sourceCanvases ?? entries.first(where: { $0.id == cardID })?.board?.synthesisMeta?.sourceCanvases
+      let sources: [BoardSynthesisSource]
+      if let canvases {
+        sources = try store.crossBoardSynthesisSources(pairs: ids.map { (canvases[$0] ?? store.canvasID, $0) })
+      } else {
+        sources = try store.synthesisSources(for: ids)
+      }
       let fallback = BoardSynthesisBuilder.offlineMarkdown(sources: sources, intent: intent, customInstruction: question, isChinese: chinese)
       let entry: MapEntry
       if let cardID {
@@ -240,7 +254,7 @@ extension MapOverview {
       } else {
         let title = BoardSynthesisBuilder.title(intent: intent, customInstruction: question)
         entry = try store.createSynthesisCard(sourceIDs: ids, intent: intent, title: title, body: fallback,
-          customInstruction: question, measuredHeights: answerHeights)
+          customInstruction: question, measuredHeights: answerHeights, sourceCanvases: canvases)
       }
       synthesis?.cancel()
       synthesis = nil
@@ -255,7 +269,7 @@ extension MapOverview {
         return
       }
       actionNotice = limited
-      let controller = BoardSynthesisController(cardID: entry.id)
+      let controller = BoardSynthesisController(cardID: entry.id, crossBoardSources: canvases == nil ? [] : sources)
       synthesis = controller
       controller.start(store: store) { onText in
         let request = try BoardSynthesisBuilder.prepare(profile: profile, sources: sources,
