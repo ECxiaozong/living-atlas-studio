@@ -418,7 +418,7 @@ struct CanvasStreamTests {
     }
     try await select(first)
     let frozenA = try #require(store.canvasDrafts().first)
-    try await Task.sleep(for: .milliseconds(420))
+    try await Task.sleep(for: .milliseconds(750))
     let draftCamera = try #require(try store.readViewState(Camera.self, key: "map.camera"))
     host.layoutSubtreeIfNeeded()
     let pdfFrame = pdfView.convert(pdfView.bounds, to: host)

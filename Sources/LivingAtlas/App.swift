@@ -65,7 +65,7 @@ struct LivingAtlasApp: App {
     .commands {
       CanvasHistoryCommands()
       CommandMenu(AtlasL10n.Inbox.title) {
-        OpenGlobalInboxButton(session: session, title: AtlasL10n.Inbox.openInboxCommand)
+        OpenGlobalInboxButton(session: session, title: AtlasL10n.Inbox.openInbox)
           .keyboardShortcut("i", modifiers: [.command, .shift])
         Button(AtlasL10n.Inbox.floating, action: session.toggleInboxPanel)
           .keyboardShortcut("n", modifiers: [.option, .shift])
@@ -101,10 +101,10 @@ struct LivingAtlasApp: App {
           .disabled(session.store == nil)
           .keyboardShortcut(BoardReviewHub.shortcutKey, modifiers: BoardReviewHub.shortcutModifiers)
         Button(session.boardTourActive ? AtlasL10n.Tour.exit : AtlasL10n.Tour.start) { session.boardTourRequest = UUID() }
-          .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(session.store == nil || session.area != .overview)
+          .keyboardShortcut("p", modifiers: [.command, .shift]).disabled(session.store == nil || session.area != .overview || session.blackboardActive)
         Button(session.assistantPresentation ? AtlasL10n.Review.退出投屏 : AtlasL10n.Review.投屏演示) {
           session.presentationRequest = UUID()
-        }.keyboardShortcut("p", modifiers: [.command, .option]).disabled(session.store == nil || session.area != .overview)
+        }.keyboardShortcut("p", modifiers: [.command, .option]).disabled(session.store == nil || session.area != .overview || session.blackboardActive)
         Button(AtlasL10n.Navigation.全文检索) { session.openCanvasPalette(fullText: true) }
           .disabled(session.store == nil).keyboardShortcut("f", modifiers: [.command, .shift])
         Divider()

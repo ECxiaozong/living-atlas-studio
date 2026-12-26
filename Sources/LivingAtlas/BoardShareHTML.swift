@@ -409,33 +409,46 @@ extension BoardShareExporter {
     }.joined()
     let sketchPaths = sketches.map { element -> String in
       let compiled = CanvasSketchGeometry.compile(element)
+      let hex = element.lectureInk ?? element.ink.hex
       let offset = CGPoint(x: originX, y: originY)
-      if element.kind == .text, let point = element.points.first {
-        let x = point.x + originX
+      @MainActor func label() -> String {
+        guard let first = element.points.first else { return "" }
+        let point = element.kind == .text ? first.cgPoint : element.labelBounds.origin
+        let x = (element.kind == .text ? point.x : element.labelCenter.x) + originX
+        let anchor = element.kind == .text ? "start" : "middle"
         let layout = element.textLayout
         let spans = layout.lines.enumerated().map { i, line -> String in
           let y = point.y + originY + layout.ascent + CGFloat(i) * layout.lineHeight
           return "<tspan x=\"\(x)\" y=\"\(y)\">\(escape(line))</tspan>"
         }.joined()
-        return "<text xml:space=\"preserve\" font-family=\"LXGW WenKai Lite, serif\" font-size=\"\(element.textSize)\" fill=\"\(element.ink.hex)\">\(spans)</text>"
+        var backing = ""
+        if element.isConnector {
+          let box = element.labelBounds.insetBy(dx: -6, dy: -3)
+          backing = "<rect x=\"\(box.minX + originX)\" y=\"\(box.minY + originY)\" width=\"\(box.width)\" height=\"\(box.height)\" rx=\"6\" style=\"fill:var(--paper)\"/>"
+        }
+        return backing + "<text xml:space=\"preserve\" text-anchor=\"\(anchor)\" font-family=\"LXGW WenKai Lite, serif\" font-size=\"\(element.textSize)\" fill=\"\(hex)\">\(spans)</text>"
       }
+      if element.kind == .text { return label() }
+      let tint = element.fillInk?.hex ?? hex
+      let dash = element.dash.isEmpty ? "" : " stroke-dasharray=\"\(element.dash.map { String(Double($0)) }.joined(separator: " "))\""
       var out = ""
       if let hatch = compiled.hachure {
         let d = CanvasSketchGeometry.svgPathData(from: hatch, offset: offset)
-        out += "<path class=\"hachure\" d=\"\(d)\" fill=\"none\" stroke=\"\(element.ink.hex)\" stroke-opacity=\"0.43\" stroke-width=\"\(element.hatchWidth)\" stroke-linecap=\"round\"/>"
+        out += "<path class=\"hachure\" d=\"\(d)\" fill=\"none\" stroke=\"\(tint)\" stroke-opacity=\"0.43\" stroke-width=\"\(element.hatchWidth)\" stroke-linecap=\"round\"/>"
       }
       if let fill = compiled.fill {
         let d = CanvasSketchGeometry.svgPathData(from: fill, offset: offset)
-        if !d.isEmpty { out += "<path d=\"\(d)\" fill=\"\(element.ink.hex)\" fill-opacity=\"0.11\" stroke=\"none\"/>" }
+        if !d.isEmpty { out += "<path d=\"\(d)\" fill=\"\(tint)\" fill-opacity=\"0.16\" stroke=\"none\"/>" }
       }
       let strokeD = CanvasSketchGeometry.svgPathData(from: compiled.stroke, offset: offset)
       if !strokeD.isEmpty {
         if compiled.isFilledRibbon {
-          out += "<path d=\"\(strokeD)\" fill=\"\(element.ink.hex)\" fill-opacity=\"0.92\" stroke=\"none\"/>"
+          out += "<path d=\"\(strokeD)\" fill=\"\(hex)\" fill-opacity=\"\(element.inkOpacity)\" stroke=\"none\"/>"
         } else {
-          out += "<path d=\"\(strokeD)\" fill=\"none\" stroke=\"\(element.ink.hex)\" stroke-opacity=\"0.90\" stroke-width=\"\(String(format: "%.1f", element.strokeWidth))\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+          out += "<path d=\"\(strokeD)\" fill=\"none\" stroke=\"\(hex)\" stroke-opacity=\"\(String(format: "%.2f", element.inkOpacity))\" stroke-width=\"\(String(format: "%.1f", element.strokeWidth))\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\(dash)/>"
         }
       }
+      if element.hasLabel { out += label() }
       return out
     }.joined()
     let readingFormats = ["en", "zh"].map { language -> String in
@@ -450,6 +463,28 @@ extension BoardShareExporter {
     let frameMatches = escape(Reader.frameMatches)
     let toggleZoom = escape(CoreL10n.ShareReader.toggleZoom(language: AtlasL10n.language))
     let fitZoom = escape(CoreL10n.ShareReader.fitZoom(language: AtlasL10n.language))
+    let stops = phonePreview ? [] : try plan.lectureStops(store: store, regionIDs: Set(regionAnchors.keys),
+      cardIDs: exportedIDs, entireBoard: entireBoard)
+    let options: String = stops.enumerated().map { index, item in
+      let (stop, box) = item
+      return """
+        <option data-x="\(box.minX + originX)" data-y="\(box.minY + originY)" data-width="\(box.width)" data-height="\(box.height)"
+          data-note="\(escape(stop.speakerNote))">\(index + 1) · \(escape(stop.title))</option>
+        """
+    }.joined()
+    let tour = stops.isEmpty ? "" : """
+      <div id="lecture-tour" role="group" aria-label="\(escape(AtlasL10n.Lecture.playback))">
+        <div id="lecture-note" hidden aria-live="polite"></div>
+        <div class="lecture-controls">
+          <button id="lecture-prev" disabled aria-label="\(escape(AtlasL10n.Tour.previous))">←</button>
+          <select id="lecture-stops" aria-label="\(escape(AtlasL10n.Tour.route))">
+            <option disabled selected>\(escape(AtlasL10n.Lecture.playback))</option>\(options)
+          </select>
+          <button id="lecture-next" aria-label="\(escape(AtlasL10n.Tour.next))">→</button>
+          <button id="lecture-notes" aria-controls="lecture-note" aria-pressed="false">\(escape(AtlasL10n.Tour.speakerNote))</button>
+        </div>
+      </div>
+      """
     let ridge = Bundle.module.url(forResource: "top-mountains", withExtension: "png", subdirectory: "Art")
     let art = try ridge.map { try Data(contentsOf: $0).base64EncodedString() } ?? ""
     return """
@@ -470,6 +505,7 @@ extension BoardShareExporter {
       <nav>\(nav)</nav><div id="results" aria-live="polite"></div>\(annotations)</aside>
       <div id="viewport"><div id="world" style="--board-width:\(area.isNull ? 640 : area.width + 80)px;--board-height:\(area.isNull ? 400 : area.height + 100)px">
       \(content)<svg class="links">\(paths)</svg>\(sketchPaths.isEmpty ? "" : "<svg class=\"sketches\">\(sketchPaths)</svg>")</div>
+      \(tour)
       <output role="button" tabindex="0" title="\(toggleZoom)" aria-label="\(toggleZoom)" data-fit-label="\(fitZoom)"></output></div></main>
       <dialog id="card-reader" aria-labelledby="reader-title">
       <div class="reader-toolbar">

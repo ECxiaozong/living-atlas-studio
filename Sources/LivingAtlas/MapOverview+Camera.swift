@@ -31,9 +31,9 @@ extension MapOverview {
   }
 
   func frame(_ e: MapEntry) -> CGRect {
-    let d =
-      regionTree.belongsToSelection(e.regionID, selected: selectedRegions)
-        || selection.contains(e.id) ? (regionDrag == .zero ? drag : regionDrag) : .zero
+    let delta = regionDrag == .zero ? drag : regionDrag
+    let d = delta != .zero && (regionTree.belongsToSelection(e.regionID, selected: selectedRegions)
+      || selection.contains(e.id)) ? delta : .zero
     let z = camera.zoom
     let w = size(e)
     return CGRect(
@@ -105,10 +105,18 @@ extension MapOverview {
     presentGestureCamera(next)
   }
 
+  // Keep a longer vertical strip around handwritten sheets. The static ink
+  // canvas uses this same padding so the camera cannot outrun its pixels.
+  var verticalOverscan: CGFloat {
+    blackboard.enabled && (!sketches.isEmpty || !scratch.isEmpty) ? 720 : CanvasHydration.gestureMargin
+  }
+
   private func presentGestureCamera(_ next: MapCamera) {
     if next.zoom < 0.45, inlineWidgetCard != nil { inlineWidgetCard = nil }
     // Floating drafts and inspectors have their own screen-space placement rules.
-    guard !entries.isEmpty || !regions.isEmpty, question == nil, inspected == nil, marquee == nil,
+    // An ink-only sheet still has transformed layers and overscan.
+    guard !entries.isEmpty || !regions.isEmpty || !sketches.isEmpty || !scratch.isEmpty,
+      question == nil, inspected == nil, marquee == nil,
       canvasDiffPreview == nil,
       inlineMarkdown == nil, inlineWholePDF == nil, searchVisit?.pdf == nil,
       drag == .zero, regionDrag == .zero, resizeID == nil
@@ -132,7 +140,7 @@ extension MapOverview {
     // Rebase long gestures before the inverse viewport moves outside the
     // pre-drawn area. Both projections agree at the rebase point.
     let projected = CGRect(x: -x / ratio, y: -y / ratio, width: canvasSize.width / ratio, height: canvasSize.height / ratio)
-    if !CGRect(origin: .zero, size: canvasSize).insetBy(dx: -overscan, dy: -overscan).contains(projected)
+    if !CGRect(origin: .zero, size: canvasSize).insetBy(dx: -overscan, dy: -verticalOverscan).contains(projected)
       || ratio < 0.72 || ratio > 1.45
       || (camera.zoom >= 0.68 && next.zoom < 0.68) || (camera.zoom <= 0.42 && next.zoom > 0.42) {
       camera = next
@@ -176,7 +184,8 @@ extension MapOverview {
     let isFar = arrival != nil && flight.distance > 1.4
     let nearest = min(flight.from.zoom, flight.to.zoom)
     if pullBack {
-      flight.apex = nearest * 0.78
+      let factor = max(0.56, 0.88 - 0.13 * min(2.4, flight.distance))
+      flight.apex = max(0.28, nearest * factor)
     } else if isFar {
       flight.apex = min(nearest, max(0.38, nearest * 0.62))
     }
@@ -292,7 +301,7 @@ extension MapOverview {
   func adjustZoom(_ factor: Double, available: CGSize) {
     var next = pendingGlideTarget ?? gestureCamera.target ?? camera
     next.scale(factor, at: CGPoint(x: available.width / 2, y: available.height / 2))
-    glideCamera(to: next, duration: 0.18)
+    glideCamera(to: next, persistTarget: !lecturing, duration: 0.18)
   }
 
   /// Principle 6: returns radians pointing from viewport center to the atlas content centroid
@@ -376,14 +385,56 @@ extension MapOverview {
     glideCamera(to: next, duration: 0.42)
   }
 
-  func overviewCards(_ candidates: [MapEntry], spotlight: Set<String>?) -> some View {
-    ForEach(candidates.filter { $0.id != inlineWidgetCard?.id }) { entry in
-      let rect = overviewRect(entry)
+  private func focusOverviewEntry(_ entry: MapEntry) {
+    rememberLocation()
+    revealAncestors(of: entry.regionID)
+    focusEntry(entry)
+  }
+
+  /// Keep native controls at their original z positions. Most boards have one
+  /// uninterrupted run of paper, but a lane or widget can lie between runs.
+  private struct OverviewRun: Identifiable {
+    let native: Bool
+    var entries: [MapEntry]
+    var id: String { entries[0].id }
+  }
+
+  func overviewCards(_ candidates: [MapEntry], frames: [String: CGRect], spotlight: Set<String>?) -> some View {
+    let selected = Set(selection)
+    // A long flight can span much more than the overscanned surface. Retain
+    // independent views there, and during the staggered reveal animation.
+    let batch = candidates.count >= 64 && flightCoverage == nil && boardRevealOrder.isEmpty
+    var runs = [OverviewRun]()
+    for entry in candidates where entry.id != inlineWidgetCard?.id {
+      let native = !batch || (entry.board != nil && entry.regionID.map(laneRegions.contains) == true)
+        || entry.id == highlightedWidgetCardID || presentedWidget(for: entry) != nil
+      if runs.last?.native != native { runs.append(OverviewRun(native: native, entries: [])) }
+      runs[runs.count - 1].entries.append(entry)
+    }
+    return ForEach(runs) { run in
+      if run.native || run.entries.count < 8 {
+        overviewButtons(run.entries, frames: frames, spotlight: spotlight)
+      } else {
+        DenseOverview(cards: run.entries.compactMap { entry in
+          guard let rect = frames[entry.id] else { return nil }
+          let level = BoardPaperLevel(meta: entry.board, hasChildren: boardParents.contains(entry.id))
+          let paper = BoardNodePaper(level: level, mineral: mineral(for: entry.regionID),
+            selected: selected.contains(entry.id), scale: camera.zoom)
+          let name = title(entry)
+          return .init(entry: entry, rect: rect, paper: paper, title: overviewTitle(entry, fallback: name),
+            label: AtlasL10n.Canvas.locateCard(name), spotlight: spotlight?.contains(entry.id),
+            threadOpacity: threadOpacity(entry.id))
+        }, zoom: camera.zoom, focus: focusOverviewEntry, hover: trackHover)
+      }
+    }
+  }
+
+  private func overviewButtons(_ candidates: [MapEntry], frames: [String: CGRect], spotlight: Set<String>?) -> some View {
+    ForEach(candidates) { entry in
+      let rect = frames[entry.id] ?? overviewRect(entry)
       let width = rect.width, height = rect.height
       Button {
-        rememberLocation()
-        revealAncestors(of: entry.regionID)
-        focusEntry(entry)
+        focusOverviewEntry(entry)
       } label: {
         if entry.regionID.map(laneRegions.contains) == true, let meta = entry.board, let card = boardCards[entry.target] {
           let paper = CanvasFootprint.reserved(entry)
@@ -430,12 +481,12 @@ extension MapOverview {
     }
   }
 
-  private func overviewTitle(_ entry: MapEntry) -> String {
+  private func overviewTitle(_ entry: MapEntry, fallback: String? = nil) -> String {
     if entry.board?.presentation == .stickyNote, entry.board?.sourceKey == nil,
       let text = boardCards[entry.target]?.body.split(whereSeparator: \.isNewline).first {
       return String(text)
     }
-    return title(entry)
+    return fallback ?? title(entry)
   }
 
   private func navigationEntry(in available: CGSize) -> MapEntry? {
@@ -477,30 +528,21 @@ extension MapOverview {
       .accessibilityLabel(AtlasL10n.Canvas.缩放与视图(zoomLabel)).accessibilityIdentifier("canvas.zoom")
       Button { adjustZoom(1.25, available: available) } label: { Image(systemName: "plus") }
         .buttonStyle(AtlasChipButtonStyle()).accessibilityLabel(AtlasL10n.Canvas.放大)
-      Divider().frame(height: 15)
-      if canOpenOutline {
-        Button(action: openBoardOutline) { Image(systemName: "list.bullet.indent") }
-          .buttonStyle(AtlasChipButtonStyle())
-          .keyboardShortcut("o", modifiers: [.command, .shift])
-          .help("\(AtlasL10n.Outline.title) (⇧⌘O)").accessibilityLabel(AtlasL10n.Outline.title)
-      }
-      Button {
-        withAnimation(AtlasMotion.surface(reduceMotion)) {
-          if sketchBarOpen {
-            sketchBarOpen = false
-            sketchTool = .select
-            sketchController.cancelActive()
-            sketchController.stopLaser()
-          } else {
-            sketchBarOpen = true
-            if sketchTool == .select { sketchTool = .pen }
-          }
+      if !entries.isEmpty || !regions.isEmpty {
+        Divider().frame(height: 15)
+        Button(action: s.toggleBoardMinimap) {
+          Image(systemName: "map").frame(width: 15)
         }
-      } label: { Image(systemName: "pencil.and.scribble") }
-        .buttonStyle(AtlasChipButtonStyle(emphasized: sketchBarOpen || sketchTool.isDrawing))
-        .help(AtlasL10n.Craft.sketchToggle)
-        .accessibilityLabel(AtlasL10n.Craft.sketchToggle)
-        .accessibilityIdentifier("canvas.sketch.toggle")
+        .buttonStyle(AtlasChipButtonStyle(emphasized: s.boardMinimapVisible, horizontalPadding: 6))
+        .help("\(AtlasL10n.BoardMinimap.toggle(isVisible: s.boardMinimapVisible)) (⇧⌘M)")
+        .accessibilityLabel(AtlasL10n.BoardMinimap.toggle(isVisible: s.boardMinimapVisible))
+      }
+      if s.classroomControlsVisible && !lecturing {
+        Divider().frame(height: 15)
+        Button(action: toggleFramePreview) { Image(systemName: "rectangle.dashed") }
+          .buttonStyle(AtlasChipButtonStyle(emphasized: framePreview != nil))
+          .help(AtlasL10n.Lecture.preview).accessibilityLabel(AtlasL10n.Lecture.preview)
+      }
     }.fixedSize().atlasFloatingBar()
   }
 

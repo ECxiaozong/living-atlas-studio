@@ -4,16 +4,19 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 @MainActor
-private final class PhoneShareSession: ObservableObject {
+final class PhoneShareSession: ObservableObject {
   @Published private(set) var info: BoardLANBridge.RunningInfo?
   @Published private(set) var received = 0
   @Published private(set) var starting = false
   @Published private(set) var error: String?
+  private let bindHost: String?
+  init(bindHost: String? = nil) { self.bindHost = bindHost }
+
   private var bridge: BoardLANBridge?
   private var generation: UUID?
   private var startTask: Task<Void, Never>?
 
-  func start(session: Session, store: AtlasStore, center: CGPoint) {
+  func start(session: Session, store: AtlasStore, center: CGPoint, port: UInt16 = 0, agentInitiated: Bool = false) {
     stop()
     let id = UUID()
     generation = id
@@ -21,19 +24,21 @@ private final class PhoneShareSession: ObservableObject {
     error = nil
     starting = true
 
-    let server = BoardLANBridge(onFailure: { [weak self] error in
+    let server = BoardLANBridge(bindHost: bindHost, onFailure: { [weak self] error in
       Task { @MainActor in
         guard let self, self.generation == id else { return }
         self.stop()
         self.error = error.localizedDescription
       }
-    }, htmlProvider: { @MainActor [weak self] in
-      guard self?.generation == id, session.store === store else { throw CancellationError() }
+    }, htmlProvider: { @MainActor [weak self, weak session] in
+      guard let session, self?.generation == id, session.store === store else { throw CancellationError() }
+      guard !agentInitiated || session.agentAccess.permissions(for: store) == .full else { throw CancellationError() }
       try Task.checkCancellation()
       let exporter = try BoardShareExporter(store)
       return try await exporter.htmlDocument(selected: Set(exporter.plan.sections.map(\.id)), phonePreview: true)
-    }, onQuickNote: { @MainActor [weak self] input in
-      guard let self, self.generation == id, session.store === store else { throw CancellationError() }
+    }, onQuickNote: { @MainActor [weak self, weak session] input in
+      guard let self, let session, self.generation == id, session.store === store else { throw CancellationError() }
+      guard !agentInitiated || session.agentAccess.permissions(for: store) == .full else { throw CancellationError() }
       try Task.checkCancellation()
       let card = try store.capturePhoneNote(input, at: center)
       self.received += 1
@@ -49,7 +54,7 @@ private final class PhoneShareSession: ObservableObject {
     startTask = Task {
       guard generation == id, !Task.isCancelled else { return }
       do {
-        let running = try await server.start()
+        let running = try await server.start(port: port)
         guard generation == id else { server.stop(); return }
         info = running
         starting = false
@@ -98,7 +103,14 @@ struct BoardLANShareSheet: View {
   @ObservedObject var session: Session
   let store: AtlasStore
   let center: CGPoint
-  @StateObject private var sharing = PhoneShareSession()
+  @ObservedObject private var sharing: PhoneShareSession
+
+  init(session: Session, store: AtlasStore, center: CGPoint) {
+    self.session = session
+    self.store = store
+    self.center = center
+    self.sharing = session.phoneSharing
+  }
   @ViewState private var address: BoardLANAddress.Candidate?
   @ViewState private var qr: NSImage?
   @ViewState private var copied = false
@@ -146,8 +158,8 @@ struct BoardLANShareSheet: View {
       }
     }
     .padding(22).frame(width: 458).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.cream)
-    .onAppear(perform: start)
-    .onChange(of: sharing.info?.token) { _, _ in address = sharing.info?.addresses.first }
+    .onAppear { if sharing.info == nil && !sharing.starting { start() } }
+    .onChange(of: sharing.info?.token, initial: true) { _, _ in address = sharing.info?.addresses.first }
     .onChange(of: url) { _, value in
       feedbackTask?.cancel()
       copied = false

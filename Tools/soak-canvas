@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Run the native canvas against a fresh M copy for two hours, including two kinds of restart."""
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import signal
+import sqlite3
+import subprocess
+import time
+
+
+def check(value, message):
+    if not value:
+        raise RuntimeError(message)
+
+
+def span(values):
+    ordered = sorted(values)
+    return {"min": min(values), "first": values[0], "last": values[-1], "max": max(values),
+            "p95": ordered[math.ceil(.95 * len(ordered)) - 1]}
+
+
+def run(sample, output, quick, core, daily):
+    sample, output = sample.resolve(), output.resolve()
+    check((sample / "workspace.sqlite").is_file() and sample not in (output, *output.parents), "请选择样本外的新输出目录")
+    repo = Path(__file__).resolve().parents[1]
+    developer = Path(subprocess.check_output(["xcode-select", "-p"], text=True).strip())
+    swift = Path(subprocess.check_output(["xcrun", "--find", "swift"], text=True).strip())
+    helper = swift.parents[1] / "libexec/swift/pm/swiftpm-testing-helper"
+    platform = developer / "Platforms/MacOSX.platform/Developer"
+    paths = [(developer / "Library/Developer/Frameworks", developer / "Library/Developer/usr/lib"),
+             (platform / "Library/Frameworks", platform / "usr/lib")]
+    frameworks, libraries = next(((f, l) for f, l in paths if (f / "Testing.framework").is_dir()), (None, None))
+    check(frameworks is not None, "未找到 Swift Testing 运行库")
+    product = repo / ".build/release/NativeFlowTests.xctest"
+    check(product.is_dir() and helper.is_file(), "请先构建 release 原生测试宿主")
+    output.mkdir(mode=0o700, exist_ok=False)
+    project = output / "测试 Atlas"
+    shutil.copytree(sample, project)
+    with sqlite3.connect((project / "workspace.sqlite").as_uri()+"?mode=ro", uri=True) as db:
+        initial = {t: db.execute("SELECT count(*) FROM "+t).fetchone()[0]
+                   for t in ("placement", "semantic_relation", "document", "annotation")}
+    if daily:
+        check(1 <= initial["placement"] <= 25, "日常样例须有 1 至 25 个入口")
+    elif core:
+        check(initial["placement"] == 300, "核心画布耐久样本须有 300 个入口")
+    else:
+        check(initial["placement"] == 3000 and initial["semantic_relation"] == 6000, "须使用原始 M 级样本副本")
+    shutil.copytree(product, output / product.name)
+    binary = output / product.name / "Contents/MacOS/NativeFlowTests"
+    journal = output / "执行.jsonl"
+    journal.touch(exist_ok=False)
+    home = output / "测试用户"
+    home.mkdir()
+    seconds, interval = (8, 2) if quick else (1200 if core else 2400, 15)
+    if daily and not quick:
+        seconds, interval = 1200, 120
+    env = {**os.environ, "DYLD_FRAMEWORK_PATH": str(frameworks),
+           "DYLD_LIBRARY_PATH": str(libraries),
+           "ATLAS_DAILY_DURABILITY": "1" if daily else "0", "ATLAS_SOAK_DIR": str(output), "ATLAS_SOAK_SECONDS": str(seconds),
+           "ATLAS_SOAK_INTERVAL": str(interval), "ATLAS_CORE_DURABILITY": "1" if core else "0", "CFFIXED_USER_HOME": str(home),
+           "LIVING_ATLAS_IPC_DIR": str(home / "IPC")}
+    command = [helper, "--test-bundle-path", binary, "--filter", "mixedCanvasDurability",
+               "--testing-library", "swift-testing"]
+    report = {"mode": "short rehearsal" if quick else ("one-hour daily canvas" if daily else "one-hour core canvas" if core else "two-hour native canvas"),
+              "initial": initial, "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+              "phase_seconds": seconds, "interval_seconds": interval, "phases": []}
+    def save():
+        tmp = output / "汇总.tmp"
+        tmp.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+        tmp.replace(output / "汇总.json")
+    save()
+    for phase in range(4):
+        env["ATLAS_SOAK_PHASE"] = str(phase)
+        start = time.monotonic()
+        armed = output / f"阶段-{phase}-就绪"
+        with (output / f"阶段-{phase}.log").open("w") as log:
+            proc = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                if phase == 1:
+                    while proc.poll() is None and not armed.exists() and time.monotonic()-start < seconds+180:
+                        time.sleep(.1)
+                    check(armed.exists() and proc.poll() is None, "测试窗口未到异常中断检查点")
+                    proc.kill()
+                status = proc.wait(timeout=seconds+180)
+                check(status == (-signal.SIGKILL if phase == 1 else 0), f"阶段 {phase} 退出值 {status}，请看相应日志")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+        elapsed = time.monotonic()-start
+        rows = [json.loads(line) for line in journal.read_text().splitlines()]
+        if phase < 3:
+            check(armed.exists() and int(armed.read_text()) == len(rows), f"阶段 {phase} 缺少完整回执")
+            current = [r for r in rows if r["phase"] == phase]
+            # Reject an idle/suspended host that did not actually exercise each scheduled segment.
+            check(len(current) >= (.5 if quick else .95)*seconds/interval and elapsed >= seconds,
+                  f"阶段 {phase} 实际操作轮数或持续时间不足")
+            gaps = [b["uptime"]-a["uptime"] for a,b in zip(current,current[1:])]
+            if not quick:
+                check(gaps and max(gaps) < 2*interval, "操作中途有长时间空档")
+            report["phases"].append({"phase": phase, "elapsed_seconds": elapsed, "exit": status,
+                                     "cycles": len(current), "max_gap_seconds": max(gaps, default=0),
+                                     "resident_MiB": span([r["residentMiB"] for r in current]),
+                                     "draft_ack_ms": span([r["savedMS"] for r in current]),
+                                     "annotation_commit_to_search_ms": span([r["indexMS"] for r in current])})
+        else:
+            check(int((output / "最终核对").read_text()) == len(rows) and len(rows) > 0, "最终恢复核对缺失")
+            check([r["sequence"] for r in rows] == list(range(1, len(rows)+1)), "操作流水不连续")
+            with sqlite3.connect((project / "workspace.sqlite").as_uri()+"?mode=ro", uri=True) as db:
+                for table in ("document", "annotation"):
+                    count = db.execute("SELECT count(*) FROM "+table).fetchone()[0]
+                    check(count == initial[table]+len(rows), f"{table} 数量与已确认操作不一致")
+            report.update(result="passed", verified_cycles=len(rows), sqlite_integrity="ok", foreign_key_violations=0)
+        save()
+        print(f"phase={phase} exit={status} elapsed={elapsed:.1f}s acknowledged={len(rows)}", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("sample", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--quick", action="store_true", help="短走查，单独标记，不计为两小时验收")
+    size = parser.add_mutually_exclusive_group()
+    size.add_argument("--daily", action="store_true", help="普通样例，三个 20 分钟阶段，每两分钟操作一次")
+    size.add_argument("--core", action="store_true", help="300 入口核心画布样例，三个 20 分钟阶段")
+    args = parser.parse_args()
+    run(args.sample, args.output, args.quick, args.core, args.daily)

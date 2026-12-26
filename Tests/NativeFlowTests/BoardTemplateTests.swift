@@ -28,10 +28,11 @@ private func allowsTemplateSocketBinding() throws -> Bool {
       "product-spec": ("产品需求与里程碑", "Product Spec & Milestones"),
       "meeting-review": ("评审会议与拍板清单", "Design Review & Decisions"),
       "research-synthesis": ("资料调研与方案对比", "Research & Option Matrix"),
+      "lecture-course": ("网课教案", "Online lecture"),
       "creative-prototype": ("创意原型与体验循环", "Creative Prototype & Loop"),
     ]
     let templates = BoardTemplateCatalog.templates
-    #expect(templates.count == 5)
+    #expect(templates.count == 6)
     #expect(Set(templates.map(\.id)) == Set(titles.keys))
     for template in templates {
       let expected = try #require(titles[template.id])
@@ -50,7 +51,7 @@ private func allowsTemplateSocketBinding() throws -> Bool {
       #expect(chinese.nodes.map(\.role) == english.nodes.map(\.role))
       #expect(chinese.nodes.map(\.tags) == english.nodes.map(\.tags), "\(template.id)")
       #expect(english.nodes.allSatisfy { $0.key.hasPrefix("id/") })
-      #expect(english.nodes.filter { $0.role != .table }.allSatisfy { $0.anchor.quote.contains("<!-- atlas:key=") })
+      #expect(english.nodes.filter { $0.role != .table && $0.role != .diagram }.allSatisfy { $0.anchor.quote.contains("<!-- atlas:key=") })
       for (structure, language) in [(chinese, "zh-Hans"), (english, "en")] {
         let modules = structure.nodes.filter { $0.role == .module }
         #expect(modules.map(\.title) == template.regionTitles(language: language))
@@ -62,6 +63,11 @@ private func allowsTemplateSocketBinding() throws -> Bool {
         #expect(grid.columns >= 3 && grid.rows.count >= 2)
         let widths = grid.columnWidths(for: grid.width)
         #expect(Set(widths).count > 1)
+        if template.id == "lecture-course" {
+          #expect(structure.nodes.map(\.key) == ["hook", "core_question", "mechanisms", "key_model", "comparison",
+            "worked_example", "pitfalls", "wrap_up", "qa_prompt"].map { "id/" + $0 })
+          #expect(structure.nodes.contains { $0.role == .diagram && $0.body.contains("flowchart LR") })
+        }
         if template.id == "research-synthesis" {
           #expect(table.key == "id/option-matrix")
           #expect(grid.rows.first?[1] == (language == "en" ? "Weight" : "权重"))
@@ -100,7 +106,7 @@ private func allowsTemplateSocketBinding() throws -> Bool {
     let original = try f.store.canvasViews()
     let destinations: [[String: AgentValue]] = [
       ["new-canvas": .bool(true)], [:], ["into-current": .bool(true)],
-      ["canvas": .string(f.store.canvasID)], ["new-canvas": .bool(true)],
+      ["canvas": .string(f.store.canvasID)], ["new-canvas": .bool(true)], ["new-canvas": .bool(true)],
     ]
     for (index, template) in BoardTemplateCatalog.templates.enumerated() {
       let title = "Template " + template.id

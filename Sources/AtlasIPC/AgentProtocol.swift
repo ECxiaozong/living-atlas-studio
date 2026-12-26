@@ -71,16 +71,19 @@ public struct AgentRequest: Codable, Sendable {
     case protocolVersion = "protocol_version"
     case requestID = "request_id"
     case method, capability, workspace, params
+    case projectDirectory = "project_dir"
   }
   public let protocolVersion: Int
   public let requestID, method, capability: String
   public let workspace: String?
+  public let projectDirectory: String?
   public let params: [String: AgentValue]
   public init(
     method: String, workspace: String?, params: [String: AgentValue] = [:], capability: String,
-    requestID: String = UUID().uuidString, protocolVersion: Int = 1
+    requestID: String = UUID().uuidString, protocolVersion: Int = 1, projectDirectory: String? = nil
   ) {
     self.protocolVersion = protocolVersion
+    self.projectDirectory = projectDirectory
     self.requestID = requestID
     self.method = method
     self.workspace = workspace
@@ -269,5 +272,40 @@ public struct AgentCanvasSnapshot: Sendable {
     self.output = output
     self.width = width
     self.target = target
+  }
+}
+
+public struct AgentBoardTour: Sendable {
+  public static let method = "board.tour"
+  public enum Action: String, Sendable { case get, set, reset }
+  public let action: Action
+  public let canvas, board: String?
+  public let apply, focus: Bool
+  public let format: AgentBoardReportFormat
+  public let stops: [AgentValue]
+  public let spotlight: Bool
+
+  public init(params: [String: AgentValue]) throws {
+    guard let action = Action(rawValue: (params["action"] ?? .string("get")).text ?? ""),
+      case .bool(let apply) = params["apply"] ?? .bool(false),
+      case .bool(let focus) = params["focus"] ?? .bool(false) else { throw AgentFault.invalid }
+    var allowed: Set<String> = ["action", "canvas", "board"]
+    switch action {
+    case .get: allowed.insert("format")
+    case .reset: allowed.insert("apply")
+    case .set: allowed.formUnion(["apply", "focus", "stops", "spotlight"])
+    }
+    guard Set(params.keys).isSubset(of: allowed),
+      ["canvas", "board"].compactMap({ params[$0] }).allSatisfy({ $0.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }),
+      case .list(let stops) = params["stops"] ?? .list([]), action != .set || params["stops"] != nil,
+      case .bool(let spotlight) = params["spotlight"] ?? .bool(false) else { throw AgentFault.invalid }
+    self.action = action
+    self.canvas = params["canvas"]?.text
+    self.board = params["board"]?.text
+    self.apply = apply
+    self.focus = focus
+    self.stops = stops
+    self.spotlight = spotlight
+    format = try AgentBoardReportFormat(parameter: params["format"])
   }
 }

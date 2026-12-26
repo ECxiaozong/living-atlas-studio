@@ -73,6 +73,7 @@ struct CanvasEditorSheet: View {
   let request: CanvasEditorRequest
   @ViewState private var title = ""
   @ViewState private var problem = ""
+  @ViewState private var blackboard = false
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
@@ -82,6 +83,9 @@ struct CanvasEditorSheet: View {
         Text(board.title).font(.headline)
         Text(AtlasL10n.Boards.keep)
       } else {
+        if case .create = request, session.lectureStudioPlugin != nil {
+          Toggle(AtlasL10n.Blackboard.mode, isOn: $blackboard)
+        }
         TextField(AtlasL10n.Boards.title, text: $title)
           .textFieldStyle(.plain)
           .padding(.horizontal, 10).padding(.vertical, 8)
@@ -103,11 +107,12 @@ struct CanvasEditorSheet: View {
     do {
       switch request {
       case .create:
-        let new = try store.createCanvasView(title: title.isEmpty ? AtlasL10n.Boards.untitled : title)
+        let new = try store.createCanvasView(title: title.isEmpty ? AtlasL10n.Boards.untitled : title, blackboardMode: blackboard)
         try session.switchCanvas(new.id)
       case .rename(let board):
         try store.renameCanvasView(id: board.id, title: title)
       case .delete(let board):
+        if board.id == store.canvasID { try session.canvasQuestionBuffer.flush() }
         try store.deleteCanvasView(id: board.id)
         if board.id == store.canvasID { try session.switchCanvas(try store.activeCanvasID()) }
       }

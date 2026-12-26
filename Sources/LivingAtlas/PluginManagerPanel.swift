@@ -61,6 +61,10 @@ struct PluginManagerPanel: View {
   private var working: Bool { phase != nil }
   @ViewState private var problem: String?
 
+  static func supportsCardCode(_ plugin: LocalPlugin) -> Bool {
+    plugin.isWidgetPlugin && plugin.widget?.inline?.supported == true
+  }
+
   private var filtered: [LocalPlugin] {
     let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
     return plugins.filter { plugin in
@@ -140,7 +144,7 @@ struct PluginManagerPanel: View {
         }
       } else {
         HStack(spacing: 8) {
-          AtlasTextField(AtlasL10n.Plugins.search, text: $query, icon: "magnifyingglass", clearable: true)
+          AtlasTextField(AtlasL10n.Plugins.search, text: $query, icon: "magnifyingglass", clearable: true, fieldHeight: 30)
           installMenu
           folderUtilities
         }
@@ -175,7 +179,7 @@ struct PluginManagerPanel: View {
     .menuStyle(.borderlessButton)
     .fixedSize()
     .padding(.horizontal, 7)
-    .frame(minHeight: 29)
+    .frame(height: 30)
     .modifier(AtlasInputWell())
   }
 
@@ -185,12 +189,18 @@ struct PluginManagerPanel: View {
         problem = nil
         publishChanges()
       } label: {
-        Label(AtlasL10n.Plugins.refresh, systemImage: "arrow.clockwise")
+        toolbarLabel(AtlasL10n.Plugins.refresh, icon: "arrow.clockwise")
       }
       Button(action: openFolder) {
-        Label(AtlasL10n.Plugins.openFolder, systemImage: "folder")
+        toolbarLabel(AtlasL10n.Plugins.openFolder, icon: "folder")
       }
-    }.buttonStyle(PaperButton(compact: true)).fixedSize()
+    }.buttonStyle(.plain).fixedSize()
+  }
+
+  private func toolbarLabel(_ title: String, icon: String) -> some View {
+    Label(title, systemImage: icon)
+      .font(.system(size: 12)).padding(.horizontal, 9)
+      .frame(height: 30).modifier(AtlasInputWell()).contentShape(Rectangle())
   }
 
   private func installedCard(_ plugin: LocalPlugin) -> some View {
@@ -202,14 +212,12 @@ struct PluginManagerPanel: View {
             heading(plugin.name)
             if !plugin.version.isEmpty { versionLabel(plugin.version) }
           }
-          Text(plugin.id).font(AtlasTypeface.code.font(11))
-            .foregroundStyle(AtlasPalette.umber).textSelection(.enabled)
           if !plugin.description.isEmpty { detail(plugin.description) }
           AtlasFlowLayout(spacing: 5) {
             AtlasStamp(title: category(of: plugin), ink: AtlasPalette.blueInk)
             if plugin.isSymlink {
               AtlasStamp(title: AtlasL10n.Plugins.developmentLink)
-                .background(AtlasPalette.brass.opacity(0.2), in: Capsule())
+                .background(AtlasPalette.brass.opacity(0.2), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             if plugin.isWidgetPlugin && plugin.widget?.allowFileBridge == true {
               AtlasStamp(title: AtlasL10n.Plugins.filePermission)
@@ -232,12 +240,23 @@ struct PluginManagerPanel: View {
       }
       PaperRule()
       HStack(spacing: 7) {
-        if plugin.isWidgetPlugin {
-          copyButton(AtlasL10n.Plugins.copyCardCode, text: plugin.widgetSnippet, target: .card(plugin.installLocation))
+        Menu {
+          if Self.supportsCardCode(plugin) {
+            Button(AtlasL10n.Plugins.copyCardCode) {
+              copy(plugin.widgetSnippet, target: .card(plugin.installLocation))
+            }
+          }
+          Button(AtlasL10n.Plugins.revealInFinder) {
+            NSWorkspace.shared.activateFileViewerSelecting([plugin.directory])
+          }
+        } label: {
+          Image(systemName: "ellipsis").frame(width: 30, height: 26)
+            .accessibilityLabel(AtlasL10n.Classroom.more)
+        }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).modifier(AtlasInputWell())
+        if copied?.target == .card(plugin.installLocation) {
+          Label(AtlasL10n.Plugins.copied, systemImage: "checkmark")
+            .font(.caption).foregroundStyle(AtlasPalette.sage)
         }
-        Button(AtlasL10n.Plugins.revealInFinder) {
-          NSWorkspace.shared.activateFileViewerSelecting([plugin.directory])
-        }.buttonStyle(PaperButton(compact: true))
         Spacer(minLength: 0)
         Button(plugin.isSymlink ? AtlasL10n.Plugins.removeLink : AtlasL10n.Plugins.uninstall, role: .destructive) {
           if plugin.isSymlink { remove(plugin) } else { pendingRemoval = plugin }
@@ -438,13 +457,15 @@ struct PluginManagerPanel: View {
       .lineLimit(1)
   }
 
+  private func copy(_ text: String, target: CopyTarget) {
+    NSPasteboard.general.clearContents()
+    if NSPasteboard.general.setString(text, forType: .string) { copied = .init(target: target) }
+  }
+
   private func copyButton(_ title: String, text: String, target: CopyTarget) -> some View {
     HStack(spacing: 7) {
       Button(title) {
-        NSPasteboard.general.clearContents()
-        if NSPasteboard.general.setString(text, forType: .string) {
-          copied = .init(target: target)
-        }
+        copy(text, target: target)
       }.buttonStyle(PaperButton(compact: true))
       if copied?.target == target {
         Label(AtlasL10n.Plugins.copied, systemImage: "checkmark")

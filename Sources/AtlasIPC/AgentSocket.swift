@@ -66,7 +66,7 @@ enum SocketIO {
   static func responseLimit(for method: String?) -> Int {
     // Board reports and full Markdown notes can exceed the default one-frame limit.
     switch method {
-    case "board.doctor", "board.tags", AgentBoardOutline.method, AgentBoardDiff.method, AgentObsidianCardExport.method: return 32 * maximum
+    case "board.report", "plugin.run", "inquiry.list", "inquiry.get", "doc.get", "doc.annotations", "chat.messages", "chat.preview", "chat.project", "organize.inspect", "pupu.list", "inbox.list", "card.get", "workspace.trash", "board.doctor", "board.tags", AgentBoardTour.method, AgentBoardSketch.method, AgentBoardOutline.method, AgentBoardDiff.method, AgentObsidianCardExport.method: return 32 * maximum
     default: return maximum
     }
   }
@@ -223,6 +223,10 @@ public final class AgentSocketServer: @unchecked Sendable {
           while true {
             let data = try SocketIO.next(c)
             let request = try? JSONDecoder().decode(AgentRequest.self, from: data)
+            // Preserve only the final acknowledgement when the command itself closes the listener.
+            let switching = request?.method == "workspace.open" ||
+              (request?.method == "config.set" && request?.params["agent-enabled"] == .bool(false))
+            if switching { _ = lock.withLock { active.remove(c) } }
             let reply = request.map(handler) ?? AgentReply(nil, error: .invalid)
             let limit = SocketIO.responseLimit(for: request?.method)
             let encoded = try JSONEncoder().encode(reply)
@@ -232,6 +236,7 @@ public final class AgentSocketServer: @unchecked Sendable {
               : try JSONEncoder().encode(
                 AgentReply(reply.requestID, error: AgentFault("PAGE_TOO_LARGE", IPCL10n.pageSize)))
             try SocketIO.write(c, data: SocketIO.frame(dataToSend, limit: limit))
+            if switching { return }
           }
         } catch {}
       }
@@ -252,7 +257,7 @@ public final class AgentSocketServer: @unchecked Sendable {
 public enum AgentClient {
   public static func request(
     method: String, workspace: String?, params: [String: AgentValue], id: String,
-    paths: AgentPaths = AgentPaths()
+    paths: AgentPaths = AgentPaths(), projectDirectory: String? = nil
   ) throws -> AgentReply {
     try paths.checkedDirectory(create: false)
     _ = try paths.checkedSocket()
@@ -263,14 +268,14 @@ public enum AgentClient {
     }
     guard SocketIO.sameUser(fd) else { throw AgentFault.denied }
     let credentials = try paths.readCredential()
-    let isExport = ["board.export", AgentObsidianExport.method, AgentObsidianCardExport.method].contains(method)
+    let isExport = ["sync.run", "sync.resolve", "share.start", "plugin.run", "inquiry.ask", "inquiry.retry", "research.fetch", "pupu.send", "chat.import", "doc.import-pdf", "doc.export", "package.export", "package.import", "package.verify", "board.export", AgentObsidianExport.method, AgentObsidianCardExport.method].contains(method)
     if method == AgentCanvasSnapshot.method || isExport {
       var timeout = timeval(tv_sec: isExport ? 300 : 90, tv_usec: 0)
       setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout.size(ofValue: timeout)))
     }
     let req = AgentRequest(
       method: method, workspace: workspace ?? credentials.workspace, params: params,
-      capability: credentials.token, requestID: id)
+      capability: credentials.token, requestID: id, projectDirectory: projectDirectory)
     try SocketIO.write(fd, data: SocketIO.frame(JSONEncoder().encode(req)))
     let reply = try JSONDecoder().decode(AgentReply.self, from: SocketIO.next(fd, limit: SocketIO.responseLimit(for: method)))
     guard reply.protocolVersion == 1, reply.requestID == id else {

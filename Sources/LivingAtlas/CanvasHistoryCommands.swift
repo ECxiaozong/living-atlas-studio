@@ -3,16 +3,27 @@ import SwiftUI
 
 /// The front window owns the command. Text and sheets keep their native undo domain.
 @MainActor enum CanvasHistoryRoute {
-  /// A menu can temporarily own key focus. Use the document that owns the edit.
+  static func isEditingText(in window: NSWindow?) -> Bool {
+    guard let responder = window?.firstResponder else { return false }
+    if let text = responder as? NSTextView, text.isEditable { return true }
+    if responder is NSTextField { return true }
+    if (responder as? NSTextInputClient)?.hasMarkedText() == true { return true }
+    return false
+  }
+
+  /// A menu or non-activating panel can temporarily own key focus. Use the document that owns the edit.
   static var commandWindow: NSWindow? {
-    NSApp.modalWindow ?? NSApp.keyWindow ?? NSApp.mainWindow ??
+    if let modal = NSApp.modalWindow { return modal }
+    if let key = NSApp.keyWindow {
+      if !(key is PresenterTeleprompterPanel) || isEditingText(in: key) { return key }
+    }
+    return NSApp.mainWindow ??
       NSApp.orderedWindows.first { $0.isVisible && $0.canBecomeMain }
   }
 
   static func canvas(in window: NSWindow?) -> MapSurface? {
     guard let window, window.attachedSheet == nil, !window.isSheet, let root = window.contentView else { return nil }
-    if let text = window.firstResponder as? NSTextView, text.isEditable { return nil }
-    if (window.firstResponder as? NSTextInputClient)?.hasMarkedText() == true { return nil }
+    guard !isEditingText(in: window) else { return nil }
     func find(_ view: NSView) -> MapSurface? {
       guard !view.isHidden else { return nil }
       if let surface = view as? MapSurface, surface.participatesInCanvasCommands { return surface }

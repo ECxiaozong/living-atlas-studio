@@ -125,6 +125,47 @@ private extension CollectionDifference.Change {
 }
 
 extension AtlasStore {
+  private enum RevisionRollback {
+    case organization, chat, board(BoardAgentBatch)
+  }
+
+  private static func revisionRollback(_ db: Database, _ id: String) throws -> RevisionRollback? {
+    guard let row = try Row.fetchOne(db, sql: """
+      SELECT summary, json_type(read_scope_json,'$.objects') AS objects,
+             json_type(read_scope_json,'$.signature') AS signature
+      FROM change_batch b
+      WHERE id=? AND status='applied' AND applied_at IS NOT NULL AND rollback_of_batch_id IS NULL
+        AND EXISTS (SELECT 1 FROM change_operation WHERE batch_id=b.id)
+      """, arguments: [id]) else { return nil }
+    if let board = try BoardAgentBatch.load(db, id: id) { return .board(board) }
+    let summary: String = row["summary"]
+    if summary.hasPrefix(organizationTag), (row["objects"] as String?) == "array" { return .organization }
+    if summary == projectionSummary, (row["signature"] as String?) == "text" { return .chat }
+    return nil
+  }
+
+  /// Indicates support. The transaction checks for intervening edits and dependencies at confirmation.
+  public func canRollbackRevisionBatch(batchID: String) throws -> Bool {
+    try database.read { try Self.revisionRollback($0, batchID) != nil }
+  }
+
+  public func rollbackRevisionBatch(batchID: String) throws {
+    try canvasDatabase.write { db in
+      switch try Self.revisionRollback(db, batchID) {
+      case .organization:
+        _ = try undoOrganizationInsideTransaction(db, batchID, actor: "user")
+      case .chat:
+        try undoChatProjectionInsideTransaction(db, batchID)
+      case .board(let batch):
+        _ = try CanvasScope.$id.withValue(batch.destination?.id ?? "atlas") {
+          try batch.rollback(db, id: batchID, actor: "user")
+        }
+      case nil:
+        throw AtlasStoreError.invalid(CoreL10n.RevisionDiff.batchUnavailable)
+      }
+    }
+  }
+
   public func boardRevisionBatches(limit: Int, offset: Int = 0) throws -> [BoardRevisionDiff.Batch] {
     try database.read { db in
       try Row.fetchAll(db, sql: """

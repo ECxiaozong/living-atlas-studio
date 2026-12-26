@@ -40,7 +40,7 @@ import Testing
     var marks: [CanvasSketchElement] = []
     let editor = CanvasSketchEditor(controller: controller, selection: controller.selection, tool: .pen, style: .init(),
       sketches: [], cameraOrigin: .zero, cameraZoom: 2, worldPoint: { CGPoint(x: $0.x / 2, y: $0.y / 2) },
-      erase: { point in marks.last { $0.hitTest(worldPoint: point) }?.id },
+      eraseSweep: { CanvasSketchController.eraseHits(in: marks, from: $0, to: $1, zoom: 2) },
       append: { marks.append($0) }, replace: { _, _ in }, commitErased: { ids in
         do { _ = try store.removeCanvasSketches(ids: ids) } catch { Issue.record(error) }
       }, passScroll: { _ in }, passMagnify: { _ in })
@@ -52,7 +52,12 @@ import Testing
       editor.up()
     }
     #expect(marks.count == 2)
-    #expect(marks.first?.points.map(\.p) == [0.12, 0.96, 0.14])
+    // At 2x the second sample travels one screen point. Preserve its
+    // pressure and position on pen-up along with the peak and endpoint.
+    #expect(marks.first?.points == [
+      .init(x: 0, y: 0, p: 0.12), .init(x: 0.5, y: 0, p: 0.22),
+      .init(x: 1.5, y: 0, p: 0.96), .init(x: 3, y: 0, p: 0.14)
+    ])
     try store.saveCanvasSketches(marks, title: "Sketch")
     editor.down(.zero, 1, effectiveTool: .eraser)
     editor.drag(CGPoint(x: 0, y: 100), false)
@@ -73,7 +78,7 @@ import Testing
     defer { window.contentView = nil }
     var hover: CanvasSketchTool?, downTool: CanvasSketchTool?, pressure: Double?
     view.onHover = { point, tool in hover = point == nil ? nil : tool }
-    view.onDown = { _, _, p, tool in pressure = p; downTool = tool }
+    view.onDown = { _, _, p, tool, _ in pressure = p; downTool = tool }
     let point = CGPoint(x: 60, y: 60)
     let move = try mouseEvent(.mouseMoved, point, in: window)
     view.mouseMoved(with: move)
@@ -203,14 +208,14 @@ import Testing
       # 核心定位与主角标尺
 
       ## 核心方向
-      - 玩法定位：二维横版深海迷宫探索解谜，难度来自**观察与思考而非考手速**。
+      - 玩法定位：二维横版鲸鱼体内探索解谜，难度来自**观察与思考而非考手速**。
       - 设计总逻辑：首版能力收敛至 **手枪虾 + 河豚 + 章鱼**，让多解与知识锁自然涌现。
 
       ## 移动与标尺
-      - 主角形象：极简可爱像素小水獭（基准占格 `1x1`），三层高度标尺：**本体低台（~3 格）→ 虾反冲（~6 格）→ 河豚乘气流**。
-      - 美术反差：**「可爱来自主角小水獭，不安来自环境对它的反应」**。
+      - 主角形象：极简可爱像素小河马（基准占格 `1x1`），三层高度标尺：**本体低台（~3 格）→ 虾反冲（~6 格）→ 河豚乘气流**。
+      - 美术反差：**「可爱来自主角小河马，不安来自环境对它的反应」**。
       """
-    try seedBoard(f.store, title: "深海迷宫探索", markdown: markdown)
+    try seedBoard(f.store, title: "鲸鱼体内探索", markdown: markdown)
     let boardID = try f.store.activeCanvasID()
     let boardStore = f.store.canvas(boardID)
     try f.session.switchCanvas(boardID)
@@ -304,8 +309,8 @@ import Testing
     try await harness.settle(window, 220)
     #expect(try boardStore.canvasSketches().count == 4)
 
-    // Test 2.5s ephemeral laser pointer ('L') — visible during drag, never persisted to DB
-    try harness.key(window, "l", code: 37, mods: [])
+    // Test 2.5s ephemeral laser pointer ('K') — visible during drag, never persisted to DB
+    try harness.key(window, "k", code: 40, mods: [])
     try await harness.settle(window, 160)
     let laserView = try #require(findSketchSurface(in: host))
     let arc = (0...16).map { i in
@@ -335,23 +340,29 @@ import Testing
     let resized = try #require(boardStore.canvasSketches().first)
     #expect(resized.geometryBounds.origin == moved.geometryBounds.origin && resized.geometryBounds.width > moved.geometryBounds.width)
     let barY = surface.bounds.maxY - 31
-    try clickSurface(CGPoint(x: surface.bounds.midX + 41, y: barY), on: surface, in: window)
+    // The 28 pt duplicate button and 4 pt spacing move the controls on its right by 16 pt.
+    let styleOrigin = surface.bounds.midX + 16
+    try clickSurface(CGPoint(x: styleOrigin + 35, y: barY), on: surface, in: window)
     try await harness.settle(window, 120)
     let recolored = try #require(boardStore.canvasSketches().first)
     #expect(recolored.ink == .ocean)
-    try clickSurface(CGPoint(x: surface.bounds.midX + 160, y: barY), on: surface, in: window)
+    try clickSurface(CGPoint(x: styleOrigin + 196, y: barY), on: surface, in: window)
     try await harness.settle(window, 120)
     let bold = try #require(boardStore.canvasSketches().first)
     #expect(bold.strokeWidth == 3.8)
     try await captureRetina(window, "04-交叉排线与四角缩放")
-    try clickSurface(CGPoint(x: surface.bounds.midX + 188, y: barY), on: surface, in: window)
+    try clickSurface(CGPoint(x: styleOrigin + 226, y: barY), on: surface, in: window)
+    try await harness.settle(window, 120)
+    let dashed = try #require(boardStore.canvasSketches().first)
+    #expect(dashed.strokeStyle == .dashed)
+    try clickSurface(CGPoint(x: styleOrigin + 258, y: barY), on: surface, in: window)
     try await harness.settle(window, 120)
     let unfilled = try #require(boardStore.canvasSketches().first)
     #expect(unfilled.effectiveFill == .none)
     try harness.key(window, "\u{7f}", code: 51)
     try await harness.settle(window, 150)
     #expect(try !boardStore.canvasSketches().contains { $0.id == before.id })
-    for expected in [unfilled, bold, recolored, resized, moved, before] {
+    for expected in [unfilled, dashed, bold, recolored, resized, moved, before] {
       try harness.key(window, "z", code: 6, mods: .command)
       try await harness.settle(window, 130)
       #expect(try boardStore.canvasSketches().first == expected)
@@ -430,7 +441,7 @@ import Testing
     func editor(_ tool: CanvasSketchTool) throws -> CanvasSketchEditor {
       CanvasSketchEditor(controller: controller, selection: controller.selection, tool: tool, style: .init(),
         sketches: try store.canvasSketches(), cameraOrigin: .zero, cameraZoom: 1, worldPoint: { $0 },
-        erase: { _ in nil }, append: { element in
+        eraseSweep: { _, _ in [] }, append: { element in
           do { try store.appendCanvasSketch(element) } catch { Issue.record(error) }
         }, replace: { original, edited in
           do { try store.replaceCanvasSketch(original, with: edited) } catch { Issue.record(error) }

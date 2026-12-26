@@ -2,6 +2,29 @@ import AppKit
 import AtlasCore
 import SwiftUI
 
+private struct CanvasSelectionBar<Content: View>: View {
+  let rect: CGRect
+  let bounds: CGSize
+  @ViewBuilder var content: Content
+  @ViewState private var measured: CGSize = .zero
+
+  var body: some View {
+    let half = measured.width > 0 ? measured.width / 2 + 8 : bounds.width / 2
+    let offset = measured.height / 2 + 12
+    AtlasFlowLayout(spacing: 2) { content }
+      .labelStyle(.titleAndIcon)
+      .menuStyle(.button).menuIndicator(.hidden)
+      .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 6))
+      .atlasFloatingBar()
+      .fixedSize(horizontal: false, vertical: true)
+      .onGeometryChange(for: CGSize.self) { $0.size } action: { measured = $0 }
+      .accessibilityIdentifier("canvas.selection.actions")
+      .frame(width: max(0, bounds.width - 16))
+      .position(x: min(max(half, rect.midX), bounds.width - half),
+        y: rect.minY > 2 * offset ? rect.minY - offset : min(bounds.height - offset, rect.maxY + offset))
+  }
+}
+
 extension MapOverview {
   // MARK: - Selection and gestures
 
@@ -187,9 +210,19 @@ extension MapOverview {
   }
 
   @ViewBuilder var contextCapsule: some View {
-    if focusedThread != nil || hasReturn {
+    let showOutline = canOpenOutline && (!entries.isEmpty || !regions.isEmpty)
+    if showOutline || focusedThread != nil || hasReturn {
       HStack(spacing: 5) {
+        if showOutline {
+          Button(action: openBoardOutline) {
+            Image(systemName: "list.bullet.indent").frame(width: 15)
+          }
+          .keyboardShortcut("o", modifiers: [.command, .shift])
+          .help("\(AtlasL10n.Outline.title) (⇧⌘O)")
+          .accessibilityLabel(AtlasL10n.Outline.title)
+        }
         if hasReturn {
+          if showOutline { Divider().frame(height: 15) }
           Button { _ = goBack() } label: {
             HStack(spacing: 6) {
               Label(AtlasL10n.Canvas.返回, systemImage: "arrow.left")
@@ -202,6 +235,7 @@ extension MapOverview {
           .help(backStack.last?.label.map { "\($0) (⌘[)" } ?? AtlasL10n.Canvas.返回2)
         }
         if let focusedThread, let entry = entries.first(where: { $0.id == focusedThread }) {
+          if showOutline || hasReturn { Divider().frame(height: 15) }
           let count = threadMap?.entries.count { regionTree.collapsedOwner(of: $0.regionID) == nil } ?? 0
           Text(AtlasL10n.Canvas.聚焦("\(title(entry))", "\(count)", "\(entries.count)"))
             .lineLimit(1).frame(maxWidth: 208).font(AtlasTypeface.reading.font(12))
@@ -214,44 +248,55 @@ extension MapOverview {
 
   var boardStudioCapsule: some View {
     HStack(spacing: 3) {
-      Button(action: openQuickCapture) {
-        Image(systemName: "plus.rectangle.on.rectangle").frame(width: 15)
-      }
-      .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 6))
-      .help("\(AtlasL10n.CardLinks.capture()) (⌥⌘C)")
-      .accessibilityLabel(AtlasL10n.CardLinks.capture())
-
       if canUseSpotlight {
         Button(action: toggleSpotlight) {
           Image(systemName: "line.3.horizontal.decrease.circle").frame(width: 15)
         }
         .buttonStyle(AtlasChipButtonStyle(emphasized: showsSpotlight, horizontalPadding: 6))
+        .keyboardShortcut("l", modifiers: [.command, .shift])
         .help("\(showsSpotlight ? AtlasL10n.Spotlight.hide : AtlasL10n.Spotlight.show) (⇧⌘L)")
         .accessibilityLabel(showsSpotlight ? AtlasL10n.Spotlight.hide : AtlasL10n.Spotlight.show)
+        .accessibilityIdentifier("canvas.spotlight.toggle")
+        .disabled(s.commandPalette)
       }
 
       Button {
-        withAnimation(AtlasMotion.surface(reduceMotion)) { s.boardReviewHubOpen.toggle() }
-      } label: {
-        ZStack(alignment: .topTrailing) {
-          Image(systemName: "checklist").frame(width: 15)
-          if unresolvedReviewCount > 0 {
-            Circle().fill(AtlasPalette.terracotta).frame(width: 6, height: 6).offset(x: 3, y: -2)
+        withAnimation(AtlasMotion.surface(reduceMotion)) {
+          if sketchBarOpen {
+            sketchBarOpen = false
+            sketchTool = .select
+            sketchController.cancelActive()
+            sketchController.stopLaser()
+          } else {
+            sketchBarOpen = true
+            if sketchTool == .select { sketchTool = .pen }
           }
         }
+      } label: {
+        Image(systemName: "pencil.and.scribble").frame(width: 15)
       }
-      .buttonStyle(AtlasChipButtonStyle(emphasized: s.boardReviewHubOpen, horizontalPadding: 6))
-      .help("\(AtlasL10n.ReviewHub.title) (⇧⌘R)")
-      .accessibilityLabel(AtlasL10n.ReviewHub.title)
+      .buttonStyle(AtlasChipButtonStyle(emphasized: sketchBarOpen || sketchTool.isDrawing, horizontalPadding: 6))
+      .help(AtlasL10n.Craft.sketchToggle)
+      .accessibilityLabel(AtlasL10n.Craft.sketchToggle)
+      .accessibilityIdentifier("canvas.sketch.toggle")
 
-      Button(action: s.toggleBoardMinimap) {
-        Image(systemName: "map").frame(width: 15)
+      if unresolvedReviewCount > 0 || s.boardReviewHubOpen {
+        Button {
+          withAnimation(AtlasMotion.surface(reduceMotion)) { s.boardReviewHubOpen.toggle() }
+        } label: {
+          ZStack(alignment: .topTrailing) {
+            Image(systemName: "checklist").frame(width: 15)
+            if unresolvedReviewCount > 0 {
+              Circle().fill(AtlasPalette.terracotta).frame(width: 6, height: 6).offset(x: 3, y: -2)
+            }
+          }
+        }
+        .buttonStyle(AtlasChipButtonStyle(emphasized: s.boardReviewHubOpen, horizontalPadding: 6))
+        .help("\(AtlasL10n.ReviewHub.title) (⇧⌘R)")
+        .accessibilityLabel(AtlasL10n.ReviewHub.title)
       }
-      .buttonStyle(AtlasChipButtonStyle(emphasized: s.boardMinimapVisible, horizontalPadding: 6))
-      .help("\(AtlasL10n.BoardMinimap.toggle(isVisible: s.boardMinimapVisible)) (⇧⌘M)")
-      .accessibilityLabel(AtlasL10n.BoardMinimap.toggle(isVisible: s.boardMinimapVisible))
 
-      if canStartBoardTour {
+      if s.classroomControlsVisible && canStartBoardTour {
         let label = selectedTourRegion == nil ? AtlasL10n.Tour.start : AtlasL10n.Tour.startHere
         Divider().frame(height: 15).padding(.horizontal, 1)
         Button(action: toggleBoardTour) {
@@ -277,42 +322,46 @@ extension MapOverview {
   }
 
   func microBar(near rect: CGRect, in bounds: CGSize) -> some View {
-    HStack(spacing: 2) {
-      if let target = selectedReviewTarget {
-        Button { openReviewBubble(target, mode: .add) } label: { Image(systemName: "pin") }
-          .accessibilityLabel(AtlasL10n.Canvas.记疑问).help(AtlasL10n.Canvas.记疑问M)
-      }
-      if !presentationMode.wrappedValue {
-      Button { s.assistantShown = true; s.assistantUnpinned = false } label: { Image(systemName: "sparkles") }
-        .accessibilityLabel(AtlasL10n.Collaborator.ask).help(AtlasL10n.Collaborator.ask)
-      if chosen.count == 1, let entry = chosen.first, canBranch(entry) {
-        Button { _ = coordinates.surface?.branchSelection?() } label: { Image(systemName: "arrow.branch") }
-          .accessibilityLabel(AtlasL10n.Canvas.追问).help(AtlasL10n.Canvas.追问)
-      }
-      if let entry = chosen.first, chosen.count <= 2, entries.count >= 2 {
-        Button {
-          if chosen.count == 2 { connect(chosen[0], chosen[1]) }
-          else { connectFrom = connectFrom == entry.id ? nil : entry.id }
-        } label: { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath") }
-          .accessibilityLabel(AtlasL10n.Canvas.建立连线).help(AtlasL10n.Canvas.建立连线)
-      }
-      Menu {
-        groupActions(chosen)
-      } label: { Image(systemName: "rectangle.dashed") }
-        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasChipButtonStyle())
-        .accessibilityLabel(AtlasL10n.Groups.分组).help(AtlasL10n.Groups.分组)
-      Menu {
-        selectionActions(chosen)
-      } label: { Image(systemName: "ellipsis") }
-        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasChipButtonStyle())
-        .accessibilityLabel(AtlasL10n.Canvas.更多卡片操作).help(AtlasL10n.Canvas.更多卡片操作)
+    let reviewTarget = selectedReviewTarget
+    return CanvasSelectionBar(rect: rect, bounds: bounds) {
+      if presentationMode.wrappedValue {
+        if let reviewTarget {
+          Button { openReviewBubble(reviewTarget, mode: .add) } label: {
+            Label(AtlasL10n.Canvas.记疑问, systemImage: "pin")
+          }.help(AtlasL10n.Canvas.记疑问M)
+        }
+      } else {
+        Button { s.assistantShown = true; s.assistantUnpinned = false } label: {
+          Label(AtlasL10n.Canvas.askPupu, systemImage: "sparkles")
+        }.help(AtlasL10n.Collaborator.ask)
+        if chosen.count == 1, let entry = chosen.first, canBranch(entry) {
+          Button { _ = coordinates.surface?.branchSelection?() } label: {
+            Label(AtlasL10n.Canvas.branch, systemImage: "arrow.branch")
+          }.help(AtlasL10n.Canvas.追问)
+        }
+        if let entry = chosen.first, chosen.count <= 2, entries.count >= 2 {
+          Button {
+            if chosen.count == 2 { connect(chosen[0], chosen[1]) }
+            else { connectFrom = connectFrom == entry.id ? nil : entry.id }
+          } label: {
+            Label(AtlasL10n.Canvas.link, systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+          }.help(AtlasL10n.Canvas.建立连线)
+        }
+        Menu { groupActions(chosen) } label: {
+          Label(AtlasL10n.Groups.分组, systemImage: "rectangle.dashed")
+        }.help(AtlasL10n.Groups.分组)
+        Menu {
+          if let reviewTarget {
+            Button { openReviewBubble(reviewTarget, mode: .add) } label: {
+              Label(AtlasL10n.Canvas.记疑问M, systemImage: "pin")
+            }
+            Divider()
+          }
+          selectionActions(chosen)
+        } label: { Image(systemName: "ellipsis") }
+          .accessibilityLabel(AtlasL10n.Canvas.更多卡片操作).help(AtlasL10n.Canvas.更多卡片操作)
       }
     }
-    .buttonStyle(AtlasChipButtonStyle())
-    .atlasFloatingBar().fixedSize()
-    .accessibilityIdentifier("canvas.selection.actions")
-    .position(x: min(max(85, rect.midX), bounds.width - 85),
-      y: rect.minY > 56 ? rect.minY - 30 : min(bounds.height - 22, rect.maxY + 30))
     .zIndex(11)
   }
 
@@ -412,8 +461,7 @@ extension MapOverview {
   }
 
   func readingEntry(_ entry: MapEntry) -> Bool {
-    let held = interactingReaders.contains(entry.id)
-    return held || entry.expanded || locatedEntryID == entry.id
+    entry.expanded || locatedEntryID == entry.id || interactingReaders.contains(entry.id)
   }
 
   func changePresentation(hiding: (String) -> Bool, apply: @escaping () -> Void) {
@@ -468,15 +516,18 @@ extension MapOverview {
 
   func readers(_ onScreen: [MapEntry]) -> Set<String> {
     let held = interactingReaders
-    let eligible = onScreen.filter { entry in
-      entry.page != nil ? !camera.overview : readingEntry(entry)
+    let selected = Set(selection)
+    var protected = Set<String>(), priority = [String](), others = [String]()
+    for entry in onScreen {
+      let active = held.contains(entry.id)
+      if active { protected.insert(entry.id) }
+      guard entry.page != nil ? !camera.overview : (active || entry.expanded || locatedEntryID == entry.id) else { continue }
+      if entry.id == focusedReader { priority.insert(entry.id, at: 0) }
+      else if selected.contains(entry.id) { priority.append(entry.id) }
+      else { others.append(entry.id) }
     }
-    let protected = Set(eligible.lazy.filter { held.contains($0.id) }.map(\.id))
-      .union(onScreen.lazy.filter { $0.page != nil && held.contains($0.id) }.map(\.id))
-    let priority = eligible.filter { $0.id == focusedReader }
-      + eligible.filter { $0.id != focusedReader && selection.contains($0.id) }
-      + eligible.filter { $0.id != focusedReader && !selection.contains($0.id) }
-    return CanvasHydration.readers(eligible: priority.map(\.id), protected: protected,
+    priority.append(contentsOf: others)
+    return CanvasHydration.readers(eligible: priority, protected: protected,
       resumed: resumedReaders, whileMoving: gestureCamera.frozenReaders)
   }
 
@@ -545,6 +596,19 @@ extension MapOverview {
             NSWorkspace.shared.activateFileViewerSelecting([current])
           }
           Divider()
+        }
+        if e.board?.presentation == .blackboardText {
+          Menu(AtlasL10n.Craft.sketchText) {
+            ForEach([18,24,32,42], id: \.self) { size in
+              Button("\(size) pt") { update { try store.restyleLectureText(e, size: Double(size)) } }
+            }
+            Divider()
+            ForEach(BlackboardSettings.inks, id: \.self) { hex in
+              Button { update { try store.restyleLectureText(e, ink: hex) } } label: {
+                Label(hex, systemImage: "circle.fill").foregroundStyle(BlackboardPaper.ink(hex))
+              }
+            }
+          }
         }
         askAssistantAction(e)
         inspectCardLinksAction(e)
@@ -838,6 +902,25 @@ extension MapOverview {
         .lineLimit(3).font(AtlasTypeface.reading.font(14)).lineSpacing(4)
         .foregroundStyle(AtlasPalette.ink.opacity(0.84))
     }
+  }
+
+  private func questionPrompt(for entry: MapEntry, wide: Bool) -> CanvasQuestionPrompt {
+    CanvasQuestionPrompt(connected: s.profile != nil, answer: { writing, text in
+      if wide { closeReader() }
+      guard s.profile != nil else { s.openSettings(.models); return }
+      guard !collecting, let source = entries.first(where: { $0.id == entry.id }) else { return }
+      s.perform {
+        // A draft has no immutable reference yet. Send only its displayed question.
+        let reference = writing.draft == nil ? try store.referenceWriting(writing) : nil
+        let previous = question?.id
+        compose(from: source, reference: reference, initialText: text)
+        if let draft = question, draft.id != previous { s.send(canvas: draft) }
+      }
+    }, compactChanged: { compact in
+      guard compact != compactQuestions.contains(entry.id) else { return }
+      if compact { compactQuestions.insert(entry.id) }
+      else { compactQuestions.remove(entry.id) }
+    })
   }
 
   private func card(_ e: MapEntry, mounted: Bool, overlaps: Bool, wide: Bool = false) -> some View {
@@ -1185,7 +1268,8 @@ extension MapOverview {
               } else {
                 editingPlacements.remove(e.id)
               }
-            }, onQuestion: { ref in
+            }, questionPrompt: w.kind == .question ? questionPrompt(for: e, wide: wide) : nil,
+            onQuestion: { ref in
               if wide { closeReader() }
               guard let current = entries.first(where: { $0.id == e.id }) else { return }
               compose(from: current, reference: ref)
@@ -1524,7 +1608,9 @@ extension MapOverview {
         } : nil, copyEnabled: interactive)
     }
     return Group {
-      if let media = meta.media {
+      if (blackboard.enabled && meta.media == nil) || meta.presentation == .blackboardImage || meta.presentation == .blackboardText {
+        bareMaterial(meta, content: content)
+      } else if let media = meta.media {
         if interactive {
           BoardLiveMediaCard(store: store, entry: e, descriptor: media, title: content.title, selected: active,
             coverRevision: mediaCoverRevision, activate: { openBoardMedia(media, title: content.title) },
@@ -1626,7 +1712,7 @@ extension MapOverview {
     .onTapGesture(count: 2) {
       if let media = meta.media, media.kind != .audio {
         openBoardMedia(media, title: content.title)
-      } else if meta.presentation == .imageCard, meta.imageAsset != nil {
+      } else if meta.presentation == .imageCard || meta.presentation == .blackboardImage, meta.imageAsset != nil {
         openBoardImage(e, title: content.title)
       } else {
         boardDetail = .init(entry: e, editing: meta.presentation == .stickyNote)
@@ -1658,9 +1744,9 @@ extension MapOverview {
       })
   }
 
-  func boardBranches(_ onscreen: [MapEntry], overview: Bool = false) -> some View {
-    let frames = Dictionary(uniqueKeysWithValues: onscreen.filter { $0.board != nil }.map {
-      ($0.id, overview ? overviewRect($0) : frame($0))
+  func boardBranches(_ onscreen: [MapEntry], overviewFrames: [String: CGRect]? = nil) -> some View {
+    let frames = overviewFrames ?? Dictionary(uniqueKeysWithValues: onscreen.lazy.filter { $0.board != nil }.map {
+      ($0.id, frame($0))
     })
     let selected = Set(selection)
     // Paths depend on the settled geometry. Reuse them when Canvas redraws

@@ -37,7 +37,7 @@ enum RegionTable: String {
   }
   var columns: Set<String> {
     switch self {
-    case .canvas_view: ["id", "title"]
+    case .canvas_view: ["id", "title", "camera_x", "camera_y", "zoom", "ui_state_json"]
     case .semantic_relation: ["current_version_id", "deleted_at"]
     case .content_node: ["title", "current_version_id", "deleted_at"]
     case .region:
@@ -79,7 +79,7 @@ enum RegionTable: String {
     var values: Fields = [:]
     for key in keys {
       switch key {
-      case "x", "y", "width", "height": values[key] = (row[key] as Double?) as Any? ?? NSNull()
+      case "x", "y", "width", "height", "camera_x", "camera_y", "zoom": values[key] = (row[key] as Double?) as Any? ?? NSNull()
       case "collapsed": values[key] = (row[key] as Int?) as Any? ?? NSNull()
       default: values[key] = (row[key] as String?) as Any? ?? NSNull()
       }

@@ -4,11 +4,13 @@ import SwiftUI
 struct CanvasCitationList: Identifiable {
   let id = UUID()
   let citations: [CanvasCitation]
+  var focused = false
 }
 
 struct CanvasCitationPanel: View {
   let store: AtlasStore
   let citations: [CanvasCitation]
+  var focused = false
   var remove: ((CanvasCitation) -> Void)?
   @Environment(\.dismiss) private var dismiss
   @ViewState private var selected: CanvasCitation?
@@ -34,6 +36,7 @@ struct CanvasCitationPanel: View {
         }
       }
     }.padding(20).frame(minWidth: 540, minHeight: 365).background(AtlasPalette.paper)
+      .onAppear { if focused { selected = citations.first } }
   }
 
   private func citationCard(_ item: CanvasCitation) -> some View {

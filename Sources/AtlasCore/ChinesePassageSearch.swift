@@ -11,6 +11,7 @@ final class ChinesePassageSearch {
   private let model: MLModel
   private let compiledURL: URL
   private let length = 128
+  static let minimumSimilarity: Float = 0.40
 
   private init() throws {
     guard let directory = Bundle.module.url(forResource: "ChineseSearch", withExtension: nil) else {
@@ -81,13 +82,31 @@ final class ChinesePassageSearch {
     let prediction = try predictionLock.withLock { try model.prediction(from: features) }
     guard let out = prediction.featureValue(for: "embedding")?.multiArrayValue,
       out.count == 512 else { return nil }
-    let values = (0..<512).map { out[$0].floatValue }
+    // Copy contiguous model output directly instead of boxing every component.
+    let values: [Float]
+    if out.dataType == .float32, out.shape.last == 512, out.strides.last == 1 {
+      values = out.withUnsafeBufferPointer(ofType: Float.self) { Array($0.prefix(out.count)) }
+    } else {
+      values = (0..<out.count).map { out[$0].floatValue }
+    }
     let norm = sqrt(vDSP.sumOfSquares(values))
     guard norm.isFinite && norm > 0 else { return nil }
     return vDSP.divide(values, norm)
   }
 
-  struct Match { let chunk: Int64, key: String, score: Float }
+  struct Match {
+    let chunk: Int64, key: String, score: Float
+    let windowStart: Int
+  }
+
+  // Reserve two special tokens and up to 16 tokens for the title and separator.
+  // Adjacent samples overlap on medium passages. On longer ones sample at most
+  // three positions so cold inference stays bounded even for a 1,200-character chunk.
+  private func windowStarts(count: Int, width: Int) -> [Int] {
+    guard count > width else { return [0] }
+    let last = count - width
+    return last < width ? [0, last] : [0, last / 2, last]
+  }
 
   func rankedChunks(query: String, lexical: [Int64], db: Database) throws -> [Match] {
     guard let question = try? vector("为这个句子生成表示以用于检索相关文章：" + String(query.prefix(160))) else { return [] }
@@ -107,25 +126,47 @@ final class ChinesePassageSearch {
     }
     let fetch = try db.cachedStatement(sql: "SELECT c.source_reference_id,c.folded_title,c.text,c.embedding " + allowed + " WHERE c.id=?")
     let save = try db.cachedStatement(sql: "UPDATE search_chunk SET embedding=? WHERE id=?")
+    let dimension = question.count
+    let titleLength = 15
+    let width = length - titleLength - 3 // CLS, title separator, SEP
     var scored = [Match]()
     for id in Set(ids).sorted() {
       try Task.checkCancellation()
       guard let row = try Row.fetchOne(fetch, arguments: [id]) else { continue }
-      let passage: [Float]
-      if let data: Data = row["embedding"], data.count == 512 * MemoryLayout<Float>.size {
-        passage = data.withUnsafeBytes { buf in (0..<512).map {
-          buf.loadUnaligned(fromByteOffset: $0 * MemoryLayout<Float>.size, as: Float.self)
-        }}
+      let text: String = row["text"]
+      let starts = windowStarts(count: text.count, width: width)
+      let vectors: [Float]
+      if let data: Data = row["embedding"],
+        data.count == starts.count * dimension * MemoryLayout<Float>.size {
+        var values = [Float](repeating: 0, count: starts.count * dimension)
+        _ = values.withUnsafeMutableBytes { data.copyBytes(to: $0) }
+        vectors = values
       } else {
-        let title: String = row["folded_title"], text: String = row["text"]
-        guard let encoded = try? vector(String(title.prefix(32)) + "。" + String(text.prefix(400))) else { continue }
-        passage = encoded
+        let title = (row["folded_title"] as String).prefix(titleLength)
+        // A generated title copied from the opening line would bias every
+        // window back toward the head of the chunk.
+        let prefix = title.isEmpty || text.hasPrefix(title) ? "" : String(title) + "。"
+        var encoded = [Float]()
+        for start in starts {
+          try Task.checkCancellation()
+          let window = text.dropFirst(start).prefix(width)
+          guard let values = try? vector(prefix + window) else { break }
+          encoded.append(contentsOf: values)
+        }
+        guard encoded.count == starts.count * dimension else { continue }
+        vectors = encoded
         try save.execute(arguments: [encoded.withUnsafeBytes { Data($0) }, id])
       }
-      let similarity = vDSP.dot(question, passage)
-      if similarity >= 0.40 {
-        scored.append(Match(chunk: id, key: row["source_reference_id"], score: similarity))
+      // Max-pool cosine scores so a single relevant passage survives unrelated
+      // material elsewhere in the chunk. Keep its position for source previews.
+      var best: Match?
+      for (i, start) in starts.enumerated() {
+        let similarity = vDSP.dot(question, vectors[(i * dimension)..<((i + 1) * dimension)])
+        if similarity >= Self.minimumSimilarity, similarity > (best?.score ?? 0) {
+          best = Match(chunk: id, key: row["source_reference_id"], score: similarity, windowStart: start)
+        }
       }
+      if let best { scored.append(best) }
     }
     return scored.sorted { $0.score == $1.score ? $0.chunk < $1.chunk : $0.score > $1.score }
   }

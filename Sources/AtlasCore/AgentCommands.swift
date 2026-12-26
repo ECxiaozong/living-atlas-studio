@@ -25,33 +25,33 @@ extension AtlasAgentService {
   {
     let params = req.params
     let id = params["id"]?.text
-    let supported: [String: Set<String>] = [
-      "workspace.list": [], "read": ["scope", "kind", "version", "id", "limit", "cursor"],
-      "search": ["scope", "kind", "version", "query", "limit", "cursor", "format"],
-      "content.create": ["kind", "body"],
-      "proposal.submit": ["title", "placements", "regions", "edits"],
-      "canvas.list": ["format"], "canvas.create": ["title", "focus"],
-      "board.list": ["id"], AgentBoardOutline.method: ["query", "only-open-reviews", "format"],
-      AgentObsidianCardExport.method: ["id", "no-reviews"],
-      "board.templates": [],
-      "board.link.list": ["card"], "board.link.add": ["from", "to", "relation", "note", "apply"],
-      "board.link.remove": ["id", "apply"],
-      AgentBoardDiff.method: ["batch", "since", "board", "format"],
-      "board.doctor": ["board", "format"], "board.tags": ["board", "format"],
-      "board.create": ["title", "template", "markdown", "structure", "images", "apply", "focus", "canvas", "new-canvas", "into-current"],
-      "board.layout": ["board", "mode"], "board.move": ["board", "key", "x", "y"],
-      "board.delete-region": ["board", "key", "canvas", "force"],
-      "board.sync": ["board", "prune-protected", "relayout", "markdown", "structure", "images", "apply", "focus"],
-      "board.marks": ["board", "unresolved", "kind", "offset", "limit", "canvas"],
-      "board.mark-resolve": ["id", "resolution"],
-      AgentWidgetOpen.method: ["card", "plugin", "presentation", "mode", "canvas"],
-      "board.submit": ["source", "version", "board", "structure"],
-      "batch.diff": ["id", "offset", "limit"],
-      "batch.apply": ["id"], "batch.rollback": ["id"],
-    ]
-    guard let fields = supported[req.method] else { throw AgentFault("UNKNOWN_COMMAND", CoreL10n.Errors.此命令未开放) }
-    guard Set(params.keys).isSubset(of: fields) else { throw AgentFault.invalid }
+    guard let command = AtlasCommandCatalog.lookup(req.method, action: params["action"]?.text), !command.local || req.method == "board.templates"
+    else { throw AgentFault("UNKNOWN_COMMAND", CoreL10n.Errors.此命令未开放) }
+    try command.validate(params)
+    if req.projectDirectory != nil { try enforceProjectGrant(req, grant) }
+    try command.authorize(params, grant: grant)
+    switch command.handler {
+    case .blackboard: return try blackboardCommand(req, store)
+    case .lifecycle: return try lifecycle(req, store, grant)
+    case .boardEdit:
+      if req.method == "card.create", params["presentation"] == .string("blackboard_image") { return try blackboardCommand(req, store) }
+      return try editBoard(req, store)
+    case .inbox: return try inboxCommand(req, store)
+    case .remote:
+      if ["undo-scratchpad","redo-scratchpad"].contains(params["action"]?.text ?? ""), !grant.apply { throw AgentFault.denied }
+      if params["lock-zoom"] != nil && !grant.apply { throw AgentFault.denied }
+      guard let remoteControl else { throw AgentFault.absent }
+      if req.params["panel"] == .string("diff-inspector") && !grant.history { throw AgentFault.denied }
+      if req.params["action"] == .string("clear-scratchpad") && !grant.apply { throw AgentFault.denied }
+      if req.params["action"] == .string("save-scratchpad") && !(grant.apply && grant.create) { throw AgentFault.denied }
+      return try waitForModel { try await remoteControl(req, store) }
+    case .peripheral: return try peripheral(req, store)
+    case .flow: return try runFlow(req, store, grant)
+    case .existing: break
+    }
     if req.method.hasPrefix("board.link.") { return try cardLinkCommand(req, store, grant) }
+    if req.method == AgentBoardSketch.method { return try boardSketch(req, store, grant) }
+    if req.method == AgentBoardTour.method { return try boardTour(req, store, grant) }
     if req.method == "board.templates" { return BoardTemplateCatalog.listing }
     if req.method == "workspace.list" {
       let title = try store.canvasDatabase.read { db in
@@ -77,22 +77,24 @@ extension AtlasAgentService {
         }
         return .object(["canvases": .list(canvases.map { canvas in
           .object(["id": .string(canvas.id), "title": .string(canvas.title), "is_active": .bool(canvas.id == active),
-                   "card_count": .number(Double(canvas.cardCount)), "region_count": .number(Double(canvas.regionCount))])
+                   "mode": .string(canvas.blackboardMode ? "blackboard" : "standard"), "zoom_locked": .bool(canvas.zoomLocked), "card_count": .number(Double(canvas.cardCount)), "region_count": .number(Double(canvas.regionCount))])
         })])
       }
     }
     if req.method == "canvas.create" {
-      guard grant.create, grant.apply else { throw AgentFault.denied }
+      guard grant.create, grant.apply, grant.objects == nil else { throw AgentFault.denied }
       guard let raw = params["title"]?.text else { throw AgentFault.invalid }
       let name = try AtlasStore.canvasTitle(raw), focus = try boolean("focus", in: req)
       return try mutate(req, store) { db in
         let id = writingID()
         let batch = writingID()
-        try saveRegionBatch(db, [.init(.canvas_view, id, nil, ["id": id, "title": name])],
+        var edits = [RegionEdit(.canvas_view, id, nil, ["id": id, "title": name])]
+        if params["mode"] == .string("blackboard") { edits += try BlackboardSettings(true).edits(db, id) }
+        try saveRegionBatch(db, edits,
           title: CoreL10n.Status.设计画板, id: batch, actor: "cli")
         try DirectAgentBatch(kind: .canvas, target: id, canvas: store.canvasID).save(db, id: batch)
         if focus { try AtlasStore.writeViewState(db, key: "activeCanvas", json: try writingJSON(id)) }
-        return .object(["id": .string(id), "batch_id": .string(batch), "canvas_id": .string(id), "canvas_title": .string(name), "status": .string("applied"),
+        return .object(["id": .string(id), "mode": params["mode"] ?? .string("standard"), "batch_id": .string(batch), "canvas_id": .string(id), "canvas_title": .string(name), "status": .string("applied"),
                         "focus_canvas": focus ? .string(id) : .null])
       }
     }
@@ -551,6 +553,7 @@ extension AtlasAgentService {
           structure: input.structure, id: writingID(), preservesManualLayout: true, replacesRelations: input.replacesRelations, relayout: mode, pruneProtected: prune) }
         let permitted = plan.changes.filter { !$0.protected }
         let canApply = apply && grant.apply && (grant.removeEntrance || !permitted.contains { $0.kind == .removed && $0.placement != nil })
+        if req.projectDirectory != nil && apply && !canApply { throw AgentFault.denied }
         if creating {
           try db.execute(sql: "INSERT INTO workspace_settings VALUES (?,?,1,?)",
             arguments: ["board.title." + board, try writingJSON(title), writingDate()])
@@ -717,9 +720,13 @@ extension AtlasAgentService {
   private func directBatch(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant,
                            id: String, batch: DirectAgentBatch) throws -> AgentValue {
     func authorize(_ db: Database) throws {
+      if req.method == "batch.rollback", batch.kind == .canvas, !grant.removeEntrance,
+         try Bool.fetchOne(db, sql: """
+           SELECT EXISTS(SELECT 1 FROM change_operation WHERE batch_id=? AND target_kind='placement')
+           """, arguments: [id]) == true { throw AgentFault.denied }
       guard let objects = grant.objects else { return }
       switch batch.kind {
-      case .canvas: throw AgentFault.denied
+      case .canvas, .sketch, .boardEdit, .placementChange, .promotion: throw AgentFault.denied
       case .idea: guard objects.contains(batch.target) else { throw AgentFault.denied }
       case .cardLink, .cardStatus:
         let scope = try allowedScope(store: store, db: db, grant: grant)
@@ -740,8 +747,8 @@ extension AtlasAgentService {
         return .object(["id": .string(id), "target": .string(batch.target), "status": .string(try status(db))])
       }
     }
-    guard grant.rollback, batch.kind != .idea || grant.removeEntrance else { throw AgentFault.denied }
-    return try mutate(req, store, check: { db, _, _ in try authorize(db) }) { db in
+    guard grant.rollback, ![.idea, .placementChange, .promotion].contains(batch.kind) || grant.removeEntrance else { throw AgentFault.denied }
+    let result = try mutate(req, store, check: { db, _, _ in try authorize(db) }) { db in
       try authorize(db)
       if try status(db) == "applied" {
         try CanvasScope.$id.withValue(batch.canvas) {
@@ -752,6 +759,13 @@ extension AtlasAgentService {
       return .object(["id": .string(id), "status": .string(try status(db)),
         "focus_canvas": batch.kind == .canvas ? .string(try AtlasStore.activeCanvasID(db)) : .null])
     }
+    if batch.kind == .promotion, result.fields?["status"] == .string("rolled_back"),
+       try store.database.read({ db in
+         try Bool.fetchOne(db, sql: "SELECT NOT EXISTS(SELECT 1 FROM placement WHERE id=?)", arguments: [batch.target])
+       }) == true {
+      try GlobalInboxStore().undoPromotion(entry: batch.target, workspace: store.workspaceID)
+    }
+    return result
   }
 
   private func boardBatch(_ req: AgentRequest, _ store: AtlasStore, _ grant: AtlasAgentGrant, id: String,
@@ -990,7 +1004,7 @@ extension AtlasAgentService {
       "plugin_id": .string(plugin), "mode": mode.map(AgentValue.string) ?? .null, "presentation": .string(presentation)])
   }
 
-  private func mutate(
+  func mutate(
     _ req: AgentRequest, _ store: AtlasStore,
     check: (Database, AgentValue, String?) throws -> Void = { _, _, _ in },
     _ operation: (Database) throws -> AgentValue
@@ -1030,7 +1044,7 @@ extension AtlasAgentService {
         ])
       return (value, true)
     }
-    if didWrite {
+    if didWrite && grantID != nil {
       DispatchQueue.main.async {
         NotificationCenter.default.post(
           name: .atlasAgentCommitted, object: store,
@@ -1043,7 +1057,7 @@ extension AtlasAgentService {
 }
 
 struct DirectAgentBatch: Codable {
-  enum Kind: String, Codable { case idea, canvas, mark, cardLink, cardStatus }
+  enum Kind: String, Codable { case idea, canvas, mark, cardLink, cardStatus, sketch, boardEdit, placementChange, promotion }
   let kind: Kind
   let target, canvas: String
   var cards: [String]? = nil

@@ -16,7 +16,7 @@ private func hostSeconds(_ ticks: UInt64) -> Double {
 
 /// Send the input from inside this window's refresh callback. Preserve elapsed motion
 /// if a callback is missed, so a slow reader cannot make the test path shorter.
-@MainActor private final class DisplayGesture: NSObject {
+@MainActor final class DisplayGesture: NSObject {
   private var onTick: ((CADisplayLink) -> Void)?
   @objc private func tick(_ display: CADisplayLink) { onTick?(display) }
 

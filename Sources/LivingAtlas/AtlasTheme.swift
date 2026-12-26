@@ -1,4 +1,5 @@
 import AppKit
+import AtlasCore
 import SwiftUI
 
 enum AtlasAppearancePreference: String, CaseIterable {
@@ -66,9 +67,8 @@ enum WarmObsidian {
 /// Version 1 themes supply values only. Unspecified roles inherit the built-in atlas.
 struct AtlasTheme {
   static let current: AtlasTheme = {
-    let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-    let file = base?.appendingPathComponent("Living Atlas/theme.json")
-    guard let file, let data = try? Data(contentsOf: file), let theme = try? AtlasTheme(data: data) else {
+    let file = AtlasAgentService.themeFile
+    guard let data = try? Data(contentsOf: file), let theme = try? AtlasTheme(data: data) else {
       return AtlasTheme()
     }
     return theme

@@ -9,8 +9,8 @@ import WebKit
     case pan(CGFloat, CGFloat)
     case zoom(CGFloat)
 
-    init(dx: CGFloat, dy: CGFloat, precise: Bool, flags: NSEvent.ModifierFlags) {
-      if !flags.intersection([.command, .control]).isEmpty {
+    init(dx: CGFloat, dy: CGFloat, precise: Bool, flags: NSEvent.ModifierFlags, zoomLocked: Bool = false) {
+      if flags.contains(.command) || (!zoomLocked && flags.contains(.control)) {
         let delta = dy == 0 ? dx : dy
         self = .zoom(exp(max(-4, min(4, delta * (precise ? 0.003 : log(1.12))))))
       } else {
@@ -52,7 +52,7 @@ import WebKit
       return true
     }
     surface.observeWheel?(event)
-    let route = routesToCanvas(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+    let route = surface.zoomLocked || routesToCanvas(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
       flags: event.modifierFlags, phase: event.phase, momentum: event.momentumPhase) {
         guard let root = window.contentView else { return false }
         let point = root.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow

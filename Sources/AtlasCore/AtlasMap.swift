@@ -40,7 +40,7 @@ public struct MapEntry: Codable, Identifiable, Equatable, Sendable {
     get { boardStorage?.value }
     set { boardStorage = newValue.map(BoardStorage.init) }
   }
-  var placementTags: [BoardTag] { board?.tags ?? standaloneTags ?? [] }
+  package var placementTags: [BoardTag] { board?.tags ?? standaloneTags ?? [] }
   public var statusTags: [BoardTag] { placementTags.filter(\.isStatus) }
 
   public var primaryStatusTag: BoardTag? {
@@ -160,6 +160,14 @@ public enum MapRelation: String, Codable, CaseIterable, Identifiable, Sendable {
       arguments: ["relation.contradicts." + version, stamp])
   }
 }
+extension CanvasFootprint {
+  static func insertionObstacle(_ entry: MapEntry) -> CGRect {
+    // available and nearSource already apply rowGap on every side.
+    let extra = max(0, 36 - rowGap)
+    return reserved(entry).insetBy(dx: -extra, dy: -extra)
+  }
+}
+
 private func encoded<T: Encodable>(_ value: T) throws -> String {
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.sortedKeys]
@@ -174,6 +182,9 @@ extension AtlasStore {
         SELECT id,target_kind,coalesce(turn_id,document_id,content_id) AS target,
         parent_region_id,x,y,width,height,json_extract(reader_state_json,'$.pdf_page') AS pdf_page,
         CASE WHEN json_type(reader_state_json,'$.presentation')='text' THEN reader_state_json END AS board,
+        CASE WHEN json_type(reader_state_json,'$.image_asset')='text' THEN
+          (SELECT value_json FROM workspace_settings WHERE key='view.blackboard.ocr.tags.'||p.id)
+        END AS ocr_tags,
         CASE WHEN json_type(reader_state_json,'$.presentation') IS NULL
           THEN json_extract(reader_state_json,'$.tags') END AS standalone_tags,
         display_mode FROM placement p WHERE view_id=atlas_canvas_id()
@@ -184,7 +195,14 @@ extension AtlasStore {
         """
     ).map { r in
       let page = try (r["pdf_page"] as String?).map { try JSONDecoder().decode(CanvasPDFPage.self, from: Data($0.utf8)) }
-      let board = (r["board"] as String?).flatMap { try? JSONDecoder().decode(BoardPlacement.self, from: Data($0.utf8)) }
+      var board = (r["board"] as String?).flatMap { try? JSONDecoder().decode(BoardPlacement.self, from: Data($0.utf8)) }
+      // OCR enriches the read model without rewriting a placement or invalidating
+      // its layout undo receipt. Explicitly edited tags take precedence.
+      if let json = r["ocr_tags"] as String?,
+        let extra = try? JSONDecoder().decode(BlackboardOCRBatch.Topics.self, from: Data(json.utf8)),
+        board?.imageAsset == extra.hash, board?.tags == extra.initial {
+        board?.tags = extra.tags
+      }
       let tags = (r["standalone_tags"] as String?).flatMap { try? JSONDecoder().decode([BoardTag].self, from: Data($0.utf8)) }
       let width: Double = r["width"], height: Double = r["height"]
       let sized = page != nil || board != nil
@@ -279,20 +297,19 @@ extension AtlasStore {
   static func seedEntry(
     _ db: Database, id: String, kind: String, target: String, parent: String?, entries: inout [MapEntry]
   ) throws {
-    let parentEntry = parent.flatMap { parentID in entries.first { $0.target == parentID } }
-    var x = parentEntry.map { $0.x + 310 } ?? 64
-    var y = parentEntry?.y ?? 72
-    while entries.contains(where: { abs($0.x - x) < 260 && abs($0.y - y) < 138 }) {
-      y += 156
-      if parentEntry == nil, y > 72 + 156 * 3 {
-        x += 310
-        y = 72
-      }
+    var entry = MapEntry(id: id, kind: kind, target: target, x: 64, y: 72, expanded: false)
+    let frame = CanvasFootprint.reserved(entry)
+    let obstacles = entries.map(CanvasFootprint.insertionObstacle)
+    let point: CGPoint
+    if let parent, let source = entries.first(where: { $0.target == parent }) {
+      point = CanvasFootprint.nearSource(CanvasFootprint.reserved(source), size: frame.size, obstacles: obstacles)
+    } else {
+      point = CanvasFootprint.available(near: frame.origin, size: frame.size, obstacles: obstacles, viewport: frame.size)
     }
-    let e = MapEntry(
-      id: id, kind: kind, target: target, topic: nil, x: x, y: y, expanded: false)
-    try recordFirstEntrance(db, e)
-    entries.append(e)
+    entry.x = point.x
+    entry.y = point.y
+    try recordFirstEntrance(db, entry)
+    entries.append(entry)
   }
 
   /// Place new canvas materials in the same transaction as their content and initial draft/version.
@@ -307,7 +324,7 @@ extension AtlasStore {
       arguments: ["map.seed.map." + kind + "." + target, writingDate()])
   }
 
-  private static func recordFirstEntrance(_ db: Database, _ entry: MapEntry) throws {
+  static func recordFirstEntrance(_ db: Database, _ entry: MapEntry) throws {
     try place(db, entry)
     let key = "map.seed." + entry.id
     try db.execute(
@@ -696,7 +713,8 @@ extension AtlasStore {
     if let board = entry.board {
       let w = min(2400, max(150, width))
       next.readingWidth = w
-      next.readingHeight = board.aspect.map { w / max(0.05, $0) + 32 } ?? min(6000, max(80, height))
+      let bare = board.presentation == .blackboardImage
+      next.readingHeight = board.aspect.map { bare ? w / $0 : w / max(0.05, $0) + 32 } ?? min(6000, max(80, height))
       next.board?.pinLayout()
     } else {
       next.readingWidth = min(2400, max(320, width))
@@ -735,7 +753,11 @@ extension AtlasStore {
         db, sql: "SELECT * FROM change_operation WHERE batch_id=? ORDER BY ordinal " + (redo ? "ASC" : "DESC"), arguments: [id]
       ) {
         if ["canvas_region_edit", "canvas_relation_edit"].contains(row["operation_type"] as String) {
-          try Self.replayRegionOperation(db, row: row, redo: redo)
+          let edit = try Self.regionOperation(row, redo: redo)
+          try edit.apply(db)
+          if edit.table == .workspace_settings, edit.id == LectureScratchpad(store: self).spaceKey {
+            try LectureScratchpad(store: self).replaySpace(db, edit: edit, redo: redo)
+          }
           continue
         }
         func entry(_ key: String) throws -> MapEntry? {

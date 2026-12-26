@@ -18,9 +18,10 @@ struct PresentationState {
   let preFocusCamera: MapCamera?
   let sketch: (tool: CanvasSketchTool, open: Bool)
   var index = 0
+  var spotlight = false
 }
 
-private struct PresentationStop {
+struct PresentationStop {
   let id, title: String
   let frame: CGRect
   let isRegion: Bool
@@ -237,54 +238,22 @@ extension MapOverview {
     guard !s.commandPalette, boardReview == nil, canvasDiffPreview == nil else { return false }
     let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
     let key = event.charactersIgnoringModifiers?.lowercased()
+    if !lecturing && !blackboard.enabled && handleSketchShortcut(event) { return true }
     if modifiers == .command, key == "l" {
       if !event.isARepeat { s.toggleAssistant() }; return true
     }
-    if modifiers == [.command, .option], key == "p" {
+    if !blackboard.enabled, modifiers == [.command, .option], key == "p" {
       if !event.isARepeat { togglePresentation() }
       return true
     }
     guard modifiers.isEmpty, boardTour == nil else { return false }
     if presentationMode.wrappedValue {
-      if (key == "k" || key == "l"), !event.isARepeat {
-        sketchTool = (sketchTool == .laser) ? .select : .laser
-        sketchBarOpen = sketchTool == .laser
-        if sketchTool != .laser { sketchController.stopLaser() }
-        return true
-      }
       switch event.keyCode {
       case 123: if !event.isARepeat { stepPresentation(-1) }; return true
       case 124: if !event.isARepeat { stepPresentation(1) }; return true
-      case 53:
+      case 53 where !blackboard.enabled:
         if !event.isARepeat { escapePresentation() }
         return true
-      default: break
-      }
-    }
-    if !presentationMode.wrappedValue, question == nil, stickyDraft == nil, editingRegion == nil {
-      if sketchBarOpen, sketchTool == .select, [51, 117].contains(event.keyCode) {
-        if !event.isARepeat, let id = sketchController.selection.id {
-          update { _ = try store.removeCanvasSketch(id: id) }
-        }
-        return true
-      }
-      switch event.isARepeat ? nil : key {
-      case "t" where event.window?.firstResponder === coordinates.surface,
-           "8" where event.window?.firstResponder === coordinates.surface:
-        activateSketchTool(.text); return true
-      case "p", "x", "7": activateSketchTool(.pen); return true
-      case "r", "2": activateSketchTool(.rectangle); return true
-      case "o", "4": activateSketchTool(.ellipse); return true
-      case "a", "5": activateSketchTool(.arrow); return true
-      case "e", "0": activateSketchTool(.eraser); return true
-      case "k", "l": activateSketchTool(.laser); return true
-      case "v", "1":
-        if sketchTool != .select || sketchBarOpen {
-          sketchTool = .select
-          sketchController.cancelActive()
-          sketchController.stopLaser()
-          return true
-        }
       default: break
       }
     }
@@ -307,12 +276,113 @@ extension MapOverview {
     return false
   }
 
-  func activateSketchTool(_ next: CanvasSketchTool) {
-    withAnimation(AtlasMotion.surface(reduceMotion)) {
-      sketchBarOpen = true
-      sketchTool = next
-      if next != .laser { sketchController.stopLaser() }
+  func handleSketchShortcut(_ event: NSEvent) -> Bool {
+    guard question == nil, stickyDraft == nil, editingRegion == nil,
+      boardReview == nil, canvasDiffPreview == nil, !quickCaptureOpen else { return false }
+    let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+    let active = lecturing || blackboard.enabled || sketchBarOpen
+    if let key = event.canvasShortcut, let preset = Int(key),
+       (active && modifiers == .option && (1...5).contains(preset)) ||
+       ((lecturing || blackboard.enabled) && modifiers.isEmpty && (1...4).contains(preset)) {
+      if !event.isARepeat { choosePen(preset) }
+      return true
     }
+    if sketchBarOpen, sketchTool == .select, !sketchController.selection.ids.isEmpty,
+       modifiers.isEmpty || modifiers == .shift, (123...126).contains(event.keyCode) {
+      let step: CGFloat = modifiers.contains(.shift) ? 10 : 1
+      let dx = event.keyCode == 123 ? -step : event.keyCode == 124 ? step : 0
+      let dy = event.keyCode == 126 ? -step : event.keyCode == 125 ? step : 0
+      let originals = editableSketches.filter { sketchController.selection.ids.contains($0.id) }
+      replaceSketches(originals, originals.map { $0.translated(by: CGSize(width: dx, height: dy)) })
+      return true
+    }
+    guard modifiers.isEmpty else { return false }
+    if sketchBarOpen, sketchTool == .select {
+      let ids = sketchController.selection.ids
+      if event.keyCode == 53, !ids.isEmpty || sketchController.marquee != nil {
+        sketchController.cancelActive()
+        return true
+      }
+      if [51, 117].contains(event.keyCode) {
+        if !event.isARepeat && !ids.isEmpty {
+          sketchController.cancelActive()
+          if lecturing { editScratch { $0.removeAll { ids.contains($0.id) } } }
+          else { update { _ = try store.removeCanvasSketches(ids: ids) } }
+        }
+        return true
+      }
+    }
+    let key = event.canvasShortcut
+    if sketchBarOpen, key == "[" || key == "]" {
+      if sketchTool == .eraser {
+        sketchController.eraserSize = min(40, max(2.5, sketchController.eraserSize + (key == "]" ? 2.5 : -2.5)))
+        return true
+      }
+      if sketchTool == .pen {
+        penBinding.wrappedValue.adjustWidth(key == "]")
+        return true
+      }
+    }
+    if active && key == "c" {
+      if !event.isARepeat { cyclePen() }
+      return true
+    }
+    guard let key, let tool = CanvasSketchTool.excalidraw(for: key) else { return false }
+    if tool == .text && !lecturing && !blackboard.enabled && event.window?.firstResponder !== coordinates.surface {
+      return false
+    }
+    if tool == .select && !active && key != "1" { return false }
+    if !event.isARepeat {
+      focusLayout()
+      if tool != .eraser {
+        activateSketchTool(tool)
+      } else if sketchBarOpen && sketchTool == .eraser {
+        activateSketchTool(previousInkTool)
+      } else {
+        let preset = activePenPreset
+        activateSketchTool(.eraser)
+        sketchController.eraserHold = .init(keyCode: event.keyCode, previousPenPreset: preset)
+      }
+    }
+    return true
+  }
+
+  func commitErasedInk(_ ids: Set<String>) {
+    if lecturing { editScratch { $0.removeAll { ids.contains($0.id) } } }
+    else { update { _ = try store.removeCanvasSketches(ids: ids) } }
+  }
+
+  // A lost key window may never deliver the release. Restore without reclaiming focus.
+  @discardableResult func eraserKeyUp(_ keyCode: UInt16?) -> Bool {
+    guard let hold = sketchController.eraserHold, keyCode == nil || keyCode == hold.keyCode else { return false }
+    sketchController.eraserHold = nil
+    guard sketchBarOpen, sketchTool == .eraser else { return false }
+    guard keyCode == nil || hold.shouldRestore(at: ProcessInfo.processInfo.systemUptime) else {
+      if hold.keyCode == 14, lecturing || blackboard.enabled, !eraserTipShown {
+        eraserTipShown = true
+        showingEraserTip = true
+      }
+      return true
+    }
+    if sketchController.contactTool == .eraser {
+      sketchController.finishErase(telemetry: blackboard.enabled || lecturing ? classroomStats : nil, commit: commitErasedInk)
+    }
+    if let preset = hold.previousPenPreset {
+      sketchStyle = .savedPen(preset, defaults: s.defaults)
+    }
+    activateSketchTool(previousInkTool)
+    track(.tool, .shortcut, activePenPreset.map(ClassroomTelemetry.Detail.pen) ?? .tool(sketchTool))
+    return true
+  }
+
+  func activateSketchTool(_ next: CanvasSketchTool) {
+    sketchController.eraserHold = nil
+    if next == .eraser && sketchTool != .eraser {
+      previousInkTool = sketchBarOpen ? sketchTool : .pen
+    }
+    sketchBarOpen = true
+    sketchTool = next
+    if next != .laser { sketchController.stopLaser() }
   }
 
   @ViewBuilder func meetingOverlays(_ pane: CGSize) -> some View {
@@ -351,20 +421,6 @@ extension MapOverview {
             togglePresentation()
           }, canMark: selectedReviewTarget != nil || currentPresentationStop != nil,
           labelsGroups: stops.first?.isRegion ?? true)
-        Button {
-          sketchTool = (sketchTool == .laser) ? .select : .laser
-          sketchBarOpen = sketchTool == .laser
-          if sketchTool != .laser { sketchController.stopLaser() }
-        } label: {
-          Image(systemName: "laser.burst")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(sketchTool == .laser ? Color(red: 0.88, green: 0.22, blue: 0.18) : AtlasPalette.umber)
-            .frame(width: 28, height: 28)
-        }
-        .buttonStyle(AtlasChipButtonStyle(emphasized: sketchTool == .laser))
-        .atlasFloatingBar()
-        .help(AtlasL10n.Craft.sketchLaser)
-        .accessibilityLabel(AtlasL10n.Craft.sketchLaser)
       }
       .padding(.bottom, 14)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -697,7 +753,7 @@ extension MapOverview {
 
   // MARK: - Presentation
 
-  private var presentationStops: [PresentationStop] {
+  var presentationStops: [PresentationStop] {
     let groups = regions.filter { $0.parentID == nil }
     let stops = groups.isEmpty ? entries.filter { $0.board?.parent == nil }.map {
       PresentationStop(id: $0.id, title: title($0), frame: CanvasFootprint.displayed($0), isRegion: false)
@@ -746,12 +802,26 @@ extension MapOverview {
     presentation = .init(camera: camera, selection: selection, selectedRegions: selectedRegions,
       unfolded: directoryUnfolded, foldedThreads: foldedThreads, thread: focusedThread,
       preFocusCamera: preFocusCamera, sketch: (sketchTool, sketchBarOpen))
+    framePreview = nil
+    sketchController.cancelActive()
+    sketchController.stopLaser()
+    sketchTool = .select
+    sketchBarOpen = false
+    resetScratch()
+    s.perform { scratchState = try scratchpad.snapshot() }
     setThreadFocus(nil, moveCamera: false)
     withAnimation(AtlasMotion.surface(reduceMotion)) { presentationMode.wrappedValue = true }
   }
 
   func restorePresentation(animateCamera: Bool = false) {
+    finishLessonSession()
+    presenter?.close()
+    presenter = nil
     guard let saved = presentation else { return }
+    let removed = !s.canvasViews.isEmpty && !s.canvasViews.contains { $0.id == store.canvasID }
+    if scratchState != nil && !removed { s.perform { try scratchpad.checkpoint() } }
+    sketchController.cancelActive()
+    resetScratch()
     inlineWidgetCard = nil
     interruptCameraGlide(save: false)
     settleGestureCamera()
@@ -760,6 +830,7 @@ extension MapOverview {
     s.boardTourActive = false
     tourError = nil
     presentation = nil
+    if removed { return }
     closeMeetingReview()
     sketchTool = saved.sketch.tool
     sketchBarOpen = saved.sketch.open
@@ -775,10 +846,11 @@ extension MapOverview {
     focusLayout()
   }
 
-  private func stepPresentation(_ offset: Int) {
+  func stepPresentation(_ offset: Int) {
     guard var state = presentation else { return }
     let next = state.index + offset
-    guard presentationStops.indices.contains(next) else { return }
+    guard sketchController.activeStroke == nil, presentationStops.indices.contains(next) else { return }
+    rememberTeachingPosition(before: presentationStops[next].id)
     inlineWidgetCard = nil
     closeReviewBubble()
     state.index = next
@@ -790,6 +862,8 @@ extension MapOverview {
   }
 
   func framePresentationStep() {
+    guard sketchController.activeStroke == nil else { return }
+    visitLessonStop(playback.current)
     guard let stop = currentPresentationStop else { return }
     if stop.isRegion, regionTree.regions[stop.id]?.collapsed == true { revealAncestors(of: stop.id) }
     guard let target = framedCamera(stop.frame, inset: 68, maxZoom: 1.12) else { return }

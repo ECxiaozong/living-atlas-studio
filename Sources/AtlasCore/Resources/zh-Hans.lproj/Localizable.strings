@@ -451,6 +451,7 @@
 /* 状态文案 */
 "status.referenceChanged" = "参照卡片「%@」的位置或状态已变更";
 "status.cardChanged" = "「%@」的卡片已变更";
+"status.canvasCopy" = "%@ 副本";
 "status.设计画板" = "画板";
 "status.第页" = "第 %@ 页";
 "status.第张" = "第 %@ 张 · 页码 %@";
@@ -954,3 +955,41 @@
 "globalInbox.missingNote" = "这条随手记已删除。";
 "globalInbox.invalidImage" = "图片丢失或无法读取。";
 "globalInbox.unsupportedVersion" = "请更新 Living Atlas 以打开这个随手记。";
+"boardTemplates.lectureCourse.title" = "网课教案";
+"boardTemplates.lectureCourse.summary" = "从预测到验证，用流程图和对照表讲清一个机制。";
+"boardTemplates.lectureCourse.markdown" = "# 开场预测 <!-- atlas:key=hook -->\n- 为什么第二次打开同一张图片更快？先让大家投票。 <!-- atlas:key=core_question -->\n# 缓存如何工作 <!-- atlas:key=mechanisms -->\n**读取一张图片** <!-- atlas:key=key_model -->\n```mermaid\nflowchart LR\n  A[请求图片] --> B[检查缓存]\n  B --> C[命中并返回]\n  B --> D[未命中则下载]\n```\n**两次请求的区别** <!-- atlas:key=comparison -->\n| 情形 | 数据来源 | 需要等待什么 |\n| --- | --- | --- |\n| 首次请求 | 服务器 | 下载并存入缓存 |\n| 再次命中 | 本地 | 读取有效副本 |\n# 推演一次请求 <!-- atlas:key=worked_example -->\n- 图片更新了，旧副本仍有效。此时看到的会是哪一版？ <!-- atlas:key=pitfalls -->\n# 回顾与问答 <!-- atlas:key=wrap_up -->\n- [待定] 如果只缓存一分钟，你会如何验证效果？ <!-- atlas:key=qa_prompt -->";
+"lecture.studioName" = "网课演播室";
+"lecture.studioSummary" = "分段计时，核对授课进度，记录课堂问题。";
+"lecture.segment" = "教学环节";
+"lecture.predict" = "提出预测";
+"lecture.explain" = "讲解机制";
+"lecture.practice" = "练习与反馈";
+"lecture.recap" = "总结与问答";
+"lecture.pacing" = "授课进度";
+"lecture.quickNote" = "课堂速记";
+"lecture.mark" = "记录到卡片";
+"lecture.unbound" = "关联一张组件卡片后即可记录。";
+"lecture.saved" = "已记录到卡片。";
+"lecture.failed" = "记录失败，请重试。";
+"lecture.missingTarget" = "找不到唯一的巡演目标「%@」。请检查标记或使用 ID。";
+"lecture.frame" = "取景框";
+"lecture.insertSpace" = "插入书写空间";
+
+"markdown.note" = "笔记";
+"markdown.tip" = "提示";
+"markdown.warning" = "注意";
+"markdown.question" = "问题";
+"markdown.image" = "图";
+"markdown.untitledImage" = "未命名图片";
+"markdown.missing" = "（图片未载入）";
+
+"reviewHub.openReviewsHeading" = "# %@ — 待解决批注（%ld）";
+"reviewHub.healthChecklistHeading" = "# %@ — 画板体检（%ld）";
+
+"handout.supplement" = "补充板书";
+"handout.problem" = "第 %ld 题";
+"handout.continued" = "%@（续 %ld/%ld）";
+"handout.notes" = "课堂笔记";
+"handout.complete" = "完整讲义";
+"handout.ink" = "课堂板书";
+"handout.empty" = "当前选项下没有可导出的内容。可选择完整讲义或附带板书。";

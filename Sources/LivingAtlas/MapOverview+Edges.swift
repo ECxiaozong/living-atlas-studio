@@ -69,24 +69,60 @@ extension MapOverview {
     return frame(e).offsetBy(dx: offset.width, dy: offset.height)
   }
 
-  private func routed(_ edge: MapEdge, from a: CGRect, to b: CGRect, direct: Bool, blockers: [CGRect]) -> Connection {
+  /// Screen-space geometry is shared by routing, masking and label placement.
+  /// Limit obstruction checks to papers whose horizontal span can intersect.
+  struct EdgePapers {
+    typealias Paper = (id: String, rect: CGRect)
+    let frames: [String: CGRect]
+    let ordered: [Paper]
+    private let maxWidth: CGFloat
+
+    init(_ papers: [Paper]) {
+      frames = Dictionary(uniqueKeysWithValues: papers)
+      ordered = papers.count > 64 ? papers.sorted { $0.rect.minX < $1.rect.minX } : papers
+      maxWidth = ordered.lazy.map { $0.rect.width }.max() ?? 0
+    }
+
+    func candidates(from left: CGFloat, to right: CGFloat) -> ArraySlice<Paper> {
+      guard ordered.count > 64 else { return ordered[...] }
+      func lowerBound(_ x: CGFloat) -> Int {
+        var lo = 0, hi = ordered.count
+        while lo < hi {
+          let mid = (lo + hi) / 2
+          if ordered[mid].rect.minX < x { lo = mid + 1 } else { hi = mid }
+        }
+        return lo
+      }
+      return ordered[lowerBound(left - maxWidth)..<lowerBound(right.nextUp)]
+    }
+  }
+
+  private func routed(_ edge: MapEdge, from a: CGRect, to b: CGRect, direct: Bool,
+                      papers: EdgePapers?, source: String, target: String) -> Connection {
     let direction: CGFloat = a.midX <= b.midX ? 1 : -1
     let start = CGPoint(x: direction > 0 ? a.maxX : a.minX, y: a.midY)
     let end = CGPoint(x: direction > 0 ? b.minX : b.maxX, y: b.midY)
     let gap = min(26 * camera.zoom, max(8, abs(end.x-start.x)/2))
     let exitX = start.x + gap * direction, enterX = end.x - gap * direction
     let adjacent = [start, CGPoint(x: exitX,y: start.y), CGPoint(x: exitX,y: end.y), end]
+    guard let papers else { return Connection(edge: edge, points: adjacent, direct: direct) }
     func clear(_ points: [CGPoint]) -> Bool {
       zip(points,points.dropFirst()).allSatisfy { p,q in
         let segment = CGRect(x: min(p.x,q.x),y: min(p.y,q.y),width: max(1,abs(q.x-p.x)),height: max(1,abs(q.y-p.y)))
-        return !blockers.contains { $0.intersects(segment) }
+        return !papers.candidates(from: segment.minX, to: segment.maxX).contains {
+          $0.id != source && $0.id != target && $0.rect.intersects(segment)
+        }
       }
     }
-    if direct && !edge.history && !clear(adjacent) {
-      let local = blockers.filter { $0.intersects(a.union(b)) }
-      let above = min(a.minY,b.minY,local.map(\.minY).min() ?? a.minY)-9
-      let below = max(a.maxY,b.maxY,local.map(\.maxY).max() ?? a.maxY)+9
-      for lane in [above,below].sorted(by: { abs($0-start.y) < abs($1-start.y) }) {
+    if !clear(adjacent) {
+      let bounds = a.union(b)
+      var above = bounds.minY, below = bounds.maxY
+      for paper in papers.candidates(from: bounds.minX, to: bounds.maxX)
+        where paper.id != source && paper.id != target && paper.rect.intersects(bounds) {
+        above = min(above, paper.rect.minY)
+        below = max(below, paper.rect.maxY)
+      }
+      for lane in [above - 9, below + 9].sorted(by: { abs($0-start.y) < abs($1-start.y) }) {
         let detour = [start,CGPoint(x:exitX,y:start.y),CGPoint(x:exitX,y:lane),CGPoint(x:enterX,y:lane),CGPoint(x:enterX,y:end.y),end]
         if clear(detour) { return Connection(edge:edge, points:detour, direct:true) }
       }
@@ -94,27 +130,29 @@ extension MapOverview {
     return Connection(edge:edge, points:adjacent, direct:direct)
   }
 
-  func visibleLines(_ viewport: CGRect, papers: [(id: String, rect: CGRect)]) -> [Connection] {
+  func visibleLines(_ viewport: CGRect, papers: EdgePapers) -> [Connection] {
     let labelArea = viewport.insetBy(dx: -64, dy: -24)
     let world = worldViewport(labelArea, extraHeight: answerGrowth)
     let selected = Set(selection)
     return visibility.connections(in: world).compactMap { edge -> Connection? in
-      guard showsEdge(edge), let (from,to) = edge.entrances(defaults: endpoint) else { return nil }
-      let a = displayedEndpoint(from), b = displayedEndpoint(to)
+      guard let (from,to) = visibleEndpoints(edge) else { return nil }
+      let a = papers.frames[from.id] ?? displayedEndpoint(from)
+      let b = papers.frames[to.id] ?? displayedEndpoint(to)
       guard a.union(b).intersects(labelArea) else { return nil }
       let direct = inspected?.id == edge.id || selected.contains(from.id) || selected.contains(to.id)
-      let blockers = direct && gestureCamera.frozenReaders == nil ? papers.compactMap { $0.id == from.id || $0.id == to.id ? nil : $0.rect } : []
-      return routed(edge, from:a, to:b, direct:direct, blockers:blockers)
+      let avoid = direct && !edge.history && gestureCamera.frozenReaders == nil
+      return routed(edge, from: a, to: b, direct: direct, papers: avoid ? papers : nil,
+        source: from.id, target: to.id)
     }
   }
 
-  @ViewBuilder func edgeLayer(_ viewport: CGRect, papers: [(id: String, rect: CGRect)], lines: [Connection]) -> some View {
+  @ViewBuilder func edgeLayer(_ viewport: CGRect, papers: EdgePapers, lines: [Connection]) -> some View {
     // Draw and hit-test the same routed curve.
     Canvas { context, _ in
       context.translateBy(x: CanvasHydration.gestureMargin, y: CanvasHydration.gestureMargin)
       // Mask occupied paper even when two old entrances overlap and no local route is clear.
       var mask = Path()
-      for paper in papers { mask.addRoundedRect(in: paper.rect.insetBy(dx: 0.75, dy: 0.75), cornerSize: CGSize(width: 12, height: 12)) }
+      for paper in papers.ordered { mask.addRoundedRect(in: paper.rect.insetBy(dx: 0.75, dy: 0.75), cornerSize: CGSize(width: 12, height: 12)) }
       context.clip(to: mask, options: .inverse)
       for line in lines {
         let warmOchre = Color(red: 0.565, green: 0.420, blue: 0.255)
@@ -200,9 +238,12 @@ extension MapOverview {
       }
     }
     ForEach(lines.filter { line in
-      (gestureCamera.frozenReaders == nil || line.id == inspected?.id) && viewport.contains(line.labelPoint) &&
-        !papers.contains { $0.rect.insetBy(dx: -18, dy: -9).contains(line.labelPoint) } &&
-        (line.direct || !line.edge.label.isEmpty)
+      guard (line.direct || !line.edge.label.isEmpty),
+        gestureCamera.frozenReaders == nil || line.id == inspected?.id else { return false }
+      let point = line.labelPoint
+      return viewport.contains(point) && !papers.candidates(from: point.x - 18, to: point.x + 18).contains {
+        $0.rect.insetBy(dx: -18, dy: -9).contains(point)
+      }
     }) { line in
       let isSelected = inspected?.id == line.id
       let warmOchre = Color(red: 0.545, green: 0.400, blue: 0.240)
@@ -237,8 +278,8 @@ extension MapOverview {
     }
   }
 
-  func overviewEdges(_ candidates: [MapEntry], coverage: CGRect) -> some View {
-    let frames = Dictionary(uniqueKeysWithValues: candidates.map { ($0.id, overviewRect($0)) })
+  func overviewEdges(_ candidates: [MapEntry], frames: [String: CGRect], coverage: CGRect) -> some View {
+    let selected = Set(selection)
     var active = Path(), background = Path()
     var styled = [(curve: Path, arrows: Path, style: CanvasEdgeStyle)]()
     func add(_ from: String, _ to: String, history: Bool, style: CanvasEdgeStyle?) {
@@ -248,7 +289,7 @@ extension MapOverview {
       let b = CGPoint(x: direction > 0 ? last.minX : last.maxX, y: last.midY)
       let tension = abs(b.x - a.x) * 0.45 * direction
       let emphasized = history && (focusedScope.map { $0.contains(from) && $0.contains(to) }
-        ?? (selection.contains(from) || selection.contains(to)))
+        ?? (selected.contains(from) || selected.contains(to)))
       func draw(_ line: inout Path) {
         line.move(to: a)
         line.addCurve(to: b, control1: CGPoint(x: a.x + tension, y: a.y),
@@ -262,11 +303,11 @@ extension MapOverview {
         styled.append((curve, arrows, style))
       } else if emphasized { draw(&active) } else { draw(&background) }
     }
-    for edge in visibility.connections(in: worldViewport(coverage)) where !edge.citation && showsEdge(edge) {
-      if let (from, to) = edge.entrances(defaults: endpoint) { add(from.id, to.id, history: edge.history, style: edge.style) }
+    for edge in visibility.connections(in: worldViewport(coverage)) where !edge.citation {
+      if let (from, to) = visibleEndpoints(edge) { add(from.id, to.id, history: edge.history, style: edge.style) }
     }
     return ZStack {
-      boardBranches(candidates, overview: true)
+      if !boardParents.isEmpty { boardBranches(candidates, overviewFrames: frames) }
       background.stroke(AtlasPalette.umber.opacity(focusedScope == nil ? 0.39 : 0.16), lineWidth: 0.8)
       active.stroke(AtlasPalette.linkGold.opacity(0.85), lineWidth: 1.2)
       if !styled.isEmpty {
@@ -468,12 +509,13 @@ extension MapOverview {
     !hiddenBranches.contains(id)
   }
 
-  private func showsEdge(_ edge: MapEdge) -> Bool {
-    if edge.citation && focusedThread == nil { return false }
-    let pair = edge.resolvedEntrances(defaults: endpoint)
-    guard let from = pair.from, let to = pair.to else { return false }
-    return showsEntrance(from.id) && showsEntrance(to.id)
+  private func visibleEndpoints(_ edge: MapEdge) -> (MapEntry, MapEntry)? {
+    guard !edge.citation || focusedThread != nil, let pair = edge.entrances(defaults: endpoint),
+      showsEntrance(pair.0.id), showsEntrance(pair.1.id) else { return nil }
+    return pair
   }
+
+  private func showsEdge(_ edge: MapEdge) -> Bool { visibleEndpoints(edge) != nil }
 
   func refreshThreads() {
     if let id = focusedThread, !entries.contains(where: { $0.id == id }) { focusedThread = nil }

@@ -187,12 +187,16 @@ struct PluginMarketplaceTests {
         #expect(plugin.isWidgetPlugin && plugin.isSidebarWorkbenchPlugin && plugin.sidebarKeepAlive)
         #expect(plugin.widget?.inline == nil && plugin.sidebarIcon == "arrow.triangle.2.circlepath")
       }
+      if item.id == "atlas-lecture-studio" {
+        #expect(plugin.isWidgetPlugin && plugin.isSidebarWorkbenchPlugin && plugin.sidebarKeepAlive)
+        #expect(plugin.widget?.inline?.supported == true && plugin.sidebarIcon == "graduationcap")
+      }
       if item.id == "atlas-meeting-timer" {
         #expect(plugin.isWidgetPlugin && plugin.isSidebarWorkbenchPlugin && plugin.sidebarKeepAlive)
         #expect(plugin.widget?.inline?.supported == true && plugin.sidebarIcon == "timer")
       }
     }
-    #expect(LocalPluginRegistry.discoverWidgets(in: f.plugins).count == 3)
+    #expect(LocalPluginRegistry.discoverWidgets(in: f.plugins).count == 4)
   }
 
   @MainActor @Test func gitHubWorkbenchMountsOffline() throws {

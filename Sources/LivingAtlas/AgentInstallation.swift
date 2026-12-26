@@ -3,27 +3,26 @@ import Foundation
 
 struct AgentInstallation {
   static let cliPath = "~/.local/bin/atlas"
-  static let skillPath = "~/.agents/skills/living-atlas-board/SKILL.md"
-  static let codexSkillPath = "~/.codex/skills/living-atlas-board/SKILL.md"
+  static let skillPath = "~/.agents/skills"
+  static let codexSkillPath = "~/.codex/skills"
   static let prompt = AtlasL10n.Settings.把刚才的方案用atlasboardcreate整
 
   private let files = FileManager.default
   private var cli: URL { URL(fileURLWithPath: NSString(string: Self.cliPath).expandingTildeInPath) }
-  private var skill: URL { URL(fileURLWithPath: NSString(string: Self.skillPath).expandingTildeInPath) }
-  private var codexSkill: URL { URL(fileURLWithPath: NSString(string: Self.codexSkillPath).expandingTildeInPath) }
-  private var helper: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/atlas") }
-  private var bundledSkill: URL? {
-    Bundle.main.resourceURL?.appendingPathComponent("Skills/living-atlas-board/SKILL.md")
+  private let skills = ["living-atlas-board", "living-atlas-lecture"]
+  private func destination(_ base: String, _ name: String) -> URL {
+    URL(fileURLWithPath: NSString(string: base).expandingTildeInPath)
+      .appendingPathComponent(name + "/SKILL.md")
   }
-
+  private var helper: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/atlas") }
   var hasCLI: Bool {
     guard let link = try? files.destinationOfSymbolicLink(atPath: cli.path) else { return false }
     return link.hasSuffix("/Contents/Helpers/atlas") && files.isExecutableFile(atPath: cli.path)
   }
 
-  var hasSkill: Bool { files.isReadableFile(atPath: skill.path) }
+  var hasSkill: Bool { skills.allSatisfy { files.isReadableFile(atPath: destination(Self.skillPath, $0).path) } }
 
-  var hasCodexSkill: Bool { files.isReadableFile(atPath: codexSkill.path) }
+  var hasCodexSkill: Bool { skills.allSatisfy { files.isReadableFile(atPath: destination(Self.codexSkillPath, $0).path) } }
 
   func installCLI() throws {
     guard files.isExecutableFile(atPath: helper.path) else {
@@ -47,14 +46,16 @@ struct AgentInstallation {
   }
 
   func installSkill() throws {
-    guard let source = bundledSkill, files.isReadableFile(atPath: source.path) else {
-      throw InstallationError(AtlasL10n.Settings.请从LivingAtlasapp安装外部Agen)
-    }
-    let content = try Data(contentsOf: source)
-    for destination in [skill, codexSkill] {
-      try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-      if (try? Data(contentsOf: destination)) != content {
-        try content.write(to: destination, options: .atomic)
+    for name in skills {
+      guard let source = Bundle.main.resourceURL?.appendingPathComponent("Skills/\(name)/SKILL.md"),
+        files.isReadableFile(atPath: source.path) else {
+        throw InstallationError(AtlasL10n.Settings.请从LivingAtlasapp安装外部Agen)
+      }
+      let content = try Data(contentsOf: source)
+      for base in [Self.skillPath, Self.codexSkillPath] {
+        let file = destination(base, name)
+        try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if (try? Data(contentsOf: file)) != content { try content.write(to: file, options: .atomic) }
       }
     }
   }

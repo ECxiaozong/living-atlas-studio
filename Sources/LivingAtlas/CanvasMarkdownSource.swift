@@ -29,7 +29,7 @@ struct CanvasMarkdownSource: Identifiable {
                        focus: [selection], store: store, from: origin, entries: entries, regions: regions, visits: visits)
   }
 
-  @MainActor private static func resolve(document: String, version id: String, quote: String, focus: [WritingSelection]?, whole: Bool = false,
+  @MainActor static func resolve(document: String, version id: String, quote: String, focus: [WritingSelection]?, whole: Bool = false,
                       store: AtlasStore, from origin: MapEntry?, entries: [MapEntry], regions: [CanvasRegion],
                       visits: [String]) throws -> Self {
     let item = try store.writing(id: document)

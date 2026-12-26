@@ -1,3 +1,4 @@
+import AtlasIPC
 import AtlasCore
 import Combine
 import PDFKit
@@ -209,6 +210,7 @@ final class Session: ObservableObject {
   }
 
   @Published var showNewAtlas = false
+  @Published var currentCanvasHasContent = false
   @Published private(set) var recentAtlases: [URL] = []
   @Published var assistantDestination: String?
   @Published var boardAssistantRequest: BoardAssistantRequest?
@@ -223,6 +225,13 @@ final class Session: ObservableObject {
   let githubSync: GitHubSyncModel
   private(set) var githubAutoSyncTask: Task<Void, Never>?
   var githubPlugin: LocalPlugin? { sidebarPlugins.first { $0.id == GitHubSyncPlugin.pluginID } }
+  var lectureStudioPlugin: LocalPlugin? { sidebarPlugins.first { $0.id == LectureStudioPlugin.pluginID } }
+  var classroomControlsVisible: Bool {
+    BlackboardSettings.shouldExposeClassroomControls(
+      pluginEnabled: lectureStudioPlugin != nil,
+      blackboardEnabled: blackboardActive
+    )
+  }
 
   @Published var sidebarPlugins: [LocalPlugin] = [] {
     didSet {
@@ -272,9 +281,26 @@ final class Session: ObservableObject {
       persistDesktop()
     }
   }
+  let telemetry: ClassroomTelemetry
+  @Published var blackboardActive = false
+  let studentStage = StudentStageHost()
+
+  @Published var oneClickClassRequest = 0
+
+  func toggleOneClickClass() {
+    guard store != nil else { return }
+    area = .overview
+    oneClickClassRequest += 1
+  }
+
+  let problemRecognition = ProblemRecognition()
   @Published var store: AtlasStore? {
     didSet {
+      if store == nil { blackboardActive = false }
+      problemRecognition.attach(store)
+      if oldValue !== store { phoneSharing.stop() }
       if oldValue?.sharesWorkspace(with: store) != true {
+        studentStage.close()
         githubSync.load(store: store)
         restartGitHubAutoSync()
       }
@@ -311,8 +337,10 @@ final class Session: ObservableObject {
     assistantUnpinned = false
     assistantArrival = nil
     assistantDestination = nil
-    area = .overview
+    // Setting area persists the desktop immediately. The outgoing canvas
+    // may already have been deleted by the UI or by an agent transaction.
     store = current.canvas(id)
+    area = .overview
   }
 
   func placeFromLibrary(_ id: String, kind: String) throws {
@@ -368,8 +396,12 @@ final class Session: ObservableObject {
   // Model credentials stay outside UserDefaults.
   let defaults: UserDefaults
   let inbox: GlobalInboxController
+  private let atlasParent: URL
   private var lastInboxPanelToggle: TimeInterval?
   lazy var inboxHotKey = GlobalInboxHotKey { [weak self] in self?.toggleInboxPanel() }
+  // Ask only the currently mounted canvas for its SwiftUI bindings. Never retain a stale view.
+  let liveCanvas = PassthroughSubject<(MapOverview) -> Void, Never>()
+  var phoneSharing = PhoneShareSession()
   private lazy var inboxPanel = GlobalInboxFloatingPanel(controller: inbox)
 
   func toggleInboxPanel() {
@@ -387,13 +419,24 @@ final class Session: ObservableObject {
     agentAccess: AtlasAgentService? = nil,
     githubTokenStore: any GitHubTokenStore = KeychainGitHubTokenStore(),
     inbox: GlobalInboxController? = nil,
+    atlasParent: URL? = nil,
+    telemetry: ClassroomTelemetry = .shared,
     credential: @escaping (ProviderProfile) throws -> String? = Credentials.read
   ) {
     self.agentAccess = agentAccess ?? AtlasAgentService(preferences: defaults, snapshot: BoardSnapshotRenderer.render, export: BoardShareExporter.export)
+    self.telemetry = telemetry
     self.credential = credential
     self.defaults = defaults
+    var environment = ProcessInfo.processInfo.environment
+    if GlobalInboxHotKey.isTestProcess, environment["LIVING_ATLAS_TRIAL_HOME"] == nil,
+       environment["CFFIXED_USER_HOME"] == nil {
+      environment["LIVING_ATLAS_TRIAL_HOME"] = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString).path
+    }
+    self.atlasParent = atlasParent ?? Self.projectRoot(environment: environment)
     let liveApp = application != nil && !GlobalInboxHotKey.isTestProcess
-    self.inbox = inbox ?? GlobalInboxController(recognizeImage: liveApp ? GlobalInboxController.visionRecognizer : nil)
+    self.inbox = inbox ?? GlobalInboxController(environment: environment,
+      recognizeImage: liveApp ? GlobalInboxController.visionRecognizer : nil)
     self.githubSync = GitHubSyncModel(defaults: defaults, vault: githubTokenStore)
     self.boardMinimapVisible = defaults.bool(forKey: Self.boardMinimapKey)
     self.application = application
@@ -413,26 +456,67 @@ final class Session: ObservableObject {
       recentAtlases = saved.map { URL(fileURLWithPath: $0, isDirectory: true) }
         .filter { FileManager.default.fileExists(atPath: $0.appendingPathComponent("workspace.sqlite").path) }
     }
-    if let path = defaults.string(forKey: "recentAtlas"),
+    self.agentAccess.remoteControl = { [weak self] request, target in
+      guard let self else { throw AgentFault.absent }
+      return try await self.control(request, target: target)
+    }
+    self.agentAccess.selectedCards = { [weak self] target in self?.mountedCanvas(target)?.selection ?? [] }
+    self.agentAccess.openWorkspace = { [weak self] url in
+      guard let self else { throw AgentFault.absent }
+      try self.open(url)
+    }
+    self.agentAccess.flowChanged = { [weak self] target, method, reference in
+      guard let self, target.sharesWorkspace(with: self.store) else { return }
+      self.perform {
+        if method == "config.set" {
+          self.appearancePreference = AtlasAppearancePreference(defaults: self.defaults)
+          if let data = self.defaults.data(forKey: "modelProfile") {
+            self.profile = try JSONDecoder().decode(ProviderProfile.self, from: data)
+          }
+          if !self.agentAccess.enabled {
+            self.phoneSharing.stop()
+            try self.agentAccess.setEnabled(false)
+          }
+        }
+        if method.hasPrefix("plugin.") || method == "widget.install" {
+          self.refreshSidebarPlugins()
+          self.mountedCanvas(target)?.refreshWidgetPlugins()
+        }
+        if method.hasPrefix("sync.") {
+          self.githubSync.config = GitHubSyncConfig.load(from: self.defaults)
+          self.githubSync.refreshSummary(store: self.store)
+          if method != "sync.configure" { try self.refreshAfterLifecycle(target) }
+        }
+        if method.hasPrefix("inquiry.") { try self.refresh(target) }
+        if method.hasPrefix("doc.") { try self.refreshAfterLifecycle(target) }
+        if method == "pupu.send" { try self.conversation(for: target).reloadFromAgent() }
+        if let reference {
+          if let citation = try? target.frozenCitation(reference) {
+            self.citationList = CanvasCitationList(citations: [citation], focused: true)
+          }
+          else { self.openReference(reference) }
+          NSApp.activate()
+        }
+      }
+    }
+    let launchPath = application == nil ? nil : CommandLine.arguments.dropFirst().firstIndex(of: "--project")
+      .flatMap { CommandLine.arguments.dropFirst($0 + 1).first }
+    if let path = launchPath ?? defaults.string(forKey: "recentAtlas"),
       FileManager.default.fileExists(atPath: path)
     {
       do { try open(URL(fileURLWithPath: path)) } catch { self.error = error.localizedDescription }
     }
   }
-  func defaultAtlasParent() -> URL {
-    let fm = FileManager.default
-    if let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first {
-      let folder = docs.appendingPathComponent("Living Atlas", isDirectory: true)
-      if (try? fm.createDirectory(at: folder, withIntermediateDirectories: true)) != nil {
-        return folder
-      }
+  static func projectRoot(environment: [String: String]) -> URL {
+    if let path = environment["LIVING_ATLAS_TRIAL_HOME"] ?? environment["CFFIXED_USER_HOME"], path.hasPrefix("/") {
+      return URL(fileURLWithPath: path, isDirectory: true)
+        .appendingPathComponent("Library/Application Support/Living Atlas/项目", isDirectory: true)
     }
-    let support = (try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
-      ?? fm.temporaryDirectory
-    let fallback = support.appendingPathComponent("Living Atlas/项目", isDirectory: true)
-    try? fm.createDirectory(at: fallback, withIntermediateDirectories: true)
-    return fallback
+    return FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent("Documents/Living Atlas", isDirectory: true)
   }
+
+  func defaultAtlasParent() -> URL { atlasParent }
   @discardableResult
   func createAtlas(named rawName: String, in parent: URL? = nil) -> Bool {
     let cleaned = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -464,24 +548,25 @@ final class Session: ObservableObject {
     recentAtlases = list
     defaults.set(list.map(\.path), forKey: "recentAtlases")
   }
-  // Keep the original on-disk location so upgrades reopen the same starter atlas.
-  private static let firstAtlasPath = "Living Atlas/项目/未命名 Atlas"
+  // Keep the historical folder name stable across language changes.
+  private static let untitledFolder = "未命名 Atlas"
 
   static func atlasName(_ folder: URL) -> String {
-    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-    if folder.standardizedFileURL.path == support?.appendingPathComponent(firstAtlasPath).standardizedFileURL.path {
-      return AtlasL10n.Navigation.untitledAtlas
-    }
-    return folder.lastPathComponent
+    folder.lastPathComponent == untitledFolder ? AtlasL10n.Navigation.untitledAtlas : folder.lastPathComponent
   }
 
   func openFirstAtlas() {
     guard area != .inbox, store == nil, error.isEmpty, defaults.string(forKey: "recentAtlas") == nil else { return }
     perform {
-      let support = try FileManager.default.url(
-        for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-      let first = support.appendingPathComponent(Self.firstAtlasPath, isDirectory: true)
+      let first = defaultAtlasParent().appendingPathComponent(Self.untitledFolder, isDirectory: true)
       try open(first, creating: !FileManager.default.fileExists(atPath: first.path))
+    }
+  }
+
+  func exploreStarterAtlas() {
+    perform {
+      try canvasQuestionBuffer.flush()
+      try open(StarterAtlas.prepare(in: defaultAtlasParent()))
     }
   }
   var current: AtlasRun? { runs.first { $0.id == selected } }
@@ -577,6 +662,8 @@ final class Session: ObservableObject {
     composerFocus = UUID()
   }
   func saveRecoveryPointsOnClose() {
+    defer { telemetry.flush() }
+    studentStage.close()
     do {
       try canvasQuestionBuffer.flush()
       for thread in conversations.values { try thread.flush() }

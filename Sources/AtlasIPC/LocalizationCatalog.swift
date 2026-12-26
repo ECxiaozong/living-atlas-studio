@@ -5,6 +5,8 @@ import Foundation
 public struct LocalizationCatalog {
   private let bundle: Bundle
   private let fallback: Bundle
+  private let localizedBundle: Bundle
+  package let language: String
 
   public init(bundle: Bundle) {
     self.bundle = bundle
@@ -14,15 +16,21 @@ public struct LocalizationCatalog {
       preconditionFailure("Missing development localization in \(bundle.bundleURL.path)")
     }
     fallback = chinese
+    // SwiftPM executables have no main-bundle localizations. In that case Foundation
+    // can force English on resource bundles even when the preferred language is Chinese.
+    let languages = Bundle.main.localizations.isEmpty
+      ? Bundle.preferredLocalizations(from: bundle.localizations, forPreferences: Locale.preferredLanguages)
+      : bundle.preferredLocalizations
+    let code = languages.first ?? "zh-Hans"
+    language = code
+    localizedBundle = bundle.resourceURL.flatMap { Bundle(url: $0.appendingPathComponent(code + ".lproj")) } ?? bundle
   }
-
-  package var language: String { bundle.preferredLocalizations.first ?? "zh-Hans" }
 
   public func text(_ key: String, arguments: [CVarArg] = [], language: String? = nil) -> String {
     let selected = language.map { Locale(identifier: $0).language.languageCode?.identifier == "en" ? "en" : "zh-Hans" }
     let localized = selected.flatMap { code in
       bundle.resourceURL.flatMap { Bundle(url: $0.appendingPathComponent("\(code).lproj")) }
-    } ?? bundle
+    } ?? localizedBundle
     let value = localized.localizedString(forKey: key, value: nil, table: "Localizable")
     let format = value == key ? fallback.localizedString(forKey: key, value: nil, table: "Localizable") : value
     precondition(!format.isEmpty && format != key, "Missing localization: \(key)")

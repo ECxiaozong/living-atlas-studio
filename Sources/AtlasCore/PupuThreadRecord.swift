@@ -51,8 +51,16 @@ extension AtlasStore {
   }
 
   public func savePupuThread<Message>(_ record: PupuThreadRecord<Message>) throws -> [PupuThreadSummary] {
+    try savePupuThread(record, matching: nil)
+  }
+
+  // A model response must not overwrite an exchange appended or deleted while it was in flight.
+  func savePupuThread<Message>(_ record: PupuThreadRecord<Message>, matching expected: Date?) throws -> [PupuThreadSummary] {
     let payload = try pupuJSON(record)
     return try updatePupuIndex { db, index in
+      if let expected, index.first(where: { $0.id == record.id })?.updatedAt != expected {
+        throw AtlasStoreError.invalid(CoreL10n.Errors.批次依据已经变化)
+      }
       index.removeAll { $0.id == record.id }
       index.insert(record.summary, at: 0)
       try Self.writeViewState(db, key: pupuKey(record.id), json: payload)

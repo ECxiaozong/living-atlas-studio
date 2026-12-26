@@ -30,6 +30,31 @@ struct SettingsCenterView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var colorScheme
   @ViewState private var busy = false
+  @ViewState private var modelDraft = APIModelDraft()
+  @ViewState private var confirmModel = false
+  @ViewState private var nextSection: SettingsSection?
+  @ViewState private var saveError: String?
+
+  private func leaveSection(for section: SettingsSection?) {
+    nextSection = section
+    if modelDraft.dirty { confirmModel = true }
+    else { finishNavigation() }
+  }
+
+  private func finishNavigation() {
+    modelDraft = APIModelDraft()
+    if let nextSection { session.settingsSection = nextSection }
+    else { dismiss() }
+  }
+
+  static func lectureShortcuts(defaults: UserDefaults, directory: URL = LocalPluginRegistry.defaultDirectory) -> [(String, String)] {
+    guard LocalPluginRegistry.isLectureStudioEnabled(in: directory, defaults: defaults) else { return [] }
+    return [
+      (AtlasL10n.Blackboard.charcoal, "⌥1"), (AtlasL10n.Blackboard.vermilion, "⌥2"),
+      (AtlasL10n.Classroom.penSlot(3), "⌥3"), (AtlasL10n.Classroom.penSlot(4), "⌥4"),
+      (AtlasL10n.Blackboard.marker, "⌥5"), (AtlasL10n.Lecture.prompter, "⌥⌘T")
+    ]
+  }
   @AppStorage("writing.smoothCaret") private var smoothCaret = true
   @AppStorage(AtlasTypeface.readingStyleKey) private var readingFontStyleRaw = AtlasReadingFontStyle.wenkai.rawValue
 
@@ -43,7 +68,7 @@ struct SettingsCenterView: View {
         ForEach(SettingsSection.allCases) { section in
           let selected = section == session.settingsSection
           Button {
-            session.settingsSection = section
+            if !selected { leaveSection(for: section) }
           } label: {
             HStack(spacing: 11) {
               Image(systemName: section.icon).frame(width: 19)
@@ -69,16 +94,18 @@ struct SettingsCenterView: View {
           Text(session.settingsSection.title).font(AtlasTypeface.reading.font(25).weight(.medium))
             .accessibilityAddTraits(.isHeader)
           Spacer()
-          Button(AtlasL10n.Center.done) { dismiss() }.buttonStyle(PaperButton(compact: true))
+          Button(AtlasL10n.Center.done) { leaveSection(for: nil) }.buttonStyle(PaperButton(compact: true))
             .keyboardShortcut(.cancelAction).disabled(busy)
         }.padding(.horizontal, 24).frame(height: 75)
         PaperRule()
         ScrollView {
           VStack(alignment: .leading, spacing: 16) {
             switch session.settingsSection {
-            case .models: ModelSettings()
+            case .models: ModelSettings(draft: $modelDraft, testing: $busy)
             case .plugins: PluginManagerPanel(defaults: session.defaults)
-            case .agent: AgentAccessPanel(store: session.store, service: session.agentAccess)
+            case .agent:
+              AgentAccessPanel(store: session.store, service: session.agentAccess)
+              AgentSkillSync(updater: session.updater)
             case .backup: backup
             case .general: general
             }
@@ -90,7 +117,20 @@ struct SettingsCenterView: View {
         AtlasPalette.barFill
         AtlasArt.paper.resizable().opacity(colorScheme == .dark ? 0.035 : 0.09).accessibilityHidden(true)
       }.foregroundStyle(AtlasPalette.ink)
-      .interactiveDismissDisabled(busy)
+      .interactiveDismissDisabled(busy || modelDraft.dirty)
+      .alert(modelDraft.needsKeyConfirmation ? AtlasL10n.Settings.confirmKey : AtlasL10n.Settings.saveChanges, isPresented: $confirmModel) {
+        Button(AtlasL10n.Center.save) {
+          do {
+            try modelDraft.save(in: session)
+            finishNavigation()
+          } catch { saveError = error.localizedDescription }
+        }
+        Button(AtlasL10n.Canvas.放弃, role: .destructive) { finishNavigation() }
+        Button(AtlasL10n.Center.cancel, role: .cancel) {}
+      } message: { Text(modelDraft.address) }
+      .alert(saveError ?? "", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+        Button(AtlasL10n.Center.cancel, role: .cancel) {}
+      }
   }
 
   @ViewBuilder private var backup: some View {
@@ -135,14 +175,12 @@ struct SettingsCenterView: View {
       shortcut(AtlasL10n.Center.present, AtlasL10n.Center.shortcutP)
     }
     AtlasSectionCard(title: AtlasL10n.Craft.sketchToggle) {
-      shortcut(AtlasL10n.Craft.sketchPen, "P / X / 7")
-      shortcut(AtlasL10n.Craft.sketchLaser, "K / L")
-      shortcut(AtlasL10n.Craft.sketchRect, "R / 2")
-      shortcut(AtlasL10n.Craft.sketchEllipse, "O / 4")
-      shortcut(AtlasL10n.Craft.sketchArrow, "A / 5")
-      shortcut(AtlasL10n.Craft.sketchText, "T / 8")
-      shortcut(AtlasL10n.Craft.sketchEraser, "E / 0")
-      shortcut(AtlasL10n.Craft.sketchSelect, "V / 1 / Esc")
+      ForEach(CanvasSketchTool.allCases) { tool in
+        shortcut(tool.label, tool.shortcutLabel)
+      }
+      ForEach(Self.lectureShortcuts(defaults: session.defaults), id: \.1) { action, keys in
+        shortcut(action, keys)
+      }
     }
     AtlasSectionCard(title: AtlasL10n.Center.appearance) {
       Picker(AtlasL10n.Center.appearance, selection: $session.appearancePreference) {
@@ -245,14 +283,6 @@ private struct UpdateSectionCard: View {
       PaperRule()
       Toggle(AtlasL10n.Updates.autoCheck, isOn: $updater.autoCheck).toggleStyle(AtlasSwitchStyle())
       Toggle(AtlasL10n.Updates.autoDownload, isOn: $updater.autoDownload).toggleStyle(AtlasSwitchStyle())
-      PaperRule()
-      HStack(spacing: 10) {
-        Text(updater.skillSyncStatus.isEmpty ? "SKILL.md · ~/.agents/skills/living-atlas-board/" : updater.skillSyncStatus)
-          .font(.system(size: 12)).foregroundStyle(AtlasPalette.umber).lineLimit(2)
-        Spacer(minLength: 8)
-        Button(AtlasL10n.Updates.syncSkill) { updater.syncExternalSkill() }
-          .buttonStyle(PaperButton(compact: true)).fixedSize()
-      }
     }
     .sheet(isPresented: $updater.showingReleaseNotes, onDismiss: { previewedRelease = nil }) {
       UpdateReleaseNotesSheet(mode: previewedRelease.map(UpdateReleaseNotesSheet.Mode.available) ?? .history,
@@ -272,6 +302,22 @@ private struct GlobalInboxShortcutSetting: View {
       .onChange(of: enabled) { _, value in hotKey.setEnabled(value) }
     if hotKey.unavailable {
       Text(AtlasL10n.Inbox.shortcutUnavailable).font(.caption).foregroundStyle(AtlasPalette.umber)
+    }
+  }
+}
+
+private struct AgentSkillSync: View {
+  @ObservedObject var updater: AppUpdateController
+
+  var body: some View {
+    AtlasSectionCard {
+      HStack(spacing: 10) {
+        Text(updater.skillSyncStatus.isEmpty ? "SKILL.md · ~/.agents/skills/living-atlas-board/" : updater.skillSyncStatus)
+          .font(.system(size: 12)).foregroundStyle(AtlasPalette.umber).lineLimit(2)
+        Spacer(minLength: 8)
+        Button(AtlasL10n.Updates.syncSkill) { updater.syncExternalSkill() }
+          .buttonStyle(PaperButton(compact: true)).fixedSize()
+      }
     }
   }
 }

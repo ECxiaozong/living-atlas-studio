@@ -7,6 +7,8 @@ enum CanvasSketchTool: String, CaseIterable, Identifiable, Sendable {
   case pen
   case rectangle
   case ellipse
+  case diamond
+  case line
   case arrow
   case text
   case eraser
@@ -16,12 +18,35 @@ enum CanvasSketchTool: String, CaseIterable, Identifiable, Sendable {
 
   var isDrawing: Bool { self != .select }
 
+  var shortcuts: [String] {
+    switch self {
+    case .select: ["v", "1"]
+    case .rectangle: ["r", "2"]
+    case .diamond: ["d", "3"]
+    case .ellipse: ["o", "4"]
+    case .arrow: ["a", "5"]
+    case .line: ["l", "6", "i"]
+    case .pen: ["p", "x", "7"]
+    case .text: ["t", "8"]
+    case .eraser: ["e", "0"]
+    case .laser: ["k"]
+    }
+  }
+
+  var shortcutLabel: String { shortcuts.joined(separator: " / ").uppercased() }
+
+  static func excalidraw(for key: String) -> Self? {
+    allCases.first { $0.shortcuts.contains(key) }
+  }
+
   var symbol: String {
     switch self {
-    case .select: "cursorarrow"
+    case .select: "rectangle.dashed"
     case .pen: "scribble.variable"
     case .rectangle: "rectangle"
     case .ellipse: "circle"
+    case .diamond: "diamond"
+    case .line: "line.diagonal"
     case .text: "t.square"
     case .arrow: "arrow.up.right"
     case .eraser: "eraser"
@@ -35,6 +60,8 @@ enum CanvasSketchTool: String, CaseIterable, Identifiable, Sendable {
     case .pen: AtlasL10n.Craft.sketchPen
     case .rectangle: AtlasL10n.Craft.sketchRect
     case .ellipse: AtlasL10n.Craft.sketchEllipse
+    case .diamond: AtlasL10n.Craft.sketchDiamond
+    case .line: AtlasL10n.Craft.sketchLine
     case .text: AtlasL10n.Craft.sketchText
     case .arrow: AtlasL10n.Craft.sketchArrow
     case .eraser: AtlasL10n.Craft.sketchEraser
@@ -47,6 +74,8 @@ enum CanvasSketchTool: String, CaseIterable, Identifiable, Sendable {
     case .pen: .freehand
     case .rectangle: .rectangle
     case .ellipse: .ellipse
+    case .diamond: .diamond
+    case .line: .line
     case .arrow: .arrow
     case .text: .text
     default: nil
@@ -62,6 +91,8 @@ enum CanvasSketchTool: String, CaseIterable, Identifiable, Sendable {
     let stroke: Path
     let fill: Path?
     let isFilledRibbon: Bool
+    lazy var strokedOutline = stroke.cgPath.copy(strokingWithWidth: element.strokeWidth,
+      lineCap: .round, lineJoin: .round, miterLimit: 2)
 
     init(_ element: CanvasSketchElement) {
       self.element = element
@@ -88,32 +119,41 @@ enum CanvasSketchTool: String, CaseIterable, Identifiable, Sendable {
   }
 
   static func draw(_ element: CanvasSketchElement, in context: inout GraphicsContext, cached: Bool = true) {
-    if element.kind == .text, let origin = element.points.first {
+    defer {
+      if element.kind == .text || element.hasLabel { drawText(element, in: &context) }
+    }
+    guard element.kind != .text else { return }
+    let compiled = cached ? entry(for: element) : Entry(element)
+    let color = element.lectureInk.map(BlackboardPaper.ink) ?? element.ink.color
+    let tint = element.fillInk?.color ?? color
+    if let fill = compiled.fill {
+      context.fill(fill, with: .color(tint.opacity(0.16)))
+    }
+    if let hatch = compiled.hatch {
+      context.stroke(hatch, with: .color(tint.opacity(0.43)), style: StrokeStyle(lineWidth: element.hatchWidth, lineCap: .round))
+    }
+    if compiled.isFilledRibbon {
+      context.fill(compiled.stroke, with: .color(color.opacity(element.inkOpacity)))
+    } else {
+      context.stroke(compiled.stroke, with: .color(color.opacity(element.inkOpacity)),
+        style: StrokeStyle(lineWidth: element.strokeWidth, lineCap: .round, lineJoin: .round, dash: element.dash))
+    }
+  }
+
+  private static func drawText(_ element: CanvasSketchElement, in context: inout GraphicsContext) {
+    if let point = element.points.first {
+      let origin = element.kind == .text ? point.cgPoint : element.labelBounds.origin
+      if element.isConnector {
+        context.fill(Path(roundedRect: element.labelBounds.insetBy(dx: -6, dy: -3), cornerRadius: 6),
+          with: .color(AtlasPalette.paper))
+      }
       let font = AtlasTypeface.reading.sketchFont(element.textSize)
       let layout = element.textLayout
       for (i, line) in layout.lines.enumerated() {
-        let text = context.resolve(Text(verbatim: line).font(Font(font)).foregroundStyle(element.ink.color))
+        let text = context.resolve(Text(verbatim: line).font(Font(font)).foregroundStyle(element.lectureInk.map(BlackboardPaper.ink) ?? element.ink.color))
         let baseline = text.firstBaseline(in: text.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity)))
-        context.draw(text, at: CGPoint(x: origin.x, y: origin.y + CGFloat(i) * layout.lineHeight + layout.ascent - baseline), anchor: .topLeading)
+        context.draw(text, at: CGPoint(x: element.hasLabel ? element.labelCenter.x : origin.x, y: origin.y + CGFloat(i) * layout.lineHeight + layout.ascent - baseline), anchor: element.hasLabel ? .top : .topLeading)
       }
-      return
-    }
-    let compiled = cached ? entry(for: element) : Entry(element)
-    let color = element.ink.color
-    if let fill = compiled.fill {
-      context.fill(fill, with: .color(color.opacity(0.11)))
-    }
-    if let hatch = compiled.hatch {
-      context.stroke(hatch, with: .color(color.opacity(0.43)), style: StrokeStyle(lineWidth: element.hatchWidth, lineCap: .round))
-    }
-    if compiled.isFilledRibbon {
-      context.fill(compiled.stroke, with: .color(color.opacity(0.92)))
-    } else {
-      context.stroke(
-        compiled.stroke,
-        with: .color(color.opacity(0.90)),
-        style: StrokeStyle(lineWidth: CGFloat(element.strokeWidth), lineCap: .round, lineJoin: .round)
-      )
     }
   }
 }
@@ -123,27 +163,41 @@ enum CanvasSketchTool: String, CaseIterable, Identifiable, Sendable {
 struct CanvasSketchStaticLayer: View, Equatable {
   @ObservedObject var selection: CanvasSketchSelection
   let sketches: [CanvasSketchElement]
+  var erasePreview = true
   let cameraOrigin: CGPoint
   let cameraZoom: CGFloat
   let worldCoverage: CGRect
+  var verticalPadding: CGFloat = CanvasHydration.gestureMargin
 
   static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.selection === rhs.selection && lhs.sketches == rhs.sketches &&
+      lhs.erasePreview == rhs.erasePreview &&
       lhs.cameraOrigin == rhs.cameraOrigin &&
       lhs.cameraZoom == rhs.cameraZoom &&
-      lhs.worldCoverage == rhs.worldCoverage
+      lhs.worldCoverage == rhs.worldCoverage && lhs.verticalPadding == rhs.verticalPadding
   }
 
   var body: some View {
+    // A Canvas closure capturing only reference identity can be reused while
+    // the stored strokes stay unchanged. Include the two preview masks by value.
+    let hidden = selection.hiddenIDs
+    let fading = erasePreview ? selection.erasingIDs : []
     Canvas { context, _ in
-      context.translateBy(x: CanvasHydration.gestureMargin + cameraOrigin.x, y: CanvasHydration.gestureMargin + cameraOrigin.y)
+      context.translateBy(x: CanvasHydration.gestureMargin + cameraOrigin.x, y: verticalPadding + cameraOrigin.y)
       context.scaleBy(x: cameraZoom, y: cameraZoom)
-      for element in sketches where element.id != selection.hiddenID {
+      for element in sketches where !hidden.contains(element.id) {
         guard element.bounds.intersects(worldCoverage) else { continue }
-        CanvasSketchPathCache.draw(element, in: &context, cached: true)
+        if fading.contains(element.id) {
+          var ghost = context
+          ghost.opacity = 0.18
+          CanvasSketchPathCache.draw(element, in: &ghost, cached: true)
+        } else {
+          CanvasSketchPathCache.draw(element, in: &context, cached: true)
+        }
       }
     }
-    .padding(-CanvasHydration.gestureMargin)
+    .padding(.horizontal, -CanvasHydration.gestureMargin)
+    .padding(.vertical, -verticalPadding)
     .allowsHitTesting(false)
     .accessibilityHidden(true)
   }
@@ -163,18 +217,92 @@ struct CanvasSketchStaticLayer: View, Equatable {
   }
 
   let selection = CanvasSketchSelection()
+  let boardIndex = InkStripIndex()
+  let boxIndex = InkStripIndex()
+  let scratchIndex = InkStripIndex()
   var gesture: CanvasSketchGesture?
+  var marqueeStart: CGPoint?
+  var marqueeCanClick = false
+  @Published var marquee: CGRect?
+  @Published var selectionPreview: [CanvasSketchElement]?
   @Published var draft: CanvasSketchElement?
   var editingOriginal: CanvasSketchElement?
   @Published var activeStroke: CanvasSketchElement?
   @Published var hoverCursor: HoverCursor?
   var contactTool: CanvasSketchTool?
+  struct EraserHold {
+    let keyCode: UInt16
+    let previousPenPreset: Int?
+    var startedAt = ProcessInfo.processInfo.systemUptime
+    var usedDuringHold = false
+
+    func shouldRestore(at uptime: TimeInterval) -> Bool {
+      usedDuringHold || uptime - startedAt >= 0.25
+    }
+  }
+  var eraserHold: EraserHold?
   @Published private(set) var laserTrail: [LaserSample] = []
+  @Published private(set) var eraserTrail: [LaserSample] = []
+  // Only the ink layers observe changes to the pending erasure.
+  var erasingIDs: Set<String> { selection.erasingIDs }
+  @Published var eraserSize: CGFloat = 7.5
+  static func eraserRadius(zoom: CGFloat, size: CGFloat = 7.5) -> CGFloat {
+    size / max(0.01, zoom)
+  }
+
+  // A swept disk touches exactly the painted outline, including round caps and
+  // reversals. Its cost does not grow with the distance between pointer events.
+  func eraseCandidates(in marks: [CanvasSketchElement], temporary: Bool, from: CGPoint, to: CGPoint, zoom: CGFloat) -> [CanvasSketchElement] {
+    let index = temporary ? scratchIndex : boardIndex
+    let radius = Self.eraserRadius(zoom: zoom, size: eraserSize)
+    let rect = CGRect(x: min(from.x, to.x), y: min(from.y, to.y),
+      width: abs(to.x - from.x), height: abs(to.y - from.y))
+    return index.visible(marks, in: rect.insetBy(dx: -radius, dy: -radius))
+  }
+
+  static func eraseHits(in sketches: [CanvasSketchElement], from: CGPoint, to: CGPoint,
+    zoom: CGFloat, size: CGFloat = 7.5, skipping: Set<String> = []) -> Set<String> {
+    let radius = eraserRadius(zoom: zoom, size: size)
+    let line = CGMutablePath()
+    line.move(to: from)
+    line.addLine(to: to)
+    func sweep(_ r: CGFloat) -> CGPath {
+      if from == to {
+        return CGPath(ellipseIn: CGRect(x: from.x - r, y: from.y - r, width: 2*r, height: 2*r), transform: nil)
+      }
+      return line.copy(strokingWithWidth: 2*r, lineCap: .round, lineJoin: .round, miterLimit: 2)
+    }
+    let disk = sweep(radius)
+    let bounds = disk.boundingBox
+    var hits = Set<String>()
+    for mark in sketches where !skipping.contains(mark.id) {
+      guard mark.bounds.intersects(bounds) else { continue }
+      if mark.kind == .text || mark.hasLabel {
+        let rect = mark.kind == .text ? mark.geometryBounds : mark.labelBounds
+        if disk.intersects(CGPath(rect: rect, transform: nil)) {
+          hits.insert(mark.id)
+          continue
+        }
+        if mark.kind == .text { continue }
+      }
+      let cached = CanvasSketchPathCache.entry(for: mark)
+      let path = cached.stroke.cgPath
+      if cached.isFilledRibbon {
+        if path.contains(from) || path.intersects(disk) { hits.insert(mark.id) }
+      } else {
+        if (mark.effectiveFill != .none && path.contains(from)) || cached.strokedOutline.intersects(disk) {
+          hits.insert(mark.id)
+        }
+      }
+    }
+    return hits
+  }
   @Published private(set) var laserClock: TimeInterval = 0
 
   static let laserLifetime: TimeInterval = 2.5
+  static let eraserLifetime: TimeInterval = 0.2
   private var laserTask: Task<Void, Never>?
-  private var erasedDuringDrag = Set<String>()
+  private var lastEraseWorldPoint: CGPoint?
 
   func beginStroke(
     tool: CanvasSketchTool,
@@ -182,23 +310,36 @@ struct CanvasSketchStaticLayer: View, Equatable {
     ink: CanvasEdgeStyle.Ink,
     fill: CanvasSketchElement.FillStyle,
     width: Double,
-    pressure: Double? = nil,
-    onEraseProbe: (CGPoint) -> String?
+    strokeStyle: CanvasSketchElement.StrokeStyleKind = .solid,
+    pressure: Double? = nil, roughness: Double? = nil, thinning: Double? = nil, highlight: Bool = false,
+    strokeHex: String? = nil, strokeOpacity: Double? = nil,
+    onEraseSweep: (CGPoint, CGPoint) -> Set<String> = { _, _ in [] }
   ) {
+    pendingPoint = nil
     switch tool {
-    case .pen, .rectangle, .ellipse, .arrow:
+    case .pen, .rectangle, .ellipse, .diamond, .line, .arrow:
       guard let kind = tool.sketchKind else { return }
       let pt = CanvasSketchPoint(worldPoint, p: tool == .pen ? pressure : nil)
       activeStroke = CanvasSketchElement(
         kind: kind,
-        points: [pt, pt],
+        points: kind == .freehand ? [pt] : [pt, pt],
         ink: ink,
         strokeWidth: width,
-        fillStyle: (kind == .rectangle || kind == .ellipse) ? fill : nil
+        fillStyle: (kind == .rectangle || kind == .ellipse || kind == .diamond) ? fill : nil,
+        strokeStyle: kind == .freehand ? nil : strokeStyle, roughness: roughness,
+        isHighlighter: highlight ? true : nil, thinning: thinning
       )
+      if kind == .freehand && !highlight { activeStroke?.pressureInkVersion = 1 }
+      activeStroke?.strokeHex = strokeHex
+      activeStroke?.strokeOpacity = strokeOpacity
     case .eraser:
-      erasedDuringDrag.removeAll()
-      if let hit = onEraseProbe(worldPoint) { erasedDuringDrag.insert(hit) }
+      eraserHold?.usedDuringHold = true
+      if !erasingIDs.isEmpty { selection.erasingIDs.removeAll() }
+      if !eraserTrail.isEmpty { eraserTrail.removeAll() }
+      lastEraseWorldPoint = worldPoint
+      appendEraser(worldPoint: worldPoint)
+      let hits = onEraseSweep(worldPoint, worldPoint)
+      if !hits.isEmpty { selection.erasingIDs.formUnion(hits) }
     case .laser:
       appendLaser(worldPoint: worldPoint)
     case .text, .select:
@@ -212,24 +353,66 @@ struct CanvasSketchStaticLayer: View, Equatable {
     worldPoint: CGPoint,
     pressure: Double?,
     zoom: CGFloat,
-    onEraseProbe: (CGPoint) -> String?
+    restore: Bool = false,
+    onEraseSweep: (CGPoint, CGPoint) -> Set<String> = { _, _ in [] }
   ) {
     switch tool {
     case .pen:
       guard var stroke = activeStroke else { return }
-      let minStep = pressure == nil ? 1.8 : Self.stylusStep(at: zoom)
-      if let last = stroke.points.last, hypot(worldPoint.x - last.x, worldPoint.y - last.y) < minStep { return }
-      stroke.points.append(CanvasSketchPoint(worldPoint, p: pressure))
+      // Latch through mouseUp, which may arrive after Shift is released.
+      if shift || stroke.kind == .line, let start = stroke.points.first?.cgPoint {
+        pendingPoint = nil
+        let end = CanvasSketchGeometry.penLineEnd(worldPoint, from: start)
+        stroke.strokeOpacity = stroke.inkOpacity
+        stroke.kind = .line
+        stroke.roughness = 0
+        stroke.pressureInkVersion = nil
+        stroke.points = [.init(start), .init(end)]
+        stroke.revision += 1
+        activeStroke = stroke
+        return
+      }
+      guard var last = stroke.points.last else { return }
+      let sample = CanvasSketchPoint(worldPoint, p: pressure)
+      if let pending = pendingPoint {
+        let corner = CanvasSketchGeometry.turnCosine(last.cgPoint, pending.cgPoint, worldPoint) < 0.82
+        let peak = pending.p.map { p in
+          guard let a = last.p, let b = pressure else { return false }
+          return (p - a) * (b - p) < 0 && abs(p - a) >= 0.04
+        } ?? false
+        if corner || peak { stroke.points.append(pending); last = pending }
+      }
+      let step = 0.55 / max(zoom, 0.01)
+      if hypot(last.x - sample.x, last.y - sample.y) < step {
+        pendingPoint = sample
+        if stroke.points.count == activeStroke?.points.count { return }
+      } else {
+        pendingPoint = nil
+        stroke.points.append(sample)
+      }
       stroke.revision += 1
       activeStroke = stroke
-    case .rectangle, .ellipse, .arrow:
+    case .rectangle, .ellipse, .diamond, .line, .arrow:
       guard var stroke = activeStroke, let origin = stroke.points.first else { return }
       let end = shift ? CanvasSketchGeometry.constrained(worldPoint, from: origin.cgPoint, kind: stroke.kind) : worldPoint
       stroke.points = [origin, CanvasSketchPoint(end)]
       stroke.revision += 1
       activeStroke = stroke
     case .eraser:
-      if let hit = onEraseProbe(worldPoint) { erasedDuringDrag.insert(hit) }
+      let prev = lastEraseWorldPoint ?? worldPoint
+      // AppKit repeats the endpoint on mouseUp. Releasing Option before the
+      // button must not erase the stroke we just restored at that point.
+      guard prev != worldPoint || restore else { return }
+      lastEraseWorldPoint = worldPoint
+      appendEraser(worldPoint: worldPoint)
+      let hits = onEraseSweep(prev, worldPoint)
+      if !hits.isEmpty {
+        if restore {
+          if !hits.isDisjoint(with: erasingIDs) { selection.erasingIDs.subtract(hits) }
+        } else if !hits.isSubset(of: erasingIDs) {
+          selection.erasingIDs.formUnion(hits)
+        }
+      }
     case .laser:
       appendLaser(worldPoint: worldPoint)
     case .text, .select:
@@ -244,11 +427,13 @@ struct CanvasSketchStaticLayer: View, Equatable {
     onCommitErased: (Set<String>) -> Void
   ) {
     switch tool {
-    case .pen, .rectangle, .ellipse, .arrow:
+    case .pen, .rectangle, .ellipse, .diamond, .line, .arrow:
       if var stroke = activeStroke {
         if stroke.kind == .freehand {
-          let step = stroke.points.contains { $0.p != nil } ? Self.stylusStep(at: zoom) : 2.6
-          stroke.points = CanvasSketchGeometry.simplifyFreehand(stroke.points, minStep: step)
+          if let pendingPoint, pendingPoint.cgPoint != stroke.points.last?.cgPoint { stroke.points.append(pendingPoint) }
+          pendingPoint = nil
+          // Keep the same samples as the live path. A second simplification
+          // pass changes simulated pressure and moves the line on pen-up.
         }
         activeStroke = nil
         if stroke.isValid {
@@ -256,27 +441,44 @@ struct CanvasSketchStaticLayer: View, Equatable {
         }
       }
     case .eraser:
-      let removed = erasedDuringDrag
-      erasedDuringDrag.removeAll()
-      if !removed.isEmpty { onCommitErased(removed) }
+      finishErase(telemetry: nil, commit: onCommitErased)
     case .laser, .text, .select:
       break
     }
   }
 
-  private static func stylusStep(at zoom: CGFloat) -> Double {
-    max(1.2, 2.0 / zoom)
+  // A key release may finish the gesture before the tablet sends mouseUp.
+  func finishErase(telemetry: ClassroomTelemetry.Context?, commit: (Set<String>) -> Void) {
+    contactTool = nil
+    if selection.restoredDuringErase { telemetry?.record(.eraser, .canvas, .restoredWithOption) }
+    else if !erasingIDs.isEmpty { telemetry?.record(.eraser, .canvas, .erased) }
+    eraserHold?.usedDuringHold = true
+    lastEraseWorldPoint = nil
+    eraserTrail.removeAll()
+    let removed = erasingIDs
+    if !removed.isEmpty {
+      selection.erasingIDs.removeAll()
+      commit(removed)
+    }
   }
 
+  private var pendingPoint: CanvasSketchPoint?
+
   func cancelActive() {
+    pendingPoint = nil
+    lastEraseWorldPoint = nil
     contactTool = nil
     gesture = nil
+    marqueeStart = nil
+    marquee = nil
+    selectionPreview = nil
     draft = nil
     editingOriginal = nil
     selection.reset()
     activeStroke = nil
     hoverCursor = nil
-    erasedDuringDrag.removeAll()
+    if !erasingIDs.isEmpty { selection.erasingIDs.removeAll() }
+    if !eraserTrail.isEmpty { eraserTrail.removeAll() }
   }
 
   func injectLaserSample(worldPoint: CGPoint) {
@@ -298,6 +500,20 @@ struct CanvasSketchStaticLayer: View, Equatable {
     startLaserDecayIfNeeded()
   }
 
+  private func appendEraser(worldPoint: CGPoint) {
+    let now = ProcessInfo.processInfo.systemUptime
+    if let last = eraserTrail.last, hypot(worldPoint.x - last.point.x, worldPoint.y - last.point.y) < 1.2,
+      now - last.timestamp < 0.008 {
+      return
+    }
+    eraserTrail.append(LaserSample(point: worldPoint, timestamp: now))
+    if eraserTrail.count > 10 {
+      eraserTrail.removeFirst(eraserTrail.count - 10)
+    }
+    laserClock = now
+    startLaserDecayIfNeeded()
+  }
+
   private func startLaserDecayIfNeeded() {
     guard laserTask == nil else { return }
     laserTask = Task { @MainActor [weak self] in
@@ -305,10 +521,12 @@ struct CanvasSketchStaticLayer: View, Equatable {
         try? await Task.sleep(for: .milliseconds(16))
         guard let self else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        let cutoff = now - Self.laserLifetime
-        self.laserTrail.removeAll { $0.timestamp < cutoff }
+        let laserCutoff = now - Self.laserLifetime
+        let eraserCutoff = now - Self.eraserLifetime
+        if !self.laserTrail.isEmpty { self.laserTrail.removeAll { $0.timestamp < laserCutoff } }
+        if !self.eraserTrail.isEmpty { self.eraserTrail.removeAll { $0.timestamp < eraserCutoff } }
         self.laserClock = now
-        if self.laserTrail.isEmpty {
+        if self.laserTrail.isEmpty && self.eraserTrail.isEmpty {
           self.laserTask = nil
           return
         }
@@ -331,6 +549,8 @@ struct CanvasSketchLiveOverlay: View {
   let style: CanvasSketchStyle
   let sketches: [CanvasSketchElement]
   let onReplace: (CanvasSketchElement, CanvasSketchElement) -> Void
+  let onReplaceGroup: ([CanvasSketchElement], [CanvasSketchElement]) -> Void
+  let onInsertCopies: ([CanvasSketchElement]) -> Void
   let holdingSpace: Bool
   let allowsStylusEraser: Bool
   let flight: CanvasGestureCamera
@@ -339,7 +559,7 @@ struct CanvasSketchLiveOverlay: View {
   private var cameraOrigin: CGPoint { CGPoint(x: pose.x, y: pose.y) }
   private var cameraZoom: CGFloat { pose.zoom }
   let onWorldPoint: (CGPoint) -> CGPoint
-  let onEraseProbe: (CGPoint) -> String?
+  let onEraseSweep: (CGPoint, CGPoint) -> Set<String>
   let onCommit: (CanvasSketchElement) -> Void
   let onCommitErased: (Set<String>) -> Void
   let passScroll: (NSEvent) -> Void
@@ -347,27 +567,48 @@ struct CanvasSketchLiveOverlay: View {
 
   var body: some View {
     ZStack(alignment: .topLeading) {
-      if controller.activeStroke != nil || !controller.laserTrail.isEmpty || controller.hoverCursor != nil {
+      if controller.activeStroke != nil || controller.selectionPreview != nil || !controller.laserTrail.isEmpty || !controller.eraserTrail.isEmpty || controller.hoverCursor != nil {
         Canvas { context, _ in
           // Active in-flight stroke in world space
-          if let active = controller.activeStroke {
+          if controller.activeStroke != nil || controller.selectionPreview != nil {
             var worldCtx = context
             worldCtx.translateBy(x: cameraOrigin.x, y: cameraOrigin.y)
             worldCtx.scaleBy(x: cameraZoom, y: cameraZoom)
-            CanvasSketchPathCache.draw(active, in: &worldCtx, cached: false)
+            if let active = controller.activeStroke { CanvasSketchPathCache.draw(active, in: &worldCtx, cached: false) }
+            for mark in controller.selectionPreview ?? [] {
+              CanvasSketchPathCache.draw(mark, in: &worldCtx, cached: false)
+            }
+          }
+
+          let trail = controller.eraserTrail
+          if trail.count >= 2 {
+            let samples = trail.enumerated().map { i, sample -> (pt: CGPoint, life: Double) in
+              let point = CGPoint(x: sample.point.x * cameraZoom + cameraOrigin.x,
+                y: sample.point.y * cameraZoom + cameraOrigin.y)
+              let age = max(0, controller.laserClock - sample.timestamp)
+              let remaining = max(0, 1 - age / CanvasSketchController.eraserLifetime)
+              let progress = 1 - Double(trail.count - 1 - i) / 10
+              let t = min(progress, remaining)
+              return (point, t * (2 - t))
+            }
+            context.fill(Self.taperedRibbon(samples, maxRadius: 2.5), with: .color(.primary.opacity(0.2)))
           }
 
           if !holdingSpace, let cursor = controller.hoverCursor {
             let screen = cursor.screenPoint
             let erasing = cursor.tool == .eraser
-            let diameter = erasing ? 22 : style.width * cameraZoom
+            let diameter = erasing ? controller.eraserSize * 2
+              : style.width * cameraZoom * (style.highlighter ? 1 : 4.25)
             let ring = Path(ellipseIn: CGRect(x: screen.x - diameter / 2, y: screen.y - diameter / 2,
               width: diameter, height: diameter))
-            let color = erasing ? AtlasPalette.terracotta : style.ink.color
-            context.fill(ring, with: .color(color.opacity(erasing ? 0.10 : 0.42)))
-            let outline = erasing ? color : AtlasPalette.ink
-            context.stroke(ring, with: .color(outline.opacity(0.76)),
-              style: StrokeStyle(lineWidth: erasing ? 1.2 : 0.7, dash: erasing ? [3, 2] : []))
+            if erasing {
+              context.fill(ring, with: .color(Color.white.opacity(0.75)))
+              context.stroke(ring, with: .color(Color(red: 0.25, green: 0.28, blue: 0.34).opacity(0.86)),
+                style: StrokeStyle(lineWidth: 1.35))
+            } else {
+              context.fill(ring, with: .color(style.displayColor.opacity(0.42)))
+              context.stroke(ring, with: .color(AtlasPalette.ink.opacity(0.76)), style: StrokeStyle(lineWidth: 0.7))
+            }
           }
 
           // Ephemeral 2.5s glowing vermilion laser pointer trail (continuous tapered ribbon, zero segment joints)
@@ -423,11 +664,16 @@ struct CanvasSketchLiveOverlay: View {
       CanvasSketchEditor(controller: controller, selection: controller.selection, tool: tool, style: style,
         holdingSpace: holdingSpace, allowsStylusEraser: allowsStylusEraser,
         sketches: sketches, cameraOrigin: cameraOrigin, cameraZoom: cameraZoom, worldPoint: onWorldPoint,
-        erase: onEraseProbe, append: onCommit, replace: onReplace, commitErased: onCommitErased,
+        eraseSweep: onEraseSweep, append: onCommit, replace: onReplace, replaceGroup: onReplaceGroup,
+        insertCopies: onInsertCopies, commitErased: onCommitErased,
         passScroll: passScroll, passMagnify: passMagnify)
         .allowsHitTesting(!holdingSpace)
     }
-    .onChange(of: tool) { controller.cancelActive() }
+    .onChange(of: tool) { _, next in
+      let ids = next == .select ? controller.selection.ids : []
+      controller.cancelActive()
+      if !ids.isEmpty { controller.selection.ids = ids }
+    }
     .onChange(of: cameraOrigin) { reprojectHover() }
     .onChange(of: cameraZoom) { reprojectHover() }
     .onDisappear { controller.cancelActive() }
@@ -504,8 +750,8 @@ struct CanvasSketchInputCapture: NSViewRepresentable {
   let tool: CanvasSketchTool
   let suspended: Bool
   let allowsStylusEraser: Bool
-  let onDown: (CGPoint, Int, Double?, CanvasSketchTool) -> Void
-  let onDrag: (CGPoint, Bool, Double?) -> Void
+  let onDown: (CGPoint, Int, Double?, CanvasSketchTool, NSEvent.ModifierFlags) -> Void
+  let onDrag: (CGPoint, NSEvent.ModifierFlags, Double?) -> Void
   let onUp: () -> Void
   let onHover: (CGPoint?, CanvasSketchTool) -> Void
   let passScroll: (NSEvent) -> Void
@@ -552,14 +798,24 @@ struct CanvasSketchInputCapture: NSViewRepresentable {
     }
     var allowsStylusEraser = true
     private var stylus = CanvasStylusState()
-    private var contact = false
+    // AppKit has no coalesced mouse-history API. Request individual drag and
+    // tablet events for the contact only, including cancellation and teardown.
+    private var priorCoalescing: Bool?
+    private var contact = false {
+      didSet {
+        if !contact, let previous = priorCoalescing {
+          NSEvent.isMouseCoalescingEnabled = previous
+          priorCoalescing = nil
+        }
+      }
+    }
     private var tracking: NSTrackingArea?
     private var tabletMonitor: Any?
     private var effectiveTool: CanvasSketchTool {
       allowsStylusEraser ? stylus.effectiveTool(selected: tool) : tool
     }
-    var onDown: ((CGPoint, Int, Double?, CanvasSketchTool) -> Void)?
-    var onDrag: ((CGPoint, Bool, Double?) -> Void)?
+    var onDown: ((CGPoint, Int, Double?, CanvasSketchTool, NSEvent.ModifierFlags) -> Void)?
+    var onDrag: ((CGPoint, NSEvent.ModifierFlags, Double?) -> Void)?
     var onUp: (() -> Void)?
     var onHover: ((CGPoint?, CanvasSketchTool) -> Void)?
     var passScroll: ((NSEvent) -> Void)?
@@ -586,6 +842,7 @@ struct CanvasSketchInputCapture: NSViewRepresentable {
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
+      contact = false
       if let tabletMonitor { NSEvent.removeMonitor(tabletMonitor); self.tabletMonitor = nil }
       NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
       stylus = CanvasStylusState()
@@ -606,7 +863,10 @@ struct CanvasSketchInputCapture: NSViewRepresentable {
         name: NSWindow.didResignKeyNotification, object: window)
     }
 
-    @objc private func windowResignedKey(_ notification: Notification) { hideHover() }
+    @objc private func windowResignedKey(_ notification: Notification) {
+      if contact { contact = false; onUp?() }
+      hideHover()
+    }
 
     private func hideHover() { onHover?(nil, effectiveTool) }
 
@@ -642,7 +902,7 @@ struct CanvasSketchInputCapture: NSViewRepresentable {
     override func tabletPoint(with event: NSEvent) {
       let p = pressure(event)
       if contact && !suspended {
-        onDrag?(convert(event.locationInWindow, from: nil), event.modifierFlags.contains(.shift), p)
+        onDrag?(convert(event.locationInWindow, from: nil), event.modifierFlags, p)
       }
       hover(at: event.locationInWindow, tool: effectiveTool)
     }
@@ -661,24 +921,35 @@ struct CanvasSketchInputCapture: NSViewRepresentable {
 
     override func mouseDown(with event: NSEvent) {
       guard !suspended else { return }
+      window?.reclaimCanvasKey()
       let pt = convert(event.locationInWindow, from: nil)
       let p = pressure(event)
       contact = true
       let tool = mouseTool(for: event)
+      if (tool == .pen || tool == .eraser), priorCoalescing == nil {
+        priorCoalescing = NSEvent.isMouseCoalescingEnabled
+        NSEvent.isMouseCoalescingEnabled = false
+      }
       hover(at: event.locationInWindow, tool: tool)
+      // A click on the drawing surface ends ordinary field editing. Otherwise
+      // the text undo manager keeps receiving shortcuts after a pen stroke.
+      if CanvasHistoryRoute.isEditingText(in: window) {
+        (window?.firstResponder as? NSTextInputClient)?.unmarkText()
+        window?.makeFirstResponder(nil)
+      }
       if let surface = CanvasHistoryRoute.canvas(in: window) { window?.makeFirstResponder(surface) }
-      onDown?(pt, event.clickCount, p, tool)
+      onDown?(pt, event.clickCount, p, tool, event.modifierFlags)
     }
 
     override func mouseDragged(with event: NSEvent) {
       guard contact && !suspended else { return }
-      onDrag?(convert(event.locationInWindow, from: nil), event.modifierFlags.contains(.shift), pressure(event))
+      onDrag?(convert(event.locationInWindow, from: nil), event.modifierFlags, pressure(event))
       if mouseTool(for: event) == .eraser { hover(at: event.locationInWindow, tool: .eraser) }
     }
 
     override func mouseUp(with event: NSEvent) {
       guard contact && !suspended else { return }
-      onDrag?(convert(event.locationInWindow, from: nil), event.modifierFlags.contains(.shift), pressure(event))
+      onDrag?(convert(event.locationInWindow, from: nil), event.modifierFlags, pressure(event))
       contact = false
       onUp?()
       hover(at: event.locationInWindow, tool: mouseTool(for: event))
@@ -703,6 +974,8 @@ struct CanvasSketchToolbar: View {
   let onReplace: (CanvasSketchElement, CanvasSketchElement) -> Void
   let onClear: () -> Void
   let onCollapse: () -> Void
+  var onDuplicate: (() -> Void)? = nil
+  var penControls: SketchPenControls?
 
   private var selected: CanvasSketchElement? {
     tool == .select ? sketches.first { $0.id == selection.id } : nil
@@ -719,8 +992,12 @@ struct CanvasSketchToolbar: View {
     }
   }
 
+  private func distance(_ points: [CanvasSketchPoint], _ i: Int) -> CGFloat {
+    hypot(points[i].x - points[i-1].x, points[i].y - points[i-1].y)
+  }
+
   private var showsFillOption: Bool {
-    tool == .rectangle || tool == .ellipse || selected?.kind == .rectangle || selected?.kind == .ellipse
+    tool == .rectangle || tool == .ellipse || tool == .diamond || selected?.isShape == true
   }
 
   var body: some View {
@@ -739,23 +1016,32 @@ struct CanvasSketchToolbar: View {
             .frame(width: 24, height: 24)
         }
         .buttonStyle(AtlasChipButtonStyle(emphasized: active, horizontalPadding: 2))
-        .help(item.label)
+        .help("\(item.label) (\(item.shortcutLabel))")
         .accessibilityLabel(item.label)
       }
 
       Divider().frame(height: 16).padding(.horizontal, 2)
 
+      if tool == .select, let onDuplicate {
+        SketchDuplicateButton(selection: selection, action: onDuplicate)
+      }
+      if tool == .pen {
+        penControls ?? SketchPenControls(style: $style)
+      }
       HStack(spacing: 4) {
         ForEach(CanvasEdgeStyle.Ink.allCases, id: \.self) { swatch in
           Button {
-            change { $0.ink = swatch }
+            change {
+              $0.ink = swatch
+              $0.strokeHex = $0.highlighter ? swatch.hex : nil
+            }
           } label: {
             Circle()
               .fill(swatch.color)
               .frame(width: 13.5, height: 13.5)
               .padding(2)
               .overlay {
-                if current.ink == swatch {
+                if current.strokeHex == nil && current.ink == swatch {
                   Circle().strokeBorder(swatch.color, lineWidth: 1.3)
                 }
               }
@@ -770,12 +1056,37 @@ struct CanvasSketchToolbar: View {
         Button {
           change { $0.width = preset.rawValue }
         } label: {
-          Capsule().fill(current.ink.color).frame(width: 14, height: preset.rawValue)
+          Capsule().fill(current.displayColor).frame(width: 14, height: preset.rawValue)
             .frame(width: 18, height: 22)
         }
         .buttonStyle(AtlasChipButtonStyle(emphasized: current.width == preset.rawValue, horizontalPadding: 2))
         .help(preset.label)
         .accessibilityLabel(preset.label)
+      }
+
+      if let selected, selected.isConnector {
+        Button {
+          var edited = selected
+          let points = selected.points
+          if let i = points.indices.dropFirst().max(by: { distance(points, $0) < distance(points, $1) }) {
+            let a = points[i - 1], b = points[i]
+            edited.points.insert(.init(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), at: i)
+            onReplace(selected, edited)
+          }
+        } label: { Image(systemName: "plus.circle") }
+        .buttonStyle(.plain).help(AtlasL10n.Craft.addBend).accessibilityLabel(AtlasL10n.Craft.addBend)
+      }
+      if showsFillOption || tool == .line || tool == .arrow || selected?.isConnector == true {
+        Button { change { $0.stroke = current.nextStroke } } label: {
+          Canvas { context, size in
+            var line = Path()
+            line.move(to: CGPoint(x: 2, y: 10))
+            line.addLine(to: CGPoint(x: size.width - 2, y: 10))
+            context.stroke(line, with: .color(current.displayColor), style: StrokeStyle(lineWidth: 2, lineCap: .round,
+              dash: current.stroke == .solid ? [] : current.stroke == .dashed ? [6, 4] : [0.01, 5]))
+          }.frame(width: 30, height: 20)
+        }
+        .buttonStyle(.plain).help(current.strokeLabel).accessibilityLabel(current.strokeLabel)
       }
 
       if showsFillOption {
@@ -785,7 +1096,7 @@ struct CanvasSketchToolbar: View {
           Canvas { context, size in
             let box = CGRect(x: 1, y: 1, width: size.width - 2, height: size.height - 2)
             let border = Path(roundedRect: box, cornerRadius: 1.5)
-            let color = GraphicsContext.Shading.color(current.ink.color)
+            let color = GraphicsContext.Shading.color(current.displayColor)
             context.stroke(border, with: color, lineWidth: 1)
             if current.fill == .solid { context.fill(border, with: color) }
             if current.fill == .hachure {

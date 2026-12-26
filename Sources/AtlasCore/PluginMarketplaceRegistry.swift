@@ -22,6 +22,7 @@ public struct PluginMarketplaceRegistry: Decodable, Sendable {
       }
       switch id {
       case GitHubSyncPlugin.pluginID: return try LocalPluginRegistry.installGitHubSyncPlugin(in: directory)
+      case LectureStudioPlugin.pluginID: return try LocalPluginRegistry.installLectureStudio(in: directory)
       case "atlas-meeting-timer": return try LocalPluginRegistry.installMeetingTimer(in: directory)
       case "sample-grid-widget": return try LocalPluginRegistry.installSampleWidgetPlugin(in: directory)
       case "board-summary": return try LocalPluginRegistry.installSamplePlugin(in: directory)
@@ -36,6 +37,7 @@ public struct PluginMarketplaceRegistry: Decodable, Sendable {
 
   public static let featured: [Item] = [
     bundled(GitHubSyncPlugin.pluginID, CoreL10n.Plugins.githubSyncName, CoreL10n.Plugins.githubSyncSummary, "arrow.triangle.2.circlepath", ["workspace", "sync"]),
+    bundled(LectureStudioPlugin.pluginID, CoreL10n.Lecture.studioName, CoreL10n.Lecture.studioSummary, "graduationcap", ["inline", "sheet", "workspace"]),
     bundled("atlas-meeting-timer", CoreL10n.Plugins.timerName, CoreL10n.Plugins.timerSummary, "timer", ["inline", "sheet", "workspace"]),
     bundled("sample-grid-widget", CoreL10n.Plugins.sampleWidgetName, CoreL10n.Plugins.sampleWidgetDescription, "square.grid.3x3", ["sheet"]),
     bundled("board-summary", CoreL10n.Plugins.sampleCommandName, CoreL10n.Plugins.sampleCommandDescription, "chart.bar.doc.horizontal", ["command"]),

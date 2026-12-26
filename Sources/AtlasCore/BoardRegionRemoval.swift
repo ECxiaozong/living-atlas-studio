@@ -6,7 +6,7 @@ extension AtlasStore {
   /// Build reversible edits from the live database, including hidden placements.
   /// Regions are supplied deepest first so reverse replay restores parents first.
   static func boardRemovalEdits(_ db: Database, placements: [String], regions: [String],
-                                force: Bool) throws -> [RegionEdit] {
+                                force: Bool, recycleContent: Bool = true) throws -> [RegionEdit] {
     let targets = Set(placements + regions)
     guard !targets.isEmpty else { return [] }
     let marks = try boardReviewMarks(db).filter { targets.contains($0.targetID) }
@@ -31,7 +31,7 @@ extension AtlasStore {
     for id in placements {
       edits.append(.init(.placement, id, try placementState(db, id), nil))
     }
-    for id in contents {
+    for id in contents where recycleContent {
       edits.append(try .patch(db, .content_node, id, ["deleted_at": writingDate()]))
     }
     for id in regions {

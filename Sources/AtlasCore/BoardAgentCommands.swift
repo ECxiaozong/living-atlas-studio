@@ -18,7 +18,7 @@ struct BoardAgentBatch: Codable {
       arguments: [Self.prefix + id, try writingJSON(self), writingDate()])
   }
 
-  func rollback(_ db: Database, id: String) throws -> AgentValue {
+  func rollback(_ db: Database, id: String, actor: String = "cli") throws -> AgentValue {
     let status = try String.fetchOne(db, sql: "SELECT status FROM change_batch WHERE id=?", arguments: [id])
     if status == "rolled_back" {
       let undo = try String.fetchOne(db, sql: "SELECT id FROM change_batch WHERE rollback_of_batch_id=? AND status='applied' ORDER BY rowid DESC LIMIT 1",
@@ -29,7 +29,7 @@ struct BoardAgentBatch: Codable {
       throw AgentFault("approval_required", CoreL10n.Errors.请先在LivingAtlas中应用画板提案)
     }
     let previousCanvas = try AtlasStore.activeCanvasID(db)
-    let undo = try Self.reverseOperations(db, id: id)
+    let undo = try Self.reverseOperations(db, id: id, actor: actor)
     var focus: String?
     if let destination, destination.action != .use,
        let view = try AtlasStore.canvasViews(db).first(where: { $0.id == destination.id }),
@@ -56,7 +56,7 @@ struct BoardAgentBatch: Codable {
     return reply(id, undo: undo, focus: focus ?? (activeCanvas != previousCanvas ? activeCanvas : nil))
   }
 
-  static func reverseOperations(_ db: Database, id: String) throws -> String {
+  static func reverseOperations(_ db: Database, id: String, actor: String = "cli") throws -> String {
     let rows = try Row.fetchAll(db, sql: "SELECT * FROM change_operation WHERE batch_id=? ORDER BY ordinal DESC", arguments: [id])
     let disappearing = Set(rows.compactMap { row -> String? in
       guard let kind: String = row["target_kind"], ["placement", "region"].contains(kind),
@@ -119,9 +119,9 @@ struct BoardAgentBatch: Codable {
     try db.execute(sql: """
       INSERT INTO change_batch(id,status,actor_kind,read_scope_json,write_scope_json,base_revisions_json,
         policy_revision_at_plan,summary,created_at,applied_at,rollback_of_batch_id)
-      SELECT ?,'applied','cli',read_scope_json,write_scope_json,base_revisions_json,
+      SELECT ?,'applied',?,read_scope_json,write_scope_json,base_revisions_json,
         policy_revision_at_plan,?,?,?,id FROM change_batch WHERE id=?
-      """, arguments: [undo, CoreL10n.Boards.rollback, now, now, id])
+      """, arguments: [undo, actor, CoreL10n.Boards.rollback, now, now, id])
     try recordCanvasOperations(db, reversed, in: undo, startingAt: 0)
     try db.execute(sql: "UPDATE change_batch SET status='rolled_back' WHERE id=?", arguments: [id])
     return undo

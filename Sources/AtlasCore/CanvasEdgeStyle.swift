@@ -3,13 +3,15 @@ import GRDB
 
 public struct CanvasEdgeStyle: Codable, Equatable, Sendable {
   public enum Ink: String, Codable, CaseIterable, Sendable {
-    case ink, ocean, brass, red
+    case ink, ocean, brass, red, green, gray
     public var hex: String {
       switch self {
       case .ink: "#715644"
       case .ocean: "#315777"
       case .brass: "#A57A36"
       case .red: "#AE5043"
+      case .green: "#43765A"
+      case .gray: "#75777B"
       }
     }
   }

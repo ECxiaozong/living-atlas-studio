@@ -11,6 +11,22 @@ struct CanvasWritingState: Codable, Equatable {
   static func positionPrefix(_ placement: String) -> String { "placement." + placement + "." }
 }
 
+struct CanvasQuestionPrompt {
+  let connected: Bool
+  let answer: (WritingItem, String) -> Void
+  let compactChanged: (Bool) -> Void
+
+  static func text(title: String, body: String) -> String? {
+    func cleaned(_ value: String) -> String {
+      let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+      return String(trimmed.drop(while: { $0 == "#" })).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    let prompt = cleaned(title)
+    let content = cleaned(body)
+    return !prompt.isEmpty && (content.isEmpty || content == prompt) ? prompt : nil
+  }
+}
+
 struct CanvasWritingObject: View, Equatable {
   let store: AtlasStore
   let itemID: String
@@ -20,11 +36,13 @@ struct CanvasWritingObject: View, Equatable {
   var addSelection: ((String,[WritingSelection]) -> Void)? = nil
   var onSelectText: (() -> Void)? = nil
   var onInteraction: (Bool) -> Void = { _ in }
+  var questionPrompt: CanvasQuestionPrompt? = nil
   var onQuestion: (String) -> Void = { _ in }
   // Camera ticks only reposition this reader. Its own editor, selection and
   // document publishers still drive local updates.
   static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.store === rhs.store && lhs.itemID == rhs.itemID && lhs.placementID == rhs.placementID
+      && lhs.questionPrompt?.connected == rhs.questionPrompt?.connected
       && lhs.zoom == rhs.zoom && lhs.editorFocus === rhs.editorFocus
       && (lhs.addSelection == nil) == (rhs.addSelection == nil)
   }
@@ -32,7 +50,8 @@ struct CanvasWritingObject: View, Equatable {
   var body: some View {
     WritingDesk(
       store: store, onQuestion: onQuestion, canvasItemID: itemID,
-      placementID: placementID, canvasZoom: zoom, editorFocus: editorFocus, addSelection: addSelection, onSelectText: onSelectText, onInteraction: onInteraction
+      placementID: placementID, canvasZoom: zoom, editorFocus: editorFocus, addSelection: addSelection, onSelectText: onSelectText, onInteraction: onInteraction,
+      questionPrompt: questionPrompt
     )
     .id(placementID + "." + itemID)
   }

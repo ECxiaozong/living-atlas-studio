@@ -39,7 +39,7 @@ private struct ChatReadScope: Codable {
   let signature: String
   let versionIDs: [String]
 }
-private let projectionSummary = "聊天原档 · 选段转换"
+let projectionSummary = "聊天原档 · 选段转换"
 private func projectionNow() -> String {
   Date.now.ISO8601Format(.iso8601(timeZone: .gmt, includingFractionalSeconds: true))
 }
@@ -49,48 +49,50 @@ extension AtlasStore {
   public func proposeChatProjection(_ items: [ChatProjectionItem], permittedVersionIDs: Set<String>)
     throws -> ChatProjectionPlan
   {
+    try canvasDatabase.write { try proposeChatProjection($0, items, permittedVersionIDs: permittedVersionIDs) }
+  }
+
+  func proposeChatProjection(_ db: Database, _ items: [ChatProjectionItem], permittedVersionIDs: Set<String>) throws -> ChatProjectionPlan {
     guard !items.isEmpty, items.count <= 64 else { throw ChatImportError(CoreL10n.Errors.一次转换需包含1至64项) }
     let scope = Set(items.flatMap(\.sources).map(\.versionID))
     guard scope.isSubset(of: permittedVersionIDs) else { throw ChatImportError(CoreL10n.Errors.来源超出本次选定的消息) }
-    return try canvasDatabase.write { db in
-      let signature = chatDigest([try chatJSON(items)])
-      let stamp = projectionNow()
-      for item in items {
-        guard !item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-          !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !item.sources.isEmpty,
-          item.kind != .excerpt
-            || (item.sources.count == 1 && item.body.utf8.elementsEqual(item.sources[0].exact.utf8))
-        else { throw ChatImportError(CoreL10n.Errors.摘录须与一个精确原句一致) }
-        for e in item.sources { _ = try checkChatExcerpt(db, e) }
-      }
-      if let existing = try String.fetchOne(
-        db,
-        sql:
-          "SELECT id FROM change_batch WHERE summary=? AND json_extract(read_scope_json,'$.signature')=? AND status IN ('reviewable','applied') ORDER BY created_at DESC LIMIT 1",
-        arguments: [projectionSummary, signature])
-      {
-        return try readProjectionPlan(db, existing)
-      }
-      let id = UUID().uuidString.lowercased()
+    let signature = chatDigest([try chatJSON(items)] + (canvasID == "atlas" ? [] : [canvasID]))
+    let stamp = projectionNow()
+    for item in items {
+      guard !item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !item.sources.isEmpty,
+        item.kind != .excerpt
+          || (item.sources.count == 1 && item.body.utf8.elementsEqual(item.sources[0].exact.utf8))
+      else { throw ChatImportError(CoreL10n.Errors.摘录须与一个精确原句一致) }
+      for e in item.sources { _ = try checkChatExcerpt(db, e) }
+    }
+    if let existing = try String.fetchOne(
+      db,
+      sql:
+        "SELECT id FROM change_batch WHERE summary=? AND json_extract(read_scope_json,'$.signature')=? AND status IN ('reviewable','applied') ORDER BY created_at DESC LIMIT 1",
+      arguments: [projectionSummary, signature])
+    {
+      return try readProjectionPlan(db, existing)
+    }
+    let id = UUID().uuidString.lowercased()
+    try db.execute(
+      sql:
+        "INSERT INTO change_batch(id,status,actor_kind,read_scope_json,write_scope_json,base_revisions_json,policy_revision_at_plan,summary,created_at) VALUES(?,'reviewable','user',?,?,'{}',1,?,?)",
+      arguments: [
+        id,
+        try chatJSON(ChatReadScope(signature: signature, versionIDs: scope.sorted())),
+        try chatJSON(["create_content", "create_instance"]), projectionSummary, stamp,
+      ])
+    for (i, item) in items.enumerated() {
       try db.execute(
         sql:
-          "INSERT INTO change_batch(id,status,actor_kind,read_scope_json,write_scope_json,base_revisions_json,policy_revision_at_plan,summary,created_at) VALUES(?,'reviewable','user',?,?,'{}',1,?,?)",
+          "INSERT INTO change_operation(id,batch_id,ordinal,operation_type,target_kind,target_id,facet,expected_revision,after_json) VALUES(?,?,?,'create_content','content',?,'content',0,?)",
         arguments: [
-          id,
-          try chatJSON(ChatReadScope(signature: signature, versionIDs: scope.sorted())),
-          try chatJSON(["create_content", "create_instance"]), projectionSummary, stamp,
+          UUID().uuidString.lowercased(), id, i, UUID().uuidString.lowercased(),
+          try chatJSON(item),
         ])
-      for (i, item) in items.enumerated() {
-        try db.execute(
-          sql:
-            "INSERT INTO change_operation(id,batch_id,ordinal,operation_type,target_kind,target_id,facet,expected_revision,after_json) VALUES(?,?,?,'create_content','content',?,'content',0,?)",
-          arguments: [
-            UUID().uuidString.lowercased(), id, i, UUID().uuidString.lowercased(),
-            try chatJSON(item),
-          ])
-      }
-      return try readProjectionPlan(db, id)
     }
+    return try readProjectionPlan(db, id)
   }
 
   public func chatProjectionPlans() throws -> [ChatProjectionPlan] {
@@ -103,57 +105,59 @@ extension AtlasStore {
   }
 
   public func applyChatProjection(_ planID: String) throws -> ChatProjectionPlan {
-    try canvasDatabase.write { db in
-      let p = try readProjectionPlan(db, planID)
-      if p.status == "applied" { return p }
-      guard p.status == "reviewable" else { throw ChatImportError(CoreL10n.Errors.此建议已关闭) }
-      let stamp = projectionNow()
-      var y =
-        try Double.fetchOne(db, sql: "SELECT max(y+height+32) FROM placement WHERE view_id=atlas_canvas_id()")
-        ?? 72
-      for c in p.changes {
-        let v = UUID().uuidString.lowercased()
-        let item = c.item
-        try db.execute(
-          sql: "INSERT INTO content_node(id,kind,title,created_at) VALUES(?,?,?,?)",
-          arguments: [c.nodeID, item.kind.rawValue, item.title, stamp])
+    try canvasDatabase.write { try applyChatProjection($0, planID) }
+  }
+
+  func applyChatProjection(_ db: Database, _ planID: String) throws -> ChatProjectionPlan {
+    let p = try readProjectionPlan(db, planID)
+    if p.status == "applied" { return p }
+    guard p.status == "reviewable" else { throw ChatImportError(CoreL10n.Errors.此建议已关闭) }
+    let stamp = projectionNow()
+    var y =
+      try Double.fetchOne(db, sql: "SELECT max(y+height+32) FROM placement WHERE view_id=atlas_canvas_id()")
+      ?? 72
+    for c in p.changes {
+      let v = UUID().uuidString.lowercased()
+      let item = c.item
+      try db.execute(
+        sql: "INSERT INTO content_node(id,kind,title,created_at) VALUES(?,?,?,?)",
+        arguments: [c.nodeID, item.kind.rawValue, item.title, stamp])
+      try db.execute(
+        sql:
+          "INSERT INTO content_version(id,node_id,ordinal,body_markdown,plain_text,body_sha256,origin_kind,actor_kind,created_at) VALUES(?,?,1,?,?,?,?,?,?)",
+        arguments: [
+          v, c.nodeID, item.body, item.body, atlasHash(Data(item.body.utf8)),
+          item.kind == .excerpt ? "import" : "user", item.kind == .excerpt ? "importer" : "user",
+          stamp,
+        ])
+      try db.execute(
+        sql: "UPDATE content_node SET current_version_id=? WHERE id=?", arguments: [v, c.nodeID])
+      for excerpt in item.sources {
+        let ref = try recordChatReference(db, excerpt)
         try db.execute(
           sql:
-            "INSERT INTO content_version(id,node_id,ordinal,body_markdown,plain_text,body_sha256,origin_kind,actor_kind,created_at) VALUES(?,?,1,?,?,?,?,?,?)",
+            "INSERT OR IGNORE INTO node_origin(content_version_id,reference_id,origin_role) VALUES(?,?,?)",
           arguments: [
-            v, c.nodeID, item.body, item.body, atlasHash(Data(item.body.utf8)),
-            item.kind == .excerpt ? "import" : "user", item.kind == .excerpt ? "importer" : "user",
-            stamp,
+            v, ref,
+            item.kind == .excerpt
+              ? "excerpt" : item.kind == .interpretation ? "synthesis" : "interpretation",
           ])
-        try db.execute(
-          sql: "UPDATE content_node SET current_version_id=? WHERE id=?", arguments: [v, c.nodeID])
-        for excerpt in item.sources {
-          let ref = try recordChatReference(db, excerpt)
-          try db.execute(
-            sql:
-              "INSERT OR IGNORE INTO node_origin(content_version_id,reference_id,origin_role) VALUES(?,?,?)",
-            arguments: [
-              v, ref,
-              item.kind == .excerpt
-                ? "excerpt" : item.kind == .interpretation ? "synthesis" : "interpretation",
-            ])
-        }
-        try db.execute(
-          sql:
-            "INSERT INTO placement(id,view_id,target_kind,content_id,x,y,width,height,display_mode) VALUES(?,atlas_canvas_id(),'content',?,64,?,248,116,'overview')",
-          arguments: ["map.content." + c.nodeID, c.nodeID, y])
-        try Self.markSeeded(db, kind: "content", target: c.nodeID)
-        try db.execute(
-          sql:
-            "INSERT INTO index_outbox(entity_kind,entity_id,version_id,operation,created_at) VALUES('content',?,?,'upsert',?)",
-          arguments: [c.nodeID, v, stamp])
-        y += 148
       }
       try db.execute(
-        sql: "UPDATE change_batch SET status='applied',applied_at=? WHERE id=?",
-        arguments: [stamp, p.id])
-      return try readProjectionPlan(db, p.id)
+        sql:
+          "INSERT INTO placement(id,view_id,target_kind,content_id,x,y,width,height,display_mode) VALUES(?,atlas_canvas_id(),'content',?,64,?,248,116,'overview')",
+        arguments: ["map.content." + c.nodeID, c.nodeID, y])
+      try Self.markSeeded(db, kind: "content", target: c.nodeID)
+      try db.execute(
+        sql:
+          "INSERT INTO index_outbox(entity_kind,entity_id,version_id,operation,created_at) VALUES('content',?,?,'upsert',?)",
+        arguments: [c.nodeID, v, stamp])
+      y += 148
     }
+    try db.execute(
+      sql: "UPDATE change_batch SET status='applied',applied_at=? WHERE id=?",
+      arguments: [stamp, p.id])
+    return try readProjectionPlan(db, p.id)
   }
 
   /// Declining a suggestion changes its status; archived messages stay immutable.
@@ -166,54 +170,56 @@ extension AtlasStore {
   }
 
   public func undoChatProjection(_ id: String) throws {
-    try canvasDatabase.write { db in
-      let p = try readProjectionPlan(db, id)
-      if p.status == "rolled_back" { return }
-      guard p.status == "applied" else { throw ChatImportError(CoreL10n.Errors.这份建议尚未应用) }
-      let stamp = projectionNow()
-      let rollback = UUID().uuidString.lowercased()
-      for c in p.changes {
-        let conflict = try Int.fetchOne(
-          db,
-          sql: """
-            SELECT NOT EXISTS(SELECT 1 FROM content_node n JOIN placement p ON p.content_id=n.id
-                 WHERE n.id=? AND n.content_revision=1 AND n.metadata_revision=1 AND n.deleted_at IS NULL AND p.layout_revision=1 AND p.id=?)
-            OR EXISTS(SELECT 1 FROM placement WHERE content_id=? AND id<>?)
-            OR EXISTS(SELECT 1 FROM reference_snapshot r JOIN content_version v ON v.id=r.content_version_id
-                 WHERE v.node_id=? AND (EXISTS(SELECT 1 FROM inquiry_reference i WHERE i.reference_id=r.id)
-                  OR EXISTS(SELECT 1 FROM node_origin o WHERE o.reference_id=r.id)
-                  OR EXISTS(SELECT 1 FROM relation_version k WHERE k.from_reference_id=r.id OR k.to_reference_id=r.id)
-                  OR EXISTS(SELECT 1 FROM relation_evidence e WHERE e.reference_id=r.id)
-                  OR EXISTS(SELECT 1 FROM annotation_version a WHERE a.source_reference_id=r.id)))
-            OR EXISTS(SELECT 1 FROM topic_membership WHERE content_id=?)
-            OR EXISTS(SELECT 1 FROM content_version WHERE node_id=? AND ordinal>1)
-            """,
-          arguments: [
-            c.nodeID, "map.content." + c.nodeID, c.nodeID, "map.content." + c.nodeID, c.nodeID,
-            c.nodeID, c.nodeID,
-          ])
-        guard conflict == 0 else { throw ChatImportError(CoreL10n.Errors.已有后续引用或改动("\(c.item.title)")) }
-      }
+    try canvasDatabase.write { try undoChatProjectionInsideTransaction($0, id) }
+  }
+
+  func undoChatProjectionInsideTransaction(_ db: Database, _ id: String) throws {
+    let p = try readProjectionPlan(db, id)
+    if p.status == "rolled_back" { return }
+    guard p.status == "applied" else { throw ChatImportError(CoreL10n.Errors.这份建议尚未应用) }
+    let stamp = projectionNow()
+    let rollback = UUID().uuidString.lowercased()
+    for c in p.changes {
+      let conflict = try Int.fetchOne(
+        db,
+        sql: """
+          SELECT NOT EXISTS(SELECT 1 FROM content_node n JOIN placement p ON p.content_id=n.id
+               WHERE n.id=? AND n.content_revision=1 AND n.metadata_revision=1 AND n.deleted_at IS NULL AND p.layout_revision=1 AND p.id=?)
+          OR EXISTS(SELECT 1 FROM placement WHERE content_id=? AND id<>?)
+          OR EXISTS(SELECT 1 FROM reference_snapshot r JOIN content_version v ON v.id=r.content_version_id
+               WHERE v.node_id=? AND (EXISTS(SELECT 1 FROM inquiry_reference i WHERE i.reference_id=r.id)
+                OR EXISTS(SELECT 1 FROM node_origin o WHERE o.reference_id=r.id)
+                OR EXISTS(SELECT 1 FROM relation_version k WHERE k.from_reference_id=r.id OR k.to_reference_id=r.id)
+                OR EXISTS(SELECT 1 FROM relation_evidence e WHERE e.reference_id=r.id)
+                OR EXISTS(SELECT 1 FROM annotation_version a WHERE a.source_reference_id=r.id)))
+          OR EXISTS(SELECT 1 FROM topic_membership WHERE content_id=?)
+          OR EXISTS(SELECT 1 FROM content_version WHERE node_id=? AND ordinal>1)
+          """,
+        arguments: [
+          c.nodeID, "map.content." + c.nodeID, c.nodeID, "map.content." + c.nodeID, c.nodeID,
+          c.nodeID, c.nodeID,
+        ])
+      guard conflict == 0 else { throw ChatImportError(CoreL10n.Errors.已有后续引用或改动("\(c.item.title)")) }
+    }
+    try db.execute(
+      sql:
+        "INSERT INTO change_batch(id,status,actor_kind,read_scope_json,write_scope_json,base_revisions_json,policy_revision_at_plan,summary,created_at,applied_at,rollback_of_batch_id) VALUES(?,'applied','user','[]','[]','{}',1,'撤回聊天选段转换',?,?,?)",
+      arguments: [rollback, stamp, stamp, id])
+    for (i, c) in p.changes.enumerated() {
       try db.execute(
         sql:
-          "INSERT INTO change_batch(id,status,actor_kind,read_scope_json,write_scope_json,base_revisions_json,policy_revision_at_plan,summary,created_at,applied_at,rollback_of_batch_id) VALUES(?,'applied','user','[]','[]','{}',1,'撤回聊天选段转换',?,?,?)",
-        arguments: [rollback, stamp, stamp, id])
-      for (i, c) in p.changes.enumerated() {
-        try db.execute(
-          sql:
-            "INSERT INTO change_operation(id,batch_id,ordinal,operation_type,target_kind,target_id,facet,expected_revision,before_json) VALUES(?,?,?,'archive_content','content',?,'lifecycle',1,?)",
-          arguments: [UUID().uuidString.lowercased(), rollback, i, c.nodeID, try chatJSON(c.item)])
-        try db.execute(
-          sql: "UPDATE content_node SET deleted_at=? WHERE id=?", arguments: [stamp, c.nodeID])
-        try db.execute(sql: "DELETE FROM placement WHERE content_id=?", arguments: [c.nodeID])
-        try db.execute(
-          sql:
-            "INSERT INTO index_outbox(entity_kind,entity_id,operation,created_at) VALUES('content',?,'delete',?)",
-          arguments: [c.nodeID, stamp])
-      }
+          "INSERT INTO change_operation(id,batch_id,ordinal,operation_type,target_kind,target_id,facet,expected_revision,before_json) VALUES(?,?,?,'archive_content','content',?,'lifecycle',1,?)",
+        arguments: [UUID().uuidString.lowercased(), rollback, i, c.nodeID, try chatJSON(c.item)])
       try db.execute(
-        sql: "UPDATE change_batch SET status='rolled_back' WHERE id=?", arguments: [id])
+        sql: "UPDATE content_node SET deleted_at=? WHERE id=?", arguments: [stamp, c.nodeID])
+      try db.execute(sql: "DELETE FROM placement WHERE content_id=?", arguments: [c.nodeID])
+      try db.execute(
+        sql:
+          "INSERT INTO index_outbox(entity_kind,entity_id,operation,created_at) VALUES('content',?,'delete',?)",
+        arguments: [c.nodeID, stamp])
     }
+    try db.execute(
+      sql: "UPDATE change_batch SET status='rolled_back' WHERE id=?", arguments: [id])
   }
 
   public func chatProjection(nodeID: String) throws -> ChatProjectionNode? {

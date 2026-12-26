@@ -40,7 +40,7 @@ public enum BoardMarkdownSpecExporter {
   ) -> [BoardSketchAnnotation] {
     let regionsByID = Dictionary(uniqueKeysWithValues: regions.map { ($0.id, $0) })
     let textSketches = sketches.filter { sketch in
-      sketch.kind == .text && !(sketch.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+      (sketch.kind == .text || sketch.hasLabel) && !(sketch.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
     }.sorted { ($0.bounds.minY, $0.bounds.minX, $0.id) < ($1.bounds.minY, $1.bounds.minX, $1.id) }
 
     return textSketches.map { sketch in

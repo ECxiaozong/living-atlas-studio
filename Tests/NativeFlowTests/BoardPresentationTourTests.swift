@@ -145,6 +145,8 @@ import Testing
     #expect(!beforeFirst)
     let reachedCard = playback.step(.next)
     #expect(reachedCard)
+    #expect(playback.visibleNote == nil)
+    playback.notesShown = true
     #expect(playback.current == stops[1] && playback.visibleNote == "Mention the source.")
     playback.notesShown = false
     #expect(playback.visibleNote == nil)
@@ -193,6 +195,21 @@ import Testing
     #expect(invoked == ["toggle", "toggle", "regions", "regions"])
   }
 
+  private func settle(_ host: NSView, session: Session) async throws {
+    // Allow the request to reach SwiftUI, then wait for the actual glide. Tour
+    // duration depends on distance and zoom and can exceed the old 550 ms delay.
+    try await Task.sleep(for: .milliseconds(550))
+    let deadline = ContinuousClock.now + .seconds(2)
+    var moving = true
+    repeat {
+      host.layoutSubtreeIfNeeded()
+      session.liveCanvas.send { moving = $0.pendingGlideTarget != nil }
+      if !moving { return }
+      try await Task.sleep(for: .milliseconds(30))
+    } while ContinuousClock.now < deadline
+    try #require(!moving)
+  }
+
   @Test func mountedCanvasRoutesTourKeysAndRestoresTheCamera() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -216,10 +233,6 @@ import Testing
     window.makeKeyAndOrderFront(nil)
     defer { window.orderOut(nil); window.contentView = nil; window.close() }
 
-    func settle() async throws {
-      try await Task.sleep(for: .milliseconds(550))
-      host.layoutSubtreeIfNeeded()
-    }
     func key(_ code: UInt16, _ characters: String) throws -> NSEvent {
       try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
@@ -232,14 +245,14 @@ import Testing
       #expect(pose.y + rect.maxY * pose.zoom <= surface.bounds.height - clearance)
     }
 
-    try await settle()
+    try await settle(host, session: session)
     let surface = try #require(CanvasHistoryRoute.canvas(in: window))
     let initial = try #require(surface.cameraPresentation?())
     #expect(surface.tourShortcut == nil)
     session.boardTourRequest = UUID()
-    try await settle()
+    try await settle(host, session: session)
     #expect(session.boardTourActive)
-    try expectFramed(first, hasNote: true, by: surface)
+    try expectFramed(first, hasNote: false, by: surface)
 
     let editor = NSTextView(frame: CGRect(x: 5, y: 5, width: 50, height: 30))
     host.addSubview(editor)
@@ -248,13 +261,13 @@ import Testing
     editor.removeFromSuperview()
     #expect(window.makeFirstResponder(surface))
     surface.keyDown(with: try key(49, " "))
-    try await settle()
+    try await settle(host, session: session)
     try expectFramed(second, hasNote: false, by: surface)
     surface.keyDown(with: try key(123, String(UnicodeScalar(NSLeftArrowFunctionKey)!)))
-    try await settle()
-    try expectFramed(first, hasNote: true, by: surface)
+    try await settle(host, session: session)
+    try expectFramed(first, hasNote: false, by: surface)
     surface.keyDown(with: try key(53, "\u{1b}"))
-    try await settle()
+    try await settle(host, session: session)
     #expect(!session.boardTourActive && surface.tourShortcut == nil)
     #expect(surface.cameraPresentation?() == initial)
   }
@@ -285,10 +298,6 @@ import Testing
     window.makeKeyAndOrderFront(nil)
     defer { window.orderOut(nil); window.contentView = nil; window.close() }
 
-    func settle() async throws {
-      try await Task.sleep(for: .milliseconds(550))
-      host.layoutSubtreeIfNeeded()
-    }
     func region(in view: NSView) -> RegionHitSurface? {
       if let hit = view as? RegionHitSurface, hit.chrome?.region.id == agenda { return hit }
       return view.subviews.lazy.compactMap { region(in: $0) }.first
@@ -298,7 +307,7 @@ import Testing
         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
         characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
     }
-    try await settle()
+    try await settle(host, session: session)
     let surface = try #require(CanvasHistoryRoute.canvas(in: window))
     let initial = try #require(surface.cameraPresentation?())
     func expectCentered(_ frame: CGRect) throws {
@@ -309,17 +318,17 @@ import Testing
     let chrome = try #require(region(in: host)?.chrome)
     chrome.select()
     session.boardTourRequest = UUID()
-    try await settle()
+    try await settle(host, session: session)
     #expect(session.boardTourActive)
     try expectCentered(agendaFrame)
     surface.keyDown(with: try key(124, String(UnicodeScalar(NSRightArrowFunctionKey)!)))
-    try await settle()
+    try await settle(host, session: session)
     try expectCentered(reviewFrame)
     surface.keyDown(with: try key(123, String(UnicodeScalar(NSLeftArrowFunctionKey)!)))
-    try await settle()
+    try await settle(host, session: session)
     try expectCentered(agendaFrame)
     surface.keyDown(with: try key(53, "\u{1b}"))
-    try await settle()
+    try await settle(host, session: session)
     #expect(!session.boardTourActive)
     #expect(surface.cameraPresentation?() == initial)
     #expect(try store.boardTourRoute() == custom)

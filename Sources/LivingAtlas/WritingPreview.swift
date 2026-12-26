@@ -13,6 +13,7 @@ struct WritingPreview: NSViewRepresentable {
   var imageVersion: String? = nil
   var readingVersion: String? = nil
   var placementID: String? = nil
+  var headerTitle: String? = nil
   var onFailure: ((String) -> Void)? = nil
   var imageLinks: [String: String] = [:]
   var zoom: Double = 1
@@ -132,7 +133,11 @@ struct WritingPreview: NSViewRepresentable {
       restored=true;
       getSelection().setBaseAndExtent(...(saved.backward ? end : start),...(saved.backward ? start : end));
     }
-    window.decorate=(marks,focus)=>{
+    window.decorate=(marks,focus,title)=>{
+      // Keep the original block numbers and reveal the heading for marks and source jumps.
+      const heading=root.querySelector(':scope > section:first-child > h1:first-child');
+      if(heading)heading.hidden=!!title && heading.textContent.trim()===title &&
+        !focus.some(p=>p.block===0) && !marks.some(m=>m.parts.some(p=>p.block===0));
       for(const kind of ['highlight','underline','text','target']){
         const ranges=(kind==='target'?(focus||[]):marks.filter(m=>m.kind===kind).flatMap(m=>m.parts)).map(makeRange).filter(Boolean);
         if(window.Highlight)CSS.highlights.set(kind,new Highlight(...ranges));
@@ -183,6 +188,7 @@ struct WritingPreview: NSViewRepresentable {
     var onSelect: (([WritingSelection]) -> Void)?
     var onRestoreSelection: (([WritingSelection]) -> Void)?
     var onGesture: ((Bool) -> Void)?
+    var headerTitle: String?
     var markup: String?, marks: [Mark] = [], focus: [WritingSelection]?
     var navigation: WKNavigation?
     var ready = false
@@ -231,7 +237,7 @@ struct WritingPreview: NSViewRepresentable {
         let focusArray = try? JSONSerialization.jsonObject(with: selection)
       else { return }
       web.callAsyncJavaScript(
-        "window.decorate(marks,focus)", arguments: ["marks": markArray, "focus": focusArray],
+        "window.decorate(marks,focus,title)", arguments: ["marks": markArray, "focus": focusArray, "title": headerTitle ?? ""],
         in: nil, in: .defaultClient, completionHandler: nil)
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -301,10 +307,7 @@ struct WritingPreview: NSViewRepresentable {
   }
   func makeCoordinator() -> Coordinator { Coordinator() }
   func makeNSView(context: Context) -> WKWebView {
-    let config = WKWebViewConfiguration()
-    AtlasFontScheme.install(in: config)
-    config.defaultWebpagePreferences.allowsContentJavaScript = false
-    config.websiteDataStore = .nonPersistent()
+    let config = AtlasWebProcessHost.readerConfiguration()
     config.setURLSchemeHandler(context.coordinator, forURLScheme: "atlas-asset")
     for name in ["selection", "restoredSelection", "openLink", "place", "gesture"] {
       config.userContentController.add(
@@ -355,9 +358,9 @@ struct WritingPreview: NSViewRepresentable {
     coordinator.onGesture = nil
     coordinator.onFailure = nil
     coordinator.store = nil
-    web.navigationDelegate = nil
-    web.configuration.userContentController.removeAllScriptMessageHandlers(from: .defaultClient)
-    web.stopLoading()
+    coordinator.markup = nil
+    coordinator.imageLinks = [:]
+    AtlasWebProcessHost.dismantle(web)
   }
   func updateNSView(_ web: WKWebView, context: Context) {
     let appearance = AtlasAppearance(context.environment.colorScheme).appKitAppearance
@@ -386,7 +389,8 @@ struct WritingPreview: NSViewRepresentable {
     c.onSelect = onSelect
     c.onRestoreSelection = onRestoreSelection
     c.onGesture = onGesture
-    let changed = c.marks != marks || c.focus != focus
+    let changed = c.marks != marks || c.focus != focus || c.headerTitle != headerTitle
+    c.headerTitle = headerTitle
     c.marks = marks
     c.focus = focus
     let key = readingVersion.flatMap { $0 == "draft" ? nil : "markdown." + $0 }

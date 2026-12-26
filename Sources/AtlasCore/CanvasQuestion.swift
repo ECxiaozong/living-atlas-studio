@@ -67,7 +67,7 @@ public struct CanvasQuestionDraft: Identifiable, Codable, Equatable, Sendable {
 extension AtlasStore {
   static func branchPlacement(_ db: Database, source: String?, near origin: CGPoint, size: CGSize) throws -> CGPoint {
     let entries = try mapEntries(db)
-    let occupied = entries.map { CanvasFootprint.reserved($0) }
+    let occupied = entries.map(CanvasFootprint.insertionObstacle)
     if let source, let parent = entries.first(where: { $0.id == source }) {
       let siblings = try String.fetchAll(db, sql: """
         SELECT 'map.turn.' || substr(key, 17) FROM workspace_settings
@@ -260,7 +260,7 @@ extension AtlasStore {
       let point = try Self.branchPlacement(db, source: source, near: .init(x: draft.x, y: draft.y), size: dimension)
       let placement = "map.content." + id
       let entry = MapEntry(id: placement, kind: "content", target: id, topic: draft.regionID,
-        x: point.x, y: point.y, expanded: true)
+        x: point.x, y: point.y, readingWidth: dimension.width, readingHeight: dimension.height, expanded: true)
       try saveRegionBatch(db, [try Self.newCanvasPlacement(entry)], title: CoreL10n.Status.保存问题) {
         try Self.canvasNudge(db, cards: [placement])
       }

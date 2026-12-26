@@ -116,14 +116,20 @@ struct CameraFlight {
   func pose(at progress: Double) -> CameraPose {
     if progress <= 0 { return from }
     if progress >= 1 { return to }
-    let eased = apex == nil ? AtlasMotion.cameraEase(progress) : progress * progress * (3 - 2 * progress)
+    let eased: Double
+    if apex == nil {
+      eased = AtlasMotion.cameraEase(progress)
+    } else {
+      // Quintic smootherstep: zero velocity and zero acceleration at departure & arrival.
+      eased = progress * progress * progress * (progress * (progress * 6 - 15) + 10)
+    }
     let a = from.worldCenter(in: viewport), b = to.worldCenter(in: viewport)
     let center = CGPoint(x: a.x + (b.x - a.x) * eased, y: a.y + (b.y - a.y) * eased)
     let logZoom: Double
     if let apex {
-      // Join two parabolas at a common minimum, with zero zoom velocity at the apex.
-      let shoulder = 1 - 2 * progress
-      let edge = progress < 0.5 ? from.zoom : to.zoom
+      // Smooth bell-shaped zoom pull-back synchronized with the quintic travel curve.
+      let shoulder = 1 - 2 * eased
+      let edge = eased < 0.5 ? from.zoom : to.zoom
       logZoom = log(apex) + (log(edge) - log(apex)) * shoulder * shoulder
     } else {
       logZoom = log(from.zoom) + log(to.zoom / from.zoom) * eased

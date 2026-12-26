@@ -7,13 +7,36 @@ description: Turn a design discussion into a Living Atlas board, synchronize lat
 
 Use the same CLI flow from Codex, Claude Code, or Antigravity. If the client needs an explicit instruction, ask it to read `~/.agents/skills/living-atlas-board/SKILL.md`.
 
-Run `atlas workspace list`, `atlas canvas list` and `atlas board list` to identify the open workspace and any existing board. If the command is outside PATH, try `~/.local/bin/atlas`. `APP_NOT_RUNNING` means the local socket is unavailable. Ask the user to open the intended 图谱 and check 设置 → 外部 Agent 与 CLI. Respect its global switch and per-图谱 permissions.
+Run `atlas workspace list`, `atlas canvas list` and `atlas board list` to identify the open workspace and any existing board. If the command is outside PATH, try `~/.local/bin/atlas`. `APP_NOT_RUNNING` means the local socket is unavailable. For a known project use the routing options below. For live work use `atlas app launch --wait` when authorized. Respect its global switch and per-图谱 permissions.
 
 Read the active canvas with `atlas board outline [--workspace <path>] [--query <filter>] [--only-open-reviews]`. A query matches region titles, card titles and tags. A region match includes its cards. Add `--only-open-reviews` to keep cards with open reviews and matching regions with their own open reviews. Read `result.sections` in canvas order and use the filtered region, card, and open review counts for summaries. Loose cards have a null `regionId`. This command requires whole-workspace read access.
+
+## CLI & MCP Capability Reference
+
+Use `atlas --help` and `atlas DOMAIN ACTION --help` to check flags. Run `atlas mcp` over stdio and use `tools/list` for exact tool names and schemas. For example, `atlas ui focus --card ID` corresponds to `ui_focus` with `{"card":"ID"}`. Pass arrays for ID lists and JSON objects for proposals.
+
+Without `--project`, commands normally target the running app. With `--project DIR` (MCP `project_dir`), a matching live project uses IPC. Store commands can also run headlessly. Respect `CAPABILITY_DENIED`. Commands offering `--apply` normally preview first. For MCP, explicitly set `apply: false` when previewing a board create or sync. Keep returned batch IDs for `atlas batch rollback --id ID`.
+
+| Goal | Commands and checks |
+| --- | --- |
+| Project lifecycle | `app status`, `workspace list/create/open/rename/trash`, `package export/verify/import`. For a new project, use `atlas workspace create --project DIR --path DIR`. Import packages into a new directory. |
+| Edit the board | `card get/create/edit/move/align/remove`, `region create/edit`, `canvas list/create/switch/rename/duplicate/delete`. Specify `--canvas ID` to target a particular board. |
+| Quick notes | `inbox list/add/edit/promote/delete`. Promotion places a card and records the destination on the note. |
+| Questions and evidence | `inquiry list/get/ask/retry/select-version/locate-source`, `doc list/get/import-pdf/create-markdown/edit-markdown/annotate/annotations/remove-annotation/export`. Use `atlas ask --question TEXT --from ID --quote TEXT --answer-body TEXT` for a grounded offline answer. PDF pages start at 1. |
+| Archive and organize | `chat preview/import/list/messages/project` preserves links to original messages. Use `organize inspect` before `organize submit --json PLAN`. Use `research record-source/fetch` and `pupu list/send` for evidence and discussion. |
+| Reports | `atlas board report --kind KIND` writes Markdown directly. Choose `full-markdown`, `action-brief`, `review-summary`, `decision-list`, `unresolved-todos` or `health-todos`. MCP uses `board_report`. |
+| Local tools | `config get/set` handles non-secret preferences. `plugin list/install/enable/disable/uninstall/run` manages bundled and local plugins. Run only trusted commands. |
+| Sync and share | Start with `sync status` and `sync run --mode check`. Use `sync configure`, `sync run` and `sync resolve --keep local|remote|both` with explicit authorization. Push and pull force a direction. `share start/status/stop` controls LAN access. Treat pairing URLs as secrets and stop after use. |
+| Live controls | Run `atlas ui actions --query TEXT` then `atlas ui command --id ID`. For a native button, use `atlas ui controls --window workspace` or `--window presenter` and `atlas ui perform --window workspace --id ID --action press`. Refresh IDs after layout changes. Check the action and scope before triggering it. Editors, web content and system dialogs are excluded. |
+| Drawing tools | Use `atlas ui drawing --action pen --preset 1 --width 1.5 --color '#1971C2'` or `--action tool --tool eraser`. Use `atlas ui history --action undo` or `redo` in the current board or lecture. |
+| Duplicate selected ink | Use `atlas ui drawing --action select --ids ID1,ID2` then `atlas ui drawing --action duplicate`. Inspect `selected_sketch_ids` for the new copies. |
+| Live window | Check `atlas ui state [--launch]` before `ui camera/focus/select/spotlight/open/reader`. Use `ui command --id cmd.presentation` to toggle presentation or `ui tour` and `ui teleprompter` for lectures. Verify the returned workspace, canvas, panel and selection after changes. |
 
 ## Build or revise a board
 
 Run `atlas board templates` to list the built-in templates and their IDs. Create a board with `atlas board create --title TITLE --template ID --apply --focus`. Choose one input per create: `--template`, `--markdown`, or `--json`. In MCP, call `list_board_templates` then pass `title` and `template` to `create_board`.
+
+Use `lecture-course` (Online lecture / 网课教案) for a teaching board. The `living-atlas-lecture` skill covers rehearsal, pacing and handouts. Read `atlas board tour get --canvas CANVAS_ID` before editing. Preview a complete route with `atlas board tour set --board BOARD_ID --json lesson.json`, then add `--apply` when authorized. Example input is `{"spotlight":true,"stops":[{"key":"hook"},{"key":"key_model","curtain":true,"speakerNote":"Predict the next step."},{"key":"comparison","aspect16x9":true}]}`. Use `atlas board tour reset --canvas CANVAS_ID --apply` to restore the regional order. MCP exposes `get_board_tour`, `set_board_tour` and `reset_board_tour` with `canvas_id` or `board_id`. Pass `stops` and `spotlight` directly to the set tool. Writes default to preview and affect the whole canvas route.
 
 For an empty board, run `atlas canvas create --title TITLE --focus`. For a populated board, `board create` opens a separate canvas when the active one contains cards or groups. It reuses and names an empty active canvas. Pass `--new-canvas` when the user explicitly asks for a separate page, `--into-current` when they ask to append here, or `--canvas ID` for a named destination. Use one destination flag per create. Sync locates the original canvas from the board ID.
 
@@ -62,6 +85,39 @@ With the user’s agreement, add `--prune-protected` to a full revision to remov
 To remove a specific group and its cards, run `atlas board delete-region --board BOARD_ID --key REGION_KEY_OR_ID [--workspace ID] [--canvas ID]`. If the command reports unresolved marks, inspect them with `atlas board marks --board BOARD_ID --unresolved`. Add `--force` only when the user agrees to remove those marks with the group. Use the returned `batch_id` for rollback.
 
 Read `result.status` and keep the `canvas_id`, `canvas_title`, `board_id` and `batch_id`. `applied` means the canvas changed. `reviewable` means the proposal is awaiting approval in Living Atlas. `unchanged` means no permitted board changes were needed. If a write needs retrying after a lost response, reuse the same `--request-id` and the same input. `atlas batch diff --id BATCH_ID` inspects a proposal and `atlas batch rollback --id BATCH_ID` reverts an authorized batch when dependencies allow.
+
+## Draw an editable diagram
+
+The example uses a card marked `<!-- atlas:key=core_question -->`, which the `lecture-course` template provides. Replace that key with a marker on your board. Set `CANVAS` to the destination canvas ID. Read the current layer and preview before writing.
+
+```sh
+atlas board sketch list --canvas "$CANVAS"
+cat > flow.json <<'JSON'
+{"elements":[
+  {"id":"cache-gate","kind":"diamond","text":"Fresh?","ink":"blue","fillStyle":"hachure","near":{"target":"core_question","placement":"right","gap":84,"width":180,"height":108}},
+  {"id":"cache-hit","kind":"rectangle","text":"Read copy","ink":"moss","fillStyle":"solid","near":{"target":"cache-gate","placement":"right","gap":96}},
+  {"id":"cache-fetch","kind":"rectangle","text":"Fetch","ink":"terracotta","near":{"target":"cache-gate","placement":"below","gap":96}},
+  {"id":"cache-input","kind":"arrow","from":{"target":"atlas:key=core_question","edge":"right"},"to":"cache-gate","text":"Check"},
+  {"id":"cache-yes","kind":"arrow","from":"cache-gate","to":"cache-hit","text":"Yes","ink":"green"},
+  {"id":"cache-no","kind":"arrow","from":"cache-gate","to":"cache-fetch","text":"No","strokeStyle":"dashed"}
+]}
+JSON
+atlas board sketch draw --canvas "$CANVAS" --json flow.json
+```
+
+For an authorized write, repeat the draw command with `--apply`. Stable IDs update the same elements. Send complete definitions in dependency order. Anchors resolve to coordinates at draw time. After moving a card, rerun the diagram and inspect `atlas canvas snapshot`. Save the board `batch_id` for `atlas batch rollback --id BATCH_ID`. Use `--layer scratchpad` on draw and list for temporary lecture ink. Scratchpad writes create no board batch.
+
+Use `near` with `above`, `below`, `left` or `right`. Anchors can be placement IDs, region IDs, stable keys or earlier sketch IDs. For fixed geometry use `x`, `y`, `width` and `height`. A `line` or `arrow` with three or more `points` has draggable waypoints. `freehand` accepts optional pressure `p` from 0 to 1. `strokeStyle` accepts `solid`, `dashed` or `dotted`.
+
+```sh
+atlas board sketch import-excalidraw --canvas "$CANVAS" --file lesson.excalidraw --offset-x 80 --offset-y 40
+atlas board sketch remove --canvas "$CANVAS" --ids cache-input,cache-yes,cache-no
+atlas board sketch clear --canvas "$CANVAS" --layer scratchpad
+```
+
+These commands preview by default. Confirm the scope before adding `--apply`. `--board` selects the containing canvas and narrows card and region lookup. Clear and `draw --clear` affect the **entire selected layer**. The importer binds `containerId` text, maps colors to the local palette and reports skipped unsupported items. Use `-` for stdin.
+
+MCP supports `list_board_sketches`, `draw_board_sketch`, `import_excalidraw_sketch` and `clear_board_sketches`. Use `canvas_id` or `board_id`. Pass the same `elements` array to draw. Import takes a parsed `document` object and optional `offset_x` and `offset_y`. Set `apply` to true only for authorized writes.
 
 ## Manage card links
 

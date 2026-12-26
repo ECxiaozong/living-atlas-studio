@@ -1,0 +1,100 @@
+name: Release macOS App
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.23.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Resolve release version
+        id: meta
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then
+            RAW="${{ inputs.version }}"
+          else
+            RAW="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${RAW#v}"
+          TAG="v${VERSION}"
+          BUILD="${GITHUB_RUN_NUMBER:-1}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "build=${BUILD}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and verify Living Atlas.app
+        working-directory: 04_项目开发/LivingAtlasMac
+        env:
+          LIVING_ATLAS_VERSION: ${{ steps.meta.outputs.version }}
+          LIVING_ATLAS_BUILD: ${{ steps.meta.outputs.build }}
+          LIVING_ATLAS_SIGN_IDENTITY: ${{ secrets.APPLE_DEVELOPER_ID || '-' }}
+        run: |
+          bash Tools/构建应用.sh
+
+      - name: Package zip archive and update manifest
+        working-directory: 04_项目开发/LivingAtlasMac
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          BUILD: ${{ steps.meta.outputs.build }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p dist/release
+          ZIP_NAME="Living-Atlas-${VERSION}-arm64.zip"
+          ZIP_PATH="dist/release/${ZIP_NAME}"
+          ditto -c -k --sequesterRsrc --keepParent "dist/Living Atlas.app" "${ZIP_PATH}"
+          SHA256="$(shasum -a 256 "${ZIP_PATH}" | awk '{print $1}')"
+          SIZE="$(stat -f '%z' "${ZIP_PATH}")"
+          echo "${SHA256}  ${ZIP_NAME}" > "dist/release/${ZIP_NAME}.sha256"
+          python3 - <<'PY'
+          import datetime, json, os
+          from pathlib import Path
+          version = os.environ["VERSION"]
+          tag = os.environ["TAG"]
+          build = int(os.environ["BUILD"])
+          repo = os.environ["REPO"]
+          zip_name = f"Living-Atlas-{version}-arm64.zip"
+          zip_path = Path("dist/release") / zip_name
+          sha256 = Path(f"dist/release/{zip_name}.sha256").read_text().split()[0]
+          manifest = {
+            "version": version,
+            "build": build,
+            "tag": tag,
+            "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "minimum_macos": "14.0",
+            "download_url": f"https://github.com/{repo}/releases/download/{tag}/{zip_name}",
+            "sha256": sha256,
+            "size_bytes": zip_path.stat().st_size,
+            "notes": f"Living Atlas {tag} 自动构建发行版，包含最新画板引擎、内置 atlas CLI 与外部 Agent Skill。",
+            "skill_url": f"https://raw.githubusercontent.com/{repo}/{tag}/04_%E9%A1%B9%E7%9B%AE%E5%BC%80%E5%8F%91/LivingAtlasMac/Resources/Skills/living-atlas-board/SKILL.md"
+          }
+          Path("dist/release/update-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Living Atlas ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            04_项目开发/LivingAtlasMac/dist/release/Living-Atlas-*-arm64.zip
+            04_项目开发/LivingAtlasMac/dist/release/Living-Atlas-*-arm64.zip.sha256
+            04_项目开发/LivingAtlasMac/dist/release/update-manifest.json

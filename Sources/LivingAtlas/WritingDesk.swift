@@ -15,6 +15,7 @@ struct WritingDesk: View {
   var addSelection: ((String,[WritingSelection]) -> Void)? = nil
   var onSelectText: (() -> Void)? = nil
   var onInteraction: ((Bool) -> Void)? = nil
+  var questionPrompt: CanvasQuestionPrompt? = nil
   var onVisibleVersion: ((String?, String?) -> Void)? = nil
   @ViewState private var composing = false
   @ViewState private var selecting = false
@@ -52,6 +53,16 @@ struct WritingDesk: View {
   private var version: String? {
     history?.id ?? (current?.draft == nil ? current?.currentVersionID : nil)
   }
+  private var promptText: String? {
+    guard questionPrompt != nil, !editing, history == nil, let current, current.kind == .question else { return nil }
+    return CanvasQuestionPrompt.text(title: current.displayTitle, body: source)
+  }
+
+  private func deskItems() throws -> [WritingItem] {
+    let writings = try store.writings()
+    return canvasItemID == nil ? writings.filter { $0.kind != .question } : writings
+  }
+
   var body: some View {
     HStack(spacing: 14) {
       if canvasItemID == nil {
@@ -195,11 +206,23 @@ struct WritingDesk: View {
                 try? .init(regions: store.canvasRegions(), cards: store.atlasMap().entries, titles: store.boardCards())
               }, onEdit: saveDraft)
             }
+          } else if let questionPrompt, let promptText {
+            Button {
+              questionPrompt.answer(current, promptText)
+            } label: {
+              Label(questionPrompt.connected ? AtlasL10n.Canvas.generateAnswer : AtlasL10n.Canvas.connectToAnswer,
+                systemImage: questionPrompt.connected ? "sparkles" : "link")
+            }
+            .buttonStyle(PaperButton(primary: true, compact: true))
+            .disabled(addSelection != nil)
+            .accessibilityIdentifier("canvas.question.answer")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
           } else {
             WritingPreview(
               imageStore: store, imageVersion: imageVersion,
               readingVersion: version ?? (placementID == nil ? nil : "draft"),
               placementID: placementID,
+              headerTitle: placementID == nil ? current.displayTitle : nil,
               onFailure: { problem = $0 }, imageLinks: imageLinks, zoom: placementID == nil ? 1 : canvasZoom, page: page, marks: visibleMarks,
               focus: target, onReady: { previewWeb = $0 }, onGesture: { selecting = $0 },
               onRestoreSelection: { selectionWasRestored = true; selection = $0 },
@@ -296,7 +319,7 @@ struct WritingDesk: View {
           try restoreEntrance(canvasItemID, placement: placementID)
           return
         }
-        items = try store.writings()
+        items = try deskItems()
         if let ref = initialReferenceID {
           try reveal(ref)
         } else if let last = try store.readViewState(String.self, key: "writing.item"),
@@ -308,6 +331,7 @@ struct WritingDesk: View {
         }
       }
     }
+    .onChange(of: promptText != nil, initial: true) { _, compact in questionPrompt?.compactChanged(compact) }
     .onChange(of: [current?.id, version], initial: true) { _, _ in onVisibleVersion?(current?.id, version) }
     .onReceive(
       NotificationCenter.default.publisher(for: .atlasWritingChanged).receive(on: RunLoop.main)
@@ -353,7 +377,7 @@ struct WritingDesk: View {
     .onReceive(NotificationCenter.default.publisher(for: .atlasAgentCommitted)) { note in
       guard note.object as? AtlasStore === store else { return }
       run {
-        items = try store.writings()
+        items = try deskItems()
         if !unsaved, !editing, history == nil, let id = current?.id,
           let newer = items.first(where: { $0.id == id }),
           newer.currentVersionID != current?.currentVersionID
@@ -369,7 +393,7 @@ struct WritingDesk: View {
           try restoreEntrance(canvasItemID, placement: placementID)
           return
         }
-        items = try store.writings()
+        items = try deskItems()
         if let next = items.first(where: { $0.id == current?.id }) ?? items.first {
           try open(next)
         } else {
@@ -549,7 +573,8 @@ struct WritingDesk: View {
     } else {
       try open(fresh)
       if let stored {
-        if stored.editing { editing = true } else { try preview() }
+        // Restoring another entrance must not publish a draft being edited elsewhere.
+        if stored.editing { editing = true } else { try preview(publishDraft: false) }
       }
     }
   }
@@ -558,7 +583,7 @@ struct WritingDesk: View {
     try flush()
     let fresh = try store.writing(id: item.id)
     if canvasItemID == nil {
-      items = try store.writings()
+      items = try deskItems()
       try store.saveViewState(item.id, key: "writing.item")
     }
     current = fresh
@@ -602,9 +627,19 @@ struct WritingDesk: View {
     let published = history ?? (current?.draft == nil ? versions.first : nil)
     return try WrittenMarkdown.parse(source, callouts: published?.supportsCallouts ?? true)
   }
-  private func preview() throws {
+  private func preview(publishDraft: Bool = true) throws {
     try flush()
-    page = try parseDisplayedSource()
+    let parsed = try parseDisplayedSource()
+    if publishDraft, history == nil, let current, current.kind == .markdown,
+      current.draft != nil, !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      let published = try store.publishWriting(current, blocks: parsed.blocks.map(\.content))
+      self.current = published
+      versions = try store.writingVersions(published)
+      items = try deskItems()
+      source = versions.first?.body ?? source
+    }
+    page = parsed
+    target = nil
     editorActive = false
     editing = false
     selection = []

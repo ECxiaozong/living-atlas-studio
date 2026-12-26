@@ -109,6 +109,26 @@ public final class GitHubSyncEngine: Sendable {
       lastDeviceName: remote.device_name).save(workspaceID: id, to: preferences.defaults)
   }
 
+  /// Compare with the same snapshot and cursor as smart sync without bootstrapping or advancing either side.
+  func compare(_ store: AtlasStore, config: GitHubSyncConfig, token: String) async throws -> String {
+    let api = try GitHubAPI(engine: self, config: config, token: token)
+    let id = store.workspaceID
+    guard UUID(uuidString: id)?.uuidString.lowercased() == id else { throw GitHubSyncError.invalidData }
+    guard let head = try await api.head(), let remote = try await api.manifest(id: id, at: head) else { return "local_only" }
+    let folder = try staging(in: fm.temporaryDirectory)
+    defer { try? fm.removeItem(at: folder) }
+    let local = try GitHubLocalSnapshot(store: store, folder: folder)
+    if local.digest == remote.database.sha256 { return "up_to_date" }
+    guard let cursor = GitHubWorkspaceSyncCursor.load(workspaceID: id, from: preferences.defaults),
+          cursor.repository == config.repositoryKey, cursor.branch == config.branch else { return "conflict" }
+    switch (local.digest != cursor.lastLocalDBSHA256, remote.database.sha256 != cursor.lastRemoteDBSHA256) {
+    case (false,false): return "up_to_date"
+    case (true,false): return "local_changed"
+    case (false,true): return "remote_changed"
+    case (true,true): return "conflict"
+    }
+  }
+
   public func sync(store: AtlasStore, config: GitHubSyncConfig, token: String, mode: GitHubSyncMode = .smart,
                    progress: @escaping Progress = { _ in }) async throws -> GitHubSyncOutcome {
     let api = try GitHubAPI(engine: self, config: config, token: token)

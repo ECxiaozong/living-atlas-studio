@@ -68,39 +68,11 @@ struct BoardReviewHub: View {
   static let shortcutLabel = "⇧⌘R"
 
   nonisolated static func openReviewsMarkdown(boardTitle: String, marks: [BoardReviewMark], language: String) -> String {
-    let open = marks.filter { !$0.resolved }
-    guard !open.isEmpty else { return "" }
-    let heading = AtlasL10n.ReviewHub.openReviewsHeading(markdownLine(boardTitle), open.count, language: language)
-    let items = open.map { mark in
-      let target = markdownLine(mark.targetTitle)
-      let prefix = target.isEmpty ? "" : "[\(target)] "
-      return "- [ ] \(prefix)\(markdownLine(mark.note))"
-    }
-    return heading + "\n\n" + items.joined(separator: "\n") + "\n"
+    BoardReviewSummaryMarkdown.openReviewsMarkdown(boardTitle: boardTitle, marks: marks, language: language)
   }
 
   nonisolated static func healthChecklistMarkdown(boardTitle: String, report: BoardHealthReport, language: String) -> String {
-    guard !report.findings.isEmpty else { return "" }
-    func escape(_ text: String) -> String { markdownLine(text, escaping: "#!|()") }
-    let heading = AtlasL10n.ReviewHub.healthChecklistHeading(escape(boardTitle), report.findings.count, language: language)
-    let items = report.findings.map { finding in
-      let category = escape(CoreL10n.ReviewSummary.finding(finding.kind, language: language))
-      let detail = finding.healthDetails.map(escape).filter { !$0.isEmpty }.joined(separator: " · ")
-      return detail.isEmpty ? "- [ ] [\(category)]" : "- [ ] [\(category)] \(detail)"
-    }
-    return heading + "\n\n" + items.joined(separator: "\n") + "\n"
-  }
-
-  nonisolated private static func markdownLine(_ text: String, escaping additional: String = "") -> String {
-    let markdownSyntax: Set<Character> = ["\\", "`", "*", "_", "[", "]", "<", ">", "&", "~"]
-    let flattened = text.split(whereSeparator: \.isNewline)
-      .map { $0.trimmingCharacters(in: .whitespaces) }
-      .filter { !$0.isEmpty }
-      .joined(separator: " ")
-    return flattened.reduce(into: "") { result, character in
-      if markdownSyntax.contains(character) || additional.contains(character) { result.append("\\") }
-      result.append(character)
-    }
+    BoardReviewSummaryMarkdown.healthChecklistMarkdown(boardTitle: boardTitle, report: report, language: language)
   }
 
   let store: AtlasStore

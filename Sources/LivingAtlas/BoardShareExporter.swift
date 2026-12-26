@@ -57,6 +57,21 @@ struct BoardSharePlan {
     sections = ordered
   }
 
+  func lectureStops(store: AtlasStore, regionIDs: Set<String>, cardIDs: Set<String>,
+                    entireBoard: Bool) throws -> [(BoardTourStop, CGRect)] {
+    let route = try store.boardTourRoute() ?? .byRegion(regions, entries: map.entries) { cards[$0.target]?.title ?? $0.id }
+    let tree = CanvasRegionTree(regions)
+    return route.stops.compactMap { stop in
+      switch stop.targetKind {
+      case .region(let key): guard regionIDs.contains(key) else { return nil }
+      case .card(let id): guard cardIDs.contains(id) else { return nil }
+      case .viewport: guard entireBoard else { return nil }
+      }
+      guard let bounds = stop.targetKind.bounds(regions: tree.regions, cardFrame: { frames[$0] }) else { return nil }
+      return (stop, bounds)
+    }
+  }
+
   func exportSketches(in groups: [Section]) -> [CanvasSketchElement] {
     if groups.count == sections.count { return sketches }
     return sketches.filter { mark in groups.contains { $0.bounds.intersects(mark.bounds) } }

@@ -7,6 +7,7 @@ public enum BoardTemplateCatalog {
     case productSpec = "product-spec"
     case meetingReview = "meeting-review"
     case researchSynthesis = "research-synthesis"
+    case lectureCourse = "lecture-course"
     case creativePrototype = "creative-prototype"
   }
 
@@ -41,6 +42,7 @@ public enum BoardTemplateCatalog {
     .init(kind: .meetingReview, icon: "checkmark.bubble"),
     .init(kind: .researchSynthesis, icon: "tablecells"),
     .init(kind: .creativePrototype, icon: "arrow.triangle.2.circlepath"),
+    .init(kind: .lectureCourse, icon: "person.and.background.dotted"),
   ]
 
   public static func template(id: String) -> Template? { templates.first { $0.id == id } }

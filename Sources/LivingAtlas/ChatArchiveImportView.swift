@@ -28,6 +28,7 @@ struct ChatArchiveImportView: View {
   @ViewState private var namespace = AtlasL10n.Library.我的ChatGPT
   @ViewState private var paste = ""
   @ViewState private var pasteEditor = false
+  @ViewState private var dropTarget = false
   @ViewState private var picker = false
   @ViewState private var archives: [SavedChatArchive] = []
   @ViewState private var preview: ChatImportPreview?
@@ -76,7 +77,7 @@ struct ChatArchiveImportView: View {
         }.frame(maxWidth: .infinity, alignment: .leading).padding(3)
       }
     }.padding(22).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.paper)
-      .frame(minWidth: 450, idealWidth: 760, minHeight: 420, idealHeight: 630)
+      .frame(minWidth: 450, idealWidth: 740, minHeight: 420, idealHeight: 500)
       .task {
         refreshArchives()
         if let sourceExcerpt {
@@ -90,7 +91,7 @@ struct ChatArchiveImportView: View {
         guard !busy, urls.count == 1, let url = urls.first, url.isFileURL else { return false }
         inspectFile(url)
         return true
-      }
+      } isTargeted: { dropTarget = $0 }
       .fileImporter(isPresented: $picker, allowedContentTypes: [.zip, .json, .plainText, .folder]) {
         result in
         switch result {
@@ -117,10 +118,30 @@ struct ChatArchiveImportView: View {
         AtlasTextField(AtlasL10n.Library.例如, text: $namespace, icon: "person.crop.circle", accessibilityLabel: AtlasL10n.Library.导出来源)
         Text(AtlasL10n.Library.再次导入时沿用同一来源名称)
           .font(.system(size: 12)).foregroundStyle(AtlasPalette.umber)
+      }
+      VStack(spacing: 12) {
+        Image(systemName: "tray.and.arrow.down").font(.system(size: 26, weight: .light))
+          .foregroundStyle(AtlasPalette.blueInk)
+        Text(AtlasL10n.Library.chatDropPrompt).font(AtlasTypeface.reading.font(17).weight(.medium))
+        HStack(spacing: 6) {
+          ForEach([AtlasL10n.Library.zip, AtlasL10n.Library.json, AtlasL10n.Library.txt, AtlasL10n.Media.folder], id: \.self) { format in
+            Text(format).font(.system(size: 11, weight: .medium)).foregroundStyle(AtlasPalette.umber)
+              .padding(.horizontal, 8).padding(.vertical, 3).background(AtlasPalette.paperInset, in: Capsule())
+          }
+        }
         HStack {
           Button(AtlasL10n.Library.选择导出文件或目录) { picker = true }.buttonStyle(PaperButton(primary: true))
           Button(AtlasL10n.Library.粘贴文本) { pasteEditor.toggle() }.buttonStyle(PaperButton())
         }.disabled(busy || namespace.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      }
+      .padding(.vertical, 24).frame(maxWidth: .infinity)
+      .background(dropTarget ? AtlasPalette.blueInk.opacity(0.07) : AtlasPalette.paperInset.opacity(0.25),
+        in: RoundedRectangle(cornerRadius: 14))
+      .overlay {
+        RoundedRectangle(cornerRadius: 14)
+          .strokeBorder(AtlasPalette.blueInk.opacity(dropTarget ? 0.8 : 0.25),
+            style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+          .allowsHitTesting(false)
       }
       if pasteEditor {
         AtlasSectionCard(title: AtlasL10n.Library.聊天文本) {

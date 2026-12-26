@@ -89,6 +89,47 @@ struct CanvasArrangementTests {
     #expect(singleFrame.minX > smallFrame.maxX)
   }
 
+  @Test func automaticWritingsClearKeptQuestionAndRespectExplicitOrigin() throws {
+    try workspace { store in
+      let draft = try store.beginCanvasQuestion(x: 64, y: 72, text: "潮汐如何变化？")
+      let question = try store.keepCanvasQuestion(draft)
+      let notes = try (1...3).map { try store.createWriting(.markdown, canvasOrigin: nil, initialText: "# 记录 \($0)") }
+      let entries = try store.atlasMap().entries
+      #expect(entries.count == 4)
+      #expect(Set(entries.map(\.target)) == Set([question.id] + notes.map(\.id)))
+      let first = try #require(entries.first { $0.target == question.id })
+      #expect(CanvasFootprint.reserved(first).size == CanvasFootprint.question)
+      clear(entries.map { CanvasFootprint.displayed($0) }, gap: 36)
+      clear(entries.map { CanvasFootprint.reserved($0) }, gap: 36)
+
+      let origin = CanvasFootprint.displayed(first).origin
+      let explicit = try store.createWriting(.markdown, canvasOrigin: origin)
+      let placed = try #require(store.atlasMap().entries.first { $0.target == explicit.id })
+      #expect(CanvasFootprint.displayed(placed).origin == origin)
+    }
+  }
+
+  @Test func automaticPlacementReservesResizedCardsOnlyOnTheCurrentCanvas() throws {
+    try workspace { store in
+      let origin = CGPoint(x: 64, y: 72)
+      _ = try store.createWriting(.markdown, canvasOrigin: origin)
+      let board = store.canvas(try store.createCanvasView(title: "观察").id)
+      _ = try board.createWriting(.markdown)
+      let note = try #require(board.atlasMap().entries.first)
+      #expect(CanvasFootprint.reserved(note).origin == origin)
+      try board.toggleMapEntry(note)
+      let expanded = try #require(board.atlasMap().entries.first)
+      try board.resizeMapEntry(expanded, width: 780, height: 620)
+      _ = try board.createWriting(.markdown)
+      let draft = try board.beginCanvasQuestion(x: origin.x, y: origin.y, text: "下一步？")
+      _ = try board.keepCanvasQuestion(draft)
+      let entries = try board.atlasMap().entries
+      #expect(entries.count == 3)
+      clear(entries.map { CanvasFootprint.reserved($0) }, gap: 36)
+      #expect(try store.atlasMap().entries.count == 1)
+    }
+  }
+
   @Test func fourFollowUpsShareTheRightColumnAndUndoRemovesOnlyTheLastEntrance() throws {
     try workspace { store in
       let (writing, parent) = try writing(store, "航线", CGPoint(x: 60, y: 90))
@@ -104,7 +145,7 @@ struct CanvasArrangementTests {
       #expect(cards.count == 4)
       #expect(Set(cards.map(\.minX)) == [CanvasFootprint.reserved(parent).maxX + CanvasFootprint.columnGap])
       #expect(cards.map(\.minY).sorted() == cards.map(\.minY))
-      clear(cards + [CanvasFootprint.displayed(parent)])
+      clear(cards + [CanvasFootprint.displayed(parent)], gap: 36)
       #expect(try store.replayMapEdit(redo: false))
       #expect(try store.atlasMap().entries.count == 4)
       #expect(try store.replayMapEdit(redo: true))

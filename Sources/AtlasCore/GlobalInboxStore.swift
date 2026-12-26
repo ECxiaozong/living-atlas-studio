@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import ImageIO
 
@@ -171,11 +172,11 @@ public final class GlobalInboxStore: @unchecked Sendable {
     defaultDirectory(environment: ProcessInfo.processInfo.environment)
   }
 
-  static func defaultDirectory(environment: [String: String]) -> URL {
+  package static func defaultDirectory(environment: [String: String]) -> URL {
     if let path = environment["LIVING_ATLAS_INBOX_DIR"], !path.isEmpty {
       return URL(fileURLWithPath: path, isDirectory: true)
     }
-    if let path = environment["LIVING_ATLAS_TRIAL_HOME"], !path.isEmpty {
+    if let path = environment["LIVING_ATLAS_TRIAL_HOME"] ?? environment["CFFIXED_USER_HOME"], !path.isEmpty {
       return URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("Inbox", isDirectory: true)
     }
     return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -224,7 +225,7 @@ public final class GlobalInboxStore: @unchecked Sendable {
   }
 
   public func add(title: String? = nil, body: String = "", manualTags: [String] = [],
-                  images: [GlobalInboxImageAttachment] = []) throws -> GlobalInboxNote {
+                  images: [GlobalInboxImageAttachment] = [], pinned: Bool = false) throws -> GlobalInboxNote {
     let title = Self.cleanedTitle(title)
     try Self.validate(title: title, body: body, hasImages: !images.isEmpty)
     return try mutate { document in
@@ -236,7 +237,7 @@ public final class GlobalInboxStore: @unchecked Sendable {
       let now = Self.timestamp()
       let note = GlobalInboxNote(id: UUID().uuidString.lowercased(), title: title, body: body,
         tags: GlobalInboxTags.merge(extracted: GlobalInboxTags.extract(from: body), explicit: manualTags),
-        images: attachments, createdAt: now, updatedAt: now, pinned: false, archivedTo: nil)
+        images: attachments, createdAt: now, updatedAt: now, pinned: pinned, archivedTo: nil)
       document.notes.insert(note, at: 0)
       return note
     }
@@ -305,7 +306,7 @@ public final class GlobalInboxStore: @unchecked Sendable {
   }
 
   public func sendToBoard(noteID: String, into store: AtlasStore, regionID: String? = nil,
-                          at point: CGPoint) throws -> (entry: MapEntry, note: GlobalInboxNote) {
+                          at point: CGPoint, agentBatch: String? = nil) throws -> (entry: MapEntry, note: GlobalInboxNote) {
     try mutate { document in
       guard let index = document.notes.firstIndex(where: { $0.id == noteID }) else { throw Self.missingNote }
       var note = document.notes[index]
@@ -326,7 +327,7 @@ public final class GlobalInboxStore: @unchecked Sendable {
           return (try BoardImage.decode(bytes), image.ocr)
         }
         entry = try store.captureInboxCards(title: note.cardTitle, body: note.body, tags: note.tags,
-          images: images, regionID: regionID, at: point, firstEntryID: entryID)[0]
+          images: images, regionID: regionID, at: point, firstEntryID: entryID, agentBatch: agentBatch)[0]
       }
       if existing == nil || note.archivedTo?.entryID != entry.id || note.archivedTo?.workspaceID != store.workspaceID {
         let date = Self.timestamp()
@@ -336,6 +337,16 @@ public final class GlobalInboxStore: @unchecked Sendable {
         document.notes[index] = note
       }
       return (entry, note)
+    }
+  }
+
+  func undoPromotion(entry: String, workspace: String) throws {
+    try mutate { document in
+      guard let index = document.notes.firstIndex(where: {
+        $0.archivedTo?.entryID == entry && $0.archivedTo?.workspaceID == workspace
+      }) else { return }
+      document.notes[index].archivedTo = nil
+      document.notes[index].updatedAt = Self.timestamp()
     }
   }
 
@@ -357,6 +368,12 @@ public final class GlobalInboxStore: @unchecked Sendable {
 
   private func mutate<T>(_ edit: (inout Document) throws -> T) throws -> T {
     let (result, changed) = try Self.lock.withLock {
+      // Atomic publication alone cannot protect two separate CLI processes from lost updates.
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      let fd = Darwin.open(directory.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+      guard fd >= 0 else { throw CocoaError(.fileWriteNoPermission) }
+      defer { Darwin.close(fd) }
+      guard flock(fd, LOCK_EX) == 0 else { throw CocoaError(.fileWriteUnknown) }
       var document = try read()
       let previous = document.notes
       let result = try edit(&document)

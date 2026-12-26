@@ -31,51 +31,52 @@ extension AtlasStore {
     }
   }
   public func setRecycled(_ item: RecyclableObject, deleted: Bool) throws {
+    try database.write { db in try Self.setRecycled(db, item, deleted: deleted) }
+  }
+  static func setRecycled(_ db: Database, _ item: RecyclableObject, deleted: Bool) throws {
     guard item.deleted != deleted else { return }
-    try database.write { db in
-      let id = item.objectID
-      let date = deleted ? writingDate() : nil
-      var expected = 1
-      let table: String
-      let predicate: String
-      let revision: String
-      switch item.kind {
-      case .turn:
-        guard
-          try !Bool.fetchOne(
-            db,
-            sql:
-              "SELECT EXISTS(SELECT 1 FROM generation_run WHERE turn_id=? AND status IN ('queued','preparing','streaming'))",
-            arguments: [id])!
-        else { throw AtlasStoreError.invalid(CoreL10n.Errors.请先停止这个问题正在进行的生成) }
-        table = "content_node"
-        revision = ",metadata_revision=metadata_revision+1"
-        predicate =
-          "id IN (SELECT question_node_id FROM inquiry_turn WHERE id=?1 UNION ALL SELECT answer_node_id FROM inquiry_turn WHERE id=?1)"
-        expected = 2
-      case .document:
-        table = "document"
-        revision = ",revision=revision+1"
-        predicate = "id=?1"
-      case .content:
-        table = "content_node"
-        revision = ",metadata_revision=metadata_revision+1"
-        predicate = "id=?1 AND kind NOT IN ('question','answer')"
-      case .archive:
-        table = "import_archive"
-        revision = ""
-        predicate = "id=?1"
-      }
-      try db.execute(
-        sql:
-          "UPDATE \(table) SET deleted_at=?2\(revision) WHERE \(predicate) AND (deleted_at IS NOT NULL)=?3",
-        arguments: [id, date, item.deleted])
-      guard db.changesCount == expected else { throw AtlasStoreError.invalid(CoreL10n.Errors.内容状态已变更) }
-      try db.execute(
-        sql:
-          "INSERT INTO index_outbox(entity_kind,entity_id,operation,created_at) VALUES (?,?,?,?)",
-        arguments: [item.kind.rawValue, id, deleted ? "delete" : "upsert", writingDate()])
+    let id = item.objectID
+    let date = deleted ? writingDate() : nil
+    var expected = 1
+    let table: String
+    let predicate: String
+    let revision: String
+    switch item.kind {
+    case .turn:
+      guard
+        try !Bool.fetchOne(
+          db,
+          sql:
+            "SELECT EXISTS(SELECT 1 FROM generation_run WHERE turn_id=? AND status IN ('queued','preparing','streaming'))",
+          arguments: [id])!
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.请先停止这个问题正在进行的生成) }
+      table = "content_node"
+      revision = ",metadata_revision=metadata_revision+1"
+      predicate =
+        "id IN (SELECT question_node_id FROM inquiry_turn WHERE id=?1 UNION ALL SELECT answer_node_id FROM inquiry_turn WHERE id=?1)"
+      expected = 2
+    case .document:
+      table = "document"
+      revision = ",revision=revision+1"
+      predicate = "id=?1"
+    case .content:
+      table = "content_node"
+      revision = ",metadata_revision=metadata_revision+1"
+      predicate = "id=?1 AND kind NOT IN ('question','answer')"
+    case .archive:
+      table = "import_archive"
+      revision = ""
+      predicate = "id=?1"
     }
+    try db.execute(
+      sql:
+        "UPDATE \(table) SET deleted_at=?2\(revision) WHERE \(predicate) AND (deleted_at IS NOT NULL)=?3",
+      arguments: [id, date, item.deleted])
+    guard db.changesCount == expected else { throw AtlasStoreError.invalid(CoreL10n.Errors.内容状态已变更) }
+    try db.execute(
+      sql:
+        "INSERT INTO index_outbox(entity_kind,entity_id,operation,created_at) VALUES (?,?,?,?)",
+      arguments: [item.kind.rawValue, id, deleted ? "delete" : "upsert", writingDate()])
   }
 
   public func defaultRecoveryRoot() throws -> URL {

@@ -200,7 +200,7 @@ public final class BoardLANBridge: @unchecked Sendable {
     queue.setSpecific(key: queueKey, value: true)
   }
 
-  public func start() async throws -> RunningInfo {
+  public func start(port: UInt16 = 0) async throws -> RunningInfo {
     try await withCheckedThrowingContinuation { continuation in
       queue.sync {
         do {
@@ -213,16 +213,17 @@ public final class BoardLANBridge: @unchecked Sendable {
           let token = bytes.map { String(format: "%02x", $0) }.joined()
           let params = NWParameters.tcp
           (params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
+          let requested = NWEndpoint.Port(rawValue: port) ?? .any
           let addresses: [BoardLANAddress.Candidate]
           if let bindHost {
             guard let ip = IPv4Address(bindHost) else { throw AtlasStoreError.invalid(CoreL10n.LAN.noAddress) }
-            params.requiredLocalEndpoint = .hostPort(host: .ipv4(ip), port: .any)
+            params.requiredLocalEndpoint = .hostPort(host: .ipv4(ip), port: requested)
             addresses = [.init(host: bindHost, interface: bindHost, label: bindHost, rank: 0)]
           } else {
             addresses = BoardLANAddress.discover()
             guard !addresses.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.LAN.noAddress) }
           }
-          let server = try NWListener(using: params)
+          let server = try NWListener(using: params, on: bindHost == nil ? requested : .any)
           listener = server
           starting = continuation
           server.stateUpdateHandler = { [weak self, weak server] state in

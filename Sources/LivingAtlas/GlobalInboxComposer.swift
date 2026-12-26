@@ -49,7 +49,6 @@ struct GlobalInboxComposer: View {
         HStack(spacing: 8) {
           GlobalInboxImageActions(paste: paste, addFiles: addFiles)
           Spacer()
-          if !compact { Text(AtlasL10n.Inbox.saveHint).font(.caption).foregroundStyle(AtlasPalette.umber) }
           saveButton
         }
         VStack(alignment: .leading, spacing: 8) {
@@ -73,7 +72,8 @@ struct GlobalInboxComposer: View {
     }
   }
 
-  private var saveButton: some View {
+  @ViewBuilder private var saveButton: some View {
+    Text(AtlasL10n.Inbox.saveHint).font(.caption).foregroundStyle(AtlasPalette.umber)
     Button(AtlasL10n.Inbox.save, action: submit)
       .buttonStyle(PaperButton(primary: true, compact: true))
       .keyboardShortcut(.return, modifiers: .command)
@@ -119,9 +119,10 @@ struct GlobalInboxEditor: View {
       .overlay(alignment: .topLeading) {
         if text.isEmpty {
           Text(placeholder)
-            .font(.system(size: 13))
-            .foregroundStyle(AtlasPalette.umber)
-            .padding(.horizontal, 13).padding(.top, 9)
+            .font(.system(size: BoardTextEditor.fontSize))
+            .foregroundStyle(AtlasPalette.umber.opacity(0.48))
+            .padding(.horizontal, BoardTextEditor.inset.width + BoardTextEditor.fragmentPadding)
+            .padding(.top, BoardTextEditor.inset.height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -141,9 +142,9 @@ struct InboxPill: View {
       .font(.caption.weight(selected ? .semibold : .regular))
       .foregroundStyle(selected ? AtlasPalette.ink : AtlasPalette.umber)
       .padding(.horizontal, 9).padding(.vertical, 4)
-      .background(selected ? AtlasPalette.paperHeader : AtlasPalette.paper, in: Capsule())
-      .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(selected ? 0.9 : 0.55), lineWidth: 0.75) }
-      .contentShape(Capsule())
+      .background(selected ? AtlasPalette.paperHeader : AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+      .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(AtlasPalette.line.opacity(selected ? 0.9 : 0.55), lineWidth: 0.75) }
+      .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
   }
 }
 

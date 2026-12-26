@@ -1,6 +1,72 @@
 import AtlasCore
 import SwiftUI
 
+extension BoardTourStop {
+  func questionLabel(_ index: Int) -> String {
+    AtlasL10n.Classroom.question(Int(railNumber(index)) ?? index + 1)
+  }
+
+  var catalogTitle: String {
+    let safe = BlackboardHandout.studentFacingTitle(BoardInlineMarkdown.plainText(title))
+    let concise = safe.replacing(#/^(?:第\s*[0-9]{1,3}\s*题|[Qq](?:uestion)?\s*[0-9]{1,3})(?=[\s·:：、—]|$)[\s·:：、—]*/#, with: "")
+    return String(concise.prefix(48))
+  }
+}
+
+private struct QuestionCatalog: View {
+  let tour: BoardTourPlayback
+  let taught: Set<String>
+  let goBack: (() -> Void)?
+  let select: (String) -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(AtlasL10n.Classroom.catalog).font(.headline).padding(.horizontal, 8)
+      if let goBack {
+        Button(action: goBack) {
+          HStack {
+            Label(AtlasL10n.Classroom.backToQuestion, systemImage: "arrow.uturn.backward")
+            Spacer()
+            Text("⌘[").foregroundStyle(.secondary)
+          }.padding(.horizontal, 9).frame(height: 30).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityIdentifier("blackboard.teachingBack")
+        PaperRule()
+      }
+      ScrollViewReader { reader in
+        ScrollView {
+          LazyVStack(spacing: 2) {
+            ForEach(Array(tour.route.stops.enumerated()), id: \.element.id) { index, stop in
+              let current = index == tour.index
+              let covered = taught.contains(stop.id)
+              let number = stop.questionLabel(index)
+              let title = stop.catalogTitle
+              Button { select(stop.id) } label: {
+                HStack(spacing: 9) {
+                  Circle().fill(covered ? AtlasPalette.sage : AtlasPalette.ink.opacity(0.13))
+                    .frame(width: 6, height: 6).accessibilityHidden(true)
+                  Text(number).monospacedDigit().fontWeight(.medium).fixedSize()
+                  if !title.isEmpty { Text(title).foregroundStyle(.secondary).lineLimit(1) }
+                  Spacer(minLength: 0)
+                  if current { Image(systemName: "checkmark").font(.caption).accessibilityHidden(true) }
+                }
+                .padding(.horizontal, 9).frame(height: 32)
+                .background(current ? AtlasPalette.gold.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+              }
+              .buttonStyle(.plain).id(stop.id)
+              .accessibilityIdentifier("blackboard.problem." + stop.id)
+              .accessibilityValue(covered ? AtlasL10n.Classroom.taught : "")
+              .accessibilityAddTraits(current ? .isSelected : [])
+            }
+          }
+        }
+        .frame(width: 320, height: min(340, CGFloat(tour.route.stops.count) * 34))
+        .onAppear { if let id = tour.current?.id { reader.scrollTo(id, anchor: .center) } }
+      }
+    }.padding(12).foregroundStyle(AtlasPalette.ink)
+  }
+}
+
 struct BoardPresentationHUD: View {
   static let bottomPadding: CGFloat = 14
   private static let noteHeight: CGFloat = 94
@@ -12,22 +78,25 @@ struct BoardPresentationHUD: View {
   }
 
   static func framingInset(in size: CGSize, clearance: CGFloat) -> CGFloat {
-    min(56, size.width / 6, max(0, size.height - clearance) / 6)
+    min(68, size.width / 6, max(0, size.height - clearance) / 6)
   }
 
   let tour: BoardTourPlayback
+  let blackboardMode: Bool
+  let taughtStops: () -> Set<String>
   let targetAvailable: Bool
   let selectionAvailable: Bool
-  let laserActive: Bool
+  let appendFrame: () -> Void
   let error: String?
   let step: (BoardTourPlayback.Direction) -> Void
   let select: (String) -> Void
+  var goBack: (() -> Void)? = nil
   let showNotes: (Bool) -> Void
+  var presenterOpen = false
   let appendViewport: () -> Void
   let appendSelection: () -> Void
   let change: ((inout BoardTourRoute) -> Void) -> Bool
   let reset: () -> Void
-  let toggleLaser: () -> Void
   let toggleFullScreen: () -> Void
   let close: () -> Void
 
@@ -36,7 +105,7 @@ struct BoardPresentationHUD: View {
 
   var body: some View {
     VStack(spacing: Self.spacing) {
-      if let note = tour.visibleNote {
+      if !blackboardMode, !presenterOpen, let note = tour.visibleNote {
         ViewThatFits(in: .vertical) {
           noteText(note).fixedSize(horizontal: false, vertical: true)
           ScrollView { noteText(note) }
@@ -52,8 +121,13 @@ struct BoardPresentationHUD: View {
         Button { showsRoute.toggle() } label: {
           HStack(spacing: 7) {
             if let stop = tour.current {
-              Text(AtlasL10n.Tour.position(tour.index + 1, tour.route.stops.count, stop.title))
-                .monospacedDigit()
+              if blackboardMode {
+                Text(stop.questionLabel(tour.index) + " (\(tour.index + 1)/\(tour.route.stops.count))")
+                  .font(.callout.weight(.medium)).monospacedDigit()
+              } else {
+                Text(AtlasL10n.Tour.position(tour.index + 1, tour.route.stops.count, stop.title))
+                  .monospacedDigit()
+              }
               if !targetAvailable {
                 Image(systemName: "exclamationmark.circle").foregroundStyle(AtlasPalette.terracotta)
                   .accessibilityLabel(AtlasL10n.Tour.targetUnavailable)
@@ -62,49 +136,65 @@ struct BoardPresentationHUD: View {
             } else {
               Text(AtlasL10n.Tour.empty)
             }
-            Image(systemName: "chevron.up").font(.system(size: 8, weight: .semibold)).accessibilityHidden(true)
+            Image(systemName: showsRoute ? "chevron.down" : "chevron.up").font(.system(size: 8, weight: .semibold)).accessibilityHidden(true)
           }
           .lineLimit(1)
-          .frame(minHeight: Self.controlHeight)
+          .truncationMode(.tail)
+          .minimumScaleFactor(0.82)
+          .frame(width: blackboardMode ? nil : 220, height: Self.controlHeight)
+          .frame(maxWidth: blackboardMode ? .infinity : nil)
+          .contentShape(Rectangle())
         }
-        .buttonStyle(AtlasChipButtonStyle())
-        .help(tour.isTemporary ? AtlasL10n.Tour.temporaryRoute : AtlasL10n.Tour.route)
+        .buttonStyle(AtlasChipButtonStyle(horizontalPadding: blackboardMode ? 2 : 8))
+        .help(blackboardMode ? AtlasL10n.Classroom.catalog : (tour.isTemporary ? AtlasL10n.Tour.temporaryRoute : AtlasL10n.Tour.route))
         .accessibilityIdentifier("canvas.tour.route")
         .popover(isPresented: $showsRoute, arrowEdge: .bottom) {
-          BoardTourRouteEditor(route: tour.route, isTemporary: tour.isTemporary, selectedID: tour.current?.id, selectionAvailable: selectionAvailable,
-            error: error, select: { id in showsRoute = false; select(id) },
-            appendViewport: appendViewport, appendSelection: appendSelection, change: change,
-            reset: tour.isTemporary ? nil : reset)
+          if blackboardMode {
+            QuestionCatalog(tour: tour, taught: taughtStops(), goBack: goBack.map { back in
+              { showsRoute = false; back() }
+            }) { id in
+              showsRoute = false
+              select(id)
+            }
+          } else {
+            BoardTourRouteEditor(route: tour.route, isTemporary: tour.isTemporary, selectedID: tour.current?.id, selectionAvailable: selectionAvailable,
+              presenterOpen: presenterOpen, error: error, select: { id in showsRoute = false; select(id) },
+              appendFrame: appendFrame, appendViewport: appendViewport, appendSelection: appendSelection, change: change,
+              reset: tour.isTemporary ? nil : reset)
+          }
         }
         tourButton(AtlasL10n.Tour.next, icon: "arrow.right") { step(.next) }
           .disabled(!tour.canStep(.next))
-        tourButton(AtlasL10n.Tour.speakerNote, icon: "text.bubble", emphasized: tour.visibleNote != nil) {
-          showsNoteOptions.toggle()
-        }
-        .disabled(tour.current == nil)
-        .popover(isPresented: $showsNoteOptions, arrowEdge: .bottom) {
-          if let stop = tour.current {
-            VStack(alignment: .leading, spacing: 12) {
-              Toggle(AtlasL10n.Tour.showNotes, isOn: Binding(get: { tour.notesShown }, set: showNotes))
-                .toggleStyle(.switch)
-                .tint(AtlasPalette.blueInk)
-              PaperRule()
-              BoardTourStopEditor(stop: stop, error: error, cancel: { showsNoteOptions = false }) { edited in
-                if change({ $0.edit(edited) }) { showsNoteOptions = false }
-              }
-              .id(stop.id)
-            }
-            .padding(14)
-            .frame(width: 350)
-            .background(AtlasPalette.paper)
-            .foregroundStyle(AtlasPalette.ink)
+        if !blackboardMode {
+          tourButton(AtlasL10n.Tour.speakerNote, icon: "text.bubble", emphasized: tour.visibleNote != nil) {
+            showsNoteOptions.toggle()
           }
+          .disabled(tour.current == nil || presenterOpen)
+          .onChange(of: presenterOpen) { _, open in if open { showsNoteOptions = false } }
+          .popover(isPresented: $showsNoteOptions, arrowEdge: .bottom) {
+            if !presenterOpen, let stop = tour.current {
+              VStack(alignment: .leading, spacing: 12) {
+                Toggle(AtlasL10n.Tour.showNotes, isOn: Binding(get: { tour.notesShown }, set: showNotes))
+                  .toggleStyle(.switch)
+                  .tint(AtlasPalette.blueInk)
+                PaperRule()
+                BoardTourStopEditor(stop: stop, error: error, cancel: { showsNoteOptions = false }) { edited in
+                  if change({ $0.edit(edited) }) { showsNoteOptions = false }
+                }
+                .id(stop.id)
+              }
+              .padding(14)
+              .frame(width: 350)
+              .background(AtlasPalette.paper)
+              .foregroundStyle(AtlasPalette.ink)
+            }
+          }
+          tourButton(AtlasL10n.Review.投屏演示, icon: "arrow.up.left.and.arrow.down.right", action: toggleFullScreen)
+          tourButton(AtlasL10n.Tour.exit, icon: "xmark", help: AtlasL10n.Tour.exitShortcut, action: close)
         }
-        tourButton(AtlasL10n.Craft.laserCommand, icon: "laser.burst", emphasized: laserActive, action: toggleLaser)
-        tourButton(AtlasL10n.Review.投屏演示, icon: "arrow.up.left.and.arrow.down.right", action: toggleFullScreen)
-        tourButton(AtlasL10n.Tour.exit, icon: "xmark", help: AtlasL10n.Tour.exitShortcut, action: close)
       }
       .atlasFloatingBar()
+      .frame(width: blackboardMode ? 220 : nil)
       .frame(maxWidth: 560)
     }
     .padding(.horizontal, 12)
@@ -123,13 +213,15 @@ struct BoardPresentationHUD: View {
   }
 }
 
-private struct BoardTourRouteEditor: View {
+struct BoardTourRouteEditor: View {
   let route: BoardTourRoute
   let isTemporary: Bool
   let selectedID: String?
   let selectionAvailable: Bool
+  let presenterOpen: Bool
   let error: String?
   let select: (String) -> Void
+  let appendFrame: () -> Void
   let appendViewport: () -> Void
   let appendSelection: () -> Void
   let change: ((inout BoardTourRoute) -> Void) -> Bool
@@ -141,7 +233,7 @@ private struct BoardTourRouteEditor: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       if let editing {
-        BoardTourStopEditor(stop: editing, error: error, cancel: { self.editing = nil }) { stop in
+        BoardTourStopEditor(stop: editing, hideSpeakerNote: presenterOpen, error: error, cancel: { self.editing = nil }) { stop in
           if change({ $0.edit(stop) }) { self.editing = nil }
         }
         .id(editing.id)
@@ -162,6 +254,13 @@ private struct BoardTourRouteEditor: View {
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 4) { addViewportButton; addSelectionButton }
           VStack(alignment: .leading, spacing: 4) { addViewportButton; addSelectionButton }
+        }
+        HStack {
+          Button(action: appendFrame) { Label(AtlasL10n.Lecture.frame, systemImage: "rectangle.dashed") }
+            .buttonStyle(AtlasChipButtonStyle())
+          Toggle(AtlasL10n.Lecture.spotlight, isOn: Binding(get: { route.spotlight }, set: { enabled in
+            _ = change { $0.spotlight = enabled }
+          }))
         }
         if let reset {
           Button(AtlasL10n.Tour.reset) { confirmsReset = true }
@@ -214,14 +313,28 @@ private struct BoardTourRouteEditor: View {
   }
 }
 
-private struct BoardTourStopEditor: View {
+struct BoardTourStopEditor: View {
+  static func edited(_ stop: BoardTourStop, title: String, note: String, curtain: Bool, summary: String,
+                     hideSpeakerNote: Bool = false) -> BoardTourStop {
+    var edited = stop
+    edited.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !hideSpeakerNote { edited.speakerNote = note }
+    edited.curtain = curtain
+    let trimmed = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+    edited.curtainSummary = trimmed.isEmpty ? nil : trimmed
+    return edited
+  }
+
   let stop: BoardTourStop
+  var hideSpeakerNote = false
   let error: String?
   let cancel: () -> Void
   let save: (BoardTourStop) -> Void
 
   @ViewState private var title = ""
   @ViewState private var note = ""
+  @ViewState private var curtain = false
+  @ViewState private var summary = ""
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
@@ -231,35 +344,49 @@ private struct BoardTourStopEditor: View {
         .foregroundStyle(AtlasPalette.ink)
         .padding(7)
         .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 6))
-      Text(AtlasL10n.Tour.speakerNote).font(.caption).foregroundStyle(AtlasPalette.umber)
-      TextEditor(text: $note)
-        .font(.system(size: 13))
-        .foregroundStyle(AtlasPalette.ink)
-        .scrollContentBackground(.hidden)
-        .padding(4)
-        .frame(height: 88)
+      Toggle(AtlasL10n.Lecture.curtain, isOn: $curtain)
+      Text(AtlasL10n.Classroom.answer).font(.caption).foregroundStyle(AtlasPalette.umber)
+      TextField(AtlasL10n.Classroom.answerHint, text: $summary)
+        .textFieldStyle(.plain).padding(7)
         .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 6))
-        .accessibilityLabel(AtlasL10n.Tour.speakerNote)
+        .accessibilityLabel(AtlasL10n.Classroom.answer).accessibilityIdentifier("canvas.tour.curtain-summary")
+      if !curtain && !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        Text(AtlasL10n.Classroom.answerWarning).font(.caption).foregroundStyle(AtlasPalette.terracotta)
+      }
+      if !hideSpeakerNote {
+        Text(AtlasL10n.Tour.speakerNote).font(.caption).foregroundStyle(AtlasPalette.umber)
+        TextEditor(text: $note)
+          .font(.system(size: 13))
+          .foregroundStyle(AtlasPalette.ink)
+          .scrollContentBackground(.hidden)
+          .padding(4)
+          .frame(height: 88)
+          .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 6))
+          .accessibilityLabel(AtlasL10n.Tour.speakerNote)
+      }
       if let error { tourErrorText(error) }
       HStack {
         Spacer()
         Button(AtlasL10n.Center.cancel, action: cancel).buttonStyle(AtlasChipButtonStyle())
         Button(AtlasL10n.Center.save) {
-          var edited = stop
-          edited.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-          edited.speakerNote = note
-          save(edited)
+          save(Self.edited(stop, title: title, note: note, curtain: curtain, summary: summary,
+                           hideSpeakerNote: hideSpeakerNote))
         }
         .buttonStyle(AtlasChipButtonStyle(emphasized: true))
         .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }
       .padding(.top, 4)
     }
-    .onAppear { title = stop.title; note = stop.speakerNote }
+    .onAppear {
+      title = stop.title
+      note = stop.speakerNote
+      curtain = stop.curtain
+      summary = stop.curtainSummary ?? ""
+    }
   }
 }
 
-private func tourButton(_ title: String, icon: String, emphasized: Bool = false, help: String? = nil,
+func tourButton(_ title: String, icon: String, emphasized: Bool = false, help: String? = nil,
                         action: @escaping () -> Void) -> some View {
   Button(action: action) {
     Image(systemName: icon).frame(width: 20, height: 28)
@@ -271,4 +398,67 @@ private func tourButton(_ title: String, icon: String, emphasized: Bool = false,
 
 private func tourErrorText(_ error: String) -> some View {
   Text(error).font(.caption).foregroundStyle(AtlasPalette.terracotta)
+}
+
+struct LectureRemote {
+  let step: (BoardTourPlayback.Direction) -> Void
+  let select: (String) -> Void
+  let reveal, spotlight: () -> Void
+  let tool: (CanvasSketchTool) -> Void
+  let clear, save: () -> Void
+  var clearCurrent: (() -> Void)?
+  var canClearCurrent = false
+  var pen: (Int) -> Void = { _ in }
+  var journal: StudentJournal? = nil
+}
+
+struct LectureClearButton: View {
+  let remote: LectureRemote
+
+  var body: some View {
+    if let clearCurrent = remote.clearCurrent {
+      Menu {
+        Button(AtlasL10n.Classroom.clearOne, action: clearCurrent).disabled(!remote.canClearCurrent)
+        Button(AtlasL10n.Classroom.clearAll, action: remote.clear)
+      } label: {
+        Image(systemName: "trash").frame(width: 28, height: 28)
+      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help(AtlasL10n.Lecture.clear).accessibilityLabel(AtlasL10n.Lecture.clear)
+    } else {
+      tourButton(AtlasL10n.Lecture.clear, icon: "trash", action: remote.clear)
+    }
+  }
+}
+
+struct LectureToolbar: View {
+  let playback: BoardTourPlayback
+  let tool: CanvasSketchTool
+  let remote: LectureRemote
+  let penControls: SketchPenControls
+  let hasInk, detached: Bool
+  let selection: CanvasSketchSelection
+  let duplicate: () -> Void
+  let togglePanel: () -> Void
+
+  var body: some View {
+    HStack(spacing: 2) {
+      ForEach(CanvasSketchTool.allCases) { item in
+        tourButton(item.label, icon: item.symbol, emphasized: item == tool,
+          help: "\(item.label) (\(item.shortcutLabel))") { remote.tool(item) }
+      }
+      Divider().frame(height: 16)
+      if tool == .select { SketchDuplicateButton(selection: selection, action: duplicate) }
+      penControls
+      Divider().frame(height: 16)
+      LectureClearButton(remote: remote).disabled(!hasInk)
+      tourButton(AtlasL10n.Lecture.save, icon: "square.and.arrow.down", action: remote.save).disabled(!hasInk)
+      Divider().frame(height: 16)
+      if playback.covered {
+        tourButton(AtlasL10n.Lecture.reveal, icon: "eye", help: AtlasL10n.Lecture.reveal + " (U)", action: remote.reveal)
+      }
+      tourButton(AtlasL10n.Lecture.spotlight, icon: "circle.lefthalf.filled", emphasized: playback.spotlight, action: remote.spotlight)
+      tourButton(AtlasL10n.Lecture.prompter, icon: "macwindow", emphasized: detached,
+        help: AtlasL10n.Lecture.prompter + " (⌥⌘T)", action: togglePanel)
+    }.atlasFloatingBar().accessibilityIdentifier("canvas.lecture.tools")
+  }
 }

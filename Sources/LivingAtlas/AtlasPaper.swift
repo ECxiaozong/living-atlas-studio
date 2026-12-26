@@ -135,6 +135,7 @@ enum AtlasArt {
     return load("mountains", "webp")
   }()
   static let topMountains = load("top-mountains", "png")
+  static let minimalRidge = load("minimal-ridge", "png")
   static let regionContour = load("region-contour", "png")
   static let worldCape = load("world-cape", "png")
   static let coastLeft = load("coast-left", "png")
@@ -259,9 +260,9 @@ struct AtlasFolioCartouche: View {
       }
       .padding(.horizontal, 14)
       .padding(.vertical, 6)
-      .background(AtlasPalette.barFill.opacity(0.76), in: Capsule())
+      .background(AtlasPalette.barFill.opacity(0.76), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
       .overlay {
-        Capsule().strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.75)
+        RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.75)
       }
       Rectangle()
         .fill(LinearGradient(colors: [AtlasPalette.line.opacity(0.65), .clear], startPoint: .leading, endPoint: .trailing))
@@ -272,143 +273,139 @@ struct AtlasFolioCartouche: View {
   }
 }
 
+enum MapGroundBackdropStyle: String {
+  case contoursOnly = "a"
+  case minimalRidge = "b"
+
+  static var current: Self {
+    if let raw = ProcessInfo.processInfo.environment["LIVING_ATLAS_BACKDROP_STYLE"]?.lowercased(),
+       let style = Self(rawValue: raw) {
+      return style
+    }
+    return .minimalRidge
+  }
+}
+
 struct MapGround: View {
   var prominentTerrain = false
+  var style: MapGroundBackdropStyle = .current
+  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
     GeometryReader { proxy in
       let size = proxy.size
       ZStack(alignment: .bottomTrailing) {
-        // Warm archival parchment base
-        AtlasPalette.cream
-
-        // Soft low-frequency archival grain
-        AtlasArt.atlas
-          .resizable(resizingMode: .tile)
-          .opacity(0.14)
-          .frame(width: size.width, height: size.height)
-          .clipped()
-
-        // Dual-scale cartographic coordinate grid with delicate registration ticks
-        Canvas { context, bounds in
-          let minorStep: CGFloat = 40
-          let majorStep: CGFloat = 160
-          var minor = Path()
-          var major = Path()
-          var ticks = Path()
-
-          var x: CGFloat = 0
-          var ix = 0
-          while x <= bounds.width {
-            if ix % 4 == 0 {
-              major.move(to: CGPoint(x: x, y: 0))
-              major.addLine(to: CGPoint(x: x, y: bounds.height))
-            } else {
-              minor.move(to: CGPoint(x: x, y: 0))
-              minor.addLine(to: CGPoint(x: x, y: bounds.height))
-            }
-            x += minorStep
-            ix += 1
-          }
-          var y: CGFloat = 0
-          var iy = 0
-          while y <= bounds.height {
-            if iy % 4 == 0 {
-              major.move(to: CGPoint(x: 0, y: y))
-              major.addLine(to: CGPoint(x: bounds.width, y: y))
-            } else {
-              minor.move(to: CGPoint(x: 0, y: y))
-              minor.addLine(to: CGPoint(x: bounds.width, y: y))
-            }
-            y += minorStep
-            iy += 1
-          }
-          for gx in stride(from: majorStep, to: bounds.width, by: majorStep) {
-            for gy in stride(from: majorStep, to: bounds.height, by: majorStep) {
-              ticks.move(to: CGPoint(x: gx - 3, y: gy))
-              ticks.addLine(to: CGPoint(x: gx + 3, y: gy))
-              ticks.move(to: CGPoint(x: gx, y: gy - 3))
-              ticks.addLine(to: CGPoint(x: gx, y: gy + 3))
-            }
-          }
-          context.stroke(minor, with: .color(AtlasPalette.umber.opacity(0.048)), lineWidth: 0.5)
-          context.stroke(major, with: .color(AtlasPalette.umber.opacity(0.095)), lineWidth: 0.65)
-          context.stroke(ticks, with: .color(AtlasPalette.umber.opacity(0.18)), lineWidth: 0.75)
-        }
-
-        // Subtle warm parchment edge vignette for depth
-        RadialGradient(
-          colors: [.clear, .clear, AtlasPalette.umber.opacity(0.07)],
-          center: .center,
-          startRadius: min(size.width, size.height) * 0.30,
-          endRadius: max(size.width, size.height) * 0.78
+        // Warm luminous gallery parchment base with gentle diagonal daylight shift
+        LinearGradient(
+          stops: [
+            .init(color: AtlasPalette.adaptive(0xFAF7F0, 0x16191D), location: 0.0),
+            .init(color: AtlasPalette.cream, location: 0.55),
+            .init(color: AtlasPalette.adaptive(0xEFE8DA, 0x1B1F24), location: 1.0),
+          ],
+          startPoint: .topLeading,
+          endPoint: .bottomTrailing
         )
 
-        // Bespoke copperplate left coastline hugging ONLY the far-left negative margin
-        AtlasArt.coastLeft
-          .resizable()
-          .interpolation(.high)
-          .scaledToFit()
-          .frame(height: size.height)
-          .blendMode(.multiply)
-          .opacity(prominentTerrain ? 0.44 : 0.22)
-          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-          .offset(x: -4)
+        // Subtle sunlit center halo so glass cards float cleanly above the ground
+        RadialGradient(
+          colors: [
+            Color.white.opacity(scheme == .dark ? 0.035 : 0.42),
+            .clear,
+          ],
+          center: UnitPoint(x: 0.48, y: 0.44),
+          startRadius: 20,
+          endRadius: max(size.width, size.height) * 0.62
+        )
 
-        // Bespoke copperplate right coastline & clouds fading cleanly before the bottom-right mountain range
-        AtlasArt.coastRight
-          .resizable()
-          .interpolation(.high)
-          .scaledToFit()
-          .frame(height: size.height * 0.88)
-          .blendMode(.multiply)
-          .opacity(prominentTerrain ? 0.36 : 0.17)
-          .mask(
-            LinearGradient(
-              stops: [
-                .init(color: .black, location: 0.0),
-                .init(color: .black, location: 0.68),
-                .init(color: .clear, location: 0.96),
-              ],
-              startPoint: .top,
-              endPoint: .bottom
-            )
-          )
-          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-          .offset(x: 6)
-
-        // Delicate cartographic folio double-hairline frame around the map sheet (no fake scale/cardinal labels)
+        // Minimalist cartographic dot matrix + whisper-fine abstract topographic contours
         Canvas { context, bounds in
-          let outer = CGRect(origin: .zero, size: bounds).insetBy(dx: 7, dy: 7)
-          let inner = outer.insetBy(dx: 3.5, dy: 3.5)
-          guard inner.width > 40, inner.height > 40 else { return }
-          context.stroke(Path(outer), with: .color(AtlasPalette.umber.opacity(0.14)), lineWidth: 0.7)
-          context.stroke(Path(inner), with: .color(AtlasPalette.umber.opacity(0.085)), lineWidth: 0.5)
-          var ticks = Path()
-          for x in stride(from: inner.minX + 80, to: inner.maxX - 40, by: 80) {
-            ticks.move(to: CGPoint(x: x, y: outer.minY))
-            ticks.addLine(to: CGPoint(x: x, y: inner.minY))
-            ticks.move(to: CGPoint(x: x, y: inner.maxY))
-            ticks.addLine(to: CGPoint(x: x, y: outer.maxY))
+          let dotStep: CGFloat = 28
+          let dotColor = AtlasPalette.umber.opacity(scheme == .dark ? 0.10 : 0.115)
+          var dots = Path()
+          var y: CGFloat = dotStep
+          while y < bounds.height {
+            var x: CGFloat = dotStep
+            while x < bounds.width {
+              dots.addEllipse(in: CGRect(x: x - 0.65, y: y - 0.65, width: 1.3, height: 1.3))
+              x += dotStep
+            }
+            y += dotStep
           }
-          for y in stride(from: inner.minY + 80, to: inner.maxY - 40, by: 80) {
-            ticks.move(to: CGPoint(x: outer.minX, y: y))
-            ticks.addLine(to: CGPoint(x: inner.minX, y: y))
-            ticks.move(to: CGPoint(x: inner.maxX, y: y))
-            ticks.addLine(to: CGPoint(x: outer.maxX, y: y))
+          context.fill(dots, with: .color(dotColor))
+
+          // Three restrained abstract topographic contour clusters (editorial atlas metaphor without vintage clutter)
+          func drawContourCluster(center: CGPoint, baseRX: CGFloat, baseRY: CGFloat, rings: Int, phase: Double, tint: Color) {
+            for ring in 0..<rings {
+              let scale = 1.0 + CGFloat(ring) * 0.34
+              let rx = baseRX * scale
+              let ry = baseRY * scale
+              let samples = 48
+              var path = Path()
+              for i in 0...samples {
+                let t = Double(i) / Double(samples) * .pi * 2
+                let wave = 1.0
+                  + 0.09 * sin(t * 2.0 + phase + Double(ring) * 0.45)
+                  + 0.05 * cos(t * 3.0 - phase * 0.7)
+                let pt = CGPoint(
+                  x: center.x + CGFloat(cos(t) * wave) * rx,
+                  y: center.y + CGFloat(sin(t) * wave) * ry
+                )
+                if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+              }
+              path.closeSubpath()
+              let alpha = max(0.025, (prominentTerrain ? 0.095 : 0.062) - Double(ring) * 0.011)
+              context.stroke(path, with: .color(tint.opacity(alpha)), lineWidth: ring == 0 ? 0.85 : 0.65)
+            }
           }
-          context.stroke(ticks, with: .color(AtlasPalette.umber.opacity(0.16)), lineWidth: 0.65)
+
+          let contourInk = scheme == .dark ? Color.white : AtlasPalette.blueInk
+          drawContourCluster(
+            center: CGPoint(x: bounds.width * 0.14, y: bounds.height * 0.24),
+            baseRX: 110, baseRY: 74, rings: 5, phase: 0.6, tint: contourInk
+          )
+          drawContourCluster(
+            center: CGPoint(x: bounds.width * 0.84, y: bounds.height * 0.76),
+            baseRX: 150, baseRY: 96, rings: 6, phase: 2.1, tint: contourInk
+          )
+          drawContourCluster(
+            center: CGPoint(x: bounds.width * 0.78, y: bounds.height * 0.18),
+            baseRX: 86, baseRY: 56, rings: 4, phase: 4.0, tint: AtlasPalette.umber
+          )
         }
 
-        // Bespoke copperplate mountain range in bottom-right negative space, fused via multiply onto parchment
-        AtlasArt.mountains
-          .resizable()
-          .interpolation(.high)
-          .scaledToFit()
-          .frame(width: min(prominentTerrain ? 760 : 620, size.width * (prominentTerrain ? 0.58 : 0.46)))
-          .blendMode(.multiply)
-          .opacity(prominentTerrain ? 0.62 : 0.34)
-          .offset(x: 4, y: 4)
+        // Style B: Contemporary ultra-minimalist distant mountain ridge wash in lower-right negative space
+        if style == .minimalRidge {
+          AtlasArt.minimalRidge
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: min(prominentTerrain ? 980 : 760, size.width * (prominentTerrain ? 0.78 : 0.58)))
+            .blendMode(scheme == .dark ? .softLight : .multiply)
+            .opacity(scheme == .dark ? (prominentTerrain ? 0.22 : 0.12) : (prominentTerrain ? 0.80 : 0.44))
+            .mask {
+              LinearGradient(
+                stops: [
+                  .init(color: .clear, location: 0.0),
+                  .init(color: .black, location: 0.36),
+                  .init(color: .black, location: 1.0),
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+              )
+              .mask {
+                LinearGradient(
+                  stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: .black, location: 0.34),
+                    .init(color: .black, location: 1.0),
+                  ],
+                  startPoint: .top,
+                  endPoint: .bottom
+                )
+              }
+            }
+            .offset(x: 12, y: 12)
+        }
       }
       .frame(width: size.width, height: size.height)
       .clipped()
@@ -517,19 +514,18 @@ struct PaperButton: ButtonStyle {
         .lineLimit(1)
         .padding(.horizontal, compact ? 10 : 13)
         .frame(minHeight: compact ? 26 : 30)
-        .foregroundStyle(quietPrimary ? AtlasPalette.umber
+        .foregroundStyle(quietPrimary ? Color.white.opacity(0.75)
           : primary ? AtlasPalette.adaptive(red: 0.988, green: 0.976, blue: 0.949, dark: WarmObsidian.cream) : AtlasPalette.ink)
         .background {
           if quietPrimary {
-            shape.fill(LinearGradient(colors: [AtlasPalette.paper, AtlasPalette.paperHeader],
-              startPoint: .top, endPoint: .bottom))
+            shape.fill(AtlasPalette.blueInk.opacity(0.32))
           } else {
             shape.fill(bg)
           }
         }
         .overlay {
           shape.strokeBorder(
-              quietPrimary ? AtlasPalette.line.opacity(0.78) : primary
+              primary
                 ? Color.white.opacity(0.16)
                 : AtlasPalette.line.opacity(hovering ? 0.85 : 0.62),
               lineWidth: 0.85
@@ -554,38 +550,63 @@ struct PaperButton: ButtonStyle {
 
 struct TopBarPillButtonStyle: ButtonStyle {
   var active = false
+  var dark = false
   func makeBody(configuration: Configuration) -> some View {
-    BodyView(configuration: configuration, active: active)
+    BodyView(configuration: configuration, active: active, dark: dark)
   }
   private struct BodyView: View {
     let configuration: Configuration
     let active: Bool
+    let dark: Bool
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var hovering = false
 
     var body: some View {
-      configuration.label
+      let fg: Color = dark
+        ? (active ? AtlasPalette.color(0xFFE9BF) : Color(red: 0.955, green: 0.935, blue: 0.895))
+        : (active ? AtlasPalette.blueInk : AtlasPalette.ink)
+      let tintFill: Color = dark
+        ? (active
+            ? AtlasPalette.gold.opacity(configuration.isPressed ? 0.28 : 0.20)
+            : Color.white.opacity(configuration.isPressed ? 0.18 : (hovering ? 0.14 : 0.08)))
+        : (active
+            ? AtlasPalette.paper.opacity(0.86)
+            : AtlasPalette.paper.opacity(configuration.isPressed ? 0.88 : (hovering ? 0.78 : 0.62)))
+      let rimTop = dark ? Color.white.opacity(hovering || active ? 0.46 : 0.28) : Color.white.opacity(hovering || active ? 0.95 : 0.82)
+      let rimBottom = dark
+        ? (active ? AtlasPalette.gold.opacity(0.45) : Color.white.opacity(0.08))
+        : (active ? AtlasPalette.blueInk.opacity(0.32) : AtlasPalette.line.opacity(hovering ? 0.62 : 0.36))
+      let pill = configuration.label
         .font(.system(size: 12.5, weight: .medium))
         .lineLimit(1)
         .padding(.horizontal, 11)
         .frame(height: 28)
-        .foregroundStyle(active ? AtlasPalette.blueInk : AtlasPalette.ink)
-        .background(
-          (active ? AtlasPalette.paper : AtlasPalette.barFill)
-            .opacity(configuration.isPressed ? 0.98 : (hovering || active ? 0.96 : 0.84)),
-          in: Capsule()
-        )
+        .foregroundStyle(fg)
+        .background {
+          ZStack {
+            if !dark {
+              Capsule(style: .circular).fill(.ultraThinMaterial)
+            }
+            Capsule(style: .circular).fill(tintFill)
+            Capsule(style: .circular).fill(
+              LinearGradient(
+                colors: [Color.white.opacity(dark ? 0.22 : 0.62), Color.white.opacity(0.02), .clear],
+                startPoint: .top,
+                endPoint: .bottom
+              )
+            )
+          }
+        }
         .overlay {
-          Capsule()
+          RoundedRectangle(cornerRadius: 14, style: .circular)
             .strokeBorder(
-              active
-                ? AtlasPalette.blueInk.opacity(0.45)
-                : AtlasPalette.line.opacity(hovering ? 0.88 : 0.62),
-              lineWidth: 0.85
+              LinearGradient(colors: [rimTop, rimBottom], startPoint: .top, endPoint: .bottom),
+              lineWidth: 0.9
             )
         }
-        .shadow(color: Color(red: 0.24, green: 0.18, blue: 0.11).opacity(hovering ? 0.11 : 0.06), radius: hovering ? 4 : 2, y: hovering ? 1.5 : 1)
+        .shadow(color: Color.black.opacity(dark ? (hovering ? 0.24 : 0.14) : (hovering ? 0.10 : 0.05)), radius: hovering ? 6 : 3.5, y: hovering ? 2.5 : 1.5)
+      pill
         .scaleEffect(configuration.isPressed && enabled && !reduceMotion ? 0.955 : 1)
         .opacity(enabled ? 1 : 0.45)
         .onHover { hovering = $0 }
@@ -615,13 +636,13 @@ struct AtlasBookButtonStyle: ButtonStyle {
         .padding(.horizontal, brass ? 13 : 9)
         .frame(height: brass ? 29 : 23)
         .background {
-          Capsule().fill(LinearGradient(colors: brass
+          RoundedRectangle(cornerRadius: brass ? 14.5 : 11.5, style: .circular).fill(LinearGradient(colors: brass
             ? [AtlasPalette.color(active ? 0x97713D : 0x80613B), AtlasPalette.color(0x5A422B)]
             : [AtlasPalette.paper, active ? AtlasPalette.adaptive(0xDCE8E8, WarmObsidian.selection) : AtlasPalette.paperHeader],
             startPoint: .top, endPoint: .bottom))
         }
         .overlay {
-          Capsule().strokeBorder((brass ? AtlasPalette.color(0xF0CB84) : AtlasPalette.line)
+          RoundedRectangle(cornerRadius: brass ? 14.5 : 11.5, style: .circular).strokeBorder((brass ? AtlasPalette.color(0xF0CB84) : AtlasPalette.line)
             .opacity(brass || active ? 0.85 : 0.45), lineWidth: 0.8)
         }
         .onHover { hovering = $0 }
@@ -699,37 +720,70 @@ struct AtlasMenuButtonStyle: ButtonStyle {
     @ViewState private var hovering = false
 
     var body: some View {
-      let radius: CGFloat = capsule ? 999 : 6.5
-      let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+      let radius: CGFloat = capsule ? 14.5 : 7.5
+      let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
+      let darkTint = Color.white.opacity(configuration.isPressed ? 0.20 : (hovering ? 0.16 : 0.10))
+      let lightTint = configuration.isPressed
+        ? AtlasPalette.paperHeader
+        : (hovering ? AtlasPalette.paperHeader.opacity(0.84) : AtlasPalette.paper.opacity(0.72))
       HStack(spacing: 5) {
         configuration.label
         Image(systemName: "chevron.down")
           .font(.system(size: 8.5, weight: .semibold))
-          .foregroundStyle(dark ? Color.white.opacity(0.66) : AtlasPalette.umber.opacity(0.8))
+          .foregroundStyle(dark ? Color.white.opacity(0.76) : AtlasPalette.umber.opacity(0.8))
       }
       .font(.system(size: compact ? 12 : 12.5, weight: .medium))
       .lineLimit(1)
-      .padding(.horizontal, compact ? 9 : 11)
-      .frame(height: compact ? 24 : 28)
-      .foregroundStyle(dark ? Color(red: 0.955, green: 0.933, blue: 0.886) : AtlasPalette.ink)
-      .background(
-        dark
-          ? Color.white.opacity(configuration.isPressed ? 0.18 : (hovering ? 0.14 : 0.085))
-          : (configuration.isPressed
-            ? AtlasPalette.paperHeader
-            : (hovering ? AtlasPalette.paperHeader.opacity(0.88) : AtlasPalette.paper.opacity(0.95))),
-        in: shape
-      )
-      .overlay {
-        shape.strokeBorder(
-          borderColor
-            ?? (dark
-              ? Color.white.opacity(hovering ? 0.28 : 0.16)
-              : AtlasPalette.line.opacity(hovering ? 0.82 : 0.55)),
-          lineWidth: 0.85
-        )
+      .padding(.horizontal, compact ? 9 : 12)
+      .frame(height: compact ? 24 : 29)
+      .foregroundStyle(dark ? Color(red: 0.972, green: 0.952, blue: 0.914) : AtlasPalette.ink)
+      .background {
+        ZStack {
+          if capsule && !dark {
+            shape.fill(.ultraThinMaterial)
+          }
+          shape.fill(dark ? darkTint : lightTint)
+          if capsule {
+            shape.fill(
+              LinearGradient(
+                colors: [
+                  Color.white.opacity(dark ? 0.24 : 0.62),
+                  Color.white.opacity(dark ? 0.04 : 0.10),
+                  Color.black.opacity(dark ? 0.08 : 0.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+              )
+            )
+          }
+        }
       }
-      .shadow(color: dark ? .clear : Color.brown.opacity(capsule ? 0.11 : 0.04), radius: capsule ? 4 : 1, y: capsule ? 1.5 : 0.5)
+      .overlay {
+        if let borderColor {
+          shape.strokeBorder(borderColor, lineWidth: 0.85)
+        } else if capsule {
+          shape.strokeBorder(
+            LinearGradient(
+              colors: [
+                Color.white.opacity(dark ? (hovering ? 0.56 : 0.42) : 0.96),
+                Color.white.opacity(dark ? 0.14 : 0.25),
+                dark ? Color.black.opacity(0.22) : AtlasPalette.line.opacity(hovering ? 0.68 : 0.38),
+              ],
+              startPoint: .top,
+              endPoint: .bottom
+            ),
+            lineWidth: 0.95
+          )
+        } else {
+          shape.strokeBorder(
+            dark
+              ? Color.white.opacity(hovering ? 0.28 : 0.16)
+              : AtlasPalette.line.opacity(hovering ? 0.82 : 0.55),
+            lineWidth: 0.85
+          )
+        }
+      }
+      .shadow(color: Color.black.opacity(dark ? (capsule ? 0.24 : 0) : (capsule ? 0.09 : 0.03)), radius: capsule ? 7 : 1, y: capsule ? 2.5 : 0.5)
       .scaleEffect(configuration.isPressed && enabled && !reduceMotion ? 0.96 : 1)
       .opacity(enabled ? 1 : 0.45)
       .onHover { hovering = $0 }
@@ -776,9 +830,9 @@ struct AtlasGlassCapsule: View {
   var opacity = 0.82
 
   var body: some View {
-    Capsule().fill(AtlasPalette.barFill.opacity(opacity))
+    RoundedRectangle(cornerRadius: 100, style: .circular).fill(AtlasPalette.barFill.opacity(opacity))
       .overlay {
-        Capsule().strokeBorder(LinearGradient(
+        RoundedRectangle(cornerRadius: 100, style: .circular).strokeBorder(LinearGradient(
           colors: [AtlasPalette.paperSheen.opacity(0.98), AtlasPalette.railLine.opacity(0.8)],
           startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
       }
@@ -787,10 +841,102 @@ struct AtlasGlassCapsule: View {
   }
 }
 
-struct AtlasFloatingBarModifier: ViewModifier {
+private struct AtlasHUDMaterial: ViewModifier {
+  let cornerRadius: CGFloat
+  @Environment(\.colorScheme) private var scheme
+
   func body(content: Content) -> some View {
-    content.padding(.horizontal, 6).padding(.vertical, 4)
-      .background { AtlasGlassCapsule() }
+    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    let tint = scheme == .dark
+      ? Color(red: 0.12, green: 0.14, blue: 0.17)
+      : Color(red: 0.995, green: 0.988, blue: 0.972)
+    content.background {
+      shape.fill(.ultraThinMaterial)
+        .overlay { shape.fill(tint.opacity(scheme == .dark ? 0.56 : 0.62)) }
+        .overlay {
+          shape.fill(
+            LinearGradient(
+              colors: [Color.white.opacity(scheme == .dark ? 0.16 : 0.68), Color.white.opacity(0.03), .clear],
+              startPoint: .top,
+              endPoint: .bottom
+            )
+          )
+        }
+        .overlay {
+          shape.strokeBorder(
+            LinearGradient(
+              colors: [
+                Color.white.opacity(scheme == .dark ? 0.36 : 0.98),
+                Color.white.opacity(scheme == .dark ? 0.08 : 0.26),
+                Color.black.opacity(scheme == .dark ? 0.28 : 0.10),
+              ],
+              startPoint: .top,
+              endPoint: .bottom
+            ),
+            lineWidth: 0.9
+          )
+        }
+        .shadow(color: .black.opacity(scheme == .dark ? 0.28 : 0.09), radius: 14, y: 6)
+        .allowsHitTesting(false)
+    }
+  }
+}
+
+struct AtlasGlassCard: ViewModifier {
+  var cornerRadius: CGFloat = 22
+  @Environment(\.colorScheme) private var scheme
+
+  func body(content: Content) -> some View {
+    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    let tint = scheme == .dark
+      ? Color(red: 0.14, green: 0.16, blue: 0.20)
+      : Color(red: 1.0, green: 0.995, blue: 0.985)
+    content
+      .background {
+        ZStack {
+          shape.fill(.ultraThinMaterial)
+          shape.fill(tint.opacity(scheme == .dark ? 0.72 : 0.72))
+          shape.fill(
+            LinearGradient(
+              colors: [
+                Color.white.opacity(scheme == .dark ? 0.16 : 0.74),
+                Color.white.opacity(scheme == .dark ? 0.02 : 0.16),
+                AtlasPalette.line.opacity(0.06),
+              ],
+              startPoint: .top,
+              endPoint: .bottom
+            )
+          )
+        }
+      }
+      .clipShape(shape)
+      .overlay {
+        ZStack {
+          shape.strokeBorder(
+            LinearGradient(
+              colors: [
+                Color.white.opacity(scheme == .dark ? 0.36 : 0.98),
+                Color.white.opacity(scheme == .dark ? 0.12 : 0.42),
+                AtlasPalette.line.opacity(scheme == .dark ? 0.30 : 0.38),
+              ],
+              startPoint: .top,
+              endPoint: .bottom
+            ),
+            lineWidth: 1.05
+          )
+          shape.inset(by: 1).strokeBorder(
+            LinearGradient(
+              colors: [Color.white.opacity(scheme == .dark ? 0.12 : 0.72), .clear],
+              startPoint: .top,
+              endPoint: .center
+            ),
+            lineWidth: 0.75
+          )
+        }
+        .allowsHitTesting(false)
+      }
+      .shadow(color: AtlasPalette.shadowInk.opacity(scheme == .dark ? 0.36 : 0.07), radius: 3, y: 1.5)
+      .shadow(color: AtlasPalette.shadowInk.opacity(scheme == .dark ? 0.44 : 0.11), radius: 34, y: 16)
   }
 }
 
@@ -879,8 +1025,8 @@ struct AtlasSharedFolioBadge: View {
     .foregroundStyle(AtlasPalette.blueInk)
     .padding(.horizontal, 6)
     .padding(.vertical, 2)
-    .background(AtlasPalette.blueInk.opacity(0.08), in: Capsule())
-    .overlay { Capsule().strokeBorder(AtlasPalette.blueInk.opacity(0.22), lineWidth: 0.65) }
+    .background(AtlasPalette.blueInk.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(AtlasPalette.blueInk.opacity(0.22), lineWidth: 0.65) }
   }
 }
 
@@ -1016,8 +1162,14 @@ extension View {
   func paperSheet(cornerRadius: CGFloat = 12, elevated: Bool = false, lifted: Bool = false, historical: Bool = false) -> some View {
     modifier(PaperSurface(cornerRadius: cornerRadius, elevated: elevated, lifted: lifted, historical: historical))
   }
+  func atlasHUDMaterial(cornerRadius: CGFloat) -> some View {
+    modifier(AtlasHUDMaterial(cornerRadius: cornerRadius))
+  }
+  func atlasGlassCard(cornerRadius: CGFloat = 22) -> some View {
+    modifier(AtlasGlassCard(cornerRadius: cornerRadius))
+  }
   func atlasFloatingBar() -> some View {
-    modifier(AtlasFloatingBarModifier())
+    padding(.horizontal, 6).padding(.vertical, 4).atlasHUDMaterial(cornerRadius: 18)
   }
 }
 
@@ -1120,6 +1272,7 @@ struct AtlasInputWell: ViewModifier {
 }
 
 struct AtlasTextField: View {
+  var fieldHeight: CGFloat = 32
   private let field: TextField<Text>
   private let label: String
   private let clear: (() -> Void)?
@@ -1128,7 +1281,8 @@ struct AtlasTextField: View {
   @FocusState private var focused: Bool
 
   init(_ prompt: String, text: Binding<String>, icon: String? = nil, clearable: Bool = false,
-       focus: FocusState<Bool>.Binding? = nil, accessibilityLabel: String? = nil) {
+       fieldHeight: CGFloat = 32, focus: FocusState<Bool>.Binding? = nil, accessibilityLabel: String? = nil) {
+    self.fieldHeight = fieldHeight
     field = TextField(prompt, text: text,
       prompt: Text(prompt).foregroundStyle(AtlasPalette.umber.opacity(0.8)))
     label = accessibilityLabel ?? prompt
@@ -1166,7 +1320,7 @@ struct AtlasTextField: View {
       }
     }
     .padding(.horizontal, 9)
-    .frame(minHeight: 32)
+    .frame(minHeight: fieldHeight)
     .modifier(AtlasInputWell(focused: activeFocus.wrappedValue))
   }
 }
@@ -1226,8 +1380,8 @@ struct AtlasStamp: View {
     Text(title).font(.system(size: 11, weight: .medium))
       .foregroundStyle(ink)
       .padding(.horizontal, 7).padding(.vertical, 3)
-      .background(ink.opacity(0.09), in: Capsule())
-      .overlay { Capsule().strokeBorder(ink.opacity(0.25), lineWidth: 0.65) }
+      .background(ink.opacity(0.09), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+      .overlay { RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(ink.opacity(0.25), lineWidth: 0.65) }
   }
 }
 
@@ -1239,10 +1393,10 @@ struct AtlasOptionStyle<S: InsettableShape>: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .background(selected ? AtlasPalette.blueInk.opacity(0.10)
+      .background(selected ? AtlasPalette.blueInk.opacity(0.11)
         : hovering || configuration.isPressed ? AtlasPalette.paperHeader : AtlasPalette.paper, in: shape)
       .overlay {
-        shape.strokeBorder(selected ? AtlasPalette.blueInk : AtlasPalette.line.opacity(hovering ? 0.85 : 0.55),
+        shape.strokeBorder(selected ? AtlasPalette.blueInk.opacity(0.85) : AtlasPalette.line.opacity(hovering ? 0.85 : 0.52),
           lineWidth: selected ? 1.1 : 0.75)
           .allowsHitTesting(false)
       }
@@ -1267,10 +1421,10 @@ struct AtlasPillOption: View {
         if selected { Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)) }
       }
       .foregroundStyle(selected ? AtlasPalette.blueInk : ink)
-      .padding(.horizontal, 9)
+      .padding(.horizontal, 10)
       .frame(minHeight: 26)
     }
-    .buttonStyle(AtlasOptionStyle(shape: Capsule(), selected: selected))
+    .buttonStyle(AtlasOptionStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous), selected: selected))
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 }
@@ -1383,9 +1537,9 @@ struct AtlasSwitchStyle: ToggleStyle {
       HStack(spacing: 10) {
         configuration.label
         Spacer(minLength: 0)
-        Capsule()
+        RoundedRectangle(cornerRadius: 8.5, style: .circular)
           .fill(configuration.isOn ? AtlasPalette.blueInk : AtlasPalette.paperHeader)
-          .overlay { Capsule().strokeBorder(AtlasPalette.umber.opacity(0.55), lineWidth: 0.75) }
+          .overlay { RoundedRectangle(cornerRadius: 8.5, style: .circular).strokeBorder(AtlasPalette.umber.opacity(0.55), lineWidth: 0.75) }
           .overlay(alignment: configuration.isOn ? .trailing : .leading) {
             Circle().fill(AtlasPalette.paper)
               .shadow(color: AtlasPalette.umber.opacity(0.3), radius: 1, y: 1)

@@ -245,6 +245,12 @@ struct CanvasCommandPalette: View {
             .padding(8)
           }
           .frame(maxHeight: 380)
+          .overlay(alignment: .bottom) {
+            if matches.count > 6 {
+              LinearGradient(colors: [.clear, AtlasPalette.paper.opacity(0.92)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 22).allowsHitTesting(false)
+            }
+          }
           .onChange(of: highlightedID) { _, id in
             if let id { proxy.scrollTo(id, anchor: .center) }
           }

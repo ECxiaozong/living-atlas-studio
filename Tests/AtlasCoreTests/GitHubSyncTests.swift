@@ -1,4 +1,5 @@
 import Foundation
+import AtlasIPC
 import GRDB
 import Testing
 @testable import AtlasCore
@@ -220,6 +221,41 @@ struct GitHubSyncTests {
       try store.applyBoard(plan, selected: Set(plan.changes.filter(\.selectedByDefault).map(\.id)), at: .zero)
       return try #require(store.allBoardSummaries().first)
     }
+  }
+
+  @Test func Wave3CLISyncCheckAndResolve() async throws {
+    struct Vault: GitHubTokenStore {
+      let token: String
+      func readToken() throws -> String? { token }
+      func writeToken(_ token: String?) throws { throw AgentFault.denied }
+    }
+    let f = try Fixture()
+    f.config.save(to: f.defaults)
+    let service = AtlasAgentService(preferences: f.defaults)
+    func command(_ value: String, resolve: Bool = false) throws -> [String:AgentValue] {
+      let req = AgentRequest(method: resolve ? "sync.resolve" : "sync.run",workspace: f.store.workspaceID,
+        params: [resolve ? "keep" : "mode": .string(value)], capability: "")
+      return try service.syncCommand(req, f.store, using: f.engine, vault: Vault(token: f.server.token)).fields ?? [:]
+    }
+    #expect(try command("check")["status"] == .string("local_only"))
+    #expect(f.server.head == nil)
+    #expect(try command("push")["status"] == .string("pushed"))
+    let before = f.server.head
+    #expect(try command("check")["status"] == .string("up_to_date"))
+    #expect(before == f.server.head)
+    let replica = try await f.pullNew("remote")
+    let cursor = try #require(GitHubWorkspaceSyncCursor.load(workspaceID: f.store.workspaceID, from: f.defaults))
+    _ = try replica.addBoardNote(at: .zero, body: "Remote")
+    _ = try await f.engine.sync(store: replica, config: f.config, token: f.server.token, mode: .forcePush)
+    cursor.save(workspaceID: f.store.workspaceID, to: f.defaults)
+    _ = try f.store.addBoardNote(at: .zero, body: "Local")
+    #expect(try command("sync")["status"] == .string("conflict"))
+    let copy = try command("both", resolve: true)
+    let path = try #require(copy["path"]?.text)
+    let recovered = try AtlasStore(directory: URL(fileURLWithPath: path))
+    #expect(recovered.workspaceID != f.store.workspaceID)
+    try? AtlasSearchIndex.removeCache(for: recovered.directory, workspaceID: recovered.workspaceID)
+    #expect(try command("local", resolve: true)["status"] == .string("pushed"))
   }
 
   @Test func gzipRoundTripAndCorruption() throws {

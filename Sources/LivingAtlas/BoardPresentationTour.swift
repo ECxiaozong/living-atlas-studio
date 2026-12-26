@@ -1,70 +1,9 @@
 import AppKit
 import AtlasCore
 import SwiftUI
+import WebKit
 
-struct BoardTourStop: Identifiable, Codable, Equatable {
-  enum TargetKind: Codable, Equatable {
-    case region(key: String)
-    case card(id: String)
-    case viewport(x: Double, y: Double, width: Double, height: Double)
-
-    init(viewport: CGRect) {
-      self = .viewport(x: viewport.minX, y: viewport.minY, width: viewport.width, height: viewport.height)
-    }
-
-    func bounds(regions: [String: CanvasRegion], cardFrame: (String) -> CGRect?) -> CGRect? {
-      let frame: CGRect?
-      switch self {
-      case .region(let key): frame = regions[key]?.frame
-      case .card(let id): frame = cardFrame(id)
-      case .viewport(let x, let y, let width, let height):
-        guard width > 0, height > 0 else { return nil }
-        frame = CGRect(x: x, y: y, width: width, height: height)
-      }
-      guard let frame, !frame.isEmpty, frame.minX.isFinite, frame.minY.isFinite,
-        frame.maxX.isFinite, frame.maxY.isFinite else { return nil }
-      return frame
-    }
-  }
-
-  let id: String
-  var title: String
-  var speakerNote: String
-  let targetKind: TargetKind
-
-  init(id: String = UUID().uuidString, title: String, speakerNote: String = "", targetKind: TargetKind) {
-    self.id = id
-    self.title = title
-    self.speakerNote = speakerNote
-    self.targetKind = targetKind
-  }
-
-  private enum CodingKeys: String, CodingKey { case id, title, speakerNote, targetKind }
-
-  init(from decoder: Decoder) throws {
-    let fields = try decoder.container(keyedBy: CodingKeys.self)
-    self.init(id: try fields.decode(String.self, forKey: .id),
-      title: try fields.decode(String.self, forKey: .title),
-      speakerNote: try fields.decodeIfPresent(String.self, forKey: .speakerNote) ?? "",
-      targetKind: try fields.decode(TargetKind.self, forKey: .targetKind))
-  }
-}
-
-struct BoardTourRoute: Codable, Equatable {
-  var stops: [BoardTourStop]
-
-  static func byRegion(_ regions: [CanvasRegion], entries: [MapEntry], title: (MapEntry) -> String) -> Self {
-    let roots = regions.filter { $0.parentID == nil }.sorted {
-      ($0.frame.minY, $0.frame.minX, $0.id) < ($1.frame.minY, $1.frame.minX, $1.id)
-    }
-    if !roots.isEmpty {
-      return .init(stops: roots.map { .init(id: "region." + $0.id, title: $0.title, targetKind: .region(key: $0.id)) })
-    }
-    let topLevel = entries.filter { $0.board?.parent == nil && $0.regionID == nil }
-      .sorted { ($0.y, $0.x, $0.id) < ($1.y, $1.x, $1.id) }
-    return .init(stops: topLevel.map { .init(id: "card." + $0.id, title: title($0), targetKind: .card(id: $0.id)) })
-  }
-
+extension BoardTourRoute {
   static func forRegion(_ region: CanvasRegion, regions: [CanvasRegion], entries: [MapEntry],
                         cards: [String: BoardCard], title: (MapEntry) -> String) -> Self {
     let tree = CanvasRegionTree(regions)
@@ -127,20 +66,7 @@ struct BoardTourRoute: Codable, Equatable {
   }
 }
 
-extension AtlasStore {
-  private var boardTourKey: String { "board.tour.v1." + canvasID }
-
-  func boardTourRoute() throws -> BoardTourRoute? {
-    try readViewState(BoardTourRoute?.self, key: boardTourKey) ?? nil
-  }
-
-  // A null value resets the override and lets the board generate fresh stops on its next tour.
-  func saveBoardTourRoute(_ route: BoardTourRoute?) throws {
-    try saveViewState(route, key: boardTourKey)
-  }
-}
-
-struct BoardTourPlayback {
+struct BoardTourPlayback: Equatable {
   enum Direction: Int {
     case previous = -1, next = 1
 
@@ -154,16 +80,21 @@ struct BoardTourPlayback {
   private(set) var route: BoardTourRoute
   let isTemporary: Bool
   private(set) var index = 0
-  var notesShown = true
+  var notesShown = false
+  var spotlight: Bool
+  private(set) var revealed = Set<String>()
+  var covered: Bool { current.map { $0.curtain && !revealed.contains($0.id) } ?? false }
+  mutating func reveal() { if let current { revealed.insert(current.id) } }
 
   init(route: BoardTourRoute, isTemporary: Bool = false) {
     self.route = route
     self.isTemporary = isTemporary
+    spotlight = route.spotlight
   }
 
   var current: BoardTourStop? { route.stops.indices.contains(index) ? route.stops[index] : nil }
   var visibleNote: String? {
-    guard notesShown, let note = current?.speakerNote.trimmingCharacters(in: .whitespacesAndNewlines),
+    guard current?.fixedZoom == nil, notesShown, let note = current?.speakerNote.trimmingCharacters(in: .whitespacesAndNewlines),
       !note.isEmpty else { return nil }
     return note
   }
@@ -185,7 +116,16 @@ struct BoardTourPlayback {
   }
 
   mutating func replaceRoute(_ route: BoardTourRoute) {
+    let previous = Dictionary(uniqueKeysWithValues: self.route.stops.map { ($0.id, $0) })
+    for stop in route.stops {
+      if let old = previous[stop.id],
+         old.curtain != stop.curtain || old.curtainSummary != stop.curtainSummary || old.targetKind != stop.targetKind {
+        revealed.remove(stop.id)
+      }
+    }
+    revealed.formIntersection(Set(route.stops.map(\.id)))
     let currentID = current?.id
+    if self.route.spotlight != route.spotlight { spotlight = route.spotlight }
     self.route = route
     if let currentID, select(currentID) { return }
     index = min(index, max(0, route.stops.count - 1))
@@ -195,9 +135,43 @@ struct BoardTourPlayback {
 extension MapOverview {
   var canStartBoardTour: Bool { isVisible && boardReview == nil && canvasDiffPreview == nil }
 
-  private var regionalTourRoute: BoardTourRoute { .byRegion(regions, entries: entries, title: title) }
+  var regionalTourRoute: BoardTourRoute { .byRegion(regions, entries: entries, title: title) }
+
+  // Standalone blackboards can gain questions after import, without entering presentation.
+  var navigationTour: BoardTourPlayback? {
+    if let boardTour { return boardTour }
+    guard blackboard.enabled, !lecturing, !problems.isEmpty else { return nil }
+    var tour = BoardTourPlayback(route: .init(stops: problems))
+    if let id = lessonSession?.visits.last?.stopID { tour.select(id) }
+    return tour
+  }
+
+  // Resolve legacy spatial ink only when the catalog opens, never on each pen sample.
+  func taughtStops() -> Set<String> {
+    let taught = Set(lessonSession?.taughtProblemIDs ?? [])
+    let ownership = BlackboardProblemOwnership(entries: entries, cards: boardCards,
+      stops: boardTour?.route.stops ?? problems, strokes: sketches + scratch)
+    return Set(ownership.units.compactMap { unit in
+      taught.contains(unit.problemID) || unit.hasClassroomInk ? unit.stopID : nil
+    })
+  }
+
+  func jumpToQuestion(_ id: String) {
+    guard sketchController.activeStroke == nil else { return }
+    if boardTour != nil {
+      selectLesson(id, source: .hud)
+    } else if let problem = problems.first(where: { $0.id == id }),
+              let bounds = tourBounds(for: problem.targetKind) {
+      rememberTeachingPosition(before: id)
+      visitLessonStop(problem)
+      glideCamera(to: problemCamera(bounds))
+      focusLayout()
+      track(.jump, .hud)
+    }
+  }
 
   func toggleBoardTour() {
+    guard !blackboard.enabled || boardTour == nil else { return }
     if boardTour != nil { finishBoardTour() }
     else if let region = selectedTourRegion { startBoardTour(in: region) }
     else { startBoardTour(byRegion: false) }
@@ -218,9 +192,6 @@ extension MapOverview {
       if presentationMode.wrappedValue { togglePresentation() }
       closeSpotlight()
       beginPresentation()
-      sketchTool = .select
-      sketchBarOpen = false
-      sketchController.stopLaser()
     }
     tourError = nil
     var customRoute: BoardTourRoute?
@@ -241,16 +212,72 @@ extension MapOverview {
     restorePresentation(animateCamera: true)
   }
 
+  var spaceAdvancesTour: Bool { boardTour != nil && !blackboard.enabled && !sketchBarOpen }
+
   func handleBoardTourShortcut(_ event: NSEvent) -> Bool {
-    guard boardTour != nil, !s.commandPalette,
-      event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty,
+    guard (lecturing || blackboard.enabled), !s.commandPalette, !quickCaptureOpen, endSummary == nil,
       let window = coordinates.surface?.window, window.attachedSheet == nil, !window.isSheet,
-      (window.firstResponder as? NSTextView)?.isEditable != true,
-      (window.firstResponder as? NSTextInputClient)?.hasMarkedText() != true,
+      !CanvasHistoryRoute.isEditingText(in: event.window ?? window),
       !PluginWidgetFocusableWebView.hasFocus(in: window) else { return false }
+    let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+    let key = event.charactersIgnoringModifiers?.lowercased()
+    if modifiers.isEmpty, event.keyCode == 48, let presenter {
+      guard !(event.window?.className.contains("Popover") ?? false),
+            !CanvasHistoryRoute.isEditingText(in: presenter),
+            !chosen.contains(where: { $0.board?.presentation == .compactNode }),
+            !CanvasHistoryRoute.isEditingText(in: window), coordinates.surface?.canvasOverlayOpen != true,
+            !showClassroomGuide, !confirmClearScratch, !spotlightOpen.wrappedValue,
+            question == nil, stickyDraft == nil, editingRegion == nil, reviewTarget == nil,
+            boardReview == nil, canvasDiffPreview == nil, sketchController.draft == nil,
+            presenter.assistant?.circling != true else { return false }
+      if !event.isARepeat {
+        presenter.setCompact(!presenter.controls.compact)
+        focusLayout()
+      }
+      return true
+    }
+    if modifiers == .command, event.canvasShortcut == "[", !teachingBackStack.isEmpty {
+      if !event.isARepeat { restoreTeachingPosition() }
+      return true
+    }
+    if event.keyCode == 53, presenter?.assistant?.circling == true {
+      if !event.isARepeat { presenter?.assistant?.toggleCircle() }
+      return true
+    }
+    if modifiers == [.option, .command], ["5","6"].contains(event.canvasShortcut ?? "") {
+      if !event.isARepeat {
+        if presenter == nil { openBlackboardTeleprompter() }
+        presenter?.setCompact(false)
+        if event.canvasShortcut == "5" { presenter?.assistant?.toggleCircle() }
+        else { presenter?.assistant?.choose(.diagram) }
+      }
+      return true
+    }
+    if lecturing, playback.current != nil, modifiers == [.option, .command],
+       let key = event.canvasShortcut, let index = Int(key), (1...4).contains(index) {
+      if !event.isARepeat {
+        if presenter == nil { togglePresenter() }
+        if presenter?.controls.compact == true { presenter?.setCompact(false) }
+        presenter?.assistant?.choose(LectureAction.quick[index - 1])
+      }
+      return true
+    }
+    if modifiers == [.option, .command], key == "t" {
+      if !event.isARepeat {
+        if lecturing { togglePresenter() } else { openBlackboardTeleprompter() }
+      }
+      return true
+    }
+    if handleSketchShortcut(event) { return true }
+    guard modifiers.isEmpty else { return false }
+    // Let the popover or LectureMath zoom monitor see Escape before the canvas.
+    if event.keyCode == 53, blackboard.enabled { return false }
+    guard boardTour != nil else { return false }
+    if key == "u" { boardTour?.reveal(); return true }
     switch event.keyCode {
-    case 49, 124: if !event.isARepeat { stepTour(.next) }
-    case 123: if !event.isARepeat { stepTour(.previous) }
+    case 49 where spaceAdvancesTour: if !event.isARepeat { stepTour(.next) }
+    case 124, 121: if !event.isARepeat { stepTour(.next) }
+    case 123, 116: if !event.isARepeat { stepTour(.previous) }
     case 53: if !event.isARepeat { finishBoardTour() }
     default: return false
     }
@@ -258,18 +285,20 @@ extension MapOverview {
   }
 
   func stepTour(_ direction: BoardTourPlayback.Direction) {
-    guard boardTour?.step(direction) == true else { return }
-    frameBoardTourStop()
+    guard let tour = boardTour, let next = direction.index(after: tour.index, count: tour.route.stops.count) else { return }
+    selectTourStop(tour.route.stops[next].id)
   }
 
   func selectTourStop(_ id: String) {
-    guard boardTour?.select(id) == true else { return }
+    guard sketchController.activeStroke == nil, var tour = boardTour, tour.select(id) else { return }
+    rememberTeachingPosition(before: id)
+    boardTour = tour
     frameBoardTourStop()
   }
 
   func showTourNotes(_ show: Bool) {
     let hadNote = boardTour?.visibleNote != nil
-    boardTour?.notesShown = show
+    boardTour?.notesShown = show && presenter == nil
     if hadNote != (boardTour?.visibleNote != nil) { frameBoardTourStop() }
   }
 
@@ -295,17 +324,26 @@ extension MapOverview {
   }
 
   func frameBoardTourStop() {
-    guard let tour = boardTour, let stop = tour.current else { return }
+    guard endSummary == nil, sketchController.activeStroke == nil, let tour = boardTour, let stop = tour.current else { return }
+    visitLessonStop(stop)
     revealTourTarget(stop.targetKind)
     guard let bounds = tourBounds(for: stop.targetKind) else {
       interruptCameraGlide(save: false)
+      return
+    }
+    if stop.fixedZoom == 1 {
+      glideCamera(to: problemCamera(bounds), persistTarget: false, duration: 0.32)
       return
     }
     let clearance = BoardPresentationHUD.bottomClearance(hasNote: tour.visibleNote != nil)
     let inset = BoardPresentationHUD.framingInset(in: canvasSize, clearance: clearance)
     guard let target = framedCamera(bounds, inset: inset, maxZoom: MapCamera.maximumZoom,
       bottomClearance: clearance) else { return }
-    glideCamera(to: target, persistTarget: false, duration: 0.46)
+    let preview = CameraFlight(from: cameraPose(gestureCamera.target ?? camera), to: cameraPose(target), viewport: canvasSize)
+    let shouldArc = preview.distance > 0.55
+    let zoomDelta = abs(log(max(0.05, target.zoom) / max(0.05, camera.zoom)))
+    let tourDuration = min(0.94, max(0.54, 0.46 + 0.19 * preview.distance + 0.12 * zoomDelta))
+    glideCamera(to: target, persistTarget: false, duration: tourDuration, pullBack: shouldArc)
   }
 
   var selectedTourTarget: (title: String, kind: BoardTourStop.TargetKind)? {

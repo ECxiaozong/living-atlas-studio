@@ -1,4 +1,5 @@
 import Darwin
+import AtlasIPC
 import Foundation
 import GRDB
 import PDFKit
@@ -221,7 +222,7 @@ public final class AtlasStore: Sendable {
   public func start(
     question: String, anchor: PDFAnchor? = nil, following: String? = nil,
     excerpt: AnswerExcerpt? = nil, referenceID: String? = nil, provider: String? = nil,
-    model: String? = nil, requestProfile: ProviderProfile? = nil, canvas: CanvasQuestionDraft? = nil
+    model: String? = nil, requestProfile: ProviderProfile? = nil, canvas: CanvasQuestionDraft? = nil, suppliedAnswer: String? = nil
   ) throws -> AtlasRun {
     guard !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       throw AtlasStoreError.invalid(CoreL10n.Errors.请先输入问题)
@@ -284,6 +285,7 @@ public final class AtlasStore: Sendable {
       if let requestProfile { try Self.freezeRequest(db, run: run, profile: requestProfile) }
       if let canvas {
         try canvas.placeQuestion(db, turn:turn, run:run)
+        if let suppliedAnswer { try Self.recordSupplied(db, run: run, answer: suppliedAnswer) }
         return try Self.readRun(db, id:run)
       }
       if canvasID != "atlas" {
@@ -296,13 +298,14 @@ public final class AtlasStore: Sendable {
           try json(
             AtlasDraft(text: question, anchor: anchor, excerpt: excerpt, referenceID: referenceID))
         ])
+      if let suppliedAnswer { try Self.recordSupplied(db, run: run, answer: suppliedAnswer) }
       return try Self.readRun(db, id: run)
     }
   }
 
   public func retry(
     _ runID: String, provider: String? = nil, model: String? = nil,
-    requestProfile: ProviderProfile? = nil, reusingContext: Bool = true
+    requestProfile: ProviderProfile? = nil, reusingContext: Bool = true, suppliedAnswer: String? = nil
   ) throws
     -> AtlasRun
   {
@@ -344,8 +347,26 @@ public final class AtlasStore: Sendable {
             """, arguments: [prior["config_json"] as String, manifest, uid(), id])
         } else { try Self.freezeRequest(db, run: id, profile: requestProfile) }
       }
+      if let suppliedAnswer { try Self.recordSupplied(db, run: id, answer: suppliedAnswer) }
       return try Self.readRun(db, id: id)
     }
+  }
+
+  // A supplied answer has no provider request. Record its actual evidence, without
+  // fabricating a model identity, token counts or a network request body.
+  private static func recordSupplied(_ db: Database, run: String, answer: String) throws {
+    guard !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AgentFault.invalid }
+    try db.execute(sql: """
+      UPDATE generation_run SET material_manifest_json=json_object(
+        'schema_version','supplied-answer/1','run_id',id,'request_attempt_id',request_id,
+        'workspace_id',(SELECT id FROM workspace WHERE singleton=1),'materials',
+        (SELECT json_group_array(json_object('reference_id',s.id,'role',i.role,'kind',s.source_kind,
+          'version_id',coalesce(s.document_version_id,s.content_version_id,s.message_version_id),'quote',s.quote_snapshot))
+        FROM inquiry_reference i JOIN reference_snapshot s ON s.id=i.reference_id WHERE i.turn_id=generation_run.turn_id))
+      WHERE id=?
+      """, arguments: [run])
+    try db.execute(sql: "UPDATE draft SET body_text=?,edit_serial=edit_serial+1 WHERE generation_run_id=?", arguments: [answer,run])
+    try finalize(db, id: run, status: .completed, reason: "supplied")
   }
 
   private static func createRun(
@@ -601,7 +622,7 @@ public final class AtlasStore: Sendable {
   }
 
   public func importPDF(at source: URL, updating documentID: String? = nil, password: String? = nil,
-    canvasOrigin: CGPoint? = nil, deferPlacement: Bool = false,
+    canvasOrigin: CGPoint? = nil, deferPlacement: Bool = false, title customTitle: String? = nil,
     canvasPlacement: ((AtlasPDF, PDFDocument) throws -> MapEntry)? = nil)
     throws -> AtlasPDF
   {
@@ -638,7 +659,7 @@ public final class AtlasStore: Sendable {
       } else {
         try db.execute(
           sql: "INSERT INTO document(id,kind,title,created_at) VALUES (?,'pdf',?,?)",
-          arguments: [doc, source.lastPathComponent, stamp])
+          arguments: [doc, customTitle ?? source.lastPathComponent, stamp])
         if deferPlacement || placement != nil || (canvasOrigin == nil && canvasID != "atlas") {
           try db.execute(sql: "INSERT INTO workspace_settings VALUES (?, 'true', 1, ?)", arguments: ["map.seed.map.document." + doc, stamp])
         }

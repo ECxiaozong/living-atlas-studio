@@ -5,10 +5,10 @@ enum AnswerMarkdown {
   static var document: String { document(theme: .current, wrapCodeBlocks: false) }
   static func document(theme: AtlasTheme = .current, wrapCodeBlocks: Bool = false) -> String {
     let readingFallback = AtlasTypeface.readingStyle == .wenkai
-      ? "AtlasExcalifont,AtlasWenKai,\"PingFang SC\",serif"
+      ? "AtlasWenKai,-apple-system,BlinkMacSystemFont,\"PingFang SC\",Georgia,serif"
       : "-apple-system,BlinkMacSystemFont,\"PingFang SC\",sans-serif"
     let headingFallback = AtlasTypeface.readingStyle == .wenkai
-      ? "AtlasExcalifont,AtlasWenKai,\"Songti SC\",Georgia,serif"
+      ? "AtlasWenKai,-apple-system,BlinkMacSystemFont,\"Songti SC\",Georgia,serif"
       : "-apple-system,BlinkMacSystemFont,\"PingFang SC\",sans-serif"
     return """
     <!doctype html><html lang="\(AtlasL10n.language)"\(wrapCodeBlocks ? " class=\"wrap-code\"" : "")><meta charset="utf-8">

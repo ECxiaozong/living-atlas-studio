@@ -107,7 +107,7 @@ extension AtlasStore {
     }
   }
 
-  private static func addMark(_ db: Database, reference: String, kind: TextMarkKind, text: String)
+  static func addMark(_ db: Database, reference: String, kind: TextMarkKind, text: String, ink: String? = nil)
     throws -> String
   {
     guard kind != .text || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -128,8 +128,8 @@ extension AtlasStore {
       arguments: [id, doc, version, date])
     try db.execute(
       sql: """
-        INSERT INTO annotation_version(id,annotation_id,ordinal,source_reference_id,kind,text,created_at) VALUES (?,?,1,?,?,?,?)
-        """, arguments: [version, id, reference, kind.rawValue, kind == .text ? text : nil, date])
+        INSERT INTO annotation_version(id,annotation_id,ordinal,source_reference_id,kind,text,style_json,created_at) VALUES (?,?,1,?,?,?,?,?)
+        """, arguments: [version, id, reference, kind.rawValue, text.isEmpty ? nil : text, try writingJSON(ink.map { ["ink": $0] } ?? [:]), date])
     return id
   }
 

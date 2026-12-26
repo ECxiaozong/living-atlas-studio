@@ -236,10 +236,12 @@ extension AtlasStore {
           ? "INSERT INTO draft(id,owner_kind,document_id,edit_serial,body_text,saved_at) VALUES (?,'document',?,0,?,?)"
           : "INSERT INTO draft(id,owner_kind,content_id,edit_serial,body_text,saved_at) VALUES (?,'content',?,0,?,?)",
         arguments: [writingID(), id, initialText, stamp])
+      let targetKind = isDoc ? "document" : "content"
       if let canvasOrigin {
-        try Self.placeNewMaterial(db, kind: isDoc ? "document" : "content", target: id, at: canvasOrigin)
-      } else if canvasID != "atlas" {
-        try Self.markSeeded(db, kind: isDoc ? "document" : "content", target: id)
+        try Self.placeNewMaterial(db, kind: targetKind, target: id, at: canvasOrigin)
+      } else {
+        var entries = try Self.mapEntries(db)
+        try Self.seedEntry(db, id: "map." + targetKind + "." + id, kind: targetKind, target: id, parent: nil, entries: &entries)
       }
       return try Self.writing(id, db: db)
     }
@@ -398,7 +400,7 @@ extension AtlasStore {
     return item
   }
 
-  private static func publishWriting(
+  static func publishWriting(
     _ item: WritingItem, blocks: [WrittenBlock], db: Database, original: StagedAsset? = nil,
     incoming: [String: StagedAsset] = [:], actor: String = "user", filename: String? = nil
   ) throws -> WritingItem {

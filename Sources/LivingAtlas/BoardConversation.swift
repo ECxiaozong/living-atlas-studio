@@ -105,6 +105,13 @@ import SwiftUI
     } catch { self.error = error.localizedDescription }
   }
 
+  func reloadFromAgent() throws {
+    guard let store else { return }
+    history = try store.pupuThreads()
+    guard !running, !dirty, draft.isEmpty, let first = history.first else { return }
+    restore(try store.pupuThread(first.id, messages: Message.self))
+  }
+
   private func restore(_ record: PupuThreadRecord<Message>?) {
     activeID = record?.id ?? UUID()
     transcript = record?.conversation ?? PupuConversation()

@@ -1,7 +1,17 @@
 import AppKit
 import PDFKit
+import GRDB
 
 extension AtlasStore {
+  static func markColor(_ ink: String) -> NSColor? {
+    let named: [String: NSColor] = ["yellow": .systemYellow, "orange": .systemOrange, "green": .systemGreen,
+      "red": .systemRed, "blue": .systemBlue, "purple": .systemPurple, "pink": .systemPink, "black": .black]
+    if let color = named[ink.lowercased()] { return color }
+    guard ink.hasPrefix("#"), ink.count == 7, let rgb = UInt32(ink.dropFirst(), radix: 16) else { return nil }
+    return NSColor(srgbRed: CGFloat(rgb >> 16)/255, green: CGFloat((rgb >> 8) & 255)/255,
+                   blue: CGFloat(rgb & 255)/255, alpha: 1)
+  }
+
   public func pdfMarkLayers(for file: AtlasPDF, in document: PDFDocument) throws -> [(
     PDFPage, PDFAnnotation
   )] {
@@ -10,6 +20,10 @@ extension AtlasStore {
     }
     var next = [(PDFPage, PDFAnnotation)]()
     for mark in records {
+      let ink = try database.read { db in
+        try String.fetchOne(db, sql: "SELECT json_extract(style_json,'$.ink') FROM annotation_version WHERE id=?",
+                            arguments: [mark.revisionID])
+      }
       let anchor = try pdfMarkAnchor(mark)
       let selected = try anchor.selection(in: document)
       for line in selected.selectionsByLine() {
@@ -22,6 +36,9 @@ extension AtlasStore {
           mark.kind == .highlight
           ? NSColor.systemYellow.withAlphaComponent(0.42)
           : (mark.kind == .text ? .systemPurple : .systemOrange)
+        if let ink, let color = Self.markColor(ink) {
+          annotation.color = mark.kind == .highlight ? color.withAlphaComponent(0.42) : color
+        }
         if !mark.text.isEmpty { annotation.contents = mark.text }
         next.append((page, annotation))
       }

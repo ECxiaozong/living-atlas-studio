@@ -466,3 +466,16 @@ func validateRecoveredDatabase(url: URL, workspaceID: String, assets: [PackageFi
   }
   try input.close()
 }
+
+extension AtlasStore {
+  static func verifyPackage(_ url: URL) throws -> String {
+    let package = try ValidatedPackage(url: url)
+    let manifest = package.manifest
+    return try withTemporarySibling(url) { directory in
+      let database = directory.appendingPathComponent("workspace.sqlite")
+      try package.visitFiles { $0.path == manifest.database.path ? database : nil }
+      try validateRecoveredDatabase(url: database, workspaceID: manifest.workspace_id, assets: manifest.assets)
+      return manifest.workspace_id
+    }
+  }
+}

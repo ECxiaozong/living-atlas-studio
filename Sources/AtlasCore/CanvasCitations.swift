@@ -54,6 +54,10 @@ extension AtlasStore {
     return rows == other
   }
 
+  package func frozenCitation(_ reference: String) throws -> CanvasCitation {
+    try canvasDatabase.read { try Self.citation($0, reference: reference) }
+  }
+
   public func canvasCitations(forTurn turn: String) throws -> [CanvasCitation] {
     try canvasDatabase.read { db in
       try String.fetchAll(

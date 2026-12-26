@@ -275,7 +275,7 @@ extension MapOverview {
       let base = reserved(e).size
       guard e.id == resizeID else { return base }
       let width = max(150, base.width + resizeDelta.width)
-      return CGSize(width: width, height: board.aspect.map { width / $0 + 32 } ?? max(80, base.height + resizeDelta.height))
+      return CGSize(width: width, height: board.aspect.map { width / $0 + (blackboard.enabled || board.presentation == .blackboardImage ? 0 : 32) } ?? max(80, base.height + resizeDelta.height))
     }
     guard readingEntry(e) else { return CGSize(width: CanvasFootprint.preview.width, height: compactHeights[e.id] ?? CanvasFootprint.preview.height) }
     let base = reserved(e).size
@@ -285,6 +285,10 @@ extension MapOverview {
 
   func reserved(_ e: MapEntry) -> CGRect {
     var rect = CanvasFootprint.reserved(e, measuredHeight: answerHeights[e.id].map { CGFloat($0) })
+    // Preserve manual sizing and the full editor height. Saved questions use the composer footprint.
+    if compactQuestions.contains(e.id), e.readingHeight == nil || e.readingHeight == CanvasFootprint.question.height {
+      rect.size.height = 232
+    }
     if e.board?.role == .table, let height = compactTableHeights[e.id] { rect.size.height = height }
     return rect
   }

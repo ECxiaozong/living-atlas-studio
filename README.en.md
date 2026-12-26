@@ -4,6 +4,22 @@
 
 Living Atlas keeps questions, answers, and source material together on a board. Select a passage in a PDF, a Markdown note, or a previous answer to start a follow-up beside it. Each question keeps the quotation and document version you used, so you can return to the original passage after the document changes.
 
+## What’s new in v0.31.0 (2026-12-26)
+
+- **Zero-friction onboarding & safe model setup.** First-launch atlases live cleanly in `~/Documents/Living Atlas` alongside a built-in **Starter Atlas** that works offline without an API key. **Settings → Models and AI** adds one-click **DeepSeek / OpenAI / Anthropic / Gemini / Ollama** presets with **Test & Save**, fixing key loss on endpoint edits and unsaved test connections.
+- **Core canvas, organize & library polish.** Fixed Pupu sidebar blanking expanded cards; upgraded the selection bar with clear text labels; redesigned **AI Organize** around 3 one-click intent presets with auto-selection; fixed SQLite timestamps and added **inline Rollback** in History; added a persistent 196pt **PDF sidebar** with drag-and-drop in Library; auto-publish non-empty Markdown drafts on Preview so highlighting and citations work immediately; reordered `⌘K` with daily actions first.
+- **Opt-in Lecture Studio (`atlas-lecture-studio`).** Keeps everyday boards clutter-free while giving teachers a polished online studio when enabled: direct Laser, Undo, and **Live / Frozen** Student Stage controls on the blackboard bar, drag-and-drop PDF/image worksheet import on the welcome card, dark-glass teleprompter pacing counters with an empty-note AI brief CTA, and warm archival styling for the Pen Inspector and freehand End-of-Class recap.
+- **Multi-window local semantic search & 60 Hz dense canvas.** Upgraded on-device CoreML Chinese retrieval with multi-window max-pooling + weighted RRF (lifting frozen holdout Top-1 from `9/18` to **`15/18`**, MRR **`0.8981`**). Added GPU-batched `DenseOverview` rendering and a shared non-persistent WebKit host, cutting 300-card pan callback p95 by **47.6%** to **`16.73 ms`**.
+
+### Installing from GitHub Releases (macOS)
+
+Download `Living-Atlas-0.31.0-arm64.zip` from [Releases](https://github.com/ECxiaozong/living-atlas-studio/releases/latest), unzip it, and move `Living Atlas.app` into `/Applications`. Because builds are currently ad-hoc signed (not Apple-notarized), clear macOS Gatekeeper quarantine once if prompted:
+
+```sh
+xattr -cr "/Applications/Living Atlas.app"
+open "/Applications/Living Atlas.app"
+```
+
 ## Recent updates (Waves 25–26 · macOS)
 
 - **Wave 25 · Reviews and offline reading.** Choose **Copy open reviews** in the Review & Health Inbox to copy a Markdown checklist. Press `T` to go to the top of an offline HTML card. Click the board’s zoom pill to switch between `100%` and **Fit**.
@@ -67,6 +83,17 @@ Living Atlas keeps questions, answers, and source material together on a board. 
 
 - **Read media on the board.** Cards support video, audio, web pages, and local HTML. Open Media Theater for a larger view or page through a PDF in the built-in full-window reader with a `kind: file` card. The full-resolution image lightbox plays animated GIF, APNG, and WebP. Zoom in and pan with two fingers on the trackpad.
 - **Link and present.** Type `[[` in a card body, Quick Capture, or a Markdown note. Choose a region or card with the arrow keys and insert its title with Tab or Return. Follow a `[[WikiLink]]` or `#atlas:` jump capsule and press ⌘[ to retrace your visits. Use a region’s ▶ button to start a slide tour there, or press ⇧⌘P to start a board tour.
+- **Teaching.** Start a tour with ⇧⌘P and change stops with ← / →. Draw with P or 7, erase with E or 0 and press E again to return to your last tool. Before lifting the eraser, hold Option and sweep back over a stroke to restore it. Use L for lines and K for the laser. Use ⌥1, ⌥2 or ⌥3 for the saved pens (initially black, red and highlighter) and C to cycle. Click the color and width control to set a custom color, width, opacity and pen pressure response. Use `[` and `]` to change width. Changes are saved per pen. During a lecture, ⌘Z and ⇧⌘Z apply only to temporary ink. Each eraser drag counts as one edit.
+- **Pin the question.** The rail uses the question number in the title, falling back to tour position. Scroll past the question to keep its image at the top left. Click the title to return, resize the image or use the pin in the rail to toggle this feature. Tours follow the selected stop. Outside a tour, the image follows your scroll position.
+- **Background OCR.** Problems without supplied text enter a persistent queue after import. The app processes them while the project is open and shows progress at the lower left. Use `atlas blackboard ocr-status --batch ID` to check progress. For offline work use `blackboard ocr-next` with `--project` to process one image at a time.
+- **Teleprompter.** Toggle the floating panel with ⌥⌘T. The slider adjusts only the backdrop, initially at 62% opacity. Open Teaching tools for opacity, the timer, font size, stops, pens and observation field. Share only the main window and check the audience preview. Sharing the whole screen or app can expose notes. Use blackboard handout export for students. Regular tour HTML includes speaker notes.
+- **Teach and Solution.** Put the worked solution at the end of the script under a separate `**【答案解析】**` or `## 解析` heading. The panel remembers the selected tab and both scroll positions for each stop until closed. Checkboxes keep their original numbering. Unmarked scripts stay in a single tab. Standard `aligned` equations support `&=`.
+- **Teleprompter AI.** Open Prepare and choose Concepts, Practice, Pattern or Explore to generate a teaching cue with your current model. Only the current title, problem text (OCR fallback) and speaker notes are sent. Images, ink and student observations stay local. Select Script, Teach or Solution to return. Switching tasks or stops and closing the panel cancel the active request. Completed replies are reused within the open panel for unchanged materials and model. Copy or regenerate as needed. Check formulas and answers before teaching. Replies are never added automatically to scripts or handouts.
+- **Circle & ask.** On an image problem, press ⌥⌘5 or click Circle & ask in the teleprompter. Circle an expression with the pen or mouse. On release, the image-capable Codex connection receives the whole problem and a close-up of the circled area. You can circle print, the pinned problem or writing below the question. The red outline marks the target on the problem image. The close-up includes ink, except on the pinned copy. No desktop capture or speaker notes are attached. Esc cancels. The gesture leaves no mark and ordinary drawing never triggers a request.
+- **Draw.** Press ⌥⌘6 or click Draw in the bottom row. The model receives this problem’s title and text (or OCR). An image-capable Codex connection also receives the available problem image. Check the diagram and click Add to board. The elements are selected together in free space below the problem. Move or resize them together, edit individually, or undo the insertion in one step. Scroll down or zoom out if there is too little room.
+- **Live edits.** Strokes fade as you sweep the eraser. Release to erase them together. Hold ⌥ and sweep back over a stroke before releasing to keep it. Press 1 to select strokes and drag or resize them with a single preview.
+- **Copy a selection.** Press `1` and drag a box around the marks. Press `⌘D` or click Duplicate selection in the drawing toolbar. Hold `⌥` and drag inside the selection to place a copy. Add `Shift` to constrain movement to one axis. Handles still resize. Use `⌘C` and `⌘V` to paste near the pointer, even at another stop. Each insertion is one undo step.
+- **Live controls.** Run `atlas ui actions` to discover available commands or `atlas ui controls --window presenter` to find panel buttons. Use `atlas ui drawing` for drawing tools and `atlas ui history` to undo or redo. Search local observations across routes in this workspace with `atlas ui journal --action search --query derivative`. See the [teaching guide](Resources/Skills/living-atlas-lecture/SKILL.md).
 - **Type and draw.** Bundled LXGW WenKai Lite (霞鹜文楷) pairs Chinese text with Excalifont’s hand-drawn Latin letters and digits. Both fonts use the SIL OFL-1.1 license. Compatible drawing tablets support pressure-sensitive ink ribbons, automatic tail erasing, and a hover preview of the nib.
 - **Sync through GitHub.** Install and enable the first official plugin, `atlas-github-sync`, then set the repository, branch, and personal access token (PAT). The macOS Keychain holds the token. Each push publishes a gzip snapshot, deduplicated assets, and optional readable `boards/*.md` in one Git commit. A three-way comparison detects conflicting edits, and pulls back up the local atlas to a `.latlas` archive before replacing it. Choose **Sync Now** in the top-bar popover or choose **Sync to GitHub Now** in ⌘K. Enable auto-sync to sync at your chosen interval whenever an atlas is open.
 - **Export an Obsidian Markdown vault.** Export the current board or the whole atlas. Open `README.md` for an index of `Boards/*.md`. By default, the vault includes individual `Cards/*.md` notes, YAML frontmatter, and Obsidian callouts for open review marks. Shared attachments appear once in `assets/`.
@@ -120,6 +147,29 @@ Open **Pupu** with **⌘L** to ask about a board or preview changes. You can ask
 ```
 
 Manage local client access in **Settings → External Agents and CLI**. You can install the bundled command-line tool and agent skill, disable access, or set permissions for a single atlas. **Settings → Plugins** lets you install plugins or link a development folder.
+
+### Inquiry workflows
+
+Use `atlas --help` for the catalog or `atlas inquiry ask --help` for one command. Without `--project`, these commands use the app's current project. With `--project DIR`, they use the matching open project or run locally with the same permissions. Commands that accept `--apply` preview by default.
+
+```sh
+atlas doc create-markdown --project "$project" --title Notes --body notes.md --apply
+atlas ask --project "$project" --from "$document_id" --quote "high tide" --question "When?" --answer-body "At noon" --apply
+atlas inquiry locate-source --project "$project" --turn "$turn_id"
+atlas organize inspect --project "$project"
+atlas organize submit --project "$project" --json plan.json --apply
+atlas batch rollback --project "$project" --id "$batch_id"
+```
+
+Use a unique quote or a half-open range of Unicode code points starting at zero. For Markdown use the rendered `plain_text` from `doc get`. For PDFs select a page starting at 1. Use `--focus` with the running app. Omit `--answer-body` to use the configured model, or select `--provider codex-cli`. A supplied answer records the source and skips the model call.
+
+`chat preview` reads the export locally. After import, `chat project --mode raw` creates linked excerpts. For proposal mode pass an object with an `items` array. Each item has `kind` (excerpt, interpretation or question), `title`, `body` and `sources` copied from the `source` objects in `chat messages`. An excerpt must match its source. For `organize submit`, replace the example placement IDs with IDs from `organize inspect`.
+
+```json
+{"title":"Pair","edits":[{"action":"move","target":"A","peer":"B","reason":"Related evidence"}]}
+```
+
+`research record-source` stores supplied evidence. `research fetch --apply` uses the configured DeepSeek credentials and fetches the first result for a search. `pupu send` appends immediately. Use `--reply-body` for an offline exchange. In `atlas mcp`, use `tools/list` to inspect argument schemas. Pass `project_dir`, `apply: true`, and the `proposal` object directly when applicable.
 
 ## Reading theme
 

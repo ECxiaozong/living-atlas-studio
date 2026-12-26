@@ -153,6 +153,14 @@ extension AtlasStore {
     try canvasDatabase.read { try Self.boardCards($0) }
   }
 
+  /// Resolve the live text and OCR for this placement in the active canvas only.
+  package func boardCard(placementID: String) throws -> BoardCard? {
+    try canvasDatabase.read { db in
+      guard let target = try Self.placementState(db, placementID)["content_id"] as? String else { return nil }
+      return try Self.boardCards(db, target: target)[target]
+    }
+  }
+
   public func boardCard(target: String) throws -> BoardCard? {
     try canvasDatabase.read { try Self.boardCards($0, target: target)[target] }
   }
@@ -715,10 +723,10 @@ extension AtlasStore {
     return .init(.placement, entry.id, nil, fields)
   }
 
-  private static func addBoardRegion(id: String, topic: String, title: String, frame: CGRect) throws -> [RegionEdit] {
+  static func addBoardRegion(id: String, topic: String, title: String, frame: CGRect, parent: String? = nil) throws -> [RegionEdit] {
     let stamp = writingDate()
     var region = try regionGeometry(frame)
-    region.merge(["id": id, "view_id": CanvasScope.id, "topic_id": topic, "parent_region_id": NSNull(), "collapsed": 0]) { $1 }
+    region.merge(["id": id, "view_id": CanvasScope.id, "topic_id": topic, "parent_region_id": parent as Any? ?? NSNull(), "collapsed": 0]) { $1 }
     let key = "region.title." + id
     return [
       .init(.topic, topic, nil, ["id": topic, "title": title, "description": "", "created_at": stamp, "deleted_at": NSNull()]),

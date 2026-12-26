@@ -4,6 +4,7 @@ import SwiftUI
 struct OrganizationDesk: View {
   let store: AtlasStore
   var onQuestion: ((String, OrganizationObject?) -> Void)? = nil
+  var onConnectModel: (() -> Void)? = nil
   var generate: ((OrganizationScope) async throws -> [OrganizationEdit])? = nil
   var initialPlanID: String? = nil
   var modelProposal: ((OrganizationScope) async throws -> OrganizationModelEnvelope)? = nil
@@ -25,7 +26,8 @@ struct OrganizationDesk: View {
         guard session.store === store else { throw AtlasStoreError.invalid(AtlasL10n.Organize.图谱已切换) }
         return try await session.organize(scope)
       }
-    return Self(store: store, onQuestion: onQuestion, initialPlanID: initialPlanID, modelProposal: model,
+    return Self(store: store, onQuestion: onQuestion, onConnectModel: { session.openSettings(.models) },
+                initialPlanID: initialPlanID, modelProposal: model,
                 interpretRange: session.describeOrganizationRange, showOnCanvas: showOnCanvas, previewOnCanvas: previewOnCanvas,
                 validateLayout: validateLayout, initialPlacements: placements, initialRegions: regions, displayedRuns: displayedRuns)
   }
@@ -43,9 +45,38 @@ struct OrganizationDesk: View {
   @ViewState private var rangeStatus = ""
   @ViewState private var matching: Task<Void, Never>?
 
-  @ViewState private var allowed: Set<OrganizationAction> = [
-    .move, .rewrite, .addEntrance, .relate,
-  ]
+  enum Intent: CaseIterable {
+    case layout, group, deep
+
+    var actions: Set<OrganizationAction> {
+      switch self {
+      case .layout: [.move]
+      case .group: [.move, .relate, .addEntrance]
+      case .deep: [.move, .rewrite, .addEntrance, .relate]
+      }
+    }
+
+    var title: String {
+      switch self {
+      case .layout: AtlasL10n.Organize.layoutIntent
+      case .group: AtlasL10n.Organize.groupIntent
+      case .deep: AtlasL10n.Organize.deepIntent
+      }
+    }
+  }
+
+  static func placementLabels(_ choices: [AtlasStore.OrganizationChoice]) -> [String: String] {
+    let groups = Dictionary(grouping: choices) { $0.title.isEmpty ? AtlasL10n.Organize.无标题 : $0.title }
+    var labels = [String: String]()
+    for (title, group) in groups {
+      for choice in group {
+        labels[choice.id] = group.count > 1 ? title + " · " + choice.id.suffix(6) : title
+      }
+    }
+    return labels
+  }
+
+  @ViewState private var allowed = Intent.deep.actions
   @ViewState private var scope: OrganizationScope?
   @ViewState private var plan: OrganizationPlan?
   @ViewState private var edits: [OrganizationEdit] = []
@@ -130,14 +161,17 @@ struct OrganizationDesk: View {
     }.padding(18).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.paper).frame(
       minWidth: 500, idealWidth: localLayout ? 700 : 960, minHeight: 460, idealHeight: localLayout ? 550 : 760
     )
-    .frame(maxWidth: localLayout ? 720 : nil, maxHeight: localLayout ? 550 : nil)
+    .frame(maxWidth: plan?.scope.presentationSizes != nil ? 720 : nil,
+           maxHeight: plan?.scope.presentationSizes != nil ? 550 : nil)
     .task {
       refresh()
       selected = initialPlacements.intersection(choices.map(\.id))
       areas = initialRegions.intersection(regions.map(\.id))
       if !initialPlacements.isEmpty || !initialRegions.isEmpty {
-        allowed = [.move]
+        allowed = Intent.layout.actions
         onlySelected = !selected.isEmpty
+      } else if !choices.isEmpty {
+        selected = Set(choices.prefix(OrganizationScope.maxPlacements).map(\.id))
       }
       if let initialPlanID, let p = history.first(where: { $0.id == initialPlanID }) {
         attempt { try open(p) }
@@ -226,7 +260,7 @@ struct OrganizationDesk: View {
     let materials = Set(choices.lazy.filter { ids.contains($0.id) }.map(\.targetID)).count
     selected = ids
     areas = []
-    allowed = [.move]
+    allowed = Intent.layout.actions
     onlySelected = true
     rangeStatus = AtlasL10n.Organize.已匹配张卡片(String(ids.count), String(materials))
   }
@@ -348,9 +382,10 @@ struct OrganizationDesk: View {
     }
     if choices.isEmpty { Text(AtlasL10n.Organize.图谱里还没有材料).foregroundStyle(AtlasPalette.umber) }
     if !choices.isEmpty { Toggle(AtlasL10n.Organize.只看已选卡片, isOn: $onlySelected).toggleStyle(AtlasCheckRow()).font(.system(size: 12.5)) }
+    let labels = Self.placementLabels(choices)
     LazyVStack(alignment: .leading) {
       ForEach(onlySelected ? choices.filter { selected.contains($0.id) } : choices) { o in
-        let label = (o.title.isEmpty ? AtlasL10n.Organize.无标题 : o.title) + " · " + String(o.id.suffix(6))
+        let label = labels[o.id] ?? o.title
         let path = o.regionID.flatMap { regionPaths[$0] } ?? AtlasL10n.Organize.未分组
         let detail = [path, o.versionOrdinal.map { AtlasL10n.Organize.版本(String($0)) }].compactMap { $0 }.joined(separator: " · ")
         HStack {
@@ -369,6 +404,44 @@ struct OrganizationDesk: View {
       Text(AtlasL10n.Organize.可选分组).font(AtlasTypeface.reading.font(15.5).weight(.medium))
       ForEach(regions) { r in Toggle(regionPaths[r.id] ?? r.title, isOn: member($areas, r.id)).toggleStyle(AtlasCheckRow()).font(AtlasTypeface.reading.font(13)) }
     }
+    HStack(spacing: 8) {
+      ForEach(Intent.allCases, id: \.self) { intent in
+        let active = allowed == intent.actions
+        Button(intent.title) { allowed = intent.actions }
+          .buttonStyle(AtlasChipButtonStyle(emphasized: active, horizontalPadding: 12))
+          .background(AtlasPalette.paperInset.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+          .overlay {
+            RoundedRectangle(cornerRadius: 6)
+              .strokeBorder(active ? AtlasPalette.blueInk.opacity(0.45) : AtlasPalette.line.opacity(0.35))
+          }
+          .accessibilityAddTraits(active ? .isSelected : [])
+      }
+    }
+    if modelProposal != nil {
+      Text(AtlasL10n.Organize.分析时会把所选材料发给当前模型).font(.caption)
+    }
+    if modelProposal != nil, choices.contains(where: { selected.contains($0.id) && $0.materialKind == "pdf" }) {
+      Text(AtlasL10n.Organize.PDF按页发送所选版本中可提取的文字).font(.caption).foregroundStyle(.secondary)
+    }
+    if generate != nil || modelProposal != nil {
+      Button(AtlasL10n.Organize.分析所选材料) { analyze() }
+        .buttonStyle(PaperButton(primary: true)).disabled(cannotPropose)
+    } else {
+      Button(AtlasL10n.Organize.connectModel) {
+        dismiss()
+        onConnectModel?()
+      }.buttonStyle(PaperButton(primary: true)).disabled(onConnectModel == nil)
+    }
+    AtlasDisclosureCard(title: AtlasL10n.Organize.advanced, icon: "slider.horizontal.3") {
+      advancedOptions
+    }
+  }
+
+  private var cannotPropose: Bool {
+    selected.isEmpty || exceedsLimit || allowed.isEmpty || task != nil
+  }
+
+  @ViewBuilder private var advancedOptions: some View {
     Text(AtlasL10n.Organize.可提出的修改).font(AtlasTypeface.reading.font(15.5).weight(.medium))
     Text(AtlasL10n.Organize.移动或移出画布只影响所选卡片).font(.system(size: 11.5)).foregroundStyle(AtlasPalette.umber)
     LazyVGrid(
@@ -378,23 +451,12 @@ struct OrganizationDesk: View {
         Toggle(a.label, isOn: member($allowed, a)).toggleStyle(AtlasCheckRow())
       }
     }
-    if modelProposal != nil {
-      Text(AtlasL10n.Organize.分析时会把所选材料发给当前模型).font(.caption)
-    }
-    if modelProposal != nil, choices.contains(where: { selected.contains($0.id) && $0.materialKind == "pdf" }) {
-      Text(AtlasL10n.Organize.PDF按页发送所选版本中可提取的文字).font(.caption).foregroundStyle(.secondary)
-    }
-    HStack {
-      Button(AtlasL10n.Organize.手动拟案) {
-        attempt {
-          scope = try captureScope()
-          edits = []
-        }
-      }.buttonStyle(PaperButton(primary: generate == nil))
-      if generate != nil || modelProposal != nil {
-        Button(AtlasL10n.Organize.分析所选材料) { analyze() }.buttonStyle(PaperButton(primary: true))
+    Button(AtlasL10n.Organize.手动拟案) {
+      attempt {
+        scope = try captureScope()
+        edits = []
       }
-    }.disabled(selected.isEmpty || exceedsLimit || allowed.isEmpty || task != nil)
+    }.buttonStyle(PaperButton(compact: true)).disabled(cannotPropose)
     AtlasDisclosureCard(title: AtlasL10n.Organize.自动应用授权) {
       VStack(alignment: .leading, spacing: 6) {
         if let grant {

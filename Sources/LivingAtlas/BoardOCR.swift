@@ -1,5 +1,7 @@
 import AtlasCore
 import Foundation
+import SwiftUI
+import Combine
 
 actor BoardOCRQueue {
   static let shared = BoardOCRQueue()
@@ -68,5 +70,100 @@ enum BoardOCRWorker {
       throw AtlasStoreError.invalid(AtlasL10n.Board.无法识别这张图片的文字)
     }
     return text
+  }
+}
+
+
+extension BoardOCRQueue {
+  func step(_ batch: BlackboardOCRBatch, store: AtlasStore) throws -> BlackboardOCRBatch {
+    try store.performOCRStep(batch) { image in try recognize(image) }
+  }
+}
+
+/// One queue per open session. The app owns the workspace lease. Headless
+/// imports leave the same durable tickets for this worker on the next open.
+@MainActor final class ProblemRecognition: ObservableObject {
+  @Published private(set) var progress: BlackboardOCRBatch?
+  private var observation: AnyCancellable?
+  private var worker: Task<Void, Never>?
+  private weak var root: AtlasStore?
+  private var requested = false
+
+  init() {
+    observation = NotificationCenter.default.publisher(for: .atlasAgentCommitted).sink { [weak self] note in
+      guard let method = note.userInfo?["method"] as? String,
+        ["blackboard.layout-problems","blackboard.place-image","card.create"].contains(method),
+        let changed = note.object as? AtlasStore else { return }
+      Task { @MainActor in
+        guard changed.sharesWorkspace(with: self?.root) else { return }
+        self?.start()
+      }
+    }
+  }
+
+  func attach(_ store: AtlasStore?) {
+    if store?.sharesWorkspace(with: root) == true { root = store; return }
+    worker?.cancel()
+    worker = nil
+    progress = nil
+    root = store
+    if store != nil { start() }
+  }
+
+  private func start() {
+    requested = true
+    guard worker == nil else { return }
+    worker = Task(priority: .utility) { [weak self] in
+      guard let self else { return }
+      defer { if !Task.isCancelled { worker = nil } }
+      do {
+        repeat {
+          requested = false
+          guard let store = root else { return }
+          while !Task.isCancelled, var batch = try store.ocrBatch() {
+            progress = batch
+            while !batch.done {
+              try Task.checkCancellation()
+              batch = try await BoardOCRQueue.shared.step(batch, store: store)
+              try Task.checkCancellation()
+              progress = batch
+            }
+            NotificationCenter.default.post(name: .atlasAgentCommitted, object: store,
+              userInfo: ["method":"blackboard.ocr-complete"])
+          }
+        } while requested && !Task.isCancelled
+      } catch {
+        if !Task.isCancelled { progress = nil }
+      }
+    }
+  }
+}
+
+struct ProblemRecognitionProgress: View {
+  @ObservedObject var recognition: ProblemRecognition
+  @ViewState private var dismissed: String?
+  var body: some View {
+    if let batch = recognition.progress, dismissed != batch.id {
+      HStack(spacing: 7) {
+        if batch.done {
+          Image(systemName: batch.failed == 0 ? "checkmark.circle" : "exclamationmark.circle")
+        } else {
+          ProgressView(value: Double(batch.completed), total: Double(batch.total)).frame(width: 72)
+        }
+        Text(AtlasL10n.Blackboard.ocrProgress)
+        Text("\(batch.completed)/\(batch.total)").monospacedDigit()
+        if batch.failed > 0 { Text(AtlasL10n.Blackboard.ocrFailed + " \(batch.failed)") }
+        Button { dismissed = batch.id } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
+          .accessibilityLabel(AtlasL10n.Center.done)
+      }
+      .font(.callout).padding(10).paperSheet(cornerRadius: 12, elevated: true)
+      .accessibilityIdentifier("blackboard.ocr-progress")
+      .task(id: batch.done) {
+        if batch.done {
+          try? await Task.sleep(for: .seconds(batch.failed > 0 ? 8 : 3))
+          if !Task.isCancelled { dismissed = batch.id }
+        }
+      }
+    }
   }
 }

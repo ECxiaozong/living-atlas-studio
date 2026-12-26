@@ -150,7 +150,7 @@ import Testing
       }
     try await capture("13b-已保存聊天原档与粘贴输入", size: CGSize(width: 630, height: 570), in: output,
       view: ChatArchiveImportView(store: store)) { window in
-        try click(window, 230, 202)
+        try click(window, 390, 348) // Paste Text inside the drop zone.
       }
     let chatSources = try store.chatSources(archiveID: chat.id, selected: Set(chat.selection))
     let origins = try chatSources.prefix(2).map {

@@ -1,0 +1,796 @@
+#!/usr/bin/swift
+import AppKit
+import ApplicationServices
+import CryptoKit
+import ImageIO
+import Foundation
+
+struct ReviewError: LocalizedError {
+  let message: String
+  init(_ message: String) { self.message=message }
+  var errorDescription: String? { message }
+}
+let fm=FileManager.default
+let usage="""
+living-ui smoke [--app 路径] [--sample R2样本目录] [--out 新目录]
+living-ui smoke-window [--app 路径] [--out 新目录]
+living-ui smoke-assistant [--app 路径] [--sample R3原生写作样本目录] [--out 新目录]
+living-ui smoke-pdf [--app 路径] [--sample 混合画布样本目录] [--out 新目录]
+living-ui smoke-relation [--from-search] [--out 新目录]
+living-ui smoke-placement [--journey | --clipboard | --keyboard | --overlap | --link-materials | --organization | --organization-range | --organization-pdf | --organization-follow] [--out 新目录]
+living-ui smoke-recovery [--out 新目录]
+living-ui smoke-tasks [--out 新目录]
+living-ui smoke-directory [--out 新目录]
+living-ui smoke-readers --scale-sample M样本目录 [--out 新目录]
+living-ui smoke-overview [--distant | --scale-sample M或L样本目录] [--out 新目录]
+living-ui measure-open M或L样本目录 新输出目录 [发布应用路径]
+living-ui --pid PID [--within 图版标识] tree | press 控件名 | type 问题文字 | selected | shot PNG
+living-ui --pid PID click | double-click 窗口X 窗口Y
+living-ui --pid PID wheel 窗口X 窗口Y 水平像素 垂直像素
+living-ui --pid PID text-range 文本框名
+living-ui --pid PID edit-command copy|paste|undo|redo
+living-ui --pid PID shortcut palette|search|settings|group|back|fit|zoom-in|zoom-out|confirm|escape
+living-ui --pid PID arrow left|right|up|down [shift]
+living-ui --pid PID drag|space-drag 窗口X1 窗口Y1 窗口X2 窗口Y2
+living-ui --pid PID wait 控件名
+living-ui --pid PID replace 文本框名称 新内容
+living-ui --pid PID select 文本框名称 唯一原句
+living-ui --pid PID select-row 唯一行内文字
+smoke 复制样本、启动独立原生进程、走查比较和历史引用，再关闭该进程；输出 JSON。
+smoke-pdf 走查固定版本回源、临时历史原件与返回新版画布，核对系统选区并保存原尺寸截图。
+tree 仅检查指定 Living Atlas 窗口。坐标以窗口左上角为原点，使用屏幕点数。
+"""
+func emit(_ value:Any)throws {
+  let bytes=try JSONSerialization.data(withJSONObject:value,options:[.prettyPrinted,.sortedKeys,.withoutEscapingSlashes])
+  print(String(decoding:bytes,as:UTF8.self))
+}
+func attr(_ e:AXUIElement,_ key:String)->CFTypeRef? {
+  var result:CFTypeRef?
+  guard AXUIElementCopyAttributeValue(e,key as CFString,&result) == .success else{return nil}
+  return result
+}
+func string(_ e:AXUIElement,_ key:String)->String {attr(e,key) as? String ?? ""}
+func bounds(_ e:AXUIElement)->CGRect? {
+  guard let p=attr(e,"AXPosition"),let s=attr(e,"AXSize"),CFGetTypeID(p)==AXValueGetTypeID(),CFGetTypeID(s)==AXValueGetTypeID() else{return nil}
+  var origin=CGPoint.zero, size=CGSize.zero
+  guard AXValueGetValue(p as! AXValue,.cgPoint,&origin),AXValueGetValue(s as! AXValue,.cgSize,&size) else{return nil}
+  guard [origin.x,origin.y,size.width,size.height].allSatisfy(\.isFinite) else{return nil}
+  return CGRect(origin:origin,size:size)
+}
+func bounded<T>(_ label:String,seconds:TimeInterval=6,interval:TimeInterval=0.07,_ read:()throws->T?)throws->T{
+  let end=Date().addingTimeInterval(seconds)
+  repeat {if let value=try read(){return value};RunLoop.current.run(until:Date().addingTimeInterval(interval))}while Date()<end
+  throw ReviewError("等待超时："+label)
+}
+struct Entry {
+  let element:AXUIElement,role:String,label:String
+}
+struct Window {
+  let pid:pid_t
+  let app:NSRunningApplication
+  let ax:AXUIElement
+  init(pid:pid_t)throws{
+    let app: NSRunningApplication = try bounded("Living Atlas 进程注册窗口") {
+      guard let candidate = NSRunningApplication(processIdentifier: pid) else { return nil }
+      guard let bundle = candidate.bundleIdentifier else { return nil }
+      guard bundle == "local.livingatlas.mac" else { throw ReviewError("PID 不属于 Living Atlas。") }
+      return candidate
+    }
+    guard AXIsProcessTrusted() else{throw ReviewError("macOS 尚未授权当前终端辅助功能。请在系统设置的「隐私与安全性 → 辅助功能」授权后重试。")}
+    self.pid=pid;self.app=app;self.ax=AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(ax,1.5)
+  }
+  func mainWindow()throws->AXUIElement{
+    try bounded("项目窗口"){(attr(ax,"AXWindows") as? [AXUIElement])?.first(where:{string($0,"AXTitle")=="Living Atlas"})}
+  }
+  var within: String?
+  func entries(interactiveOnly: Bool = false)throws->[Entry]{
+    var result:[Entry]=[]
+    func walk(_ e:AXUIElement,_ depth:Int) {
+      guard depth<=28,result.count<9000 else{return}
+      let role=string(e,"AXRole")
+      guard role != "AXSecureTextField" && string(e,"AXSubrole") != "AXSecureTextField" else{return}
+      let label=["AXTitle","AXDescription","AXValue"].map{string(e,$0)}.first(where:{!$0.isEmpty}) ?? ""
+      result.append(Entry(element:e,role:role,label:label))
+      for c in attr(e,"AXChildren") as? [AXUIElement] ?? []{walk(c,depth+1)}
+    }
+    var root = try mainWindow()
+    if interactiveOnly {
+      // A sheet can share button titles with the canvas inspector underneath it.
+      for _ in 0..<8 {
+        let sheet = (attr(root, "AXSheets") as? [AXUIElement])?.last
+          ?? (attr(root, "AXChildren") as? [AXUIElement])?.last { string($0, "AXRole") == "AXSheet" }
+        guard let sheet, !CFEqual(sheet, root) else { break }
+        root = sheet
+      }
+    }
+    walk(root,0)
+    if let within {
+      guard let group = result.first(where: { $0.role == "AXGroup" && string($0.element, "AXIdentifier") == within }) else { return [] }
+      result.removeAll()
+      walk(group.element,0)
+    }
+    return result
+  }
+  func find(_ label:String,roles:Set<String>=[])throws->AXUIElement {
+    try bounded(label){try entries(interactiveOnly: true).first(where:{($0.label == label || string($0.element, "AXIdentifier") == label) && (roles.isEmpty || roles.contains($0.role))})?.element}
+  }
+  func press(_ label:String)throws{
+    let e=try find(label,roles:["AXButton","AXMenuButton","AXMenuItem","AXPopUpButton","AXCheckBox","AXRadioButton","AXDisclosureTriangle","AXLink"])
+    if let enabled=attr(e,"AXEnabled") as? Bool,!enabled{throw ReviewError("控件当前不可用："+label)}
+    let r=AXUIElementPerformAction(e,"AXPress" as CFString)
+    // Opening a modal sheet can close the originating AX request while the sheet succeeds.
+    if r != .success && r != .cannotComplete {throw ReviewError("不能点击 "+label+"（"+String(r.rawValue)+"）")}
+  }
+  func selectRow(containing label: String) throws {
+    func hasLabel(_ element: AXUIElement) -> Bool {
+      ["AXTitle", "AXDescription", "AXValue"].contains { string(element, $0) == label }
+        || (attr(element, "AXChildren") as? [AXUIElement] ?? []).contains(where: hasLabel)
+    }
+    let matches: [Entry] = try bounded(label) {
+      let rows = try entries(interactiveOnly: true).filter { $0.role == "AXRow" && hasLabel($0.element) }
+      return rows.isEmpty ? nil : rows
+    }
+    guard matches.count == 1, let row = matches.first?.element else {
+      throw ReviewError("多行含有相同文字，请使用唯一的行内文字。")
+    }
+    guard AXUIElementSetAttributeValue(row, "AXSelected" as CFString, kCFBooleanTrue) == .success,
+      attr(row, "AXSelected") as? Bool == true else { throw ReviewError("未选中匹配的行。") }
+  }
+  func selectText(_ quote: String, in label: String) throws {
+    let field = try find(label, roles: ["AXTextArea", "AXTextField"])
+    let body = string(field, "AXValue") as NSString
+    let hit = body.range(of: quote)
+    guard hit.length > 0, hit.location != NSNotFound,
+      body.range(of: quote, options: .backwards).location == hit.location
+    else { throw ReviewError("原句为空、缺失或在文本中出现多次。") }
+    var range = CFRange(location: hit.location, length: hit.length)
+    guard let selected = AXValueCreate(.cfRange, &range),
+      AXUIElementSetAttributeValue(field, "AXSelectedTextRange" as CFString, selected) == .success,
+      string(field, "AXSelectedText") == quote
+    else { throw ReviewError("无法在此文本框中选中原句。") }
+  }
+  func selected()throws->[String]{
+    Array(Set(try entries(interactiveOnly: true).map{string($0.element,"AXSelectedText")}.filter{!$0.isEmpty})).sorted()
+  }
+  func activate()throws{
+    app.activate(options:[.activateAllWindows]);AXUIElementPerformAction(try mainWindow(),kAXRaiseAction as CFString)
+    _=try bounded("测试窗口获得前台"){NSWorkspace.shared.frontmostApplication?.processIdentifier==pid ? true:nil}
+  }
+  func chooseFile(_ url: URL) throws {
+    guard FileManager.default.fileExists(atPath: url.path) else { throw ReviewError("指定的样例文件不存在。") }
+    let panel: AXUIElement = try bounded("文件选择窗口") {
+      (attr(ax, "AXWindows") as? [AXUIElement])?.first { ["Open", "打开"].contains(string($0, "AXTitle")) }
+    }
+    func child(_ e: AXUIElement, _ role: String, title: [String] = []) -> AXUIElement? {
+      if string(e, "AXRole") == role && (title.isEmpty || title.contains(string(e, "AXTitle"))) { return e }
+      for nested in attr(e, "AXChildren") as? [AXUIElement] ?? [] {
+        if let found = child(nested, role, title: title) { return found }
+      }
+      return nil
+    }
+    app.activate(options: .activateAllWindows)
+    AXUIElementPerformAction(panel, kAXRaiseAction as CFString)
+    _ = try bounded("文件选择窗口获得焦点") { NSWorkspace.shared.frontmostApplication?.processIdentifier == pid ? true : nil }
+    // The standard panel hosts its input in a separate system process.
+    func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) throws {
+      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { throw ReviewError("文件选择窗口失去焦点。") }
+      for down in [true, false] {
+        guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { throw ReviewError("无法发送按键。") }
+        event.flags = flags; event.post(tap: .cghidEventTap)
+      }
+    }
+    // AppKit exposes the panel before it becomes the key window.
+    RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+    if child(panel, "AXSheet") == nil { try key(5, [.maskCommand,.maskShift]) }
+    let field: AXUIElement = try bounded("前往文件输入框") {
+      child(panel, "AXSheet").flatMap { child($0, "AXTextField") }
+    }
+    guard AXUIElementSetAttributeValue(field,"AXValue" as CFString,url.path as CFString) == .success,
+          string(field,"AXValue") == url.path else { throw ReviewError("文件选择窗口没有接收样例路径。") }
+    RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+    try key(36)
+    let open: AXUIElement = try bounded("打开指定文件") {
+      guard child(panel,"AXSheet") == nil, let button = child(panel,"AXButton",title:["Open","打开"]),
+        (attr(button,"AXEnabled") as? Bool) == true else { return nil }
+      return button
+    }
+    AXUIElementPerformAction(open, kAXPressAction as CFString)
+  }
+  func typeText(_ value:String, replacing label:String? = nil)throws {
+    try activate()
+    let field=try find(label ?? "输入问题",roles:["AXTextArea","AXTextField"])
+    let focus=AXUIElementSetAttributeValue(field,"AXFocused" as CFString,kCFBooleanTrue)
+    guard focus == .success || (attr(field,"AXFocused") as? Bool) == true else {throw ReviewError("文本框没有获得焦点。")}
+    let initial=string(field,"AXValue") as NSString
+    if label != nil {
+      var all = CFRange(location: 0, length: initial.length)
+      guard let range = AXValueCreate(.cfRange, &all),
+        AXUIElementSetAttributeValue(field,"AXSelectedTextRange" as CFString,range) == .success
+      else { throw ReviewError("文本框不支持选中全文。") }
+    }
+    guard let selected=attr(field,"AXSelectedTextRange") else{throw ReviewError("无法核对当前选区。")}
+    var range=CFRange()
+    guard CFGetTypeID(selected)==AXValueGetTypeID(),AXValueGetValue(selected as! AXValue,.cfRange,&range),range.location>=0,range.location+range.length<=initial.length else{throw ReviewError("问题输入框选区无效。")}
+    if value.isEmpty, label != nil {
+      guard AXUIElementSetAttributeValue(field,"AXValue" as CFString,"" as CFString) == .success,
+        string(field,"AXValue").isEmpty else { throw ReviewError("无法清空文本框。") }
+      return
+    }
+    var typed=""
+    for character in value {
+      let units=Array(String(character).utf16)
+      guard let down=CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:true),
+        let up=CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:false) else {throw ReviewError("无法创建文字事件。")}
+      down.keyboardSetUnicodeString(stringLength:units.count,unicodeString:units)
+      up.keyboardSetUnicodeString(stringLength:units.count,unicodeString:units)
+      down.postToPid(pid)
+      up.postToPid(pid)
+      typed.append(character)
+      let expected=initial.replacingCharacters(in:NSRange(location:range.location,length:range.length),with:typed)
+      _=try bounded("输入问题文本"){string(field,"AXValue")==expected ? true:nil}
+    }
+  }
+  func arrow(_ name: String, shift: Bool) throws {
+    let codes: [String: CGKeyCode] = ["left": 123, "right": 124, "down": 125, "up": 126]
+    guard let code = codes[name] else { throw ReviewError(usage) }
+    try sendKey(code, flags: shift ? [.maskShift, .maskNumericPad, .maskSecondaryFn] : [.maskNumericPad, .maskSecondaryFn])
+  }
+  func sendKey(_ code: CGKeyCode, flags: CGEventFlags) throws {
+    if NSWorkspace.shared.frontmostApplication?.processIdentifier != pid { try activate() }
+    for down in [true, false] {
+      guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else {
+        throw ReviewError("无法创建按键事件。")
+      }
+      event.flags = flags
+      event.postToPid(pid)
+    }
+  }
+  func shortcut(_ name: String) throws {
+    let codes: [String: CGKeyCode] = [
+      "palette": 40, "search": 3, "settings": 43, "group": 5,
+      "back": 33, "fit": 29, "zoom-in": 24, "zoom-out": 27, "confirm": 36, "escape": 53,
+    ]
+    guard let code = codes[name] else { throw ReviewError(usage) }
+    let flags: CGEventFlags = name == "search" ? [.maskCommand, .maskShift] : (["confirm", "escape"].contains(name) ? [] : .maskCommand)
+    try sendKey(code, flags: flags)
+  }
+  func pointer(from:CGPoint, dragTo:CGPoint? = nil, doubleClick:Bool = false, wheel: (Int32,Int32)? = nil, holdingSpace:Bool = false)throws{
+    let to = dragTo ?? from
+    try activate()
+    guard let rect=bounds(try mainWindow()) else{throw ReviewError("窗口没有有效边界。")}
+    let a=CGPoint(x:rect.minX+from.x,y:rect.minY+from.y),b=CGPoint(x:rect.minX+to.x,y:rect.minY+to.y)
+    guard rect.contains(a),rect.contains(b) else{throw ReviewError("坐标超出目标窗口。")}
+    _ = try bounded("鼠标起点属于目标窗口") { () -> Bool? in
+      var hit: AXUIElement?
+      var owner: pid_t = 0
+      guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(a.x), Float(a.y), &hit) == .success,
+      let hit, AXUIElementGetPid(hit, &owner) == .success, owner == pid
+      else { return nil }
+      return true
+    }
+    let previous = CGEvent(source:nil)?.location
+    defer { if let previous { CGWarpMouseCursorPosition(previous) } }
+    func post(_ kind:CGEventType,_ p:CGPoint, clicks:Int64 = 1)throws{
+      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {throw ReviewError("目标窗口已离开前台。")}
+      guard let event=CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:p,mouseButton:.left) else{throw ReviewError("无法构造鼠标事件。")}
+      event.setIntegerValueField(.mouseEventClickState, value: clicks)
+      event.post(tap:.cghidEventTap)
+    }
+    try post(.mouseMoved, a)
+    usleep(50000)
+    func space(_ down: Bool) {
+      let key = CGEvent(keyboardEventSource: nil, virtualKey: 49, keyDown: down)
+      key?.post(tap: .cghidEventTap)
+      usleep(90000)
+    }
+    if holdingSpace { space(true) }
+    defer { if holdingSpace { space(false) } }
+    if let (dx,dy) = wheel {
+      guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                wheel1: dy, wheel2: dx, wheel3: 0) else { throw ReviewError("无法构造滚动事件。") }
+      event.location = a
+      event.post(tap: .cghidEventTap)
+      return
+    }
+    try post(.leftMouseDown,a)
+    if dragTo == nil {
+      try post(.leftMouseUp,a)
+      if doubleClick {
+        usleep(45000)
+        try post(.leftMouseDown,a,clicks:2)
+        try post(.leftMouseUp,a,clicks:2)
+      }
+      return
+    }
+    for i in 1...12 {
+      usleep(18000);let fraction=Double(i)/12
+      try post(.leftMouseDragged,CGPoint(x:a.x+(b.x-a.x)*fraction,y:a.y+(b.y-a.y)*fraction))
+    }
+    try post(.leftMouseUp,b)
+  }
+  func snapshot(_ url:URL)throws {
+    guard !fm.fileExists(atPath:url.path) else{throw ReviewError("截图文件已存在："+url.path)}
+    try activate()
+    RunLoop.current.run(until:Date().addingTimeInterval(0.5))
+    _ = try bounded("整窗以原尺寸完成显示") {
+      let list=CGWindowListCopyWindowInfo(.optionOnScreenOnly,kCGNullWindowID) as? [[String:Any]] ?? []
+      guard let row=list.first(where:{($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value==pid && ($0[kCGWindowLayer as String] as? Int)==0 && ($0[kCGWindowName as String] as? String)=="Living Atlas"}),let id=row[kCGWindowNumber as String] as? NSNumber else{return nil as Bool?}
+      guard let windowFrame=bounds(try mainWindow()) else {throw ReviewError("缺少窗口尺寸。")}
+      let temp=url.deletingLastPathComponent().appendingPathComponent("capture-"+UUID().uuidString+".png")
+      defer{try? fm.removeItem(at:temp)}
+      let capture=Process()
+      capture.executableURL=URL(fileURLWithPath:"/usr/sbin/screencapture")
+      capture.arguments=["-x","-o","-l"+id.stringValue,temp.path]
+      try capture.run();capture.waitUntilExit()
+      guard capture.terminationStatus==0,
+        let metadata=CGImageSourceCreateWithURL(temp as CFURL,nil),
+        let info=CGImageSourceCopyPropertiesAtIndex(metadata,0,nil) as? [CFString:Any],
+        let width=info[kCGImagePropertyPixelWidth] as? Double,
+        let height=info[kCGImagePropertyPixelHeight] as? Double else {return nil as Bool?}
+      let scale=(width/windowFrame.width).rounded()
+      guard scale>=1,abs(width-windowFrame.width*scale)<3,abs(height-windowFrame.height*scale)<3 else{return nil}
+      try fm.moveItem(at:temp,to:url)
+      return true
+    }
+  }
+}
+func path(_ argument:String)->URL {URL(fileURLWithPath:(argument as NSString).expandingTildeInPath).standardizedFileURL}
+/// Measure a user-visible directory selection through to the published passage in its native reader.
+func activationLatency(_ window: Window, title: String, passage: String, repetitions: Int) throws -> [Double] {
+  guard (1...30).contains(repetitions), !title.isEmpty, !passage.isEmpty else {
+    throw ReviewError("请指定材料标题、一段可核对的原文和 1 至 30 次重复。")
+  }
+  var samples = [Double]()
+  for _ in 0..<repetitions {
+    try window.press("搜索或执行命令")
+    try window.typeText(title, replacing: "搜索画布命令和对象")
+    let row: AXUIElement = try bounded(title) {
+      try window.entries(interactiveOnly: true).first { $0.role == "AXButton" && $0.label.hasPrefix(title + " · Markdown") }?.element
+    }
+    let start = ProcessInfo.processInfo.systemUptime
+    let result = AXUIElementPerformAction(row, "AXPress" as CFString)
+    guard result == .success || result == .cannotComplete || result == .failure else {
+      throw ReviewError("无法定位目录入口。")
+    }
+    _ = try bounded("原文可读", interval: 0.01) {
+      let controls = try window.entries(interactiveOnly: true)
+      return controls.contains { $0.role == "AXButton" && $0.label == "返回" } &&
+        controls.contains { $0.role == "AXWebArea" } &&
+        controls.contains { $0.role == "AXStaticText" && $0.label.contains(passage) } ? true : nil
+    }
+    samples.append((ProcessInfo.processInfo.systemUptime - start) * 1000)
+    try window.press("返回")
+    _ = try bounded("恢复出发视口") {
+      try window.entries(interactiveOnly: true).contains { $0.label == "返回" } ? nil : true
+    }
+  }
+  return samples
+}
+func verifyPDFReturn(_ window: Window, output: URL, passed: inout [String]) throws {
+  let quote = "进程结束后，ViewModel 中的对象也随之释放。"
+  let question = "那系统结束进程后，搜索词怎么办？"
+  let pdf = "进程恢复实验手册.pdf"
+  func locate(_ title: String) throws {
+    try window.press("搜索或执行命令")
+    try window.typeText(title, replacing: "搜索画布命令和对象")
+    let label: String = try bounded(title) {
+      try window.entries(interactiveOnly: true).first { $0.role == "AXButton" && $0.label.hasPrefix(title) }?.label
+    }
+    try window.press(label)
+  }
+  func verifySelection() throws {
+    _ = try bounded("PDFKit 选区逐字匹配版本 1") {
+      try window.selected().contains(quote) ? true : nil
+    }
+  }
+  try window.press("图谱")
+  try locate(question)
+  try window.press(quote)
+  _ = try window.find("返回", roles: ["AXButton"])
+  _ = try bounded("固定入口或聚焦层显示版本 1") {
+    let labels = Set(try window.entries(interactiveOnly: true).map(\.label))
+    return labels.contains("版本 1 · 已固定") || labels.contains("进程恢复实验手册.pdf · 版本 1") ? true : nil
+  }
+  try verifySelection()
+  try window.snapshot(output.appendingPathComponent("01-固定版本回源.png"))
+  passed.append("定位画布上的版本 1，系统选区与原句逐字一致")
+  try window.press("返回")
+  try locate(pdf)
+  try window.press("版本 1 · 已固定")
+  try window.press("跟随当前版")
+  _ = try window.find("版本 2 · 跟随当前版", roles: ["AXButton"])
+  try locate(question)
+  try window.press(quote)
+  _ = try window.find("提问时版本")
+  try verifySelection()
+  try window.snapshot(output.appendingPathComponent("02-临时版本回源.png"))
+  passed.append("同一旧问题打开临时版本 1 原件并选中原句")
+  try window.press("返回画布")
+  _ = try window.find(quote, roles: ["AXButton"])
+  try locate(pdf)
+  _ = try window.find("版本 2 · 跟随当前版", roles: ["AXButton"])
+  try window.snapshot(output.appendingPathComponent("03-返回新版画布.png"))
+  passed.append("回到提问处，PDF 入口仍跟随版本 2")
+}
+
+func verifyAssistant(_ w: Window, output: URL, passed: inout [String]) throws {
+  func enter(_ command: String) throws {
+    let field = try w.find("告诉噗噗要做什么", roles: ["AXTextField"])
+    guard AXUIElementSetAttributeValue(field, "AXValue" as CFString, command as CFString) == .success,
+          string(field, "AXValue") == command else { throw ReviewError("无法输入助手指令。") }
+  }
+  try w.press("资料库")
+  try w.press("笔记")
+  try w.press("AI 助手")
+  try w.sendKey(37, flags: [.maskCommand, .maskAlternate])
+  try enter("打开《状态恢复笔记》")
+  passed.append("在笔记页打开顶栏助手并输入指令")
+  try w.snapshot(output.appendingPathComponent("01-笔记页的助手.png"))
+  try w.press("继续")
+  _ = try w.find("搜索或执行命令", roles: ["AXButton"])
+  _ = try w.find("返回", roles: ["AXButton"])
+  _ = try w.find("状态恢复笔记")
+  passed.append("定位到状态恢复笔记的画布入口，保留返回出发位置操作")
+  try w.snapshot(output.appendingPathComponent("02-画布上的状态恢复笔记.png"))
+  try w.sendKey(37, flags: [.maskCommand, .maskAlternate])
+  try enter("把这个节点移到《状态恢复笔记·两页.pdf》右侧")
+  try w.press("继续")
+  try w.press("移到目标卡片右侧")
+  _ = try w.find("撤销这次移动", roles: ["AXButton"])
+  try w.snapshot(output.appendingPathComponent("03-移动与撤销.png"))
+  try w.press("撤销这次移动")
+  _ = try w.find("已恢复原位置。")
+  passed.append("选中的 Markdown 移到 PDF 右侧，使用助手的撤销恢复原位")
+}
+
+// Check actual screen coordinates: AX can expose buttons even when the title row clips them.
+func verifyWindowBar(_ w: Window, output: URL, project: String, passed: inout [String]) throws {
+  let window = try w.mainWindow()
+  func windowFrame() throws -> CGRect {
+    guard let frame = bounds(window) else { throw ReviewError("无法读取窗口大小") }
+    return frame
+  }
+  func resize(width: CGFloat, height: CGFloat) throws {
+    var size = CGSize(width: width, height: height)
+    guard let value = AXValueCreate(.cgSize, &size),
+          AXUIElementSetAttributeValue(window, "AXSize" as CFString, value) == .success
+    else { throw ReviewError("无法调整窗口大小") }
+    _ = try bounded("窗口达到目标宽度") { abs(try windowFrame().width - width) < 2 ? true : nil }
+  }
+  func check(_ labels: [String]) throws {
+    _ = try bounded("顶栏控件进入同一可见行") {
+      let frame = try windowFrame()
+      let controls = try w.entries(interactiveOnly: true)
+      return labels.allSatisfy { name in controls.contains { item in
+        guard item.label == name, let rect = bounds(item.element) else { return false }
+        return !rect.isEmpty && frame.contains(rect) && rect.midY - frame.minY <= 36
+      } } ? true : nil
+    }
+  }
+  func set(_ attribute: String, _ enabled: Bool) throws {
+    guard AXUIElementSetAttributeValue(window, attribute as CFString, enabled ? kCFBooleanTrue : kCFBooleanFalse) == .success
+    else { throw ReviewError("无法设置窗口属性 " + attribute) }
+    _ = try bounded(attribute) { (attr(window, attribute) as? Bool) == enabled ? true : nil }
+  }
+  let common = [project, "搜索或执行命令", "AI 助手", "新建"]
+  try w.press("画板")
+  try resize(width: 1180, height: 755)
+  try check(common)
+  try w.snapshot(output.appendingPathComponent("01-常规窗口.png"))
+  let initial = try windowFrame()
+  let items = try w.entries(interactiveOnly: true)
+  guard let menuEnd = items.filter({ $0.label == "新建" }).compactMap({ bounds($0.element)?.maxX }).max(),
+        let search = bounds(try w.find("搜索或执行命令", roles: ["AXButton"])), search.minX - menuEnd >= 14
+  else { throw ReviewError("宽窗缺少可拖动的标题栏空白") }
+  let grip = CGPoint(x: (menuEnd + search.minX) / 2 - initial.minX, y: 34)
+  try w.pointer(from: grip, dragTo: CGPoint(x: grip.x + 28, y: grip.y + 22))
+  _ = try bounded("拖动顶栏空白后主窗口移动") { try windowFrame().origin != initial.origin ? true : nil }
+  passed.append("在顶栏空白实际拖动并核对窗口位置")
+  try resize(width: 760, height: 550)
+  try check(common)
+  try w.snapshot(output.appendingPathComponent("02-窄窗画布.png"))
+  passed.append("项目长标题在两种宽度下可识别；指挥棒和助手均在顶行内")
+  let narrow = try windowFrame()
+  guard let assistant = bounds(try w.find("AI 助手", roles: ["AXButton"])) else {
+    throw ReviewError("缺少助手按钮位置")
+  }
+  try w.pointer(from: CGPoint(x: assistant.midX - narrow.minX, y: assistant.midY - narrow.minY))
+  _ = try w.find("新对话", roles: ["AXButton"])
+  try w.press("收起 AI 助手（⌘L）")
+  for area in ["笔记", "历史", "原文"] {
+    try w.press(area)
+    try check(area == "原文" ? common + ["工作区缩放", "图版归位"] : common)
+  }
+  try w.press("问答")
+  let reading = common + ["工作区缩放", "图版归位"]
+  try check(reading)
+  let original = try windowFrame()
+  try set("AXFullScreen", true)
+  _ = try bounded("全屏转换完成") { try windowFrame().width > original.width ? true : nil }
+  try check(reading)
+  try w.snapshot(output.appendingPathComponent("03-全屏阅读.png"))
+  try set("AXFullScreen", false)
+  _ = try bounded("恢复之前的窗口边界") { try windowFrame().equalTo(original) ? true : nil }
+  try check(reading)
+  try set("AXMinimized", true)
+  try set("AXMinimized", false)
+  try check(reading)
+  passed.append("阅读窗口进入全屏、退出恢复之前的边界，最小化后恢复，阅读操作仍可见")
+}
+
+func smoke(_ args:[String], mode: String)throws{
+  let base=URL(fileURLWithPath:#filePath).standardizedFileURL.deletingLastPathComponent().deletingLastPathComponent()
+  let fixture = ["smoke-window":"R3原生写作","smoke-assistant":"R3原生写作","smoke-pdf":"R3同画布写作"][mode] ?? "R2共享画布"
+  var appURL=base.appendingPathComponent("dist/Living Atlas.app"), sample=base.appendingPathComponent("验证/" + fixture + "/样本 Atlas")
+  var out=fm.temporaryDirectory.appendingPathComponent("LivingAtlas-UI-"+UUID().uuidString)
+  var i=0
+  while i<args.count {
+    guard i+1<args.count else{throw ReviewError(usage)}
+    switch args[i]{case "--app": appURL=path(args[i+1]);case "--sample":sample=path(args[i+1]);case "--out":out=path(args[i+1]);default:throw ReviewError(usage)};i+=2
+  }
+  guard Bundle(url:appURL)?.bundleIdentifier=="local.livingatlas.mac",let executable=Bundle(url:appURL)?.executableURL else{throw ReviewError("先运行 Tools/构建应用.sh 或指定正确的 --app。")}
+  guard fm.fileExists(atPath:sample.appendingPathComponent("workspace.sqlite").path) else{throw ReviewError("缺少样本数据库。")}
+  guard !fm.fileExists(atPath:out.path),!out.path.hasPrefix(sample.path+"/") else{throw ReviewError("输出必须是样本目录之外的新目录。")}
+  try fm.createDirectory(at:out,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+  let copy=out.appendingPathComponent(mode == "smoke-window" ? "状态恢复笔记与长标题阅读材料对照实验" : "测试 Atlas"),home=out.appendingPathComponent("用户环境")
+  try fm.copyItem(at:sample,to:copy);try fm.createDirectory(at:home,withIntermediateDirectories:false)
+  let proc=Process();proc.executableURL=executable;proc.arguments=["-recentAtlas",copy.path]
+  var env=ProcessInfo.processInfo.environment
+  env["CFFIXED_USER_HOME"]=home.path
+  proc.environment=env;proc.standardOutput=FileHandle.nullDevice;proc.standardError=FileHandle.nullDevice
+  var passed:[String]=[]
+  let jsonFile=out.appendingPathComponent("report.json")
+  func report(_ error:String?)throws {
+    var json:[String:Any]=["app":appURL.path,"binary_sha256":SHA256.hash(data:try Data(contentsOf:executable)).compactMap{String(format:"%02x",$0)}.joined(),"sample":sample.path,"working_copy":copy.path,"steps_passed":passed,"result":error==nil ? "passed":"failed"]
+    if let error{json["failure"]=error}
+    try JSONSerialization.data(withJSONObject:json,options:[.prettyPrinted,.sortedKeys,.withoutEscapingSlashes]).write(to:jsonFile,options:.atomic)
+  }
+  try proc.run()
+  defer{if proc.isRunning{proc.terminate()}}
+  do{
+    let w:Window=try bounded("原生客户端启动",seconds:12){try? Window(pid:proc.processIdentifier)}
+    _=try w.mainWindow()
+    if mode == "smoke-window" {
+      try verifyWindowBar(w, output: out, project: copy.lastPathComponent, passed: &passed)
+    } else if mode == "smoke-assistant" {
+      try verifyAssistant(w, output: out, passed: &passed)
+    } else if mode == "smoke-pdf" {
+      try verifyPDFReturn(w, output: out, passed: &passed)
+    } else {
+      var stage = "起始尺度的比较关系"
+      do {
+        try w.press("图谱")
+        _ = try w.find("比较", roles: ["AXButton"])
+        passed.append(stage)
+        stage = "全图远景可定位关系端点"
+        try w.shortcut("fit")
+        let readingCommand: String = try bounded(stage) {
+          let controls = try w.entries(interactiveOnly: true)
+          guard controls.contains(where: { $0.role == "AXButton" && $0.label == "定位入口 哪些输入值得保存？" })
+          else { return nil }
+          return controls.first { $0.role == "AXButton" && ["返回阅读位置", "阅读视图"].contains($0.label) }?.label
+        }
+        try w.snapshot(out.appendingPathComponent("01-全图.png"))
+        passed.append(stage)
+        stage = "从全图经" + readingCommand + "打开比较"
+        try w.press(readingCommand)
+        try w.press("比较")
+        _ = try w.find("哪些输入值得保存？ ↔ 为什么只恢复查询条件？")
+        try w.snapshot(out.appendingPathComponent("02-比较.png"))
+        passed.append(stage)
+        stage = "比较的历史回答与原句选区"
+        try w.press("阅读回答")
+        let quote = "搜索结果列表通常不应塞进 saved state，而应在恢复后重新查询。"
+        // AXPress can report an error after replacing its source button with the history sheet.
+        _ = try? w.press(quote)
+        _ = try w.find("历史回答")
+        _ = try bounded("系统选中当时的原句") { try w.selected().contains(quote) ? true : nil }
+        try w.snapshot(out.appendingPathComponent("03-返回原句.png"))
+        passed.append(stage)
+        stage = "从历史来源返回画布"
+        try w.press("关闭")
+        try w.press("图谱")
+        _ = try w.find("图谱", roles: ["AXButton"])
+        passed.append(stage)
+      } catch {
+        let controls = (try? w.entries(interactiveOnly: true)) ?? []
+        let labels = controls.filter { $0.role == "AXButton" || $0.label.hasSuffix("%") }.map(\.label)
+        try? w.snapshot(out.appendingPathComponent("失败窗口.png"))
+        throw ReviewError(stage + " · " + error.localizedDescription + " · 窗口控件 " + labels.joined(separator: "、"))
+      }
+    }
+    try report(nil);try emit(["result":"passed","report":jsonFile.path,"steps":passed])
+  }catch{try report(error.localizedDescription);throw ReviewError(error.localizedDescription+"。记录："+jsonFile.path)}
+}
+// Measure the signed app through the first actionable canvas control, outside the app process.
+func measureOpen(sample: URL, output: URL, appURL: URL?) throws {
+  guard fm.fileExists(atPath: sample.appendingPathComponent("workspace.sqlite").path),
+        !fm.fileExists(atPath: output.path),
+        !output.standardizedFileURL.path.hasPrefix(sample.standardizedFileURL.path + "/")
+  else { throw ReviewError("需要存在的 Atlas 和样本以外的新输出目录。") }
+  guard AXIsProcessTrusted() else { throw ReviewError("测量需要当前终端的辅助功能权限。") }
+  try fm.createDirectory(at: output, withIntermediateDirectories: false)
+  let copy = output.appendingPathComponent("样本副本"), home = output.appendingPathComponent("用户环境")
+  try fm.copyItem(at: sample, to: copy)
+  try fm.createDirectory(at: home, withIntermediateDirectories: false)
+  let sampleDigest = SHA256.hash(data: try Data(contentsOf: copy.appendingPathComponent("workspace.sqlite"),
+    options:.mappedIfSafe)).map { String(format: "%02x",$0) }.joined()
+  let app = appURL ?? URL(fileURLWithPath: #filePath).standardizedFileURL.deletingLastPathComponent()
+    .deletingLastPathComponent().appendingPathComponent("dist/Living Atlas.app")
+  let executable = app.appendingPathComponent("Contents/MacOS/LivingAtlas")
+  let digest = SHA256.hash(data: try Data(contentsOf: executable)).map { String(format: "%02x", $0) }.joined()
+  var rows: [[String:Any]] = []
+  func find(_ root: AXUIElement, role: String, label: String = "") -> AXUIElement? {
+    var elements = [root], i = 0
+    while i < elements.count {
+      let element = elements[i]
+      if string(element, "AXRole") == role &&
+        (label.isEmpty || ["AXTitle","AXDescription"].contains { string(element,$0) == label }) { return element }
+      elements.append(contentsOf: attr(element,"AXChildren") as? [AXUIElement] ?? [])
+      i += 1
+    }
+    return nil
+  }
+  func now() -> Double { ProcessInfo.processInfo.systemUptime * 1000 }
+  func save() throws {
+    var summaries: [String:Any] = [:]
+    for name in ["ready_ms","press_return_ms","directory_ms"] {
+      let values = rows.compactMap { $0[name] as? Double }.sorted()
+      if !values.isEmpty {
+        func percentile(_ p: Double) -> Double { values[Int(ceil(Double(values.count) * p)) - 1] }
+        summaries[name] = ["p50":percentile(0.5),"p95":percentile(0.95),"max":values[values.count-1]]
+      }
+    }
+    let report: [String:Any] = ["binary_sha256":digest, "sample_sqlite_sha256":sampleDigest, "runs":rows, "cache":"OS file cache unmanaged",
+      "summary_ms":summaries, "failures":rows.filter { $0["failure"] != nil }.count,
+      "system":ProcessInfo.processInfo.operatingSystemVersionString]
+    try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted,.sortedKeys])
+      .write(to: output.appendingPathComponent("重开测量.json"), options:.atomic)
+  }
+  var completed = 0
+  while completed < 20 && rows.count - completed < 3 {
+    let proc = Process()
+    proc.executableURL = executable
+    proc.arguments = ["-recentAtlas",copy.path]
+    var env = ProcessInfo.processInfo.environment
+    env["CFFIXED_USER_HOME"] = home.path
+    proc.environment = env
+    proc.standardOutput = FileHandle.nullDevice
+    proc.standardError = FileHandle.nullDevice
+    let start = now()
+    var row: [String:Any] = ["attempt": rows.count+1]
+    do {
+      try proc.run()
+      let window: Window = try bounded("原生进程",seconds:30) { try? Window(pid:proc.processIdentifier) }
+      let control: AXUIElement = try bounded("可操作画布",seconds:45,interval:0.01) {
+        guard proc.isRunning else { throw ReviewError("测量进程提前退出。") }
+        guard let main = (attr(window.ax,"AXWindows") as? [AXUIElement])?.first(where:{string($0,"AXTitle")=="Living Atlas"}),
+          let button = find(main,role:"AXButton",label:"搜索或执行命令"), attr(button,"AXEnabled") as? Bool == true
+        else { return nil }
+        return button
+      }
+      let ready = now()
+      row["ready_ms"] = ready - start
+      let pressed = AXUIElementPerformAction(control,"AXPress" as CFString)
+      row["press_return_ms"] = now() - ready
+      guard [.success,.cannotComplete].contains(pressed) else { throw ReviewError("目录点击失败。") }
+      let panel: AXUIElement = try bounded("目录筛选框",seconds:30,interval:0.01) {
+        guard let main = (attr(window.ax,"AXWindows") as? [AXUIElement])?.first,
+          let field = find(main,role:"AXTextField",label:"搜索画布命令和对象"),
+          attr(field,"AXEnabled") as? Bool == true,
+          find(main,role:"AXButton",label:"关闭") != nil else { return nil }
+        return main
+      }
+      row["directory_ms"] = now() - ready
+      // Point-in-time RSS after the timed interaction; this is not a peak or a leak measurement.
+      let ps = Process(), rss = Pipe()
+      ps.executableURL = URL(fileURLWithPath:"/bin/ps")
+      ps.arguments = ["-o","rss=","-p",String(proc.processIdentifier)]
+      ps.standardOutput = rss
+      try ps.run()
+      ps.waitUntilExit()
+      guard ps.terminationStatus == 0,
+        let kib = Int(String(decoding:rss.fileHandleForReading.readDataToEndOfFile(),as:UTF8.self)
+          .trimmingCharacters(in:.whitespacesAndNewlines))
+      else { throw ReviewError("无法读取测量进程的驻留内存。") }
+      row["directory_rss_kib"] = kib
+      guard let close = find(panel,role:"AXButton",label:"关闭") else { throw ReviewError("未找到目录关闭入口。") }
+      _ = AXUIElementPerformAction(close,"AXPress" as CFString)
+      _ = try bounded("关闭目录",seconds:10) {
+        let windows = attr(window.ax,"AXWindows") as? [AXUIElement] ?? []
+        return windows.contains { find($0,role:"AXTextField",label:"搜索画布命令和对象") != nil } ? nil : true
+      }
+      guard window.app.terminate() else { throw ReviewError("应用未接受退出请求。") }
+      _ = try bounded("测量进程退出",seconds:45) { !proc.isRunning ? true : nil }
+      guard proc.terminationStatus == 0 else { throw ReviewError("应用未正常退出。") }
+      let prefs = home.appendingPathComponent("Library/Preferences/local.livingatlas.mac.plist")
+      let settings = try PropertyListSerialization.propertyList(from: Data(contentsOf:prefs),format:nil) as? [String:Any]
+      guard let recent = settings?["recentAtlas"] as? String,
+        URL(fileURLWithPath:recent).resolvingSymlinksInPath().path == copy.resolvingSymlinksInPath().path
+      else { throw ReviewError("测量进程打开的项目与样本副本不一致。") }
+      completed += 1
+    } catch {
+      row["failure"] = error.localizedDescription
+      if proc.isRunning {
+        proc.terminate()
+        _ = try bounded("退出测量副本",seconds:12) { !proc.isRunning ? true : nil }
+      }
+    }
+    rows.append(row)
+    try save()
+  }
+  guard completed == 20 else { throw ReviewError("有效执行不足 20 次，详见重开测量.json。") }
+  try emit(["report": output.appendingPathComponent("重开测量.json").path, "completed":completed])
+}
+do{
+  var args=Array(CommandLine.arguments.dropFirst())
+  if [3,4].contains(args.count) && args[0]=="measure-open" {
+    try measureOpen(sample:path(args[1]),output:path(args[2]),appURL:args.count == 4 ? path(args[3]) : nil)
+    exit(0)
+  }
+  if args.isEmpty || args==["--help"]{print(usage);exit(0)}
+  if ["smoke-relation","smoke-placement","smoke-recovery","smoke-tasks","smoke-directory","smoke-overview","smoke-readers"].contains(args[0]) {
+    let script = args[0] == "smoke-relation" ? "verify-canvas-relation.py" : "verify-canvas-placement.py"
+    let helper=URL(fileURLWithPath:#filePath).standardizedFileURL.deletingLastPathComponent().appendingPathComponent(script)
+    let process=Process()
+    process.executableURL=URL(fileURLWithPath:"/usr/bin/python3")
+    process.arguments=[helper.path] + (["smoke-recovery": ["--recovery"], "smoke-tasks": ["--tasks"], "smoke-directory": ["--directory"], "smoke-overview": ["--overview"], "smoke-readers": ["--readers"]][args[0]] ?? []) + Array(args.dropFirst())
+    try process.run();process.waitUntilExit();exit(process.terminationStatus)
+  }
+  if ["smoke", "smoke-pdf", "smoke-assistant", "smoke-window"].contains(args[0]) {
+    try smoke(Array(args.dropFirst()), mode: args[0]); exit(0)
+  }
+  guard args.count>=3,args[0]=="--pid",let pid=Int32(args[1]),pid>0 else{throw ReviewError(usage)}
+  var w=try Window(pid:pid)
+  if args.count >= 5, args[2] == "--within" { w.within=args[3]; args.removeSubrange(2...3) }
+  switch(args[2],args.count){
+  case ("measure-reader",6):
+    guard let count = Int(args[5]) else { throw ReviewError(usage) }
+    try emit(["directory_to_passage_ms": activationLatency(w, title: args[3], passage: args[4], repetitions: count)])
+  case ("tree",3):try emit(w.entries().map{e -> [String:Any] in
+    let r = bounds(e.element) ?? .zero
+    var row: [String: Any] = ["role": e.role, "label": String(e.label.prefix(160)), "screen_rect": [r.minX,r.minY,r.width,r.height]]
+    if e.role == "AXCheckBox", let value = attr(e.element, "AXValue") as? NSNumber { row["checked"] = value.boolValue }
+    let id = string(e.element, "AXIdentifier")
+    if !id.isEmpty { row["identifier"] = id }
+    if id.hasPrefix("canvas.entrance."), let value = attr(e.element, "AXValue") as? String,
+      ["PDF 正文阅读", "PDF 页面预览"].contains(value) { row["page_mode"] = value }
+    return row
+  })
+  case ("choose-file",4):try w.chooseFile(path(args[3]));try emit(["opened":path(args[3]).lastPathComponent])
+  case ("type",4):try w.typeText(args[3]);try emit(["action":"type","characters":args[3].count])
+  case ("replace",5):try w.typeText(args[4], replacing:args[3]);try emit(["action":"replace","characters":args[4].count])
+  case ("wheel",7):
+    guard let x=Double(args[3]), let y=Double(args[4]), let dx=Int32(args[5]), let dy=Int32(args[6])
+    else { throw ReviewError(usage) }
+    try w.pointer(from: CGPoint(x:x,y:y), wheel:(dx,dy)); try emit(["action":"wheel"])
+  case ("select-row",4):try w.selectRow(containing:args[3]);try emit(["selected_row":args[3]])
+  case ("select",5):try w.selectText(args[4],in:args[3]);try emit(["selected":args[4]])
+  case ("selected",3):try emit(w.selected())
+  case ("press",4):try w.press(args[3]);try emit(["action":"press","label":args[3]])
+  case ("wait",4):_=try w.find(args[3]);try emit(["found":args[3]])
+  case ("shot",4):try w.snapshot(path(args[3]));try emit(["screenshot":path(args[3]).path])
+  case ("click",5), ("double-click",5):
+    guard let x=Double(args[3]),let y=Double(args[4]),x.isFinite,y.isFinite else{throw ReviewError(usage)}
+    try w.pointer(from:CGPoint(x:x,y:y),doubleClick:args[2]=="double-click");try emit(["action":args[2]])
+  case ("text-range",4):
+    let field = try w.find(args[3], roles: ["AXTextArea", "AXTextField"])
+    var range = CFRange()
+    guard let selected = attr(field, "AXSelectedTextRange"), CFGetTypeID(selected) == AXValueGetTypeID(),
+      AXValueGetValue(selected as! AXValue, .cfRange, &range) else { throw ReviewError("无法读取文本选区。") }
+    try emit(["location": range.location, "length": range.length, "focused": attr(field, "AXFocused") as? Bool ?? false])
+  case ("shortcut",4):
+    try w.shortcut(args[3]); try emit(["shortcut": args[3]])
+  case ("edit-command",4):
+    guard let key = ["copy": CGKeyCode(8), "paste": CGKeyCode(9), "undo": CGKeyCode(6), "redo": CGKeyCode(6)][args[3]] else { throw ReviewError(usage) }
+    try w.sendKey(key, flags: args[3] == "redo" ? [.maskShift, .maskCommand] : .maskCommand); try emit(["command": args[3]])
+  case ("arrow",4), ("arrow",5):
+    guard args.count == 4 || args[4] == "shift" else { throw ReviewError(usage) }
+    try w.arrow(args[3], shift: args.count == 5); try emit(["arrow": args[3]])
+  case ("drag",7), ("space-drag",7):
+    let c=args[3...].compactMap(Double.init);guard c.count==4,c.allSatisfy(\.isFinite) else{throw ReviewError(usage)}
+    try w.pointer(from:CGPoint(x:c[0],y:c[1]),dragTo:CGPoint(x:c[2],y:c[3]),holdingSpace:args[2]=="space-drag");try emit(["action":args[2]])
+  default:throw ReviewError(usage)
+  }
+}catch{FileHandle.standardError.write(Data((error.localizedDescription+"\n").utf8));exit(1)}

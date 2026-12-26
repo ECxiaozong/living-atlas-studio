@@ -29,7 +29,13 @@ import ImageIO
     return cache
   }()
 
-  init(store: GlobalInboxStore = GlobalInboxStore(), recognizeImage: ImageRecognizer? = visionRecognizer) {
+  convenience init(environment: [String: String] = ProcessInfo.processInfo.environment,
+                   recognizeImage: ImageRecognizer? = visionRecognizer) {
+    let directory = GlobalInboxStore.defaultDirectory(environment: environment)
+    self.init(store: GlobalInboxStore(directory: directory), recognizeImage: recognizeImage)
+  }
+
+  init(store: GlobalInboxStore, recognizeImage: ImageRecognizer? = visionRecognizer) {
     self.store = store
     self.recognizeImage = recognizeImage
     NotificationCenter.default.publisher(for: GlobalInboxStore.didChange)

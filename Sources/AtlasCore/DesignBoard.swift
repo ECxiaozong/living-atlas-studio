@@ -1,6 +1,7 @@
 import AppKit
 
 public enum BoardPresentation: String, Codable, Sendable {
+  case blackboardImage = "blackboard_image", blackboardText = "blackboard_text"
   case standard, compactNode = "compact_node", stickyNote = "sticky_note", imageCard = "image_card"
 }
 
@@ -118,6 +119,10 @@ public struct BoardAnchor: Codable, Equatable, Sendable {
 
 /// Additive placement metadata. Other reader-state keys belong to their existing readers.
 public struct BoardPlacement: Codable, Equatable, Sendable {
+  public var materialRole: BlackboardMaterialRole?
+  public var problemGroupID: String?
+  public var inkHex: String?
+  public var lectureSize: Double?
   public var presentation: BoardPresentation
   public var tags: [BoardTag] = []
   public var parent: String?
@@ -143,7 +148,8 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
   public init(presentation: BoardPresentation) { self.presentation = presentation }
 
   enum CodingKeys: String, CodingKey {
-    case presentation, tags, anchor, role, aspect, bookmarkURL, media
+    case materialRole = "material_role", problemGroupID = "problem_group_id"
+    case inkHex, lectureSize, presentation, tags, anchor, role, aspect, bookmarkURL, media
     case parent = "board_parent", sourceKey = "source_key", documentID = "source_doc_id"
     case versionID = "source_version_id", imageAsset = "image_asset", pinnedByUser = "pinned_by_user"
     case boardID = "board_id", moduleKey = "board_module"
@@ -153,6 +159,10 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
 
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
+    materialRole = try c.decodeIfPresent(BlackboardMaterialRole.self, forKey: .materialRole)
+    problemGroupID = try c.decodeIfPresent(String.self, forKey: .problemGroupID)
+    inkHex = try c.decodeIfPresent(String.self, forKey: .inkHex)
+    lectureSize = try c.decodeIfPresent(Double.self, forKey: .lectureSize)
     presentation = try c.decode(BoardPresentation.self, forKey: .presentation)
     tags = BoardTag.normalized(try c.decodeIfPresent([BoardTag].self, forKey: .tags) ?? [])
     parent = try c.decodeIfPresent(String.self, forKey: .parent)
@@ -173,6 +183,10 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
 
   public func encode(to encoder: Encoder) throws {
     var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encodeIfPresent(materialRole, forKey: .materialRole)
+    try c.encodeIfPresent(problemGroupID, forKey: .problemGroupID)
+    try c.encodeIfPresent(inkHex, forKey: .inkHex)
+    try c.encodeIfPresent(lectureSize, forKey: .lectureSize)
     try c.encode(presentation, forKey: .presentation)
     try c.encode(BoardTag.normalized(tags), forKey: .tags)
     try c.encodeIfPresent(parent, forKey: .parent)

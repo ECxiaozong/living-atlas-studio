@@ -42,6 +42,30 @@
     x = px - (px-x) * next/scale; y = py - (py-y) * next/scale;
     scale = next; paint();
   }
+  const tour = $('#lecture-tour');
+  if (tour) {
+    const stops = $('#lecture-stops'), prev = $('#lecture-prev'), next = $('#lecture-next');
+    const notes = $('#lecture-notes'), note = $('#lecture-note');
+    for (const event of ['wheel', 'pointerdown', 'touchstart']) tour.addEventListener(event, e => e.stopPropagation());
+    function visit(index) {
+      if (index < 1 || index >= stops.length) return;
+      stops.selectedIndex = index;
+      const data = stops.options[index].dataset;
+      prev.disabled = index === 1;
+      next.disabled = index === stops.length - 1;
+      note.textContent = data.note;
+      note.hidden = !data.note || notes.getAttribute('aria-pressed') !== 'true';
+      note.scrollTop = 0;
+      fly(+data.x, +data.y, +data.width, +data.height, {padding: Math.min(72, viewport.clientHeight / 5)});
+    }
+    stops.onchange = () => visit(stops.selectedIndex);
+    prev.onclick = () => visit(stops.selectedIndex - 1);
+    next.onclick = () => visit(stops.selectedIndex + 1);
+    notes.onclick = () => {
+      notes.setAttribute('aria-pressed', String(notes.getAttribute('aria-pressed') !== 'true'));
+      visit(stops.selectedIndex || 1);
+    };
+  }
   $('#fit').onclick = fit;
   zoomReadout.onclick = () => {
     // Fit can itself land at 100% on a small board.

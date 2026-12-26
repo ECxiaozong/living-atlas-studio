@@ -46,6 +46,8 @@ extension CanvasEdgeStyle.Ink {
     case .ocean: AtlasL10n.Craft.ocean
     case .brass: AtlasL10n.Craft.brass
     case .red: AtlasL10n.Craft.red
+    case .gray: AtlasL10n.Craft.gray
+    case .green: AtlasL10n.Craft.green
     }
   }
 }

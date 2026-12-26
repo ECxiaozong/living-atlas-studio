@@ -214,6 +214,34 @@ final class PDFZoomRequest {
 
 enum PDFScaleMode: String, Codable { case automatic, fixed, fitWidth }
 
+// Only for app-rendered documents. WebKit decides how many processes to use,
+// even with one pool. Each view retains its own scheme handlers and script bridge.
+@MainActor enum AtlasWebProcessHost {
+  static let processPool = WKProcessPool()
+  static let websiteDataStore = WKWebsiteDataStore.nonPersistent()
+
+  static func readerConfiguration() -> WKWebViewConfiguration {
+    let config = WKWebViewConfiguration()
+    config.processPool = processPool
+    config.websiteDataStore = websiteDataStore
+    config.defaultWebpagePreferences.allowsContentJavaScript = false
+    AtlasFontScheme.install(in: config)
+    return config
+  }
+
+  static func dismantle(_ view: WKWebView) {
+    view.navigationDelegate = nil
+    view.uiDelegate = nil
+    let controller = view.configuration.userContentController
+    controller.removeAllScriptMessageHandlers(from: .defaultClient)
+    controller.removeAllUserScripts()
+    view.stopLoading()
+    // A host can keep the detached view alive during transitions. Drop its DOM
+    // only after removing document-end scripts and navigation callbacks.
+    if view.url != nil { view.loadHTMLString("", baseURL: nil) }
+  }
+}
+
 struct CanvasReaderFactory: EnvironmentKey {
   static let defaultValue = CanvasReaderFactory()
   var pdf: @MainActor () -> SourcePDFView = { SourcePDFView() }
@@ -924,10 +952,7 @@ struct AnswerReader: NSViewRepresentable {
   }
   func makeCoordinator() -> Coordinator { Coordinator() }
   func makeNSView(context: Context) -> WKWebView {
-    let config = WKWebViewConfiguration()
-    AtlasFontScheme.install(in: config)
-    config.websiteDataStore = .nonPersistent()
-    config.defaultWebpagePreferences.allowsContentJavaScript = false
+    let config = AtlasWebProcessHost.readerConfiguration()
     config.userContentController.add(context.coordinator, contentWorld: .defaultClient, name: "atlasCopyCode")
     if let reading {
       let coordinator = context.coordinator
@@ -1001,12 +1026,8 @@ struct AnswerReader: NSViewRepresentable {
     coordinator.canvasWheelEnabled = false
     coordinator.selectedSource = nil
     coordinator.onLink = nil
-    let controller = view.configuration.userContentController
-    for name in ["atlasPan", "atlasHeight", "atlasExcerpt", "atlasTextSelected", "atlasActivity", "atlasAnswerPlace", "atlasCopyCode"] {
-      controller.removeScriptMessageHandler(forName: name, contentWorld: .defaultClient)
-    }
-    view.navigationDelegate = nil
-    view.stopLoading()
+    coordinator.onReaderScroll = nil
+    AtlasWebProcessHost.dismantle(view)
   }
 
 }

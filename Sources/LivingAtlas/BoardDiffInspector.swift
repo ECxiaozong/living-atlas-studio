@@ -8,6 +8,9 @@ struct BoardRevisionHistory: View {
   @ViewState private var batches: [BoardRevisionDiff.Batch] = []
   @ViewState private var expandedID: String?
   @ViewState private var result: BoardRevisionDiff?
+  @ViewState private var canRollback = false
+  @ViewState private var confirmingRollback = false
+  @ViewState private var rollbackError: String?
   @ViewState private var failed = false
   @ViewState private var listFailed = false
   @ViewState private var hasMore = false
@@ -15,12 +18,8 @@ struct BoardRevisionHistory: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 8) {
-        Text(AtlasL10n.RevisionDiff.history).font(AtlasTypeface.reading.font(16).weight(.medium))
-          .foregroundStyle(AtlasPalette.ink)
-        Spacer()
-        CopyDiffButton(diff: result).id(result?.batch.id)
-      }
+      Text(AtlasL10n.RevisionDiff.history).font(AtlasTypeface.reading.font(16).weight(.medium))
+        .foregroundStyle(AtlasPalette.ink)
       if listFailed {
         Text(AtlasL10n.RevisionDiff.loadFailed).foregroundStyle(AtlasPalette.terracotta)
       } else if batches.isEmpty {
@@ -31,13 +30,38 @@ struct BoardRevisionHistory: View {
           get: { expandedID == batch.id },
           set: { open in
             result = nil
+            canRollback = false
+            confirmingRollback = false
+            rollbackError = nil
             failed = false
             expandedID = open ? batch.id : nil
           }
         )) {
           Group {
             if let result, result.batch.id == batch.id {
-              BoardDiffInspector(diff: result, locate: locate)
+              VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                  CopyDiffButton(diff: result).id(batch.id)
+                  if batch.status == "applied", canRollback {
+                    Button(AtlasL10n.RevisionDiff.rollback) { confirmingRollback = true }
+                      .buttonStyle(PaperButton(compact: true))
+                      .confirmationDialog(AtlasL10n.RevisionDiff.confirmRollback,
+                        isPresented: $confirmingRollback, titleVisibility: .visible) {
+                        Button(AtlasL10n.RevisionDiff.rollback, role: .destructive) { rollback(batch.id) }
+                        Button(AtlasL10n.Navigation.取消, role: .cancel) {}
+                      } message: {
+                        Text(batch.summary)
+                      }
+                  }
+                }
+                if let rollbackError {
+                  Label(AtlasL10n.RevisionDiff.rollbackFailed + " · " + rollbackError, systemImage: "exclamationmark.circle")
+                    .foregroundStyle(AtlasPalette.terracotta).textSelection(.enabled)
+                    .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AtlasPalette.terracotta.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                }
+                BoardDiffInspector(diff: result, locate: locate)
+              }
             } else if failed {
               Text(AtlasL10n.RevisionDiff.loadFailed).font(.callout).foregroundStyle(AtlasPalette.terracotta)
             } else {
@@ -54,8 +78,7 @@ struct BoardRevisionHistory: View {
               Text(AtlasL10n.RevisionDiff.rolledBack).foregroundStyle(AtlasPalette.terracotta)
             }
             Spacer(minLength: 4)
-            if let date = ISO8601DateFormatter().date(from: batch.appliedAt)
-              ?? ISO8601DateFormatter.withRevisionFraction.date(from: batch.appliedAt) {
+            if let date = BoardRevisionDateParser.parse(batch.appliedAt) {
               Text(date, format: .dateTime.month(.abbreviated).day().hour().minute())
                 .monospacedDigit().foregroundStyle(AtlasPalette.umber)
             }
@@ -75,20 +98,37 @@ struct BoardRevisionHistory: View {
     .task(id: expandedID) {
       guard let id = expandedID else { return }
       do {
-        let diff = try await Task.detached(priority: .userInitiated) { [store] in
-          try store.batchDiff(batchID: id)
+        let (diff, supported) = try await Task.detached(priority: .userInitiated) { [store] in
+          try (store.batchDiff(batchID: id), store.canRollbackRevisionBatch(batchID: id))
         }.value
-        if !Task.isCancelled, expandedID == id { result = diff }
+        if !Task.isCancelled, expandedID == id {
+          result = diff
+          canRollback = supported
+        }
       } catch {
         if !Task.isCancelled, expandedID == id { failed = true }
       }
     }
     .onReceive(NotificationCenter.default.publisher(for: .atlasAgentCommitted)) { note in
       guard store.sharesWorkspace(with: note.object as? AtlasStore) else { return }
+      confirmingRollback = false
+      rollbackError = nil
       batches = []
       expandedID = nil
       result = nil
       loadPage()
+    }
+  }
+
+  private func rollback(_ id: String) {
+    guard id == expandedID else { return }
+    do {
+      try store.rollbackRevisionBatch(batchID: id)
+      // The commit observer also reloads this history, including the compensating batch.
+      NotificationCenter.default.post(name: .atlasAgentCommitted, object: store)
+      NotificationCenter.default.post(name: .atlasLifecycleChanged, object: store)
+    } catch {
+      rollbackError = error.localizedDescription
     }
   }
 
@@ -105,24 +145,17 @@ struct BoardRevisionHistory: View {
 }
 
 private struct CopyDiffButton: View {
-  let diff: BoardRevisionDiff?
+  let diff: BoardRevisionDiff
   @ViewState private var copied = false
   @ViewState private var copyReset: Task<Void, Never>?
 
   var body: some View {
     let label = copied ? AtlasL10n.RevisionDiff.copied : AtlasL10n.RevisionDiff.copyMarkdown
     Button(action: copy) {
-      Image(systemName: copied ? "checkmark" : "doc.on.clipboard")
-        .font(.system(size: 12, weight: .semibold))
+      Label(label, systemImage: copied ? "checkmark" : "doc.on.clipboard")
         .foregroundStyle(copied ? AtlasPalette.sage : AtlasPalette.umber)
-        .frame(width: 30, height: 30)
-        .background(AtlasPalette.paper, in: Circle())
-        .overlay { Circle().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
-        .contentShape(Circle())
     }
-    .buttonStyle(.plain)
-    .disabled(diff == nil)
-    .opacity(diff == nil ? 0.45 : 1)
+    .buttonStyle(AtlasChipButtonStyle())
     .help(label)
     .accessibilityLabel(label)
     .onDisappear {
@@ -132,7 +165,6 @@ private struct CopyDiffButton: View {
   }
 
   private func copy() {
-    guard let diff else { return }
     let pasteboard = NSPasteboard.general
     pasteboard.clearContents()
     guard pasteboard.setString(BoardDiffMarkdown.render(diff), forType: .string) else { return }
@@ -145,11 +177,26 @@ private struct CopyDiffButton: View {
   }
 }
 
-private extension ISO8601DateFormatter {
-  static var withRevisionFraction: ISO8601DateFormatter {
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+enum BoardRevisionDateParser {
+  private static func sqliteFormatter(_ format: String) -> DateFormatter {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(secondsFromGMT: 0)
+    formatter.dateFormat = format
     return formatter
+  }
+
+  private static let seconds = sqliteFormatter("yyyy-MM-dd HH:mm:ss")
+  private static let milliseconds = sqliteFormatter("yyyy-MM-dd HH:mm:ss.SSS")
+
+  static func parse(_ raw: String) -> Date? {
+    let fractional = raw.contains(".")
+    if raw.contains(" ") {
+      return (fractional ? milliseconds : seconds).date(from: raw)
+    }
+    let formatter = ISO8601DateFormatter()
+    if fractional { formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds] }
+    return formatter.date(from: raw)
   }
 }
 

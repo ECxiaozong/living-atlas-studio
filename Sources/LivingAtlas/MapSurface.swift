@@ -126,7 +126,62 @@ struct CanvasCameraLayer<Content: View>: View {
   }
 }
 
+extension NSEvent {
+  /// Prefer the active keyboard layout. Some input methods and tablet buttons
+  /// send a full-width character or only a virtual key code.
+  var canvasShortcut: String? {
+    let key = charactersIgnoringModifiers?.lowercased()
+    if let key, key.count == 1, let code = key.first?.asciiValue, (33...126).contains(code) {
+      return key
+    }
+    return Self.canvasKeys[keyCode] ?? key
+  }
+
+  private static let canvasKeys: [UInt16: String] = [
+    0: "a", 2: "d", 6: "z", 7: "x", 8: "c", 9: "v", 14: "e", 15: "r", 16: "y", 17: "t",
+    18: "1", 19: "2", 20: "3", 21: "4", 22: "6", 23: "5", 24: "=", 25: "9", 26: "7", 27: "-",
+    28: "8", 29: "0", 30: "]", 31: "o", 34: "i", 35: "p", 33: "[", 37: "l", 40: "k",
+    82: "0", 83: "1", 84: "2", 85: "3", 86: "4", 87: "5", 88: "6", 89: "7", 91: "8", 92: "9"
+  ]
+}
+
+extension NSWindow {
+  func reclaimCanvasKey() {
+    if !isKeyWindow, NSApp.isActive, attachedSheet == nil, !isSheet, NSApp.keyWindow?.isSheet != true {
+      makeKey()
+    }
+  }
+}
+
 final class MapSurface: NSView {
+  static func acceptsShortcut(in window: NSWindow, key: NSWindow?, eventWindow: NSWindow?, active: Bool) -> Bool {
+    func passesThrough(_ panel: NSWindow?) -> Bool {
+      guard let panel else { return true }
+      return (panel is PresenterTeleprompterPanel || panel is NSColorPanel || panel.className.contains("Popover"))
+        && !panel.isSheet && panel.attachedSheet == nil && !CanvasHistoryRoute.isEditingText(in: panel)
+    }
+    guard !window.isSheet, window.attachedSheet == nil,
+      window.isKeyWindow || (active && window.isMainWindow && passesThrough(key)) else { return false }
+    return eventWindow === window || passesThrough(eventWindow)
+  }
+
+  static func blocksSpace(in window: NSWindow) -> Bool {
+    let responder = window.firstResponder
+    return CanvasHistoryRoute.isEditingText(in: window) || responder is NSSlider ||
+      responder is NSPopUpButton || responder is NSSegmentedControl || responder is NSComboBox ||
+      responder is NSSearchField
+  }
+
+  private func hitsEditor(_ event: NSEvent, in window: NSWindow) -> Bool {
+    guard let root = window.contentView else { return false }
+    var hit = root.hitTest(root.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
+    while let view = hit {
+      if (view as? NSTextView)?.isEditable == true || (view as? NSTextField)?.isEditable == true { return true }
+      hit = view.superview
+    }
+    return false
+  }
+
   override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -140,13 +195,17 @@ final class MapSurface: NSView {
   var goBack: (() -> Bool)?
   var focusThread: (() -> Bool)?
   var branchSelection: (() -> Bool)?
+  var zoomLocked = false
   var zoomFromKey: ((String) -> Bool)?
   var boardCanvasMenu: ((CGPoint) -> NSMenu)?
   var replayLayout: ((Bool) -> Void)?
   var meetingShortcut: ((NSEvent) -> Bool)?
+  var eraserKeyUp: ((UInt16) -> Bool)?
+  var cancelEraserHold: (() -> Void)?
   var spotlightShortcut: ((NSEvent) -> Bool)?
   var tourShortcut: ((NSEvent) -> Bool)?
   var isPresenting = false
+  var spaceAdvancesTour = false
   private var windowInput: Any?
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
@@ -155,18 +214,25 @@ final class MapSurface: NSView {
     guard window != nil else { return }
     // AppKit dispatches menu equivalents before keyDown. The titled paper can leave
     // focus on PDFKit, WebKit or a hosting view after the drag commits.
-    windowInput = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
-      guard let self, self.participatesInCanvasCommands, let window = self.window, window.isKeyWindow,
-        event.window == nil || event.window === window else { return event }
-      if event.type != .keyDown {
+    windowInput = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+      guard let self, self.participatesInCanvasCommands, let window = self.window else { return event }
+      if event.type == .leftMouseDown || event.type == .rightMouseDown {
+        guard event.window === window else { return event }
+        if event.type == .leftMouseDown, !window.isKeyWindow, !self.hitsEditor(event, in: window) {
+          window.reclaimCanvasKey()
+        }
         self.settleCamera?()
         return event
       }
+      // A matching release belongs to the canvas even if focus moved during the stroke.
+      if event.type == .keyUp { return self.eraserKeyUp?(event.keyCode) == true ? nil : event }
+      guard Self.acceptsShortcut(in: window, key: NSApp.keyWindow, eventWindow: event.window, active: NSApp.isActive) else { return event }
+      if NSApp.keyWindow == nil { window.reclaimCanvasKey() }
       return self.routeCanvasShortcut(event) ? nil : event
     }
   }
   private func routeCanvasShortcut(_ event: NSEvent) -> Bool {
-    guard participatesInCanvasCommands else { return false }
+    guard participatesInCanvasCommands, !canvasOverlayOpen else { return false }
     if tourShortcut?(event) == true { return true }
     if PluginWidgetFocusableWebView.hasFocus(in: window) {
       let modifiers = event.modifierFlags.intersection([.command, .shift, .control, .option])
@@ -175,7 +241,7 @@ final class MapSurface: NSView {
     if routeSpotlightShortcut(event) { return true }
     guard CanvasHistoryRoute.canvas(in: window) === self else { return false }
     if meetingShortcut?(event) == true { return true }
-    let key = event.charactersIgnoringModifiers?.lowercased()
+    let key = event.canvasShortcut
     let modifiers = event.modifierFlags.intersection([.command, .shift, .control, .option])
     if modifiers == .command {
       if key == "d", duplicateObjects?() == true { return true }
@@ -187,8 +253,10 @@ final class MapSurface: NSView {
     }
     if modifiers == [.command, .option], key == "f", focusThread?() == true { return true }
     if modifiers == [.command, .shift], key == "=", zoomFromKey?("+") == true { return true }
-    if key == "z", modifiers == .command || modifiers == [.command, .shift], let replayLayout {
-      replayLayout(modifiers.contains(.shift))
+    let historyModifier = modifiers.subtracting(.shift)
+    if (historyModifier == .command || historyModifier == .control),
+       key == "z" || (key == "y" && !modifiers.contains(.shift)), let replayLayout {
+      replayLayout(modifiers.contains(.shift) || key == "y")
       return true
     }
     return false
@@ -248,27 +316,30 @@ final class MapSurface: NSView {
   func watchSpace() {
     spaceEvents = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
       guard event.keyCode == 49, let self, self.participatesInCanvasCommands, let window = self.window,
-            event.window == nil || event.window === window, window.isKeyWindow, window.attachedSheet == nil else { return event }
+            window.isKeyWindow || NSApp.keyWindow == nil || NSApp.keyWindow is PresenterTeleprompterPanel,
+            Self.acceptsShortcut(in: window, key: NSApp.keyWindow, eventWindow: event.window, active: NSApp.isActive) else { return event }
       if event.type == .keyUp {
         guard self.space else { return event }
         self.setSpace(false)
         return nil
       }
-      if self.tourShortcut != nil { return event }
+      if self.spaceAdvancesTour { return event }
       if self.space { return nil }
       let p = self.convert(window.mouseLocationOutsideOfEventStream, from: nil)
       guard self.visibleRect.contains(p), !self.isHiddenOrHasHiddenAncestor,
             !PluginWidgetFocusableWebView.hasFocus(in: window),
             NSEvent.pressedMouseButtons == 0,
             event.modifierFlags.intersection([.command,.option,.control]).isEmpty,
-            (window.firstResponder as? NSTextView)?.isEditable != true,
-            (window.firstResponder as? NSTextInputClient)?.hasMarkedText() != true,
-            !(window.firstResponder is NSControl) else { return event }
+            !Self.blocksSpace(in: window) else { return event }
+      if NSApp.keyWindow == nil { window.reclaimCanvasKey() }
       self.setSpace(true)
       return nil
     }
     resignKey = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { [weak self] note in
-      guard let self, let window = self.window, (note.object as? NSWindow) === window else { return }
+      guard let self, let window = self.window, let resigned = note.object as? NSWindow else { return }
+      guard resigned === window || (window.isMainWindow && (resigned is PresenterTeleprompterPanel ||
+        resigned is NSColorPanel || resigned.className.contains("Popover"))) else { return }
+      self.cancelEraserHold?()
       self.grabButton = nil
       self.moving = false
       self.space = false
@@ -284,12 +355,14 @@ final class MapSurface: NSView {
   override func scrollWheel(with e: NSEvent) {
     guard e.scrollingDeltaX != 0 || e.scrollingDeltaY != 0 else { return }
     switch CanvasWheelRouting.Motion(dx: e.scrollingDeltaX, dy: e.scrollingDeltaY,
-      precise: e.hasPreciseScrollingDeltas, flags: e.modifierFlags) {
+      precise: e.hasPreciseScrollingDeltas, flags: e.modifierFlags, zoomLocked: zoomLocked) {
     case let .pan(x, y): pan?(x, y)
     case let .zoom(factor): magnify?(factor, convert(e.locationInWindow, from: nil))
     }
   }
+  func acceptsPinch(_ flags: NSEvent.ModifierFlags) -> Bool { !zoomLocked || flags.contains(.command) }
   override func magnify(with e: NSEvent) {
+    guard acceptsPinch(e.modifierFlags) else { return }
     magnify?(1 + e.magnification, convert(e.locationInWindow, from: nil))
   }
   // SwiftUI may disable its text-edit menu while the canvas owns focus.
@@ -312,8 +385,7 @@ final class MapSurface: NSView {
     (sender.representedObject as? () -> Void)?()
   }
   override func keyDown(with e: NSEvent) {
-    if tourShortcut?(e) == true { return }
-    if window?.firstResponder === self, routeSpotlightShortcut(e) || meetingShortcut?(e) == true { return }
+    if routeCanvasShortcut(e) { return }
     if e.keyCode == 49, e.modifierFlags.intersection([.command,.option,.control]).isEmpty {
       setSpace(true); return
     }
@@ -340,7 +412,8 @@ final class MapSurface: NSView {
     super.keyDown(with: e)
   }
   override func keyUp(with e: NSEvent) {
-    if e.keyCode == 49 { setSpace(false) } else { super.keyUp(with: e) }
+    if e.keyCode == 49 { setSpace(false) }
+    else if eraserKeyUp?(e.keyCode) != true { super.keyUp(with: e) }
   }
   private var grabButton: Int?
 

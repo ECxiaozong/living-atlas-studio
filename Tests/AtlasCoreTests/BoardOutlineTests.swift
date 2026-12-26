@@ -98,7 +98,7 @@ struct BoardOutlineTests {
     #expect(outline.filtered(by: "床样").navigableItems == [.region("field"), .card("b")])
     #expect(outline.filtered(by: "石英").navigableItems == [.region("field"), .card("a"), .card("d")])
     #expect(outline.filtered(by: "DWoRk").navigableItems == [.region("lake"), .card("c")])
-    #expect(outline.filtered(by: CoreL10n.Outline.looseCards).navigableItems == [.card("d")])
+    #expect(outline.filtered(by: CoreL10n.Outline.looseCards).sections.isEmpty)
     let first = try #require(outline.sections.first?.cards.first)
     #expect(first.title == "Rock Sample")
     #expect(first.tags == ["石英", "待定", "风险"])

@@ -260,16 +260,24 @@ public enum BoardDoctor {
       }
     }
     let sketches = try AtlasStore.canvasSketches(db).filter(\.isValid)
+    let blackboard = try BlackboardSettings.read(db, scope.canvasID).enabled
     let annotations = BoardMarkdownSpecExporter.sketchAnnotations(sketches: sketches, entries: allEntries,
       regions: allRegions, cards: cardText, preciseCoordinates: true).filter { annotation in
-        scope.boardID == nil || (annotation.targetCardID.map(entryIDs.contains)
-          ?? (annotation.regionID.map(regionIDs.contains) == true))
+        // Coordinate axes and point names are drawing labels, not review
+        // stickers. Keep the original text in the drawing and full export.
+        (!blackboard || !isGeometryLabel(annotation.text)) && (scope.boardID == nil || (annotation.targetCardID.map(entryIDs.contains)
+          ?? (annotation.regionID.map(regionIDs.contains) == true)))
       }
     let report = BoardHealthReport(canvasID: scope.canvasID, title: scope.title, boardID: scope.boardID,
       statusCounts: counts, pendingAndRiskCards: decisions, unresolvedMarks: marks.filter { !$0.resolved },
       sketchAnnotations: annotations, findings: findings)
     return .init(report: report, entries: entries, cards: cardText, regionCount: regions.count,
                  marks: marks, missingMarkIDs: missingMarkIDs)
+  }
+
+  static func isGeometryLabel(_ text: String) -> Bool {
+    let token = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return token.wholeMatch(of: #/[A-Za-zΑ-Ωα-ω](?:[′″'\u{2019}]{1,2}|_?[0-9₀-₉]{1,2})?/#) != nil
   }
 
   private static func missingTargetBelongs(_ db: Database, mark: BoardReviewMark, scope: BoardReportScope,

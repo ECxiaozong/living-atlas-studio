@@ -9,6 +9,14 @@ struct AgentPage {
   let query: String, expires: Date
 }
 
+// A one-shot process cannot keep a server-side page. Only carry a position across
+// calls. Always rebuild the authorized results and reject changes to the snapshot.
+private struct ProjectCursor: Codable {
+  let digest: String
+  let index, offset: Int
+  let expires: Date
+}
+
 struct AgentBody {
   let source: SearchEntity
   var locators: ArraySlice<String>, offset: Int
@@ -91,7 +99,8 @@ extension AtlasAgentService {
     let now = Date()
     pages = pages.filter { $0.value.expires > now }
     var snapshot: AgentPage
-    if let cursor {
+    let headless = req.projectDirectory != nil && grantID == nil
+    if let cursor, !headless {
       guard let previous = pages[cursor], previous.query == signature else {
         throw AgentFault("CURSOR_STALE", CoreL10n.Errors.搜索结果已更新)
       }
@@ -142,6 +151,31 @@ extension AtlasAgentService {
       }
       snapshot = AgentPage(rows: rows[...], query: signature, expires: now.addingTimeInterval(180))
     }
+    var projectDigest: String?
+    var expiry = snapshot.expires
+    if headless && (cursor != nil || snapshot.body != nil || snapshot.rows.count > limit) {
+      let version: String
+      if let body = snapshot.body { version = body.source.version }
+      else { version = atlasHash(try encoder.encode(Array(snapshot.rows))) }
+      let digest = chatDigest([signature, store.directory.path, store.workspaceID, store.canvasID, version])
+      projectDigest = digest
+      if let cursor {
+        guard let data = Data(base64Encoded: cursor),
+          let position = try? JSONDecoder().decode(ProjectCursor.self, from: data),
+          position.expires > now, position.digest == digest,
+          (0..<(snapshot.body?.locators.count ?? snapshot.rows.count)).contains(position.index),
+          (0...Int(Int32.max)).contains(position.offset)
+        else { throw AgentFault("CURSOR_STALE", CoreL10n.Errors.搜索结果已更新) }
+        expiry = position.expires
+        if var body = snapshot.body {
+          body.locators = body.locators.dropFirst(position.index)
+          body.offset = position.offset
+          snapshot.body = body
+        } else {
+          snapshot.rows = snapshot.rows.dropFirst(position.index)
+        }
+      }
+    }
     var remaining: Bool
     let visible: [AgentValue]
     if var body = snapshot.body {
@@ -168,7 +202,11 @@ extension AtlasAgentService {
       return .string(BoardQueryMarkdown.renderSearch(query: query, results: visible))
     }
     var next: AgentValue = .null
-    if remaining {
+    if remaining, let projectDigest {
+      let position = ProjectCursor(digest: projectDigest, index: snapshot.body?.locators.startIndex ?? snapshot.rows.startIndex,
+        offset: snapshot.body?.offset ?? 0, expires: expiry)
+      next = .string(try encoder.encode(position).base64EncodedString())
+    } else if remaining {
       let key = UUID().uuidString
       if pages.count >= 32, let oldest = pages.min(by: { $0.value.expires < $1.value.expires })?.key
       {

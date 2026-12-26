@@ -5,6 +5,86 @@ import GRDB
 import Testing
 
 @Suite struct CanvasSketchCoreTests {
+  @Test func pressureInkMatchesReferenceOutlineAndKeepsLegacyGeometry() throws {
+    // Reference coordinates from perfect-freehand 1.2.0 with Excalidraw's
+    // variable-width defaults. Check real pressure, simulated pressure and a U-turn.
+    let samples = [[0.0,0],[4,2],[8,3],[17,6],[31,13],[41,19],[52,20]]
+    let pressure = [0.1,0.2,0.9,0.8,0.55,0.3,0.08]
+    func check(_ raw: [[Double]], _ pressures: [Double]?, _ count: Int, _ x: Double, _ y: Double) throws {
+      let points = raw.enumerated().map { i, p in CanvasSketchPoint(x: p[0], y: p[1], p: pressures?[i]) }
+      var mark = CanvasSketchElement(kind: .freehand, points: points, strokeWidth: 1, thinning: 0.6)
+      let legacy = CanvasSketchGeometry.compile(mark).stroke
+      mark.pressureInkVersion = 1
+      let path = CanvasSketchGeometry.compile(mark).stroke
+      var controls: [CGPoint] = []
+      path.applyWithBlock { command in
+        if command.pointee.type == .addQuadCurveToPoint { controls.append(command.pointee.points[0]) }
+      }
+      try #require(controls.count == count)
+      #expect(hypot(controls[2].x - x, controls[2].y - y) < 0.000001)
+      let saved = try JSONDecoder().decode(CanvasSketchElement.self, from: JSONEncoder().encode(mark))
+      #expect(CanvasSketchGeometry.compile(saved).stroke == path)
+      mark.pressureInkVersion = nil
+      #expect(CanvasSketchGeometry.compile(mark).stroke == legacy)
+    }
+    try check(samples, nil, 54, 12.235795025, 2.718195976)
+    try check(samples, pressure, 54, 12.945451019, 0.662826489)
+    try check([[0,0],[8,0],[23,0],[35,0],[3,1],[14,20],[3,30]], nil, 108, 15.18, -1.517606919)
+  }
+
+  @Test func dotCornerPivotAndFlick() {
+    let p = CanvasSketchPoint(x: 10, y: 10)
+    for points in [[p], [p,p], [p, .init(x: 10.3, y: 10.2)]] {
+      let mark = CanvasSketchElement(kind: .freehand, points: points, strokeWidth: 4, seed: 9)
+      let path = CanvasSketchGeometry.compile(mark).stroke
+      #expect(mark.isValid && mark.hitTest(worldPoint: p.cgPoint))
+      #expect(path.contains(p.cgPoint) && path.boundingBoxOfPath.width > 4)
+      #expect(abs(path.boundingBoxOfPath.width - path.boundingBoxOfPath.height) < 0.6)
+      #expect(path == CanvasSketchGeometry.compile(mark).stroke)
+    }
+    let hook: [CanvasSketchPoint] = [.init(x: 0, y: 0), .init(x: 30, y: 0),
+      .init(x: 30, y: 1), .init(x: 30, y: 24), .init(x: 27, y: 15)]
+    let simple = CanvasSketchGeometry.simplifyFreehand(hook, minStep: 40)
+    #expect(simple.contains(hook[1]) && simple.contains(hook[3]))
+    let ribbon = CanvasSketchGeometry.compile(.init(kind: .freehand, points: hook, strokeWidth: 5)).stroke
+    for p in hook { #expect(ribbon.contains(p.cgPoint)) }
+    for y in 0...24 { #expect(ribbon.contains(CGPoint(x: 30, y: y))) }
+    #expect(ribbon.contains(CGPoint(x: 30, y: 25)))
+    #expect(CanvasSketchGeometry.sampleStep(zoom: 4, final: true) == 0.45)
+    #expect(CanvasSketchGeometry.sampleStep(zoom: 0.5, final: false) == 2.3)
+    let reversal = CanvasSketchGeometry.compile(.init(kind: .freehand,
+      points: [.init(x: 0, y: 0), .init(x: 32, y: 0), .init(x: 4, y: 0)])).stroke
+    for x in 1...32 { #expect(reversal.contains(CGPoint(x: x, y: 0))) }
+  }
+
+  @Test func diamondAndPolylineGeometry() throws {
+    var diamond = CanvasSketchElement(kind: .diamond, points: [.init(x: 0, y: 0), .init(x: 160, y: 80)],
+      fillStyle: .hachure, strokeStyle: .dashed, text: "Test")
+    #expect(diamond.handles == [CGPoint(x: 80, y: 0), CGPoint(x: 160, y: 40), CGPoint(x: 80, y: 80), CGPoint(x: 0, y: 40)])
+    #expect(diamond.hitTest(worldPoint: .init(x: 80, y: 40)))
+    #expect(!diamond.hitTest(worldPoint: .zero, tolerance: 1))
+    #expect(diamond.resized(handle: 1, to: .init(x: 200, y: 40)).geometryBounds.width == 200)
+    let hatch = try #require(CanvasSketchGeometry.compile(diamond).hachure)
+    #expect(!hatch.isEmpty && diamond.dash.count == 2)
+    hatch.applyWithBlock { command in
+      #expect(diamond.containsDiamond(command.pointee.points[0]))
+    }
+    diamond.fillStyle = .solid
+    #expect(CanvasSketchGeometry.compile(diamond).fill?.contains(diamond.labelCenter) == true)
+    #expect(try JSONDecoder().decode(CanvasSketchElement.self, from: JSONEncoder().encode(diamond)) == diamond)
+    for kind in [CanvasSketchElement.Kind.arrow, .line] {
+      let line = CanvasSketchElement(kind: kind, points: [.init(x: 0, y: 0), .init(x: 100, y: 60), .init(x: 200, y: 0)],
+        strokeStyle: .dotted, text: "yes")
+      #expect(line.handles.count == 3 && line.labelCenter == CGPoint(x: 100, y: 60))
+      #expect(line.hitTest(worldPoint: line.handles[1]))
+      #expect(!line.hitTest(worldPoint: .init(x: 100, y: 0)))
+      #expect(line.resized(handle: 1, to: .zero).points[1].cgPoint == .zero)
+      let d = CanvasSketchGeometry.svgPathData(from: CanvasSketchGeometry.compile(line).stroke)
+      #expect(d.contains("C") && d.contains("100.0 60.0"))
+      #expect(d.contains("Q") == (kind == .arrow))
+    }
+  }
+
   @Test func pressureControlsRibbonThicknessAlongBothAxes() {
     for vertical in [false, true] {
       func thickness(_ pressure: Double) -> CGFloat {
@@ -26,8 +106,15 @@ import Testing
       """
     let stroke = try JSONDecoder().decode(CanvasSketchElement.self, from: Data(json.utf8))
     #expect(stroke.points.allSatisfy { $0.p == nil })
-    let d = CanvasSketchGeometry.svgPathData(from: CanvasSketchGeometry.compile(stroke).stroke)
-    #expect(d == "M0.0 0.0 Q0.0 1.0 3.0 1.2 Q6.0 1.4 15.0 1.2 Q24.0 0.9 24.0 0.0 Q24.0 -0.9 15.0 -1.2 Q6.0 -1.4 3.0 -1.2 Q0.0 -1.0 0.0 0.0 Z")
+    // Legacy data keeps its source points. Rendering now uses arc-length taper and round caps.
+    #expect(stroke.strokeStyle == .solid)
+    let saved = try JSONEncoder().encode(stroke)
+    let oldJSON = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? NSDictionary
+    #expect(try JSONSerialization.jsonObject(with: saved) as? NSDictionary == oldJSON)
+    let path = CanvasSketchGeometry.compile(stroke).stroke
+    #expect(path.contains(CGPoint(x: 8, y: 1)))
+    #expect(!path.contains(CGPoint(x: 24, y: 1)))
+    #expect(path.boundingBoxOfPath.minX < 0 && path.boundingBoxOfPath.maxX > 24)
   }
 
   @Test func decimatedPressureSurvivesDatabaseReopen() throws {

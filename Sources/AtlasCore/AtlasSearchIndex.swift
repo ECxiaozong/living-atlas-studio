@@ -131,6 +131,7 @@ enum AtlasSearchText {
 public final class AtlasSearchIndex: Sendable {
   public let store: AtlasStore
   private let index: DatabaseQueue
+  private static let cacheVersion = 4
 
   public init(store: AtlasStore, cacheDirectory: URL? = nil) throws {
     self.store = store
@@ -143,7 +144,7 @@ public final class AtlasSearchIndex: Sendable {
     func openCache() throws -> DatabaseQueue {
       let reader = try DatabaseQueue(path: file.path)
       try reader.write { db in
-        if try Int.fetchOne(db, sql: "PRAGMA user_version") != 3
+        if try Int.fetchOne(db, sql: "PRAGMA user_version") != Self.cacheVersion
           || (try Int.fetchOne(
             db,
             sql:
@@ -204,7 +205,7 @@ public final class AtlasSearchIndex: Sendable {
         CREATE TRIGGER search_chunk_ad AFTER DELETE ON search_chunk BEGIN
           INSERT INTO search_han(search_han,rowid,han_tokens) VALUES('delete',old.id,old.han_tokens);
           INSERT INTO search_fts(search_fts,rowid,title_tokens,normalized_search_text) VALUES('delete',old.id,old.title_tokens,old.normalized_search_text); END;
-        PRAGMA user_version=3;
+        PRAGMA user_version=\(cacheVersion);
         """)
   }
 
@@ -321,6 +322,53 @@ public final class AtlasSearchIndex: Sendable {
     }
   }
 
+  private struct Candidate {
+    let entity: SearchEntity
+    let chunk: Int64
+    let related: [String]
+    var windowStart: Int? = nil
+  }
+
+  // One vote per source per channel. Use a short RRF decay (k = 1) for these
+  // bounded lists. Share the semantic weight across distinct sources so a dense
+  // cluster of near ties cannot collectively displace strong lexical matches.
+  private static func fuse(_ lexical: [Candidate], _ semantic: [ChinesePassageSearch.Match],
+    byKey: [String: SearchEntity]) -> [Candidate] {
+    func reciprocal(_ index: Int) -> Float { 1 / Float(index + 2) }
+    var seen = Set<String>()
+    let votes = semantic.filter { byKey[$0.key] != nil && seen.insert($0.key).inserted }
+    // Cube the margin to emphasize distinctive matches. Reserve the equivalent
+    // of one 0.50 cosine vote so even a lone weak match has little influence.
+    func weight(_ similarity: Float) -> Float {
+      let margin = similarity - ChinesePassageSearch.minimumSimilarity
+      return margin * margin * margin
+    }
+    let weights = votes.map { weight($0.score) }
+    let total = weights.reduce(weight(0.50), +)
+    let positions = Dictionary(uniqueKeysWithValues: votes.enumerated().map { ($1.key, $0) })
+    var candidates = lexical
+    let lexicalKeys = Set(lexical.map { $0.entity.key })
+    for match in votes where !lexicalKeys.contains(match.key) {
+      guard let entity = byKey[match.key] else { continue }
+      candidates.append(Candidate(entity: entity, chunk: match.chunk, related: [], windowStart: match.windowStart))
+    }
+    // A decisive semantic vote can outweigh the leading lexical vote.
+    let scores = candidates.enumerated().map { index, item -> Float in
+      let textScore = index < lexical.count ? reciprocal(index) : 0
+      guard let rank = positions[item.entity.key] else { return textScore }
+      return textScore + 1.5 * reciprocal(rank) * weights[rank] / total
+    }
+    let order = candidates.indices.sorted {
+      scores[$0] == scores[$1] ? $0 < $1 : scores[$0] > scores[$1]
+    }
+    return order.enumerated().map { rank, index in
+      let item = candidates[index]
+      guard index < lexical.count, rank < index, let position = positions[item.entity.key] else { return item }
+      let match = votes[position]
+      return Candidate(entity: item.entity, chunk: match.chunk, related: [], windowStart: match.windowStart)
+    }
+  }
+
   public func matches(_ query: String, scope: AtlasSearchScope = .init(), limit: Int = 40) throws
     -> [AtlasSearchHit]
   {
@@ -347,15 +395,13 @@ public final class AtlasSearchIndex: Sendable {
       return try index.write { db in
         try synchronize(entities, from: source, into: db)
         let table = "search_chunk c JOIN search_allowed a ON a.key=c.source_reference_id"
-        var results: [AtlasSearchHit] = []
+        var results: [Candidate] = []
         var seen = Set<String>()
-        var selectedChunks = [Int64]()
         let resultLimit = min(40, limit)
         let target = sentenceQuery ? 40 : resultLimit
         // A single book can occupy hundreds of high-ranked rows. Rank lightweight chunk IDs
         // and fetch the actual text only after selecting a distinct permitted source.
-        let detail = try db.cachedStatement(sql: "SELECT * FROM search_chunk WHERE id=?")
-        func appendMatches(_ sql: String, arguments: StatementArguments, related: [String] = [], semantic: Bool = false) throws {
+        func appendMatches(_ sql: String, arguments: StatementArguments, related: [String] = []) throws {
           let rows = try Row.fetchCursor(db, sql: sql, arguments: arguments)
           while results.count < target, let candidate = try rows.next() {
             guard let e = byKey[candidate["source_reference_id"]],
@@ -363,62 +409,7 @@ public final class AtlasSearchIndex: Sendable {
                 e.kind.rawValue + "|" + e.object + (scope.includeHistory ? "|" + e.version : "")
               ).inserted
             else { continue }
-            let chunkID: Int64 = candidate["id"]
-            guard let r = try Row.fetchOne(detail, arguments: [chunkID]) else {
-              throw AtlasStoreError.invalid(CoreL10n.Errors.检索片段不存在)
-            }
-            selectedChunks.append(chunkID)
-            let raw: String = r["text"]
-            let title =
-              e.title.isEmpty
-              ? (e.kind == .relation ? MapRelation(rawValue: e.detail)?.label : nil)
-                ?? String((raw.split(separator: "\n").first ?? raw[...]).prefix(44))
-                .trimmingCharacters(in: CharacterSet(charactersIn: "#*> `")) : e.title
-            let exactRange = raw.range(of: first, options: [.caseInsensitive, .widthInsensitive])
-            let conceptRange = related.lazy.compactMap {
-              raw.range(of: $0, options: [.caseInsensitive, .widthInsensitive])
-            }.first
-            let range = exactRange ?? conceptRange
-              ?? terms.filter { $0.count > 1 }.sorted { $0.count > $1.count }.lazy.compactMap {
-                raw.range(of: $0, options: [.caseInsensitive, .widthInsensitive])
-              }.first
-            let reason: String
-            if let conceptRange, exactRange == nil, !phrase.contains(AtlasSearchText.fold(String(raw[conceptRange]))) {
-              reason = CoreL10n.Status.相关词项匹配
-            } else {
-              reason = range == nil ? CoreL10n.Titles.来源标题或类型匹配 : CoreL10n.Status.原文词项匹配
-            }
-            let middle = range?.lowerBound ?? raw.startIndex
-            var begin = raw.index(middle, offsetBy: -56, limitedBy: raw.startIndex) ?? raw.startIndex
-            if raw.count <= 300 {
-              begin = raw.startIndex
-            } else if begin != raw.startIndex,
-              let boundary = raw[begin..<middle].firstIndex(where: {
-                $0.isWhitespace || "。！？；".contains($0)
-              })
-            {
-              begin = raw.index(after: boundary)
-            }
-            let previewEnd =
-              raw.count <= 300
-              ? raw.endIndex
-              : raw.index(begin, offsetBy: 220, limitedBy: raw.endIndex) ?? raw.endIndex
-            let end = max(previewEnd, range?.upperBound ?? previewEnd)
-            let start = (r["start"] as Int) + raw[..<begin].unicodeScalars.count
-            let snippet = String(raw[begin..<end])
-            results.append(
-              AtlasSearchHit(
-                workspaceID: store.workspaceID, kind: e.kind, objectID: e.object,
-                versionID: e.version, locator: r["locator"], title: title, detail: e.detail,
-                text: snippet, sourceSHA: r["source_sha256"], start: start,
-                end: start + snippet.unicodeScalars.count, ordinal: e.ordinal,
-                matchStart: range.map {
-                  (r["start"] as Int) + raw[..<$0.lowerBound].unicodeScalars.count
-                },
-                matchEnd: range.map {
-                  (r["start"] as Int) + raw[..<$0.upperBound].unicodeScalars.count
-                },
-                reason: semantic ? CoreL10n.Status.本机语义匹配 : reason))
+            results.append(Candidate(entity: e, chunk: candidate["id"], related: related))
           }
         }
         // Exact matching uses only the scoped chunks, including single characters and punctuation-rich code.
@@ -459,40 +450,68 @@ public final class AtlasSearchIndex: Sendable {
         if results.count < target && !terms.isEmpty { try appendFullText(terms) }
         if !exactHit, sentenceQuery, !byKey.isEmpty,
           let encoder = ChinesePassageSearch.shared {
-          let ranked = try encoder.rankedChunks(query: first, lexical: selectedChunks, db: db)
-          if let best = ranked.first {
-            let lexical = results
-            results.removeAll(keepingCapacity: true)
-            seen.removeAll(keepingCapacity: true)
-            let list = String(decoding: try JSONEncoder().encode(ranked.map(\.chunk)), as: UTF8.self)
-            try appendMatches("""
-              SELECT c.id,c.source_reference_id FROM json_each(?) j JOIN search_chunk c ON c.id=j.value
-              JOIN search_allowed a ON a.key=c.source_reference_id ORDER BY j.key
-              """, arguments: [list], semantic: true)
-            let semantic = results
-            // Promote a new source only when it adds a clear semantic signal beyond the
-            // lexical shortlist. Preserve its first two results and the best-supported remainder.
-            let scores = Dictionary(ranked.compactMap { match -> (String, Float)? in
-              guard let entity = byKey[match.key] else { return nil }
-              return (entity.kind.rawValue + "|" + entity.object + "|" + entity.version, match.score)
-            }, uniquingKeysWith: max)
-            let shortlist = Array(lexical.prefix(5))
-            var lead = shortlist
-            if let candidate = semantic.first, !shortlist.contains(where: { $0.id == candidate.id }),
-              best.score > (shortlist.compactMap { scores[$0.id] }.max() ?? -1) + 0.06 {
-              if lead.count == 5 {
-                let tail = (2..<5).reversed()
-                let weakest = tail.min { (scores[lead[$0].id] ?? -1) < (scores[lead[$1].id] ?? -1) }
-                if let weakest { lead.remove(at: weakest) }
-              }
-              lead.insert(candidate, at: min(2, lead.count))
-            }
-            seen.removeAll(keepingCapacity: true)
-            let merged = lead + semantic.prefix(3) + lexical + semantic.prefix(8)
-            return Array(merged.filter { seen.insert($0.id).inserted }.prefix(resultLimit))
-          }
+          let ranked = try encoder.rankedChunks(query: first, lexical: results.map(\.chunk), db: db)
+          if !ranked.isEmpty { results = Self.fuse(results, ranked, byKey: byKey) }
         }
-        return Array(results.prefix(resultLimit))
+        let detail = try db.cachedStatement(sql: "SELECT * FROM search_chunk WHERE id=?")
+        return try results.prefix(resultLimit).map { candidate in
+          let e = candidate.entity
+          guard let r = try Row.fetchOne(detail, arguments: [candidate.chunk]) else {
+            throw AtlasStoreError.invalid(CoreL10n.Errors.检索片段不存在)
+          }
+          let raw: String = r["text"]
+          let title =
+            e.title.isEmpty
+            ? (e.kind == .relation ? MapRelation(rawValue: e.detail)?.label : nil)
+              ?? String((raw.split(separator: "\n").first ?? raw[...]).prefix(44))
+              .trimmingCharacters(in: CharacterSet(charactersIn: "#*> `")) : e.title
+          let exactRange = raw.range(of: first, options: [.caseInsensitive, .widthInsensitive])
+          let conceptRange = candidate.related.lazy.compactMap {
+            raw.range(of: $0, options: [.caseInsensitive, .widthInsensitive])
+          }.first
+          let range = candidate.windowStart != nil ? nil : exactRange ?? conceptRange
+            ?? terms.filter { $0.count > 1 }.sorted { $0.count > $1.count }.lazy.compactMap {
+              raw.range(of: $0, options: [.caseInsensitive, .widthInsensitive])
+            }.first
+          let reason: String
+          if candidate.windowStart != nil {
+            reason = CoreL10n.Status.本机语义匹配
+          } else if let conceptRange, exactRange == nil, !phrase.contains(AtlasSearchText.fold(String(raw[conceptRange]))) {
+            reason = CoreL10n.Status.相关词项匹配
+          } else {
+            reason = range == nil ? CoreL10n.Titles.来源标题或类型匹配 : CoreL10n.Status.原文词项匹配
+          }
+          let middle = range?.lowerBound ?? raw.index(raw.startIndex, offsetBy: candidate.windowStart ?? 0)
+          var begin = raw.index(middle, offsetBy: -56, limitedBy: raw.startIndex) ?? raw.startIndex
+          if raw.count <= 300 {
+            begin = raw.startIndex
+          } else if begin != raw.startIndex,
+            let boundary = raw[begin..<middle].firstIndex(where: {
+              $0.isWhitespace || "。！？；".contains($0)
+            })
+          {
+            begin = raw.index(after: boundary)
+          }
+          let previewEnd =
+            raw.count <= 300
+            ? raw.endIndex
+            : raw.index(begin, offsetBy: 220, limitedBy: raw.endIndex) ?? raw.endIndex
+          let end = max(previewEnd, range?.upperBound ?? previewEnd)
+          let start = (r["start"] as Int) + raw[..<begin].unicodeScalars.count
+          let snippet = String(raw[begin..<end])
+          return AtlasSearchHit(
+            workspaceID: store.workspaceID, kind: e.kind, objectID: e.object,
+            versionID: e.version, locator: r["locator"], title: title, detail: e.detail,
+            text: snippet, sourceSHA: r["source_sha256"], start: start,
+            end: start + snippet.unicodeScalars.count, ordinal: e.ordinal,
+            matchStart: range.map {
+              (r["start"] as Int) + raw[..<$0.lowerBound].unicodeScalars.count
+            },
+            matchEnd: range.map {
+              (r["start"] as Int) + raw[..<$0.upperBound].unicodeScalars.count
+            },
+            reason: reason)
+        }
       }
     }
   }

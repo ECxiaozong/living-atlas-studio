@@ -2,6 +2,42 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  static let markdownLabels = [
+    "note": tr("markdown.note"),
+    "tip": tr("markdown.tip"),
+    "warning": tr("markdown.warning"),
+    "question": tr("markdown.question"),
+    "image": tr("markdown.image"),
+    "untitledImage": tr("markdown.untitledImage"),
+    "missing": tr("markdown.missing"),
+  ]
+
+  enum Lecture {
+    static let notes = tr("handout.notes")
+    static let handout = tr("handout.complete")
+    static let ink = tr("handout.ink")
+    static let emptyHandout = tr("handout.empty")
+    static let supplement = tr("handout.supplement")
+    static func problem(_ n: Int) -> String { tr("handout.problem", n) }
+    static func continued(_ title: String, _ page: Int, _ total: Int) -> String { tr("handout.continued", title, page, total) }
+    static let studioName = tr("lecture.studioName")
+    static let studioSummary = tr("lecture.studioSummary")
+    static let segment = tr("lecture.segment")
+    static let predict = tr("lecture.predict")
+    static let explain = tr("lecture.explain")
+    static let practice = tr("lecture.practice")
+    static let recap = tr("lecture.recap")
+    static let pacing = tr("lecture.pacing")
+    static let quickNote = tr("lecture.quickNote")
+    static let mark = tr("lecture.mark")
+    static let unbound = tr("lecture.unbound")
+    static let saved = tr("lecture.saved")
+    static let failed = tr("lecture.failed")
+    static let frame = tr("lecture.frame")
+    static let insertSpace = tr("lecture.insertSpace")
+    static func missingTarget(_ query: String) -> String { tr("lecture.missingTarget", query) }
+  }
+
   enum Inbox {
     static let photoNote = tr("globalInbox.photoNote")
     static let emptyNote = tr("globalInbox.emptyNote")
@@ -124,6 +160,7 @@ public enum CoreL10n {
       case .meetingReview: tr("boardTemplates.meetingReview.title")
       case .researchSynthesis: tr("boardTemplates.researchSynthesis.title")
       case .creativePrototype: tr("boardTemplates.creativePrototype.title")
+      case .lectureCourse: tr("boardTemplates.lectureCourse.title")
       }
     }
 
@@ -135,6 +172,7 @@ public enum CoreL10n {
       case .meetingReview: tr("boardTemplates.meetingReview.summary")
       case .researchSynthesis: tr("boardTemplates.researchSynthesis.summary")
       case .creativePrototype: tr("boardTemplates.creativePrototype.summary")
+      case .lectureCourse: tr("boardTemplates.lectureCourse.summary")
       }
     }
 
@@ -146,6 +184,7 @@ public enum CoreL10n {
       case .meetingReview: tr("boardTemplates.meetingReview.markdown")
       case .researchSynthesis: tr("boardTemplates.researchSynthesis.markdown")
       case .creativePrototype: tr("boardTemplates.creativePrototype.markdown")
+      case .lectureCourse: tr("boardTemplates.lectureCourse.markdown")
       }
     }
   }
@@ -196,6 +235,14 @@ public enum CoreL10n {
   }
 
   public enum ReviewSummary {
+    static func openReviewsHeading(_ title: String, _ count: Int, language: String) -> String {
+      let tr: (String, String, Int) -> String = { catalog.text($0, arguments: [$1,$2], language: language) }
+      return tr("reviewHub.openReviewsHeading", title, count)
+    }
+    static func healthChecklistHeading(_ title: String, _ count: Int, language: String) -> String {
+      let tr: (String, String, Int) -> String = { catalog.text($0, arguments: [$1,$2], language: language) }
+      return tr("reviewHub.healthChecklistHeading", title, count)
+    }
     static let title = tr("reviewSummary.title")
     static let openReviews = tr("reviewSummary.openReviews")
     static func counts(_ finalized: Int, _ pending: Int, _ risk: Int, _ cut: Int) -> String {
@@ -922,6 +969,7 @@ public enum CoreL10n {
       tr("status.cardChanged", title)
     }
 
+    static func canvasCopy(_ title: String) -> String { tr("status.canvasCopy", title) }
     static let 设计画板 = tr("status.设计画板")
     static func 第页(_ value1: String) -> String { tr("status.第页", value1) }
     static func 第张(_ value1: String, _ value2: String) -> String { tr("status.第张", value1, value2) }

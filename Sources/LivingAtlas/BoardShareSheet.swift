@@ -79,6 +79,16 @@ struct BoardShareSheet: View {
           quickTool(AtlasL10n.LAN.entry, detail: AtlasL10n.LAN.previewDetail,
                     icon: "qrcode", tint: AtlasPalette.gold) { phoneShare = true }
         }
+        HStack(spacing: 8) {
+          VStack(alignment: .leading, spacing: 3) {
+            Text(AtlasL10n.Classroom.handout).font(.headline)
+            Text(AtlasL10n.Classroom.handoutDetail).font(.caption).foregroundStyle(AtlasPalette.umber)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          Spacer(minLength: 0)
+          Button(AtlasL10n.Classroom.pdfShort) { saveHandout(.pdf) }
+          Button(AtlasL10n.Classroom.htmlShort) { saveHandout(.html) }
+        }.buttonStyle(PaperButton(compact: true)).padding(10).paperSheet(cornerRadius: 9)
         Text(AtlasL10n.Share.albums).font(.headline).padding(.top, 3)
         LazyVGrid(columns: [.init(.flexible()), .init(.flexible()), .init(.flexible())], spacing: 9) {
           ForEach([Mode.album, .pdf, .single], id: \.self) { option in modeButton(option, badge: nil) }
@@ -302,6 +312,11 @@ struct BoardShareSheet: View {
         status = copiedMessage ?? url.map { AtlasL10n.Share.exported($0.lastPathComponent) } ?? AtlasL10n.Share.saved
       } catch { failed = true; status = error.localizedDescription }
     }
+  }
+
+  private func saveHandout(_ format: ClassroomPanels.Format) {
+    guard let (url, options) = ClassroomPanels.destination(format, store: store, mode: .completeHandout) else { return }
+    run(url: url) { try await ClassroomPanels.export(store, to: url, options: options) }
   }
 
   private func exportVault() {

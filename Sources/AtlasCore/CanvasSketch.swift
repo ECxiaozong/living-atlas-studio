@@ -27,23 +27,86 @@ public struct CanvasSketchElement: Codable, Equatable, Identifiable, Sendable {
     case freehand
     case rectangle
     case ellipse
+    case diamond
+    case line
     case arrow
     case text
+  }
+
+  public enum StrokeStyleKind: String, Codable, CaseIterable, Sendable {
+    case solid, dashed, dotted
   }
 
   public enum FillStyle: String, Codable, CaseIterable, Sendable {
     case none, solid, hachure
   }
 
+  public var problemGroupID: String?
+  public var sessionID: String?
+  public var createdAt: Date?
+  // One diagram can consist of many primitives. Prep guides are not teaching activity.
+  public var diagramID: String?
+  public var isPreparationGuide: Bool?
   public var id: String
   public var kind: Kind
   public var points: [CanvasSketchPoint]
   public var ink: CanvasEdgeStyle.Ink
+  public var roughness: Double?
+  public var isHighlighter: Bool?
+  public var thinning: Double?
+  public var pressureInkVersion: Int?
+  // Optional for boards created before per-stroke colors and opacity.
+  public var strokeHex: String?
+  public var strokeOpacity: Double?
+
+  public static func validColor(_ hex: String) -> Bool {
+    hex.utf8.count == 7 && hex.first == "#" && hex.dropFirst().allSatisfy(\.isHexDigit)
+  }
+
+  public var inkOpacity: Double {
+    if let strokeOpacity { return min(1, max(0, strokeOpacity)) }
+    if isHighlighter == true { return 0.34 }
+    if kind == .freehand { return lectureInk == nil ? 0.92 : 1 }
+    return kind == .text ? 1 : 0.9
+  }
+
+  public var lectureInk: String? {
+    if let strokeHex, Self.validColor(strokeHex) { return strokeHex.uppercased() }
+    if isHighlighter == true { return "#FFC47C" }
+    guard thinning != nil || roughness == 0 else { return nil }
+    switch ink {
+    case .ink: return BlackboardSettings.inks[0]
+    case .red: return BlackboardSettings.inks[1]
+    case .green: return BlackboardSettings.inks[3]
+    case .ocean: return BlackboardSettings.inks[2]
+    case .brass: return BlackboardSettings.inks[4]
+    default: return nil
+    }
+  }
   public var strokeWidth: Double
+  public var fillInk: CanvasEdgeStyle.Ink?
+  private var storedStyle: StrokeStyleKind?
+  public var strokeStyle: StrokeStyleKind? {
+    get { storedStyle ?? .solid }
+    set { storedStyle = newValue == .solid ? nil : newValue }
+  }
+  public var dash: [CGFloat] {
+    switch strokeStyle ?? .solid {
+    case .solid: []
+    case .dashed: [strokeWidth * 4, strokeWidth * 2.8]
+    case .dotted: [0.01, strokeWidth * 2.6]
+    }
+  }
+  public var isConnector: Bool { kind == .line || kind == .arrow }
+  public var isShape: Bool { kind == .rectangle || kind == .ellipse || kind == .diamond }
   private var legacyFilled: Bool
   private enum CodingKeys: String, CodingKey {
+    case problemGroupID, sessionID, createdAt, diagramID, isPreparationGuide
+    case roughness, isHighlighter, thinning, pressureInkVersion, strokeHex, strokeOpacity
     case id, kind, points, ink, strokeWidth, fillStyle, text, fontSize, seed, revision
     case legacyFilled = "filled"
+    case storedStyle = "strokeStyle"
+    case fillInk
   }
   public var filled: Bool {
     get { effectiveFill != .none }
@@ -68,11 +131,20 @@ public struct CanvasSketchElement: Codable, Equatable, Identifiable, Sendable {
     strokeWidth: Double = 2.4,
     filled: Bool = false,
     fillStyle: FillStyle? = nil,
+    strokeStyle: StrokeStyleKind? = nil,
+    fillInk: CanvasEdgeStyle.Ink? = nil,
     text: String? = nil,
     fontSize: Double? = nil,
     seed: UInt64 = UInt64.random(in: 1...UInt64.max),
-    revision: Int = 1
+    revision: Int = 1, roughness: Double? = nil, isHighlighter: Bool? = nil, thinning: Double? = nil,
+    problemGroupID: String? = nil, sessionID: String? = nil, createdAt: Date? = nil
   ) {
+    self.problemGroupID = problemGroupID
+    self.sessionID = sessionID
+    self.createdAt = createdAt
+    self.roughness = roughness
+    self.isHighlighter = isHighlighter
+    self.thinning = thinning
     self.id = id
     self.kind = kind
     self.points = points
@@ -80,6 +152,8 @@ public struct CanvasSketchElement: Codable, Equatable, Identifiable, Sendable {
     self.strokeWidth = strokeWidth
     self.legacyFilled = fillStyle.map { $0 != .none } ?? filled
     self.fillStyle = fillStyle
+    self.storedStyle = strokeStyle == .solid ? nil : strokeStyle
+    self.fillInk = fillInk
     self.fontSize = fontSize
     self.text = text
     self.seed = seed
@@ -103,16 +177,22 @@ public struct CanvasSketchElement: Codable, Equatable, Identifiable, Sendable {
   public var bounds: CGRect {
     if kind == .text { return geometryBounds }
     let pad = max(14.0, strokeWidth * 3.5 + (kind == .arrow ? 18.0 : 6.0))
-    return geometryBounds.insetBy(dx: -pad, dy: -pad)
+    let box = geometryBounds.insetBy(dx: -pad, dy: -pad)
+    return hasLabel ? box.union(labelBounds.insetBy(dx: -7, dy: -4)) : box
   }
 
   public var isValid: Bool {
+    guard strokeHex.map(Self.validColor) != false, (0...1).contains(strokeOpacity ?? 1),
+      strokeWidth.isFinite, strokeWidth > 0, points.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return false }
     switch kind {
     case .text:
       return points.count == 1 && !(text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     case .freehand:
-      return points.count >= 2
-    case .rectangle, .ellipse, .arrow:
+      return !points.isEmpty
+    case .arrow, .line:
+      guard let a = points.first else { return false }
+      return points.dropFirst().contains { hypot($0.x - a.x, $0.y - a.y) >= 6 }
+    case .rectangle, .ellipse, .diamond:
       guard let a = points.first, let b = points.last else { return false }
       return hypot(b.x - a.x, b.y - a.y) >= 6
     }
@@ -121,11 +201,13 @@ public struct CanvasSketchElement: Codable, Equatable, Identifiable, Sendable {
   /// Fast AABB-pruned hit-test in world coordinates for the eraser tool.
   public func hitTest(worldPoint point: CGPoint, tolerance: CGFloat = 11) -> Bool {
     guard bounds.insetBy(dx: -tolerance, dy: -tolerance).contains(point) else { return false }
-    let tol = max(tolerance, CGFloat(strokeWidth) * 2.2)
+    if hasLabel && labelBounds.insetBy(dx: -tolerance - 6, dy: -tolerance - 3).contains(point) { return true }
+    let tol = kind == .freehand ? tolerance + CGFloat(strokeWidth) / 2 : max(tolerance, CGFloat(strokeWidth) * 2.2)
     switch kind {
     case .text:
       return geometryBounds.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
     case .freehand:
+      if points.count == 1, let a = points.first { return hypot(a.x - point.x, a.y - point.y) <= tol }
       guard points.count >= 2 else { return false }
       for idx in 1..<points.count {
         if Self.distanceToSegment(point, points[idx - 1].cgPoint, points[idx].cgPoint) <= tol {
@@ -150,9 +232,13 @@ public struct CanvasSketchElement: Codable, Equatable, Identifiable, Sendable {
       if effectiveFill != .none && norm <= 1.0 + Double(tol) / Double(min(rx, ry)) { return true }
       let margin = Double(tol) / Double(max(8, min(rx, ry)))
       return abs(norm - 1.0) <= max(0.14, margin)
-    case .arrow:
-      guard let a = points.first?.cgPoint, let b = points.last?.cgPoint else { return false }
-      return Self.distanceToSegment(point, a, b) <= tol + 4
+    case .diamond:
+      let v = handles
+      if effectiveFill != .none && containsDiamond(point) { return true }
+      return v.indices.contains { Self.distanceToSegment(point, v[$0], v[($0 + 1) % 4]) <= tol }
+    case .line, .arrow:
+      return CanvasSketchGeometry.compile(self).stroke
+        .copy(strokingWithWidth: 2 * (tol + 2), lineCap: .round, lineJoin: .round, miterLimit: 2).contains(point)
     }
   }
 
@@ -168,6 +254,21 @@ public struct CanvasSketchElement: Codable, Equatable, Identifiable, Sendable {
 
 /// Deterministic, Excalidraw/rough.js & perfect-freehand inspired vector geometry generator.
 public enum CanvasSketchGeometry {
+  public static func penLineEnd(_ point: CGPoint, from start: CGPoint) -> CGPoint {
+    let dx = point.x - start.x, dy = point.y - start.y
+    let angle = atan2(dy, dx)
+    let step = CGFloat.pi / 4
+    let nearest = (angle / step).rounded()
+    guard abs(angle - nearest * step) <= .pi / 30 else { return point }
+    switch abs(Int(nearest)) {
+    case 0, 4: return CGPoint(x: point.x, y: start.y)
+    case 2: return CGPoint(x: start.x, y: point.y)
+    default:
+      let distance = (abs(dx) + abs(dy)) / 2
+      return CGPoint(x: start.x + (dx < 0 ? -distance : distance), y: start.y + (dy < 0 ? -distance : distance))
+    }
+  }
+
   public struct CompiledCG {
     public let stroke: CGPath
     public let fill: CGPath?
@@ -193,6 +294,17 @@ public enum CanvasSketchGeometry {
     }
   }
 
+  public static func turnCosine(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint) -> CGFloat {
+    let dx = b.x - a.x, dy = b.y - a.y, ex = c.x - b.x, ey = c.y - b.y
+    let length = hypot(dx, dy) * hypot(ex, ey)
+    return length > 1e-8 ? (dx * ex + dy * ey) / length : 1
+  }
+
+  public static func sampleStep(zoom: CGFloat, final: Bool) -> Double {
+    let scale = max(zoom, 0.001)
+    return final ? max(0.45, 1.45 / scale) : max(0.35, 1.15 / scale)
+  }
+
   /// Light distance-based decimation to keep persisted strokes compact and smooth.
   public static func simplifyFreehand(_ raw: [CanvasSketchPoint], minStep: Double = 2.6) -> [CanvasSketchPoint] {
     guard raw.count > 2 else { return raw }
@@ -202,13 +314,14 @@ public enum CanvasSketchGeometry {
       let prev = out[out.count - 1]
       let curr = raw[idx]
       if hypot(curr.x - prev.x, curr.y - prev.y) >= minStep ||
+        turnCosine(prev.cgPoint, curr.cgPoint, raw[idx + 1].cgPoint) < 0.82 ||
         pressureChanged(from: prev, to: curr) || isPressureTurn(raw, at: idx, lastKept: prev) {
         out.append(curr)
       }
     }
     if let last = raw.last {
       let prev = out[out.count - 1]
-      if hypot(last.x - prev.x, last.y - prev.y) >= 0.5 || pressureChanged(from: prev, to: last) {
+      if last != prev {
         out.append(last)
       }
     }
@@ -227,14 +340,50 @@ public enum CanvasSketchGeometry {
   }
 
   public static func compile(_ element: CanvasSketchElement) -> CompiledCG {
+    if element.roughness == 0 && (element.isConnector || element.isShape) {
+      let path = CGMutablePath(), b = element.geometryBounds
+      switch element.kind {
+      case .ellipse: path.addEllipse(in: b)
+      case .rectangle: path.addRect(b)
+      case .diamond:
+        path.addLines(between: [CGPoint(x: b.midX, y: b.minY), CGPoint(x: b.maxX, y: b.midY),
+          CGPoint(x: b.midX, y: b.maxY), CGPoint(x: b.minX, y: b.midY)])
+        path.closeSubpath()
+      default:
+        let points = element.points.map(\.cgPoint)
+        path.addLines(between: points)
+        if element.kind == .arrow, let end = points.last, let prev = points.dropLast().last {
+          let theta = atan2(end.y - prev.y, end.x - prev.x)
+          let length = min(16, hypot(end.x - prev.x, end.y - prev.y) / 3)
+          for angle in [theta - 0.42, theta + 0.42] {
+            path.move(to: end)
+            path.addLine(to: CGPoint(x: end.x - length * cos(angle), y: end.y - length * sin(angle)))
+          }
+        }
+      }
+      let shape = CompiledCG(stroke: path, fill: element.isShape && element.effectiveFill == .solid ? path : nil, isFilledRibbon: false)
+      return element.isShape ? withHachure(shape, element) : shape
+    }
     switch element.kind {
     case .freehand:
+      if element.isHighlighter == true {
+        let path = CGMutablePath()
+        path.addLines(between: element.points.map(\.cgPoint))
+        if let start = element.points.first, element.geometryBounds.width + element.geometryBounds.height == 0 {
+          path.addLine(to: CGPoint(x: start.x + 1, y: start.y))
+        }
+        return .init(stroke: path.copy(strokingWithWidth: element.strokeWidth, lineCap: .butt,
+          lineJoin: .round, miterLimit: 2), fill: nil, isFilledRibbon: true)
+      }
+      if element.pressureInkVersion == 1 {
+        return .init(stroke: PressureInk.path(element), fill: nil, isFilledRibbon: true)
+      }
       return compileFreehand(element)
-    case .rectangle:
+    case .rectangle, .diamond:
       return withHachure(compileRectangle(element), element)
     case .ellipse:
       return withHachure(compileEllipse(element), element)
-    case .arrow:
+    case .arrow, .line:
       return compileArrow(element)
     case .text:
       return CompiledCG(stroke: CGMutablePath(), fill: nil, isFilledRibbon: false)
@@ -261,7 +410,20 @@ public enum CanvasSketchGeometry {
         let px = nx * offset, py = ny * offset
         offset += 8.5 + rng.signed(0.45)
         let low, high: CGFloat
-        if element.kind == .ellipse {
+        if element.kind == .diamond {
+          // A diamond in normalized coordinates is |x+y| <= 1 and |x-y| <= 1.
+          var lo = -CGFloat.infinity, hi = CGFloat.infinity
+          for sign: CGFloat in [-1, 1] {
+            let a = px / rx + sign * py / ry, b = dx / rx + sign * dy / ry
+            if abs(b) < 1e-10 {
+              if abs(a) > 1 { hi = -.infinity }
+              continue
+            }
+            let u = (-1 - a) / b, v = (1 - a) / b
+            lo = max(lo, min(u, v)); hi = min(hi, max(u, v))
+          }
+          low = lo; high = hi
+        } else if element.kind == .ellipse {
           // Substitute p + t*d in the unit ellipse equation.
           let a = pow(dx / rx, 2) + pow(dy / ry, 2)
           let b = px * dx / (rx * rx) + py * dy / (ry * ry)
@@ -291,92 +453,154 @@ public enum CanvasSketchGeometry {
 
   // MARK: - Freehand ribbon
 
+  private struct Sample {
+    var point: CGPoint
+    var radius: CGFloat
+    var distance: CGFloat
+  }
+
   private static func compileFreehand(_ element: CanvasSketchElement) -> CompiledCG {
-    let pts = element.points.map(\.cgPoint)
-    guard pts.count >= 2 else {
-      return CompiledCG(stroke: CGMutablePath(), fill: nil, isFilledRibbon: true)
-    }
-    let baseRadius = max(0.9, CGFloat(element.strokeWidth) * 0.68)
-    let count = pts.count
-    // Some drivers omit individual samples. Extend the nearest preceding
-    // reading across a gap and use the first reading for a missing onset.
-    let pressures: [Double]?
-    if var last = element.points.lazy.compactMap(\.p).first {
-      pressures = element.points.map { point in
-        last = min(1, max(0.05, point.p ?? last))
-        return last
-      }
-    } else {
-      pressures = nil
-    }
-    var smoothed = pts
-    // Gentle 1-pass Laplacian smoothing for silky curves while preserving endpoints
-    if count >= 4 {
-      for i in 1..<(count - 1) {
-        smoothed[i] = CGPoint(
-          x: pts[i - 1].x * 0.2 + pts[i].x * 0.6 + pts[i + 1].x * 0.2,
-          y: pts[i - 1].y * 0.2 + pts[i].y * 0.6 + pts[i + 1].y * 0.2
-        )
-      }
-    }
-
-    var leftSide: [CGPoint] = []
-    var rightSide: [CGPoint] = []
-    leftSide.reserveCapacity(count)
-    rightSide.reserveCapacity(count)
-
-    var prevRadius = baseRadius * 0.68
-    for i in 0..<count {
-      let prev = smoothed[max(0, i - 1)]
-      let curr = smoothed[i]
-      let next = smoothed[min(count - 1, i + 1)]
-
-      var tx = next.x - prev.x
-      var ty = next.y - prev.y
-      let tLen = hypot(tx, ty)
-      if tLen > 0.0001 {
-        tx /= tLen; ty /= tLen
-      } else {
-        tx = 1; ty = 0
-      }
-      let nx = -ty, ny = tx
-
-      var taper: CGFloat = 1.0
-      if i == 0 { taper = 0.48 }
-      else if i == 1 && count > 4 { taper = 0.78 }
-      else if i == count - 1 { taper = 0.36 }
-      else if i == count - 2 && count > 4 { taper = 0.72 }
-
-      let r: CGFloat
-      if let pressures {
-        let p = 0.2 * pressures[max(0, i - 1)] + 0.6 * pressures[i] + 0.2 * pressures[min(count - 1, i + 1)]
-        r = baseRadius * (0.26 + 1.42 * pow(p, 0.72)) * (0.75 + 0.25 * taper)
-      } else {
-        let stepDist = i == 0 ? 4.0 : hypot(curr.x - prev.x, curr.y - prev.y)
-        let velocityFactor = max(0.56, min(1.22, 1.24 - CGFloat(stepDist) / 42.0))
-        let targetRadius = baseRadius * velocityFactor * taper
-        r = prevRadius * 0.45 + targetRadius * 0.55
-        prevRadius = r
-      }
-
-      leftSide.append(CGPoint(x: curr.x + nx * r, y: curr.y + ny * r))
-      rightSide.append(CGPoint(x: curr.x - nx * r, y: curr.y - ny * r))
-    }
-
-    let outline = leftSide + rightSide.reversed()
     let path = CGMutablePath()
-    if let first = outline.first, outline.count >= 3 {
-      let mid0 = CGPoint(x: (outline.last!.x + first.x) * 0.5, y: (outline.last!.y + first.y) * 0.5)
-      path.move(to: mid0)
-      for i in 0..<outline.count {
-        let p0 = outline[i]
-        let p1 = outline[(i + 1) % outline.count]
-        let mid = CGPoint(x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5)
-        path.addQuadCurve(to: mid, control: p0)
-      }
-      path.closeSubpath()
+    func result() -> CompiledCG { .init(stroke: path, fill: nil, isFilledRibbon: true) }
+    guard let first = element.points.first else { return result() }
+    let base = max(0.9, CGFloat(element.strokeWidth) * 0.68)
+    var input = [first], length: CGFloat = 0
+    for sample in element.points.dropFirst() {
+      let last = input[input.count - 1]
+      let step = hypot(sample.x - last.x, sample.y - last.y)
+      if step > 0.0001 {
+        length += step
+        input.append(sample)
+      } else if let p = sample.p, p > (last.p ?? 0) { input[input.count - 1].p = p }
     }
-    return CompiledCG(stroke: path, fill: nil, isFilledRibbon: true)
+    guard length >= max(1.6, element.strokeWidth * 0.65) else {
+      var random = SplitMix64(seed: element.seed)
+      let pressure = input.compactMap(\.p).max()
+      let r = element.thinning.map { element.strokeWidth * 0.5 * (1 + $0 * ((pressure ?? 0.5) - 0.5)) }
+        ?? (base * (pressure.map { 0.7 + 0.8 * $0 } ?? 1.12))
+      let ry = r * (1 + random.signed(0.065))
+      path.addEllipse(in: CGRect(x: first.x - r, y: first.y - ry, width: 2 * r, height: 2 * ry))
+      return result()
+    }
+
+    // Filter only the displacement from the local chord. Keep corners and endpoints exact.
+    let initial = input.lazy.compactMap(\.p).first
+    let strength: CGFloat = initial == nil ? 0.42 : 0.24
+    var pressure = initial ?? 0.72
+    var nodes = [Sample]()
+    var corners = Set<Int>()
+    for i in input.indices {
+      let a = input[max(i - 1, 0)].cgPoint, b = input[i].cgPoint
+      let c = input[min(i + 1, input.count - 1)].cgPoint
+      let cosine = turnCosine(a, b, c)
+      var point = b
+      if i > 0 && i + 1 < input.count {
+        if cosine < 0.82 { corners.insert(i) }
+        else {
+          let weight = strength * min(1, (cosine - 0.82) / 0.12)
+          let before = hypot(b.x - a.x, b.y - a.y), after = hypot(c.x - b.x, c.y - b.y)
+          let t = before / (before + after)
+          point.x += (a.x + (c.x - a.x) * t - b.x) * weight
+          point.y += (a.y + (c.y - a.y) * t - b.y) * weight
+        }
+      }
+      let radius: CGFloat
+      if initial != nil {
+        pressure = min(1, max(0, input[i].p ?? pressure))
+        radius = base * (0.22 + 1.46 * pow(pressure, 0.85))
+      } else {
+        let target = 1 - min(1, hypot(b.x - a.x, b.y - a.y) / max(12, base * 9))
+        pressure = 0.62 * pressure + 0.38 * target
+        radius = base * (0.55 + 0.73 * pressure)
+      }
+      let adjusted = element.thinning.map { element.strokeWidth * 0.5 * (1 + $0 * (pressure - 0.5)) }
+      nodes.append(Sample(point: point, radius: adjusted ?? radius, distance: 0))
+    }
+
+    // Cubic Hermite form of Catmull-Rom, with local tangent limits on uneven samples.
+    var samples = [nodes[0]]
+    let interval = max(1.5, base * 0.9)
+    for i in 1..<nodes.count {
+      let a = nodes[i - 1], b = nodes[i]
+      let dx = b.point.x - a.point.x, dy = b.point.y - a.point.y
+      let span = hypot(dx, dy)
+      func tangent(_ j: Int) -> CGPoint {
+        if j == 0 || j == nodes.count - 1 || corners.contains(j) { return CGPoint(x: dx, y: dy) }
+        let u = nodes[j - 1].point, v = nodes[j + 1].point
+        let scale = min(0.5, span / max(0.0001, hypot(v.x - u.x, v.y - u.y)))
+        return CGPoint(x: (v.x - u.x) * scale, y: (v.y - u.y) * scale)
+      }
+      let u = tangent(i - 1), v = tangent(i)
+      let steps = max(1, Int(min(4096, ceil(span / interval))))
+      for j in 1...steps {
+        let t = CGFloat(j) / CGFloat(steps), s = 1 - t
+        let h = t * t * (3 - 2 * t), l = t * s * s, r = t * t * s
+        let x = a.point.x + h * dx + l * u.x - r * v.x
+        let y = a.point.y + h * dy + l * u.y - r * v.y
+        let prev = samples[samples.count - 1]
+        let step = hypot(x - prev.point.x, y - prev.point.y)
+        if step > 1e-6 {
+          samples.append(.init(point: CGPoint(x: x, y: y), radius: a.radius + (b.radius - a.radius) * h,
+            distance: prev.distance + step))
+        }
+      }
+    }
+    guard samples.count > 1, let total = samples.last?.distance else { return result() }
+    let startEase = min(total * 0.35, base * 3.2), endEase = min(total * 0.45, base * 5)
+    for i in samples.indices {
+      let s = samples[i].distance
+      let entry = min(1, 0.42 + s / startEase)
+      let flick = min(1, 0.2 + (total - s) / endEase)
+      samples[i].radius *= entry * flick
+    }
+    appendRibbon(samples, to: path)
+    return result()
+  }
+
+  // End and restart the rails at a tight pivot. Both caps have the same winding,
+  // so reversals and overlapping strokes form a union under the nonzero fill rule.
+  private static func appendRibbon(_ samples: [Sample], to path: CGMutablePath) {
+    var right = [CGPoint]()
+    func rail(_ i: Int, angle: CGFloat, scale: CGFloat = 1, start: Bool = false) {
+      let s = samples[i], radius = s.radius * scale
+      let x = -sin(angle) * radius, y = cos(angle) * radius
+      let left = CGPoint(x: s.point.x + x, y: s.point.y + y)
+      if start { path.move(to: left) } else { path.addLine(to: left) }
+      right.append(CGPoint(x: s.point.x - x, y: s.point.y - y))
+    }
+    var start = 0
+    func angle(_ i: Int) -> CGFloat {
+      let a = samples[i].point, b = samples[i + 1].point
+      return atan2(b.y - a.y, b.x - a.x)
+    }
+    func close(_ i: Int, _ direction: CGFloat) {
+      let end = samples[i], begin = samples[start]
+      path.addArc(center: end.point, radius: end.radius, startAngle: direction + .pi / 2,
+                  endAngle: direction - .pi / 2, clockwise: true)
+      for point in right.dropLast().reversed() { path.addLine(to: point) }
+      let initial = angle(start) - .pi / 2
+      path.addArc(center: begin.point, radius: begin.radius, startAngle: initial, endAngle: initial - .pi, clockwise: true)
+      path.closeSubpath()
+      right.removeAll(keepingCapacity: true)
+    }
+    var direction = angle(0)
+    rail(0, angle: direction, start: true)
+    for i in 1..<(samples.count - 1) {
+      let next = angle(i)
+      let turn = atan2(sin(next - direction), cos(next - direction))
+      let step = min(samples[i].distance - samples[i - 1].distance, samples[i + 1].distance - samples[i].distance)
+      if cos(turn) < -0.15 || samples[i].radius * abs(tan(turn / 2)) >= step * 0.48 {
+        rail(i, angle: direction)
+        close(i, direction)
+        start = i
+        rail(i, angle: next, start: true)
+      } else {
+        rail(i, angle: direction + turn / 2, scale: 1 / cos(turn / 2))
+      }
+      direction = next
+    }
+    rail(samples.count - 1, angle: direction)
+    close(samples.count - 1, direction)
   }
 
   // MARK: - Rough double-stroke hand-drawn rectangle
@@ -391,7 +615,12 @@ public enum CanvasSketchGeometry {
     let roughness = min(2.8, max(0.8, minDim * 0.016))
 
     let fillPath: CGPath?
-    if element.effectiveFill == .solid {
+    if element.effectiveFill == .solid && element.kind == .diamond {
+      let fill = CGMutablePath()
+      fill.addLines(between: element.handles)
+      fill.closeSubpath()
+      fillPath = fill
+    } else if element.effectiveFill == .solid {
       let radius = min(10, minDim * 0.14)
       fillPath = CGPath(roundedRect: rect.insetBy(dx: 1, dy: 1), cornerWidth: radius, cornerHeight: radius, transform: nil)
     } else {
@@ -399,12 +628,7 @@ public enum CanvasSketchGeometry {
     }
 
     let stroke = CGMutablePath()
-    let corners = [
-      CGPoint(x: rect.minX, y: rect.minY),
-      CGPoint(x: rect.maxX, y: rect.minY),
-      CGPoint(x: rect.maxX, y: rect.maxY),
-      CGPoint(x: rect.minX, y: rect.maxY),
-    ]
+    let corners = element.handles
     for pass in 0..<2 {
       let amp = pass == 0 ? roughness : roughness * 0.82
       for i in 0..<4 {
@@ -463,38 +687,41 @@ public enum CanvasSketchGeometry {
     return CompiledCG(stroke: stroke, fill: fillPath, isFilledRibbon: false)
   }
 
-  // MARK: - Hand-drawn bow-arc arrow
-
+  // Each pass runs continuously through the waypoints, including across dash boundaries.
   private static func compileArrow(_ element: CanvasSketchElement) -> CompiledCG {
-    guard let a = element.points.first?.cgPoint, let b = element.points.last?.cgPoint else {
-      return CompiledCG(stroke: CGMutablePath(), fill: nil, isFilledRibbon: false)
+    let stroke = CGMutablePath()
+    let points = element.points.map(\.cgPoint)
+    guard points.count > 1, let b = points.last, let a = points.last(where: { $0 != b }) else {
+      return CompiledCG(stroke: stroke, fill: nil, isFilledRibbon: false)
     }
     var rng = SplitMix64(seed: element.seed)
-    let dx = b.x - a.x, dy = b.y - a.y
-    let len = max(1, hypot(dx, dy))
-    let nx = -dy / len, ny = dx / len
-    let bow = min(22, len * 0.065) * (rng.unit() > 0.5 ? 1 : -1)
-    let mid = CGPoint(x: (a.x + b.x) * 0.5 + nx * bow, y: (a.y + b.y) * 0.5 + ny * bow)
-
-    let stroke = CGMutablePath()
-    // Primary shaft + subtle second ink pass
     for pass in 0..<2 {
-      let jitter: CGFloat = pass == 0 ? 0.6 : 1.35
-      let p0 = CGPoint(x: a.x + rng.signed(jitter), y: a.y + rng.signed(jitter))
-      let p1 = CGPoint(x: b.x + rng.signed(jitter), y: b.y + rng.signed(jitter))
-      let ctrl = CGPoint(x: mid.x + rng.signed(jitter * 1.4), y: mid.y + rng.signed(jitter * 1.4))
-      stroke.move(to: p0)
-      stroke.addQuadCurve(to: p1, control: ctrl)
+      stroke.move(to: points[0])
+      for i in 1..<points.count {
+        let u = points[i - 1], v = points[i]
+        let dx = v.x - u.x, dy = v.y - u.y, span = hypot(dx, dy)
+        guard span > 0 else { continue }
+        let offset = rng.signed(min(span / 30, pass == 0 ? 0.75 : 1.7))
+        func control(_ j: Int, sign: CGFloat) -> CGPoint {
+          let p = points[j]
+          let a = points[max(0, j - 1)], b = points[min(points.count - 1, j + 1)]
+          let distance = min(span, hypot(p.x - a.x, p.y - a.y) + hypot(p.x - b.x, p.y - b.y))
+          let amount = sign * distance * 0.19 / max(1, hypot(b.x - a.x, b.y - a.y))
+          let wobble = j == points.count - 1 ? 0 : offset
+          return CGPoint(x: p.x + (b.x - a.x) * amount - dy / span * wobble,
+                         y: p.y + (b.y - a.y) * amount + dx / span * wobble)
+        }
+        stroke.addCurve(to: v, control1: control(i - 1, sign: 1), control2: control(i, sign: -1))
+      }
     }
-
-    // Tangent at arrow tip from quadratic curve control point -> endpoint
-    let tanAngle = atan2(b.y - mid.y, b.x - mid.x)
-    let headLen = min(22, max(11, len * 0.16))
-    let spread: CGFloat = 0.44
-    for side: CGFloat in [-1, 1] {
-      let wingAngle = tanAngle + CGFloat.pi + side * spread + rng.signed(0.04)
-      let wing = CGPoint(x: b.x + cos(wingAngle) * headLen, y: b.y + sin(wingAngle) * headLen)
-      addRoughSegment(to: stroke, from: b, to: wing, amp: 0.75, overshoot: 0.4, rng: &rng)
+    if element.kind == .arrow {
+      let direction = atan2(b.y - a.y, b.x - a.x)
+      let headLen = min(22, max(9, hypot(b.x - a.x, b.y - a.y) * 0.16))
+      for side: CGFloat in [-1, 1] {
+        let angle = direction + .pi + side * 0.44
+        let wing = CGPoint(x: b.x + cos(angle) * headLen, y: b.y + sin(angle) * headLen)
+        addRoughSegment(to: stroke, from: b, to: wing, amp: 0.75, overshoot: 0.4, rng: &rng)
+      }
     }
     return CompiledCG(stroke: stroke, fill: nil, isFilledRibbon: false)
   }
@@ -555,7 +782,7 @@ public enum CanvasSketchGeometry {
 
 extension AtlasStore {
   public static let sketchesSettingsKey = "canvas.sketches.v1"
-  private static var scopedSketchesKey: String { "canvas." + CanvasScope.id + ".sketches.v1" }
+  static var scopedSketchesKey: String { "canvas." + CanvasScope.id + ".sketches.v1" }
 
   public func canvasSketches() throws -> [CanvasSketchElement] {
     try canvasDatabase.read(Self.canvasSketches)
@@ -578,10 +805,14 @@ extension AtlasStore {
   }
 
   public func appendCanvasSketch(_ element: CanvasSketchElement) throws {
-    guard element.isValid else { return }
+    try appendCanvasSketches([element])
+  }
+
+  public func appendCanvasSketches(_ elements: [CanvasSketchElement]) throws {
+    guard !elements.isEmpty, elements.allSatisfy(\.isValid) else { return }
     try canvasDatabase.write { db in
       var current = try Self.canvasSketches(db)
-      current.append(element)
+      current.append(contentsOf: elements)
       let edits = try BoardSpatialLayout.setting(db, key: Self.scopedSketchesKey, value: writingJSON(current))
       try saveRegionBatch(db, edits, title: CoreL10n.Craft.sketch)
     }
@@ -590,12 +821,13 @@ extension AtlasStore {
   /// Compare the captured gesture baseline inside the database transaction so
   /// independent edits survive and a removed or concurrently edited mark stays intact.
   public func replaceCanvasSketch(_ original: CanvasSketchElement, with replacement: CanvasSketchElement) throws {
-    guard original.id == replacement.id, replacement.isValid, original != replacement else { return }
+    try replaceCanvasSketches([original], with: [replacement])
+  }
+
+  public func replaceCanvasSketches(_ originals: [CanvasSketchElement], with replacements: [CanvasSketchElement]) throws {
     try canvasDatabase.write { db in
       var elements = try Self.canvasSketches(db)
-      guard let index = elements.firstIndex(of: original) else { return }
-      elements[index] = replacement
-      elements[index].revision = original.revision + 1
+      guard CanvasSketchElement.replace(originals, with: replacements, in: &elements) else { return }
       let edits = try BoardSpatialLayout.setting(db, key: Self.scopedSketchesKey, value: writingJSON(elements))
       try saveRegionBatch(db, edits, title: CoreL10n.Craft.sketch)
     }

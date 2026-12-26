@@ -1,6 +1,18 @@
 # Living Atlas · 更新记录 / Changelog
 
-## 未发布 / Unreleased
+## v0.31.0（2026-12-26）
+
+### 全链路体验、网课演播室、语义检索与性能升级 / UX Overhaul, Lecture Studio, Semantic Search & Performance
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 首用与模型配置 / Onboarding & Models | 统一首次图谱路径至 `~/Documents/Living Atlas` 并内置免配模型即可探索的示例图谱；模型设置新增 DeepSeek / OpenAI / Anthropic / Gemini / Ollama 预设与「测试并保存」，修复修改地址清空密钥与默认 `deepseek-chat`。 | Unified initial atlas storage under `~/Documents/Living Atlas` with an offline-ready Starter Atlas; added one-click provider presets with **Test & Save** and fixed URL-edit key clearing. |
+| 画板、整理与资料库 / Canvas, Organize & Library | 修复打开「噗噗」侧栏致卡片正文变白；AI 整理升级为三档一键意图预设并折叠高级选项；「记录」页修复 SQLite 时间戳并支持行内确认撤回；「资料库 → 原文」新增 196pt 左侧 PDF 目录与拖放导入；Markdown 预览自动提交初版，即刻支持批注与追问；`⌘K` 高频动作前置并增加底部渐隐。 | Fixed Pupu sidebar blanking expanded cards; added 3 one-click AI Organize intent presets; fixed History SQLite timestamps with inline Rollback; added a 196pt PDF sidebar with drag-and-drop; auto-publish Markdown drafts on Preview; prioritized daily actions in `⌘K`. |
+| 网课演播室 / Lecture Studio | 解耦为可选插件 `atlas-lecture-studio`；黑板顶栏直出激光笔、撤销与学生窗（含直播/冻结状态胶囊），欢迎卡支持拖入 PDF/题图铺卷；暗色毛玻璃提词器新增题号进度与无讲稿一键随堂备课卡；画笔弹窗与下课小结统一暖纸视觉并支持自由板书课统计。 | Decoupled into opt-in `atlas-lecture-studio` plugin; added direct Laser, Undo, and Live/Frozen Student Stage controls plus welcome-card drag-and-drop; unified dark-glass teleprompter styling with pacing counter and empty-note brief CTA; added archival pen inspector and freehand End-of-Class recap. |
+| 本地语义检索 / Local Semantic Search | 升级多窗口最大池化向量与混合 RRF 融合（18 题独立留出集 Top-1 从 9/18 跃升至 15/18，MRR 0.6806 → 0.8981；6 题营地集 Top-1 达 6/6，MRR 1.0000），修复大纲筛选误匹配合成未分组标题。 | Upgraded local semantic retrieval with multi-window max-pooled embeddings and weighted RRF (holdout Top-1 `9/18 → 15/18`, MRR `0.6806 → 0.8981`; camp Top-1 `6/6`, MRR `1.0000`) and fixed synthetic loose-section outline filtering. |
+| 300 卡性能与内存 / 300-Card Perf & Memory | 新增 GPU 合批密集概览 `DenseOverview`、连线障碍空间索引与共享无持久化 WebKit 宿主：同屏 300 卡平移回调 p95 从 `31.92 ms` 降至 `16.73 ms`（-47.6%），6 阅读器总 RSS 中位数下降约 19.6%，同步升级丝滑五次曲线运镜。 | Added GPU-batched `DenseOverview`, edge obstacle spatial indexing, and a shared non-persistent WebKit host: 300-card pan p95 dropped `31.92 ms → 16.73 ms` (`-47.6%`), 6-reader median RSS fell ~19.6%, paired with quintic cinematic tour glides. |
+
+## 历史记录 / Earlier Releases
 
 ### Wave 25–26 · macOS
 

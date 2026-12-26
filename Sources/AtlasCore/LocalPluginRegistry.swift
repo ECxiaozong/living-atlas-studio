@@ -183,8 +183,16 @@ public enum LocalPluginRegistry {
     }
   }
 
+  package static func installLocal(_ source: URL, in directory: URL) throws -> LocalPlugin {
+    if try source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
+      return try installFromFolder(source, link: false, in: directory)
+    }
+    return try PluginPackageInstaller().installFromZip(source, into: directory)
+  }
+
   public static var defaultDirectory: URL {
-    FileManager.default.homeDirectoryForCurrentUser
+    let trial = ProcessInfo.processInfo.environment["LIVING_ATLAS_TRIAL_HOME"]
+    return (trial.map { URL(fileURLWithPath: $0) } ?? FileManager.default.homeDirectoryForCurrentUser)
       .appendingPathComponent(".living-atlas/plugins", isDirectory: true)
   }
 
@@ -217,6 +225,12 @@ public enum LocalPluginRegistry {
 
   public static func isEnabled(_ pluginID: String, defaults: UserDefaults = .standard) -> Bool {
     !disabledIDs(in: defaults).contains(pluginID)
+  }
+
+  /// Checks both the user's preference and the installed command and widget plugins.
+  public static func isPluginEnabled(_ id: String, in directory: URL = defaultDirectory,
+                                     defaults: UserDefaults = .standard) -> Bool {
+    isEnabled(id, defaults: defaults) && discover(in: directory).contains { $0.id == id }
   }
 
   @discardableResult

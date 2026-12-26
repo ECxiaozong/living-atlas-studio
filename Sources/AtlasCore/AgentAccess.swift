@@ -1,6 +1,7 @@
 import AtlasIPC
 import Foundation
 import Security
+import GRDB
 
 public struct AtlasAgentGrant: Codable, Equatable, Sendable {
   /// nil denotes explicit permission over the entire current Atlas. Empty means no objects.
@@ -30,13 +31,15 @@ private struct DeviceGrant: Codable {
 public final class AtlasAgentService: @unchecked Sendable {
   let worker = DispatchQueue(label: "LivingAtlas.AgentCommands", qos: .userInitiated)
   private let paths: AgentPaths
-  private let preferences: UserDefaults
+  let preferences: UserDefaults
   let pluginDirectory: URL
   private let preference = "atlas.agent.currentGrant.v1"
   private var server: AgentSocketServer?
   private var current: DeviceGrant?
   private var store: AtlasStore?
   var grantID: String? { current?.generation }
+  // Only set on request-scoped services. Model calls outlive the initial authorization.
+  private(set) var recheckFlow: (() throws -> Void)?
   var pages: [String: AgentPage] = [:]
   public typealias Snapshot = @MainActor (AtlasStore, Int, AgentCanvasSnapshot.Target?) async throws -> (Data, Int, Int, Int)
   public typealias BoardExport = @MainActor (AtlasStore, String, URL) async throws -> Int
@@ -54,11 +57,110 @@ public final class AtlasAgentService: @unchecked Sendable {
     self.pluginDirectory = pluginDirectory
   }
   private let enabledKey = "atlas.agent.enabled.v20"
-  public var enabled: Bool { preferences.object(forKey: enabledKey) as? Bool ?? true }
+  public var enabled: Bool {
+    guard let value = preferences.object(forKey: enabledKey) else { return true }
+    return value as? Bool == true
+  }
   func widgetIsEnabled(_ id: String) -> Bool { LocalPluginRegistry.isEnabled(id, defaults: preferences) }
+  var ipcDirectory: String { paths.directory.path }
+  public var selectedCards: (@MainActor (AtlasStore) -> [String])?
+  public var remoteControl: (@MainActor (AgentRequest, AtlasStore) async throws -> AgentValue)?
+  public var openWorkspace: (@MainActor (URL) throws -> Void)?
+  public var flowChanged: (@MainActor (AtlasStore, String, String?) -> Void)?
+
   private func overrideKey(_ atlas: AtlasStore) -> String {
-    let path = atlas.directory.standardizedFileURL.path
-    return "atlas.agent.override." + atlas.workspaceID + "." + atlasHash(Data(path.utf8))
+    overrideKey(id: atlas.workspaceID, directory: atlas.directory)
+  }
+  private func overrideKey(id: String, directory: URL) -> String {
+    "atlas.agent.override." + id + "." + atlasHash(Data(directory.standardizedFileURL.path.utf8))
+  }
+  private func savedGrant(id: String, directory: URL) throws -> AtlasAgentGrant {
+    guard enabled else { throw AgentFault.denied }
+    let key = overrideKey(id: id, directory: directory)
+    if let raw = preferences.object(forKey: key) {
+      guard let data = raw as? Data, let grant = try? JSONDecoder().decode(AtlasAgentGrant.self, from: data)
+      else { throw AgentFault.denied }
+      return grant
+    }
+    if let data = preferences.data(forKey: preference) {
+      guard let old = try? JSONDecoder().decode(DeviceGrant.self, from: data) else { throw AgentFault.denied }
+      if old.workspace == id && old.path == directory.standardizedFileURL.path { return old.permissions }
+    }
+    return .full
+  }
+
+  // Check identity without acquiring a write lease or reconciling interrupted runs.
+  func projectGrant(_ directory: URL) throws -> (String, AtlasAgentGrant) {
+    guard enabled else { throw AgentFault.denied }
+    let file = directory.appendingPathComponent("workspace.sqlite")
+    let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+    guard attributes[.type] as? FileAttributeType == .typeRegular,
+          (attributes[.referenceCount] as? NSNumber)?.intValue == 1 else { throw AgentFault.denied }
+    var config = Configuration()
+    config.readonly = true
+    let queue = try DatabaseQueue(path: file.path, configuration: config)
+    let id = try queue.read { db in
+      try String.fetchOne(db, sql: """
+        SELECT id FROM workspace WHERE singleton=1 AND EXISTS
+        (SELECT 1 FROM schema_meta WHERE singleton=1 AND application_id='living-atlas' AND schema_version=1)
+        """)
+    }
+    guard let id else { throw AgentFault.invalid }
+    return (id, try savedGrant(id: id, directory: directory))
+  }
+
+  // A short-lived service never publishes credentials or starts a socket.
+  package func headless(_ req: AgentRequest, directory: URL) throws -> AgentReply {
+    guard enabled, !req.requestID.isEmpty, req.requestID.utf8.count <= 128,
+          let command = AtlasCommandCatalog.lookup(req.method, action: req.params["action"]?.text),
+          command.supportsHeadless(req.params), !command.local else { throw AgentFault.denied }
+    try command.validate(req.params)
+    if !FileManager.default.fileExists(atPath: directory.appendingPathComponent("workspace.sqlite").path),
+       let created = try createDestination(req, grant: .full, project: directory) {
+      return AgentReply(req.requestID, result: created)
+    }
+    let (id, grant) = try projectGrant(directory)
+    guard req.workspace == nil || req.workspace == id || req.workspace == directory.path else { throw AgentFault.denied }
+    try command.authorize(req.params, grant: grant)
+    try enforceProjectGrant(req, grant)
+    let atlas = try AtlasStore(directory: directory)
+    guard atlas.workspaceID == id, try savedGrant(id: id, directory: directory) == grant else { throw AgentFault.denied }
+    let service = AtlasAgentService(paths: paths, preferences: preferences, pluginDirectory: pluginDirectory)
+    service.store = atlas
+    service.current = DeviceGrant(workspace: id, path: directory.path, digest: atlasHash(Data()),
+      permissions: grant, generation: nil)
+    service.recheckFlow = {
+      guard try self.savedGrant(id: id, directory: directory) == grant else { throw AgentFault.denied }
+    }
+    let local = AgentRequest(method: req.method, workspace: id, params: req.params, capability: "",
+      requestID: req.requestID, projectDirectory: directory.path)
+    if req.method == "board.export" { return service.exportReply(local) }
+    if req.method == AgentObsidianExport.method { return service.obsidianExportReply(local) }
+    return service.handle(local)
+  }
+
+  package func checkProject(_ directory: URL, workspace: String?) throws -> String {
+    let (id, grant) = try projectGrant(directory)
+    guard grant.objects == nil, workspace == nil || workspace == id || workspace == directory.path else { throw AgentFault.denied }
+    return id
+  }
+
+  private func openReply(_ req: AgentRequest) -> AgentReply {
+    do {
+      guard let path = req.params["path"]?.text, path.hasPrefix("/"), req.params.count == 1,
+            let openWorkspace else { throw AgentFault.invalid }
+      let url = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
+      return try DispatchQueue.main.sync {
+        let id = try worker.sync {
+          let (_, active) = try authorized(req)
+          let (id, grant) = try projectGrant(url)
+          guard active.permissions.objects == nil, grant.objects == nil else { throw AgentFault.denied }
+          return id
+        }
+        try openWorkspace(url)
+        return AgentReply(req.requestID, result: .object(["workspace_id": .string(id), "path": .string(url.path)]))
+      }
+    } catch { return AgentReply(req.requestID, error: error as? AgentFault ?? .invalid) }
   }
   public func hasOverride(for atlas: AtlasStore) -> Bool {
     preferences.object(forKey: overrideKey(atlas)) != nil
@@ -83,8 +185,7 @@ public final class AtlasAgentService: @unchecked Sendable {
   }
   private func activate(_ atlas: AtlasStore) throws {
     guard enabled else { return }
-    let saved = preferences.data(forKey: overrideKey(atlas))
-    let grant = try saved.map { try JSONDecoder().decode(AtlasAgentGrant.self, from: $0) } ?? .full
+    let grant = try savedGrant(id: atlas.workspaceID, directory: atlas.directory)
     try issue(grant, for: atlas)
   }
   public func setEnabled(_ value: Bool) throws {
@@ -113,9 +214,31 @@ public final class AtlasAgentService: @unchecked Sendable {
     guard server == nil else { return }
     let listener = AgentSocketServer(paths: paths) { [weak self] req in
       guard let self else { return AgentReply(req.requestID, error: .absent) }
+      if req.method == "workspace.open" { return self.openReply(req) }
       if req.method == AgentObsidianExport.method { return self.obsidianExportReply(req) }
       if req.method == "board.export" { return self.exportReply(req) }
       if req.method == AgentCanvasSnapshot.method { return self.snapshotReply(req) }
+      // A provider call may last minutes. Authenticate on the serial queue but keep it
+      // available for status checks, switching projects and revocation while streaming.
+      if AtlasCommandCatalog.lookup(req.method)?.handler == .remote ||
+         ["inquiry.ask","inquiry.retry","research.fetch","pupu.send","sync.run","sync.resolve","plugin.run"].contains(req.method) {
+        do {
+          let scoped = try self.worker.sync { () -> AtlasAgentService in
+            let (store, grant) = try self.authorized(req)
+            let session = AtlasAgentService(paths: self.paths, preferences: self.preferences, pluginDirectory: self.pluginDirectory)
+            session.store = store
+            session.current = grant
+            session.flowChanged = self.flowChanged
+            session.remoteControl = self.remoteControl
+            session.selectedCards = self.selectedCards
+            session.recheckFlow = {
+              try self.worker.sync { _ = try self.authorized(req) }
+            }
+            return session
+          }
+          return scoped.handle(req)
+        } catch { return AgentReply(req.requestID, error: error as? AgentFault ?? .denied) }
+      }
       return self.worker.sync { self.handle(req) }
     }
     try listener.start()
@@ -160,13 +283,17 @@ public final class AtlasAgentService: @unchecked Sendable {
     guard req.protocolVersion == 1 else {
       throw AgentFault("PROTOCOL_UNSUPPORTED", CoreL10n.Errors.本机接口支持版本1)
     }
-    guard let store, let current,
+    guard enabled, let store, let current,
       req.workspace == store.workspaceID || ([AgentObsidianExport.method, AgentObsidianCardExport.method, AgentBoardOutline.method].contains(req.method)
         && req.workspace == store.directory.resolvingSymlinksInPath().standardizedFileURL.path),
       current.workspace == store.workspaceID,
       FileManager.default.fileExists(atPath: store.directory.path),
       atlasHash(Data(req.capability.utf8)) == current.digest
     else { throw AgentFault.denied }
+    if let path = req.projectDirectory {
+      guard path == store.directory.resolvingSymlinksInPath().standardizedFileURL.path,
+        try savedGrant(id: store.workspaceID, directory: store.directory) == current.permissions else { throw AgentFault.denied }
+    }
     guard !req.requestID.isEmpty, req.requestID.utf8.count <= 128 else {
       throw AgentFault.invalid
     }
@@ -317,7 +444,10 @@ public final class AtlasAgentService: @unchecked Sendable {
       }
       return AgentReply(
         req.requestID, result: try dispatch(req, store: store.canvas(try store.activeCanvasID()), grant: current.permissions))
-    } catch let error as AgentFault { return AgentReply(req.requestID, error: error) } catch {
+    } catch let error as AgentFault {
+      if req.projectDirectory != nil && error.code == "approval_required" { return AgentReply(req.requestID, error: .denied) }
+      return AgentReply(req.requestID, error: error)
+    } catch {
       return AgentReply(
         req.requestID, error: AgentFault("COMMAND_FAILED", CoreL10n.Errors.操作未完成))
     }

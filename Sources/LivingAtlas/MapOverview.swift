@@ -28,6 +28,7 @@ struct MapOverview: View {
   var action: Binding<CanvasAction?> = .constant(nil)
   var bookmarkSession: URLSession? = nil
   var clipboard: NSPasteboard = CanvasPasteboard.board
+  var workspaceSheet: String? = nil
   var importChat: () -> Void = {}
   var externalResearch: () -> Void = {}
   var canvasSearch: Binding<Bool> = .constant(false)
@@ -71,6 +72,15 @@ struct MapOverview: View {
   @ViewState var stickyDraft: StickyDraft?
   @ViewState var presentation: PresentationState?
   @ViewState var boardTour: BoardTourPlayback?
+  @ViewState var teachingBackStack: [(stopID: String, pose: MapCamera)] = []
+  @ViewState var prompterFrame: CGRect?
+  @ViewState var presenter: PresenterTeleprompterPanel?
+  @ViewState var tourHotWatcher = TourHotWatcher()
+  @ViewState var endSummary: EndOfClassSummary?
+  @ViewState var lessonSession: ClassroomLessonSession?
+  @ViewState var scratchState: LectureScratchpad.Snapshot?
+  var scratch: [CanvasSketchElement] { scratchState?.strokes ?? [] }
+  @ViewState var framePreview: BoardTourRoute?
   @ViewState var tourError: String?
 
   @ViewState var boardRegions: Set<String> = []
@@ -149,13 +159,33 @@ struct MapOverview: View {
   @ViewState var sketches: [CanvasSketchElement] = []
   @ViewState var sketchBarOpen = false
   @ViewState var sketchTool: CanvasSketchTool = .select
-  @ViewState private var sketchStyle = CanvasSketchStyle()
+  @ViewState var blackboard = BlackboardSettings()
+  @ViewState var dismissedBlackboardWelcome = false
+  @ViewState var showClassroomGuide = false
+  @ViewState var pendingClassroomAction: BlackboardClassroom.Action?
+  @ViewState var confirmClearScratch = false
+  @ViewState var clearScratchSource = ClassroomTelemetry.Source.menu
+  @ViewState var showBlackboardTourControls = false
+  @ViewState var stageCloseSource = ClassroomTelemetry.Source.canvas
+  @ViewState var classroomBusy = false
+  @ViewState var countdown = BlackboardCountdown()
+  @ViewState var problems = [BoardTourStop]()
+  @ViewState var pinQuestion = false
+  @ViewState var largeQuestion = false
+  @ViewState var sketchStyle = CanvasSketchStyle()
+  @ViewState var previousPenSlot = 2
+  @ViewState var eraserTipShown = false
+  @ViewState var showingEraserTip = false
+  @ViewState var previousInkTool: CanvasSketchTool = .pen
+  @ViewState var scratchUndo = [LectureUndoKind]()
+  @ViewState var scratchRedo = [LectureUndoKind]()
   // Intentionally @ViewState (not @StateObject) so live 60Hz strokes & laser trails only re-render CanvasSketchLiveOverlay, never MapOverview's card tree.
   @ViewState var sketchController = CanvasSketchController()
   @ViewState var regionDrag: CGSize = .zero
   @ViewState var activeDrop: String?
   @ViewState var editingRegion: String?
   @ViewState var newGroupBatch: String?
+  @ViewState var compactQuestions: Set<String> = []
   @ViewState var writingFragments: [String: String] = [:]
   @ViewState var writingLabels: [String: WritingCardVersion] = [:]
   @ViewState private var regionCounts: [String: Int] = [:]
@@ -264,7 +294,13 @@ struct MapOverview: View {
   }
 
   func replaceSketch(_ original: CanvasSketchElement, _ edited: CanvasSketchElement) {
-    update { try store.replaceCanvasSketch(original, with: edited) }
+    replaceSketches([original], [edited])
+  }
+
+  func replaceSketches(_ originals: [CanvasSketchElement], _ edited: [CanvasSketchElement]) {
+    if lecturing {
+      editScratch { CanvasSketchElement.replace(originals, with: edited, in: &$0) }
+    } else { update { try store.replaceCanvasSketches(originals, with: edited) } }
   }
 
   func update(_ action: () throws -> Void = {}) {
@@ -304,8 +340,11 @@ struct MapOverview: View {
           inlineWidgetCard = nil
         }
       }
+      let settings = try store.blackboardSettings()
+      if settings != blackboard || s.blackboardActive != settings.enabled { adoptBlackboard(settings) }
+      problems = settings.enabled ? try store.boardTourRoute()?.stops.filter { $0.fixedZoom == 1 } ?? [] : []
       sketches = (try? store.canvasSketches()) ?? []
-      if let id = sketchController.selection.id, !sketches.contains(where: { $0.id == id }) { sketchController.cancelActive() }
+      if !sketchController.selection.ids.isEmpty, !sketchController.selection.ids.isSubset(of: editableSketches.map(\.id)) { sketchController.cancelActive() }
       compactTableHeights = Dictionary(uniqueKeysWithValues: snapshot.entries.compactMap { entry in
         guard entry.board?.role == .table, entry.board?.pinnedByUser == false,
           entry.readingHeight == BoardNode.Role.table.size.height, let card = boardCards[entry.target] else { return nil }
@@ -379,6 +418,8 @@ struct MapOverview: View {
       selectedRegions = selectedRegions.filter { id in
         regionTree.regions[id].map { !regionTree.hides($0) } ?? false
       }
+      let hasContent = !snapshot.entries.isEmpty || !regions.isEmpty
+      if s.currentCanvasHasContent != hasContent { s.currentCanvasHasContent = hasContent }
       invalidateReviewHub()
     }
   }
@@ -395,6 +436,13 @@ struct MapOverview: View {
       }
     }
     trackedActiveRuns = activeNow
+  }
+
+  var showsFloatingHint: Bool {
+    !(s.commandPalette || spotlightOpen.wrappedValue || quickCaptureOpen || workspaceSheet != nil
+      || canvasOrganization.wrappedValue || canvasSearch.wrappedValue || s.boardTemplatePicker
+      || s.settings || s.canvasHelp || s.shareBoard || s.boardReviewHubOpen || s.boardShortcutsOpen
+      || phoneShare || outlineOpen || blackboard.enabled || presentationMode.wrappedValue || skippedHints)
   }
 
   var skippedHints: Bool { s.defaults.bool(forKey: CanvasHint.skipKey) }
@@ -424,8 +472,13 @@ struct MapOverview: View {
     let sourceSize = sourcePageSize(in: paneSize)
     let viewport = CGRect(origin: .zero, size: paneSize)
     let overscan = CanvasHydration.gestureMargin
-    let padded = viewport.insetBy(dx: -overscan, dy: -overscan)
-    let tileSource: BoardNavigationTiles.Source? = isVisible && !laneRegions.isEmpty && !BoardTileMemoryPressure.shared.elevated
+    // Docking Pupu covers a strip of the board. Keep that strip in both culling
+    // passes so a sidebar toggle never tears down and reloads its WebKit readers.
+    // Hit testing, camera framing and controls still use the actual viewport.
+    let coveredWidth = s.assistantShown && isVisible && !presentationMode.wrappedValue ? s.assistantWidth : 0
+    let readerViewport = CGRect(x: 0, y: 0, width: paneSize.width + coveredWidth, height: paneSize.height)
+    let padded = readerViewport.insetBy(dx: -overscan, dy: -verticalOverscan)
+    let tileSource: BoardNavigationTiles.Source? = !blackboard.enabled && isVisible && !lecturing && framePreview == nil && !laneRegions.isEmpty && !BoardTileMemoryPressure.shared.elevated
       ? .init(workspace: store.workspaceID, canvas: store.canvasID, snapshot: snapshotID,
               typeface: boardTypeface, appearance: AtlasAppearance(colorScheme)) : nil
     let tileRequest = BoardNavigationTiles.Request(source: tileSource, viewport: tileSource == nil ? .zero : worldViewport(viewport))
@@ -434,7 +487,7 @@ struct MapOverview: View {
       .filter { !regionTree.hides($0) && regionFrame($0).intersects(coverage) }
     let detailBounds = detailFlightCoverage.map(screenRect)
     let candidates = visible(coverage, margin: 0)
-    let showingDetail = max(camera.zoom, pendingGlideTarget?.zoom ?? 0) > 0.42 || !detailBounds.isEmpty
+    let showingDetail = blackboard.enabled || max(camera.zoom, pendingGlideTarget?.zoom ?? 0) > 0.42 || !detailBounds.isEmpty
     let retained = interactingReaders
     let onScreen = candidates.filter { entry in
       if retained.contains(entry.id) { return true }
@@ -452,10 +505,12 @@ struct MapOverview: View {
       }
       return overlaps ? active.id : nil
     }
-    let readerArea = viewport.insetBy(dx: -CanvasHydration.margin, dy: -CanvasHydration.margin)
+    let readerArea = readerViewport.insetBy(dx: -CanvasHydration.margin, dy: -CanvasHydration.margin)
     let mounted = readers(onScreen.filter { retained.contains($0.id) || frame($0).intersects(readerArea) })
-    let papers = onScreen.map { (id: $0.id, rect: displayedEndpoint($0)) }
-    let lines = showingDetail ? visibleLines(coverage, papers: papers) : []
+    let needsLines = showingDetail && !blackboard.enabled &&
+      (map?.edges.isEmpty == false || map?.citationEdges.isEmpty == false)
+    let papers = EdgePapers(needsLines ? onScreen.map { (id: $0.id, rect: displayedEndpoint($0)) } : [])
+    let lines = needsLines ? visibleLines(coverage, papers: papers) : []
     ZStack(alignment: .topLeading) {
       inputSurface { screenPoint in
         let target = gestureCamera.target ?? camera
@@ -478,14 +533,15 @@ struct MapOverview: View {
           sceneWorld(paneSize, viewport: viewport, coverage: coverage, sourceSize: sourceSize,
             onScreen: onScreen, mounted: mounted, overlappingReader: overlappingReader,
             papers: papers, lines: lines, spotlight: spotlight)
-            .frame(width: paneSize.width, height: paneSize.height, alignment: .topLeading), blend: .detail,
+            .frame(width: paneSize.width, height: paneSize.height, alignment: .topLeading), blend: blackboard.enabled ? .plain : .detail,
           keepsReaderInput: !mounted.isEmpty || onScreen.contains { $0.board?.role == .table })
       }
-      if camera.zoom < 0.68 || flightNeedsOverview {
+      if !blackboard.enabled && (camera.zoom < 0.68 || flightNeedsOverview) {
+        let frames = Dictionary(uniqueKeysWithValues: candidates.lazy.map { ($0.id, overviewRect($0)) })
         CanvasCameraLayer(flight: gestureCamera, base: camera, content:
           ZStack(alignment: .topLeading) {
-            overviewEdges(candidates, coverage: coverage)
-            overviewCards(candidates, spotlight: spotlight)
+            overviewEdges(candidates, frames: frames, coverage: coverage)
+            overviewCards(candidates, frames: frames, spotlight: spotlight)
           }.frame(width: paneSize.width, height: paneSize.height, alignment: .topLeading),
           blend: .overview)
         CanvasCameraLayer(flight: gestureCamera, base: camera, content:
@@ -505,16 +561,17 @@ struct MapOverview: View {
         CanvasCameraLayer(flight: gestureCamera, base: camera, content:
           CanvasSketchStaticLayer(
             selection: sketchController.selection,
-            sketches: sketches,
+            sketches: sketchController.boardIndex.visible(sketches, in: worldViewport(coverage)),
+            erasePreview: !lecturing,
             cameraOrigin: CGPoint(x: camera.x, y: camera.y),
             cameraZoom: camera.zoom,
-            worldCoverage: worldViewport(coverage)
+            worldCoverage: worldViewport(coverage), verticalPadding: verticalOverscan
           ).equatable()
           .frame(width: paneSize.width, height: paneSize.height, alignment: .topLeading))
           .allowsHitTesting(false)
           .zIndex(7.5)
       }
-      if !reviewByTarget.isEmpty && !holdingSpace {
+      if !blackboard.enabled && !reviewByTarget.isEmpty && !holdingSpace {
         CanvasCameraLayer(flight: gestureCamera, base: camera, content:
           reviewBadges(candidates: candidates, regions: nearby, viewport: coverage))
           .zIndex(10.5)
@@ -523,36 +580,45 @@ struct MapOverview: View {
         BoardNavigationLayer(cache: navigationTiles, source: tileSource, flight: gestureCamera, size: paneSize)
       }
       sceneOverlays(paneSize)
-      if sketchBarOpen && (!presentationMode.wrappedValue || sketchTool == .laser) {
+      lectureLayers(size: paneSize, coverage: coverage)
+      if sketchBarOpen {
         CanvasSketchLiveOverlay(
           controller: sketchController,
           tool: sketchTool,
-          style: sketchStyle, sketches: sketches, onReplace: replaceSketch,
+          style: sketchStyle, sketches: editableSketches, onReplace: replaceSketch, onReplaceGroup: replaceSketches,
+          onInsertCopies: { if insertSketchCopies($0) { track(.duplicate, .canvas) } },
           holdingSpace: holdingSpace,
-          allowsStylusEraser: !presentationMode.wrappedValue,
+          allowsStylusEraser: true,
           flight: gestureCamera, base: camera,
           onWorldPoint: { screen in
+            if sketchController.contactTool == .pen && cameraGlide.isRunning { interruptCameraGlide(save: false) }
             let active = gestureCamera.target ?? camera
             return CGPoint(x: (screen.x - active.x) / active.zoom, y: (screen.y - active.y) / active.zoom)
           },
-          onEraseProbe: { world in
+          onEraseSweep: { from, to in
             let zoom = (gestureCamera.target ?? camera).zoom
-            return sketches.last(where: { $0.hitTest(worldPoint: world, tolerance: 12 / max(0.35, zoom)) })?.id
+            let near = sketchController.eraseCandidates(in: editableSketches, temporary: lecturing, from: from, to: to, zoom: zoom)
+            return CanvasSketchController.eraseHits(in: near, from: from, to: to, zoom: zoom, size: sketchController.eraserSize)
           },
           onCommit: { element in
-            update { try store.appendCanvasSketch(element) }
+            appendClassroomMarks([element])
+            if sketchTool != .pen && (element.isShape || element.isConnector) {
+              activateSketchTool(.select)
+              sketchController.selection.id = element.id
+            }
           },
-          onCommitErased: { ids in update { _ = try store.removeCanvasSketches(ids: ids) } },
+          onCommitErased: commitErasedInk,
           passScroll: { event in coordinates.surface?.scrollWheel(with: event) },
           passMagnify: { event in coordinates.surface?.magnify(with: event) }
         )
         .frame(width: paneSize.width, height: paneSize.height, alignment: .topLeading)
+        .environment(\.classroomTelemetry, blackboard.enabled || lecturing ? classroomStats : nil)
         .zIndex(12.5)
       }
-      if sketchBarOpen && !presentationMode.wrappedValue {
+      if sketchBarOpen && !lecturing && !blackboard.enabled {
         CanvasSketchToolbar(
-          tool: $sketchTool,
-          style: $sketchStyle, selection: sketchController.selection, sketches: sketches, onReplace: replaceSketch,
+          tool: Binding(get: { sketchTool }, set: activateSketchTool),
+          style: penBinding, selection: sketchController.selection, sketches: sketches, onReplace: replaceSketch,
           onClear: {
             update { try store.clearCanvasSketches() }
           },
@@ -563,7 +629,7 @@ struct MapOverview: View {
               sketchController.cancelActive()
               sketchController.stopLaser()
             }
-          }
+          }, onDuplicate: { duplicateSketchSelection() }, penControls: penControls
         )
         .padding(.bottom, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -582,10 +648,11 @@ struct MapOverview: View {
         lanes: laneRegions, images: boardImages, flight: gestureCamera,
         viewport: tileRequest.viewport)
     }
-    .overlay(alignment: .bottomLeading) { canvasNotice }
+    .overlay(alignment: .bottomLeading) { if !blackboard.enabled { canvasNotice } }
     .coordinateSpace(name: "atlas-region-map")
     .background {
-      CanvasNavigationGround(flight: gestureCamera, base: camera, size: paneSize, prominent: entries.isEmpty)
+      if blackboard.enabled { BlackboardPaper(flight: gestureCamera, camera: camera) }
+      else { CanvasNavigationGround(flight: gestureCamera, base: camera, size: paneSize, prominent: entries.isEmpty) }
     }
     .background(AtlasPalette.cream)
     .clipped()
@@ -600,13 +667,13 @@ struct MapOverview: View {
 
   private func sceneWorld(_ paneSize: CGSize, viewport: CGRect, coverage: CGRect, sourceSize: CGSize,
     onScreen: [MapEntry], mounted: Set<String>, overlappingReader: String?,
-    papers: [(id: String, rect: CGRect)], lines: [Connection], spotlight: Set<String>?
+    papers: EdgePapers, lines: [Connection], spotlight: Set<String>?
   ) -> some View {
     ZStack(alignment: .topLeading) {
       Group {
         if !lines.isEmpty { edgeLayer(coverage, papers: papers, lines: lines) }
-        if !boardCards.isEmpty {
-          boardBranches(onScreen)
+        if !blackboard.enabled && !boardCards.isEmpty {
+          if !boardParents.isEmpty { boardBranches(onScreen) }
           boardHighlights()
         }
         if let diff = canvasDiffPreview {
@@ -784,7 +851,7 @@ struct MapOverview: View {
         width: r.width, height: r.height
       ).offset(x: r.minX, y: r.minY).allowsHitTesting(false)
     }
-    if !presentationMode.wrappedValue && map != nil && entries.isEmpty && regions.isEmpty && question?.referenceID == nil {
+    if !blackboard.enabled && !presentationMode.wrappedValue && map != nil && entries.isEmpty && regions.isEmpty && question?.referenceID == nil {
       emptyCanvas
     }
     if !presentationMode.wrappedValue && collecting {
@@ -844,18 +911,18 @@ struct MapOverview: View {
       }
     }
     .overlay(alignment: .bottomLeading) {
-          if !presentationMode.wrappedValue, let activeHint, activeHint != .theme, !skippedHints {
+          if showsFloatingHint, let activeHint, activeHint != .theme {
             hintNote(activeHint)
               .padding(.leading, 12)
               .padding(.bottom, 52)
               .transition(AtlasMotion.surfaceTransition(reduceMotion))
           }
         }
-        .overlay(alignment: .topLeading) { if !presentationMode.wrappedValue { contextCapsule.padding(8) } }
+        .overlay(alignment: .topLeading) { if !blackboard.enabled && !presentationMode.wrappedValue { contextCapsule.padding(8) } }
         .overlay(alignment: .topTrailing) {
           ZStack(alignment: .topTrailing) {
             cardRelationsAnchor
-            if !presentationMode.wrappedValue, boardTour == nil, !s.boardReviewHubOpen,
+            if !blackboard.enabled, !presentationMode.wrappedValue, boardTour == nil, !s.boardReviewHubOpen,
               canvasDiffPreview == nil, !entries.isEmpty || !regions.isEmpty {
               boardStudioCapsule.padding(8)
             }
@@ -865,33 +932,57 @@ struct MapOverview: View {
           if showsSpotlight {
             BoardSpotlightBar(filter: $spotlightFilter, keywordFocused: $spotlightKeywordFocused,
               count: matches.count, step: stepSpotlight)
-              .padding(.horizontal, 12).padding(.top, focusedThread != nil || hasReturn ? 46 : 8)
+              .padding(.horizontal, 12).padding(.top, (canOpenOutline && (!entries.isEmpty || !regions.isEmpty)) || focusedThread != nil || hasReturn ? 46 : 8)
           }
         }
+        .overlay { classroomWelcome }
+        .overlay(alignment: .top) {
+          if showingEraserTip {
+            Text(AtlasL10n.Classroom.eraserTip).font(.callout).foregroundStyle(AtlasPalette.ink)
+              .padding(.horizontal, 12).padding(.vertical, 6).paperSheet(cornerRadius: 12, elevated: true)
+              .padding(.top, 60).allowsHitTesting(false)
+              .task {
+                do { try await Task.sleep(for: .milliseconds(2500)) } catch { return }
+                showingEraserTip = false
+              }
+          }
+        }
+        .overlay(alignment: .top) { classroomHeader }
+        .overlay(alignment: .bottomLeading) {
+          VStack(alignment: .leading, spacing: 8) {
+            if blackboard.enabled {
+              canvasNotice
+              BlackboardCountdownPill(countdown: countdown) { controlTimer($0, source: .hud) }
+            }
+            ProblemRecognitionProgress(recognition: s.problemRecognition)
+          }.padding(.leading, 12).padding(.bottom, 58)
+        }
+        .overlayPreferenceValue(LecturePinAnchor.self) { pin in
+          if lecturing, let ai = presenter?.assistant, let stop = playback.current {
+            LectureCircleOverlay(ai: ai, stop: stop, pin: pin, render: circleImages)
+          }
+        }
+        .overlay(alignment: .bottomLeading) { if blackboard.enabled { blackboardZoomReset } }
         .overlay(alignment: .bottom) {
-          if let tour = boardTour {
-            BoardPresentationHUD(tour: tour,
+          if let tour = navigationTour, !blackboard.enabled || !tour.route.stops.isEmpty {
+            BoardPresentationHUD(tour: tour, blackboardMode: blackboard.enabled, taughtStops: taughtStops,
               targetAvailable: tour.current.flatMap { tourBounds(for: $0.targetKind) } != nil,
               selectionAvailable: selectedTourTarget != nil,
-              laserActive: sketchBarOpen && sketchTool == .laser,
+              appendFrame: appendLectureFrame,
               error: tourError,
-              step: stepTour, select: selectTourStop, showNotes: showTourNotes,
+              step: { direction in
+                if boardTour != nil { stepLesson(direction, source: .hud) }
+                else if let i = direction.index(after: tour.index, count: tour.route.stops.count) {
+                  jumpToQuestion(tour.route.stops[i].id)
+                }
+              }, select: jumpToQuestion, goBack: teachingBackStack.isEmpty ? nil : restoreTeachingPosition, showNotes: showTourNotes, presenterOpen: presenter != nil,
               appendViewport: appendTourViewport, appendSelection: appendTourSelection,
               change: changeTourRoute, reset: resetTourRoute,
-              toggleLaser: {
-                if sketchBarOpen && sketchTool == .laser {
-                  sketchBarOpen = false
-                  sketchTool = .select
-                  sketchController.stopLaser()
-                } else {
-                  sketchBarOpen = true
-                  sketchTool = .laser
-                }
-              },
               toggleFullScreen: {
                 coordinates.surface?.window?.toggleFullScreen(nil)
               },
               close: finishBoardTour)
+              .offset(x: usableWritingRect.midX - canvasSize.width / 2)
               .transition(AtlasMotion.surfaceTransition(reduceMotion))
           }
         }
@@ -911,7 +1002,7 @@ struct MapOverview: View {
                 miniMapView(proxy.size)
                   .transition(AtlasMotion.surfaceTransition(reduceMotion, offsetY: 6))
               }
-              navigationControls(proxy.size)
+              if !blackboard.enabled { navigationControls(proxy.size) }
             }
             .padding(8)
             .padding(.bottom, showsBoardBatchToolbar && proxy.size.width < 860 ? (proxy.size.width < 520 ? 62 : 38) : 0)
@@ -921,7 +1012,51 @@ struct MapOverview: View {
     }
   }
 
-  private var mapSceneState: some View {
+  func startOneClickClass(source: ClassroomTelemetry.Source = .topbar) {
+    s.perform {
+      try changeBlackboard(.init(true))
+      dismissedBlackboardWelcome = false
+      if !problems.isEmpty && !lecturing { startBoardTour(byRegion: false) }
+      // beginPresentation resets the current tool, so choose the pen last.
+      choosePen(1)
+      track(.enter, source)
+    }
+  }
+
+  func closeClassroomSketch() {
+    sketchController.eraserHold = nil
+    sketchController.cancelActive()
+    sketchController.stopLaser()
+    sketchTool = .select
+    sketchBarOpen = false
+  }
+
+  func endOneClickClass(source: ClassroomTelemetry.Source = .topbar, showSummary: Bool = false) {
+    guard blackboard.enabled else { return }
+    if showSummary, let lessonSession {
+      let summary = EndOfClassSummary(lesson: lessonSession, ownership: problemOwnership,
+        marks: sketches + scratch, stop: navigationTour?.current)
+      if summary.hasWork {
+        endSummary = summary
+        presenter?.orderOut(nil)
+        return
+      }
+    }
+    presenter?.closeSource = source
+    presenter?.close()
+    if s.studentStage.isOpen { classroomAction(.closeStage, source: source) }
+    if countdown.active { controlTimer(.closeTimer, source: source) }
+    if lecturing { finishBoardTour() } // Checkpoints scratchpad ink before restoring the map.
+    presentationMode.wrappedValue = false
+    s.perform {
+      try changeBlackboard(.init(false))
+      closeClassroomSketch()
+      endSummary = nil
+      track(.exit, source)
+    }
+  }
+
+  private var mapScenePanels: some View {
     mapViewport.onAppear {
       refreshWidgetPlugins()
       s.perform {
@@ -941,7 +1076,15 @@ struct MapOverview: View {
         documentVisits = try store.readViewState([String].self, key: "map.document-visits")
           ?? store.readViewState([String].self, key: "map.pdf-visits") ?? []
         shownRuns = try store.readViewState([String: String].self, key: "map.shown-runs") ?? [:]
-        camera = try store.readViewState(MapCamera.self, key: "map.camera") ?? MapCamera()
+        let savedCamera = try store.readViewState(MapCamera.self, key: "map.camera")
+        if let savedCamera {
+          camera = savedCamera
+        } else if entries.isEmpty && regions.isEmpty {
+          camera = MapCamera(x: 16, y: 24, zoom: 1.0)
+        } else {
+          camera = MapCamera()
+        }
+        if blackboard.enabled && blackboard.zoomLocked { camera.zoom = 1; camera.overview = false }
         consumePageRequest()
       }
       if entries.isEmpty, regions.isEmpty { question = drafts.first { $0.referenceID == nil } }
@@ -952,6 +1095,20 @@ struct MapOverview: View {
       consumeBoardAssistantRequest()
       consumeCanvasJump()
     }
+    .sheet(item: $endSummary) { summary in
+      EndOfClassSheet(summary: summary, store: store,
+        journal: StudentJournal(defaults: s.defaults, workspace: store.workspaceID, canvas: store.canvasID),
+        exported: { track(.export, .bar, .pdf) },
+        finish: { endOneClickClass(source: .bar, showSummary: false) })
+        .interactiveDismissDisabled()
+    }
+    .sheet(isPresented: $showClassroomGuide, onDismiss: finishClassroomGuide) {
+      BlackboardGuideSheet { pendingClassroomAction = $0 }
+    }
+    .confirmationDialog(AtlasL10n.Classroom.confirm, isPresented: $confirmClearScratch, titleVisibility: .visible) {
+      Button(AtlasL10n.Classroom.clear, role: .destructive) { if lecturing { clearScratch() } }
+      Button(AtlasL10n.Center.cancel, role: .cancel) {}
+    } message: { Text(AtlasL10n.Classroom.consequence) }
     .sheet(isPresented: $s.boardTemplatePicker, onDismiss: focusLayout) {
       BoardTemplatePickerSheet(canFillCurrent: entries.isEmpty && regions.isEmpty, availableHeight: canvasSize.height,
         create: createTemplateBoard)
@@ -1015,6 +1172,10 @@ struct MapOverview: View {
       addFiles(urls, at: worldPoint(point))
       return true
     }
+  }
+
+  private var mapSceneState: some View {
+    mapScenePanels
     .onChange(of: action.wrappedValue, initial: true) { _, next in
       guard next != nil else { return }
       action.wrappedValue = nil
@@ -1047,6 +1208,13 @@ struct MapOverview: View {
         settleGestureCamera()
         persist()
       }
+    }
+    .onReceive(s.studentStage.$isOpen.dropFirst()) { open in
+      if !open, s.store === store { classroomStats.record(.closeStage, stageCloseSource) }
+    }
+    .onChange(of: s.oneClickClassRequest) { _, _ in
+      guard isVisible, s.store === store else { return }
+      if blackboard.enabled { endOneClickClass() } else { startOneClickClass() }
     }
     .onChange(of: s.presentationRequest) { _, _ in if isVisible { togglePresentation() } }
     .onChange(of: s.boardTourRequest) { _, _ in if isVisible { toggleBoardTour() } }
@@ -1082,7 +1250,7 @@ struct MapOverview: View {
     }
   }
 
-  private var mapScene: some View {
+  private var mapSceneUpdates: some View {
     mapSceneState
     .onReceive(NotificationCenter.default.publisher(for: .atlasWritingChanged).receive(on: RunLoop.main)) { note in
       guard note.object as? String == store.workspaceID, let id = note.userInfo?["itemID"] as? String else { return }
@@ -1102,13 +1270,35 @@ struct MapOverview: View {
     }
     .onReceive(NotificationCenter.default.publisher(for: .atlasAgentCommitted)) { note in
       guard store.sharesWorkspace(with: note.object as? AtlasStore) else { return }
-      s.perform { s.canvasViews = try store.canvasViews() }
+      s.perform {
+        s.canvasViews = try store.canvasViews()
+        if let method = note.userInfo?["method"] as? String, method.hasPrefix("inquiry.") {
+          shownRuns = try store.readViewState([String: String].self, key: "map.shown-runs") ?? [:]
+        }
+      }
+      // A committed delete can arrive while this canvas is still mounted.
+      // Never refresh the old view or checkpoint it after its row is gone.
+      if !s.canvasViews.contains(where: { $0.id == store.canvasID }) {
+        if s.store?.canvasID == store.canvasID {
+          presentationMode.wrappedValue = false
+          s.boardTourActive = false
+          s.perform { try s.switchCanvas(store.activeCanvasID()) }
+        }
+        return
+      }
       if let id = note.userInfo?["focusCanvas"] as? String, store.canvasID != id {
         presentationMode.wrappedValue = false
         s.perform { try s.switchCanvas(id, jump: (note.userInfo?["focusBoard"] as? String).map(Session.CanvasJump.board)) }
         coordinates.surface?.window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
         return
+      }
+      handleTourCommit(note, watcher: tourHotWatcher)
+      if lecturing, note.userInfo?["method"] as? String == "board.sketch" {
+        s.perform {
+          let latest = try scratchpad.snapshot()
+          if latest.strokes != scratch { resetScratch(latest) }
+        }
       }
       if note.userInfo?["method"] as? String == "board.mark-resolve" {
         s.perform { try reloadReviewMarks() }
@@ -1159,10 +1349,28 @@ struct MapOverview: View {
         s.perform { try s.switchCanvas(canvas.canvasID, jump: .widget(id, mode)) }
       }
     }
+  }
+
+  private var mapScene: some View {
+    mapSceneUpdates
+    .task(id: lessonSession?.id) {
+      guard let id = lessonSession?.id else { return }
+      while !Task.isCancelled {
+        do { try await Task.sleep(for: .seconds(15)) } catch { return }
+        guard endSummary == nil, var current = lessonSession, current.id == id else { return }
+        current.checkpoint()
+        lessonSession = current
+        s.perform { try store.saveLessonSession(current) }
+      }
+    }
     .onReceive(NotificationCenter.default.publisher(for: .atlasLifecycleChanged)) { note in
       if store.sharesWorkspace(with: note.object as? AtlasStore) { update { try reloadReviewMarks() } }
     }
     .onDisappear {
+      finishLessonSession()
+      countdown.close()
+      tourHotWatcher.stop()
+      presenter?.close()
       navigationTiles.select(nil)
       inlineWidgetCard = nil
       widgetHighlightTask?.cancel()
@@ -1186,12 +1394,19 @@ struct MapOverview: View {
 
   var body: some View {
     mapScene
+      .background {
+        if isVisible, map != nil, canvasSize.width > 0, canvasSize.height > 0 {
+          StudentStageSync(stage: s.studentStage, project: { studentStageSnapshot }, publish: syncStudentStage)
+        }
+      }
+      .onReceive(s.liveCanvas) { receive in receive(self) }
       .onDisappear {
         boardImageLightbox.dismiss(restoreFocus: false)
         stopBoardMedia()
       }
       .onChange(of: isVisible) { _, visible in
         if !visible {
+          presenter?.close()
           boardImageLightbox.dismiss(restoreFocus: false)
           stopBoardMedia()
         }
@@ -1328,5 +1543,77 @@ struct MapOverview: View {
       .environment(\.boardWikiLinkTargets, {
         .init(regions: regions, cards: entries, titles: boardCards)
       })
+  }
+}
+
+// Keep the expensive projection out of the closed and frozen paths. The
+// separate camera, ink and timer observers live in the audience window.
+private struct StudentStageSync: View {
+  @ObservedObject var stage: StudentStageHost
+  let project: () -> StudentStageSnapshot
+  let publish: (StudentStageSnapshot) -> Void
+
+  var body: some View {
+    if stage.isOpen && !stage.isFrozen {
+      Color.clear.onChange(of: project(), initial: true) { _, snapshot in publish(snapshot) }
+    }
+  }
+}
+
+extension MapOverview {
+  func syncStudentStage(_ snapshot: StudentStageSnapshot) {
+    guard store.sharesWorkspace(with: s.store), store.canvasID == s.store?.canvasID else { return }
+    s.studentStage.sync(snapshot, gestureCamera: gestureCamera, sketchController: sketchController,
+      countdown: countdown, boardImages: boardImages, store: store)
+  }
+
+  var studentStageSnapshot: StudentStageSnapshot {
+    var result = StudentStageSnapshot(canvasID: store.canvasID, teacherSize: canvasSize,
+      camera: StudentStageCamera(camera), blackboard: blackboard)
+    let inverse = CGAffineTransform(translationX: camera.x, y: camera.y)
+      .scaledBy(x: camera.zoom, y: camera.zoom).inverted()
+    if !blackboard.enabled {
+      result.items = regions.compactMap { region in
+        guard !regionTree.hides(region) else { return nil }
+        return .init(id: region.id, bounds: regionFrame(region).applying(inverse), content: .region(region.title))
+      }
+    }
+    for entry in entries {
+      guard let meta = entry.board, showsEntrance(entry.id), regionTree.collapsedOwner(of: entry.regionID) == nil,
+        focusedScope?.contains(entry.id) != false else { continue }
+      let content: StudentStageSnapshot.Item.Content
+      if let hash = meta.imageAsset {
+        content = .image(hash)
+      } else if let card = boardCards[entry.target], meta.presentation != .blackboardImage, meta.presentation != .imageCard {
+        let markdown = BoardWidgetDescriptor.extract(from: card.body).displayMarkdown
+        if blackboard.enabled || meta.presentation == .blackboardText {
+          content = .text(markdown.isEmpty ? card.title : markdown, size: meta.lectureSize ?? 24,
+            ink: meta.inkHex ?? BlackboardSettings.inks[0])
+        } else {
+          content = .card(title: card.title, markdown: markdown)
+        }
+      } else { continue }
+      result.items.append(.init(id: entry.id, bounds: frame(entry).applying(inverse), content: content))
+    }
+    result.sketches = sketches
+    result.lecturing = lecturing
+    if lecturing {
+      result.scratch = scratch
+      let current = playback
+      result.spotlight = current.spotlight
+      if let stop = current.current {
+        result.targetBounds = tourBounds(for: stop.targetKind)
+        result.setCurtain(covered: current.covered, summary: stop.curtainSummary)
+      }
+    }
+    result.pinQuestion = pinQuestion
+    result.pinTop = pinInset
+    if blackboard.enabled && pinQuestion && !result.veil {
+      result.questions = pinnedItems.compactMap { item in
+        if let boardTour, boardTour.current?.id != item.stop.id { return nil }
+        return .init(title: item.stop.title, hash: item.hash, bounds: item.frame)
+      }
+    }
+    return result
   }
 }

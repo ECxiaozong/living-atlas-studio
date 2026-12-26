@@ -18,10 +18,76 @@ struct ReadingPaper: View {
   @ViewState private var unlockChange: UUID?
   @ViewState private var markChange: UUID?
   @ViewState private var zoomRequest: PDFZoomRequest?
-  let move: (NSPoint, Bool) -> Void
-  let reset: () -> Void
+  @ViewState private var dropTarget = false
 
   var body: some View {
+    if s.area == .library {
+      HStack(spacing: 14) {
+        if !s.docs.isEmpty { documentList }
+        // Offset SheetCanvas's default paper inset so the two sheets align at 100% zoom.
+        readerCanvas.padding(EdgeInsets(top: -10, leading: -12, bottom: -12, trailing: -14))
+      }
+      .frame(maxWidth: s.docs.isEmpty ? 1040 : 1040 + 196 + 14)
+      .padding(16)
+      .frame(maxWidth: .infinity)
+    } else {
+      readerCanvas
+    }
+  }
+
+  private var documentList: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        Text(AtlasL10n.Navigation.原文).font(AtlasTypeface.reading.font(17).weight(.medium))
+          .foregroundStyle(AtlasPalette.ink)
+        Spacer()
+        Button { s.importDocument(update: false) } label: {
+          Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
+        }
+        .buttonStyle(AtlasChipButtonStyle(emphasized: true))
+        .accessibilityLabel(AtlasL10n.Library.导入PDF).help(AtlasL10n.Library.导入PDF)
+      }
+      PaperRule()
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 5) {
+          ForEach(s.docs) { file in
+            let active = file.versionID == s.shownPDF?.versionID
+            Button { s.openDocument(file) } label: {
+              VStack(alignment: .leading, spacing: 3) {
+                Text(file.title).font(AtlasTypeface.reading.font(13.5)).lineLimit(2)
+                  .multilineTextAlignment(.leading).foregroundStyle(AtlasPalette.ink)
+                Text(AtlasL10n.Library.pdfVersion(String(file.ordinal)))
+                  .font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
+                  .padding(.horizontal, 5).padding(.vertical, 1).background(AtlasPalette.paperInset, in: Capsule())
+              }
+              .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+              .background(active ? AtlasPalette.blueInk.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 7))
+              .overlay {
+                if active {
+                  RoundedRectangle(cornerRadius: 7).strokeBorder(AtlasPalette.blueInk.opacity(0.28), lineWidth: 0.75)
+                }
+              }
+              .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+              .accessibilityLabel(file.title)
+              .accessibilityValue(AtlasL10n.Library.pdfVersion(String(file.ordinal)))
+              .accessibilityAddTraits(active ? .isSelected : [])
+          }
+        }
+      }
+    }.padding(14).frame(width: 196).frame(maxHeight: .infinity).paperSheet()
+  }
+
+  private var readerCanvas: some View {
+    SheetCanvas(
+      store: store, key: "library", target: s.shownPDF.map { .document($0.id) },
+      zoom: s.canvasZoom, zoomChanged: s.zoomCanvas, failure: { s.error = $0 }
+    ) { move, reset in
+      reader(move: move, reset: reset)
+    }
+  }
+
+  private func reader(move: @escaping (NSPoint, Bool) -> Void, reset: @escaping () -> Void) -> some View {
     VStack(spacing: 0) {
       HStack(spacing: 12) {
         AtlasKindBadge(kind: .pdf)
@@ -113,7 +179,22 @@ struct ReadingPaper: View {
           Text(AtlasL10n.Library.在这里阅读原文).font(AtlasTypeface.reading.font(23))
           Text(AtlasL10n.Library.导入PDF后).font(.callout).foregroundStyle(AtlasPalette.blueInk)
           Button(AtlasL10n.Library.导入PDF) { s.importDocument(update: false) }.buttonStyle(PaperButton())
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AtlasPalette.blueInk.opacity(dropTarget ? 0.07 : 0))
+        .overlay {
+          RoundedRectangle(cornerRadius: 14)
+            .strokeBorder(AtlasPalette.blueInk.opacity(dropTarget ? 0.8 : 0.25),
+              style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+            .padding(18).allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
+        .dropDestination(for: URL.self) { urls, _ in
+          guard urls.count == 1, let url = urls.first, url.isFileURL,
+            url.pathExtension.lowercased() == "pdf" else { return false }
+          s.importPDF(at: url, canvasOrigin: nil, onMap: nil)
+          return true
+        } isTargeted: { dropTarget = $0 }
       }
     }.frame(maxWidth: .infinity, maxHeight: .infinity).paperSheet()
   }

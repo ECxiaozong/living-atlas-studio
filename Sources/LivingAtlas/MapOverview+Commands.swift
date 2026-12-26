@@ -41,29 +41,13 @@ extension MapOverview {
       }
     }
 
+    let hasSelection = !selection.isEmpty || !selectedRegions.isEmpty
     var items: [CanvasCommandPalette.Item] = [
       .init(
         id: "cmd.ask", group: .command, title: AtlasL10n.Canvas.提问, subtitle: AtlasL10n.Canvas.在当前画布空白处展开问题面板,
         icon: "sparkles", shortcut: nil, keywords: "提问 ask question 新建",
         run: { if entries.isEmpty && regions.isEmpty { questionFocus = UUID() } else { compose() } }
       ),
-      .init(id: "cmd.board-shortcuts", group: .command, title: AtlasL10n.Shortcuts.title, subtitle: nil,
-        icon: "keyboard", shortcut: "⌘/", keywords: "快捷键与手势 键盘 数位板 shortcuts & gestures keyboard tablet",
-        run: s.openBoardShortcuts),
-      .init(id: "cmd.share", group: .command, title: AtlasL10n.Share.title, subtitle: nil,
-        icon: "square.and.arrow.up", shortcut: "⇧⌘E", keywords: "share export PNG PDF HTML Markdown", run: { s.openBoardShare() }),
-      .init(id: "cmd.phone-preview", group: .command, title: AtlasL10n.LAN.entry, subtitle: nil,
-        icon: "qrcode", shortcut: nil, keywords: "phone LAN QR Wi-Fi Tailscale 手机 扫码 速记", run: { phoneShare = true }),
-      .init(id: "cmd.obsidian-vault", group: .command, title: AtlasL10n.Share.vault, subtitle: nil,
-        icon: "folder", shortcut: nil, keywords: "Obsidian Markdown vault export", run: {
-          Task { @MainActor in
-            do {
-              if let report = try await ObsidianVaultPanel.export(store: store) {
-                pasteNotice = AtlasL10n.Share.vaultDone(report.boardCount, report.cardNoteCount, report.assetCount)
-              }
-            } catch { s.error = error.localizedDescription }
-          }
-        }),
       .init(id: "cmd.assistant", group: .command, title: s.assistantShown ? AtlasL10n.Collaborator.close : AtlasL10n.Collaborator.open, subtitle: nil,
         icon: "sparkles", shortcut: "⌘L", keywords: "AI 助手 自然语言 噗噗 画板", run: { s.toggleAssistant() }),
       .init(
@@ -71,7 +55,44 @@ extension MapOverview {
         icon: "doc.badge.plus", shortcut: nil, keywords: "导入 资料 pdf markdown material",
         run: { chooseMaterial() }
       ),
+      .init(
+        id: "cmd.markdown", group: .command, title: AtlasL10n.Canvas.新卡片2, subtitle: nil,
+        icon: "doc.richtext", shortcut: nil, keywords: "markdown 文档 笔记 note",
+        run: { createWriting(.markdown) }
+      ),
+      .init(
+        id: "cmd.idea", group: .command, title: AtlasL10n.Canvas.新建灵感卡片, subtitle: AtlasL10n.Canvas.随时记录一个未成形的念头,
+        icon: "lightbulb", shortcut: nil, keywords: "灵感 idea 想法",
+        run: { createWriting(.idea) }
+      ),
+      .init(id: "cmd.board-note", group: .command, title: AtlasL10n.Canvas.贴便签, subtitle: nil,
+        icon: "note.text", shortcut: "N", keywords: "便签 note", run: { createBoardNote() }),
+      .init(
+        id: "cmd.region", group: .command, title: AtlasL10n.Groups.新建分组, subtitle: nil,
+        icon: "map", shortcut: "⌘G", keywords: "主题 地域 区域 region 分组",
+        run: { createGroup() }
+      ),
+      .init(
+        id: "cmd.organize", group: .command, title: hasSelection ? AtlasL10n.Canvas.整理所选材料 : AtlasL10n.Canvas.整理材料, subtitle: nil,
+        icon: "wand.and.stars", shortcut: nil, keywords: "整理 organize diff 布局",
+        run: { canvasOrganization.wrappedValue = true }
+      ),
+      .init(id: "cmd.chats", group: .command, title: AtlasL10n.Canvas.导入旧聊天, subtitle: nil,
+        icon: "tray.and.arrow.down", shortcut: nil, keywords: "原档 chat", run: importChat),
+      .init(
+        id: "cmd.search", group: .command, title: AtlasL10n.Canvas.搜索本图谱, subtitle: AtlasL10n.Canvas.全文检索问题,
+        icon: "magnifyingglass", shortcut: "⇧⌘F", keywords: "搜索 检索 search find",
+        run: { canvasSearch.wrappedValue = true }
+      ),
     ]
+    if canOpenOutline {
+      items.append(.init(id: "cmd.board-outline", group: .command, title: AtlasL10n.Outline.title,
+        subtitle: nil, icon: "list.bullet.indent", shortcut: "⇧⌘O", keywords: "画板大纲 board outline",
+        run: openBoardOutline))
+    }
+    items.append(.init(id: "cmd.tidy", group: .command, title: AtlasL10n.Canvas.整理排版, subtitle: nil,
+      icon: "square.grid.2x2", shortcut: nil, keywords: "对齐 重叠 布局 tidy layout",
+      run: { tidyLayout() }))
     items += CanvasCommandPalette.quickCopyItems(outline: {
       copyBoardMarkdown(notice: AtlasL10n.Outline.copied) { store in
         let title = try store.canvasViews().first { $0.id == store.canvasID }?.title
@@ -96,11 +117,6 @@ extension MapOverview {
         try BoardMarkdownSpecExporter.render(store: store).markdown
       }
     })
-    if canOpenOutline {
-      items.append(.init(id: "cmd.board-outline", group: .command, title: AtlasL10n.Outline.title,
-        subtitle: nil, icon: "list.bullet.indent", shortcut: "⇧⌘O", keywords: "画板大纲 board outline",
-        run: openBoardOutline))
-    }
     if allowsCardStudio {
       let entry = chosen.count == 1 && selectedRegions.isEmpty ? chosen.first : nil
       items += CanvasCommandPalette.cardStudioItems(capture: openQuickCapture,
@@ -110,7 +126,7 @@ extension MapOverview {
       s.perform { try createTemplateBoard(template, title: template.title, inCurrent: false) }
     }
     items.append(CanvasCommandPalette.reviewHubItem(open: s.openBoardReviewHub))
-    if canStartBoardTour {
+    if canStartBoardTour && !blackboard.enabled {
       items += CanvasCommandPalette.boardTourItems(
         isActive: boardTour != nil, toggle: toggleBoardTour, byRegion: { startBoardTour(byRegion: true) })
     }
@@ -151,39 +167,19 @@ extension MapOverview {
       ))
     }
     items.append(contentsOf: [
-      .init(
-        id: "cmd.markdown", group: .command, title: AtlasL10n.Canvas.新卡片2, subtitle: nil,
-        icon: "doc.richtext", shortcut: nil, keywords: "markdown 文档 笔记 note",
-        run: { createWriting(.markdown) }
-      ),
-      .init(
-        id: "cmd.idea", group: .command, title: AtlasL10n.Canvas.新建灵感卡片, subtitle: AtlasL10n.Canvas.随时记录一个未成形的念头,
-        icon: "lightbulb", shortcut: nil, keywords: "灵感 idea 想法",
-        run: { createWriting(.idea) }
-      ),
-      .init(id: "cmd.board-note", group: .command, title: AtlasL10n.Canvas.贴便签, subtitle: nil,
-        icon: "note.text", shortcut: "N", keywords: "便签 note", run: { createBoardNote() }),
       .init(id: "cmd.review", group: .command, title: AtlasL10n.Canvas.评审待办, subtitle: nil,
         icon: "pin", shortcut: nil, keywords: "疑问 会议 纪要 review", run: { openMeetingReview() }),
       .init(id: "cmd.presentation", group: .command, title: presentationMode.wrappedValue ? AtlasL10n.Review.退出投屏 : AtlasL10n.Review.投屏演示, subtitle: nil,
         icon: "play.rectangle", shortcut: "⌥⌘P", keywords: "演示 分组 presentation pitch", run: { togglePresentation() }),
       .init(id: "cmd.sketch", group: .command, title: AtlasL10n.Craft.sketchCommand, subtitle: nil,
-        icon: "pencil.and.scribble", shortcut: "P", keywords: "手绘 草图 画笔 excalidraw sketch draw", run: { activateSketchTool(.pen) }),
+        icon: "pencil.and.scribble", shortcut: "P", keywords: "手绘 草图 画笔 excalidraw sketch draw", run: { selectClassroomTool(.pen, source: .palette) }),
       .init(id: "cmd.laser", group: .command, title: AtlasL10n.Craft.laserCommand, subtitle: nil,
-        icon: "laser.burst", shortcut: "L", keywords: "激光笔 演示 教鞭 laser pointer", run: { activateSketchTool(.laser) }),
+        icon: "laser.burst", shortcut: "K", keywords: "激光笔 演示 教鞭 laser pointer", run: { selectClassroomTool(.laser, source: .palette) }),
       .init(id: "cmd.board-image", group: .command, title: AtlasL10n.Canvas.插入图片, subtitle: nil,
         icon: "photo", shortcut: nil, keywords: "图版 图片 截图", run: { chooseMaterial(imagesOnly: true) }),
       .init(id: "cmd.board-expand", group: .command, title: AtlasL10n.Canvas.从文档生成画板, subtitle: nil,
         icon: "point.3.connected.trianglepath.dotted", shortcut: nil, keywords: "策划 画板 展开",
         run: { chooseBoardSource() }),
-      .init(
-        id: "cmd.region", group: .command, title: AtlasL10n.Groups.新建分组, subtitle: nil,
-        icon: "map", shortcut: "⌘G", keywords: "主题 地域 区域 region 分组",
-        run: { createGroup() }
-      ),
-      .init(id: "cmd.tidy", group: .command, title: AtlasL10n.Canvas.整理排版, subtitle: nil,
-        icon: "square.grid.2x2", shortcut: nil, keywords: "对齐 重叠 布局 tidy layout",
-        run: { tidyLayout() }),
       .init(
         id: "cmd.toggleOverview", group: .command,
         title: camera.overview ? AtlasL10n.Canvas.切换到阅读视图 : AtlasL10n.Canvas.切换到概览视图,
@@ -197,24 +193,28 @@ extension MapOverview {
         icon: "arrow.up.left.and.down.right.magnifyingglass", shortcut: "⌘0", keywords: "全图 适配 fit zoom",
         run: { fit(canvasSize, overview: focusedThread == nil) }
       ),
-      .init(
-        id: "cmd.search", group: .command, title: AtlasL10n.Canvas.搜索本图谱, subtitle: AtlasL10n.Canvas.全文检索问题,
-        icon: "magnifyingglass", shortcut: "⇧⌘F", keywords: "搜索 检索 search find",
-        run: { canvasSearch.wrappedValue = true }
-      ),
-      .init(id: "cmd.chats", group: .command, title: AtlasL10n.Canvas.导入旧聊天, subtitle: nil,
-        icon: "tray.and.arrow.down", shortcut: nil, keywords: "原档 chat", run: importChat),
       .init(id: "cmd.research", group: .command, title: AtlasL10n.Canvas.外部研究, subtitle: nil,
         icon: "globe", shortcut: nil, keywords: "网页 research", run: externalResearch),
+      .init(id: "cmd.board-shortcuts", group: .command, title: AtlasL10n.Shortcuts.title, subtitle: nil,
+        icon: "keyboard", shortcut: "⌘/", keywords: "快捷键与手势 键盘 数位板 shortcuts & gestures keyboard tablet",
+        run: s.openBoardShortcuts),
+      .init(id: "cmd.share", group: .command, title: AtlasL10n.Share.title, subtitle: nil,
+        icon: "square.and.arrow.up", shortcut: "⇧⌘E", keywords: "share export PNG PDF HTML Markdown", run: { s.openBoardShare() }),
+      .init(id: "cmd.phone-preview", group: .command, title: AtlasL10n.LAN.entry, subtitle: nil,
+        icon: "qrcode", shortcut: nil, keywords: "phone LAN QR Wi-Fi Tailscale 手机 扫码 速记", run: { phoneShare = true }),
+      .init(id: "cmd.obsidian-vault", group: .command, title: AtlasL10n.Share.vault, subtitle: nil,
+        icon: "folder", shortcut: nil, keywords: "Obsidian Markdown vault export", run: {
+          Task { @MainActor in
+            do {
+              if let report = try await ObsidianVaultPanel.export(store: store) {
+                pasteNotice = AtlasL10n.Share.vaultDone(report.boardCount, report.cardNoteCount, report.assetCount)
+              }
+            } catch { s.error = error.localizedDescription }
+          }
+        }),
       .init(id: "cmd.settings", group: .command, title: AtlasL10n.Canvas.设置, subtitle: nil,
         icon: "gearshape", shortcut: "⌘,", keywords: "API 模型 CLI 授权", run: { s.openSettings() }),
     ])
-    let hasSelection = !selection.isEmpty || !selectedRegions.isEmpty
-    items.append(.init(
-      id: "cmd.organize", group: .command, title: hasSelection ? AtlasL10n.Canvas.整理所选材料 : AtlasL10n.Canvas.整理材料, subtitle: nil,
-      icon: "wand.and.stars", shortcut: nil, keywords: "整理 organize diff 布局",
-      run: { canvasOrganization.wrappedValue = true }
-    ))
     if chosen.count == 1, let entry = chosen.first, canBranch(entry) {
       items.append(.init(id: "cmd.branch", group: .command, title: AtlasL10n.Canvas.从当前卡片追问, subtitle: nil,
         icon: "arrow.branch", shortcut: nil, keywords: "分支 follow up", run: {
@@ -283,6 +283,39 @@ extension MapOverview {
       directory.append(.init(id: id, group: group, title: row.title, subtitle: [row.detail, row.path, currentCanvasTitle].compactMap { $0 }.joined(separator: " · "),
                          icon: row.icon, shortcut: nil, keywords: row.label,
                          run: { locateDirectoryDestination(row.id) }))
+    }
+    typealias C = AtlasL10n.Classroom
+    let classroomExposed = BlackboardSettings.shouldExposeClassroomControls(
+      pluginEnabled: s.lectureStudioPlugin != nil,
+      blackboardEnabled: blackboard.enabled
+    )
+    if blackboard.enabled {
+      items.removeAll { $0.id == "cmd.presentation" }
+    } else if classroomExposed {
+      items.append(.init(id: "cmd.canvas.blackboard", group: .command, title: AtlasL10n.Blackboard.mode,
+        subtitle: nil, icon: "square.grid.3x3", shortcut: nil, keywords: "blackboard lecture", run: { toggleBlackboard(source: .palette) }))
+      items.append(.init(id: "cmd.blackboard.oneClickClass", group: .command,
+        title: C.startClass, subtitle: C.menu, icon: "pencil.and.outline", shortcut: nil,
+        keywords: "teach class blackboard", run: { startOneClickClass(source: .palette) }))
+    }
+    if classroomExposed {
+      func classroom(_ commandID: String, _ title: String, _ icon: String, _ action: BlackboardClassroom.Action) {
+        items.append(.init(id: commandID, group: .command, title: title, subtitle: C.menu,
+          icon: icon, shortcut: nil, keywords: "blackboard classroom lecture " + (commandID.split(separator: ".").last ?? ""), run: { classroomAction(action, source: .palette) }))
+      }
+      classroom("cmd.blackboard.import", C.importCommand, "photo.stack", .load)
+      if blackboard.enabled { classroom("cmd.blackboard.space", C.space, "arrow.down.to.line", .space) }
+      classroom("cmd.blackboard.pdf", C.pdf, "doc.richtext", .pdf)
+      classroom("cmd.blackboard.completePDF", C.completePDF, "doc.on.doc", .completePDF)
+      classroom("cmd.blackboard.inkPDF", C.inkPDF, "pencil.tip", .inkPDF)
+      classroom("cmd.blackboard.html", C.html, "safari", .html)
+      classroom("cmd.blackboard.guide", C.guideCommand, "questionmark.circle", .guide)
+      let stage = s.studentStage
+      classroom("cmd.blackboard.studentStage", stage.isOpen ? C.closeStage : C.openStage, "display", stage.isOpen ? .closeStage : .openStage)
+      if stage.isOpen {
+        classroom("cmd.blackboard.freezeStage", stage.isFrozen ? C.resumeStage : C.freezeStage,
+          stage.isFrozen ? "play.fill" : "pause.fill", .toggleFreeze)
+      }
     }
     items.append(.init(id: "cmd.canvas.create", group: .command, title: AtlasL10n.Boards.create,
       subtitle: nil, icon: "rectangle.badge.plus", shortcut: "⇧⌘N", keywords: "canvas", run: { s.canvasEditor = .create }))
@@ -358,12 +391,73 @@ extension MapOverview {
 
   // MARK: - Surface input
 
+  @discardableResult func classroomZoom(_ key: String, source: ClassroomTelemetry.Source) -> Bool {
+    switch key {
+    case "1": actualWritingSize(); track(.actual, source)
+    case "0": fit(canvasSize, overview: focusedThread == nil)
+    case "-": adjustZoom(0.8, available: canvasSize); track(.zoomOut, source)
+    case "+", "=": adjustZoom(1.25, available: canvasSize); track(.zoomIn, source)
+    default: return false
+    }
+    return true
+  }
+
+  func lockClassroomZoom(_ locked: Bool) {
+    var next = blackboard
+    next.zoomLocked = locked
+    s.perform {
+      try changeBlackboard(next)
+      track(.lock, .menu, locked ? .on : .off)
+    }
+  }
+
+  private func classroomShortcut(_ event: NSEvent) -> Bool {
+    let previous = boardTour?.current?.id
+    let covered = boardTour?.covered == true
+    guard handleBoardTourShortcut(event) else { return false }
+    guard !event.isARepeat else { return true }
+    let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+    let key = event.canvasShortcut ?? ""
+    if previous != nil, let current = boardTour?.current?.id, current != previous {
+      track(.jump, .shortcut)
+    } else if covered, boardTour?.covered == false, key == "u" {
+      track(.reveal, .shortcut)
+    } else if (modifiers == .option && [18, 19, 20, 21, 23].contains(event.keyCode)) ||
+                (modifiers.isEmpty && (key == "c" || CanvasSketchTool.excalidraw(for: key) != nil)) {
+      track(.tool, .shortcut, activePenPreset.map(ClassroomTelemetry.Detail.pen) ?? .tool(sketchTool))
+    }
+    return true
+  }
+
+  func replayClassroomEdit(redo: Bool, source: ClassroomTelemetry.Source) {
+    if lecturing {
+      replayScratch(redo: redo, source: source)
+      return
+    }
+    withAnimation(AtlasMotion.layout(reduceMotion)) {
+      s.perform {
+        guard try store.replayMapEdit(redo: redo) else { return }
+        track(redo ? .redo : .undo, source)
+        s.canvasViews = try store.canvasViews()
+        if !s.canvasViews.contains(where: { $0.id == store.canvasID }) {
+          try s.switchCanvas(store.activeCanvasID())
+          return
+        }
+        foldedThreads = Set(try store.readViewState([String].self, key: "map.folded-follow-ups") ?? [])
+        try reloadReviewMarks()
+        if framePreview != nil { try refreshClassroomLayout() }
+        else { update() }
+      }
+    }
+  }
+
   func inputSurface(area: @escaping (CGPoint) -> String) -> some View {
     MapInput { v in configureSurface(v, area: area) }
   }
 
   private func configureSurface(_ v: MapSurface, area: @escaping (CGPoint) -> String) {
       coordinates.surface = v
+      v.zoomLocked = blackboard.zoomLocked
       #if DEBUG
       v.navigationTilesReady = { navigationTiles.covers(gestureCamera.target ?? camera, viewport: canvasSize) }
       v.replayHover = trackHover
@@ -406,19 +500,14 @@ extension MapOverview {
         toggleThreadFocus()
         return true
       }
-      v.zoomFromKey = { key in
-        switch key {
-        case "0": fit(canvasSize, overview: focusedThread == nil)
-        case "-": adjustZoom(0.8, available: canvasSize)
-        case "+", "=": adjustZoom(1.25, available: canvasSize)
-        default: return false
-        }
-        return true
-      }
+      v.zoomFromKey = { classroomZoom($0, source: .shortcut) }
       v.isPresenting = presentationMode.wrappedValue
+      v.spaceAdvancesTour = spaceAdvancesTour
       v.meetingShortcut = handleMeetingShortcut
+      v.eraserKeyUp = { eraserKeyUp($0) }
+      v.cancelEraserHold = { _ = eraserKeyUp(nil) }
       v.spotlightShortcut = handleSpotlightShortcut
-      v.tourShortcut = boardTour == nil ? nil : handleBoardTourShortcut
+      v.tourShortcut = (lecturing || blackboard.enabled) ? classroomShortcut : nil
       v.boardCanvasMenu = { [weak v] point in
         let menu = NSMenu()
         guard let v else { return menu }
@@ -428,31 +517,23 @@ extension MapOverview {
           item.target = v
           item.representedObject = handler
         }
+        if !lecturing {
+          add(AtlasL10n.Lecture.preview) { toggleFramePreview() }
+          add(AtlasL10n.Lecture.frame) { appendLectureFrame() }
+        }
         add(AtlasL10n.Canvas.提问) { compose(at: point) }
         add(AtlasL10n.Canvas.新卡片2) { createWriting(.markdown, at: worldPoint(point)) }
         add(AtlasL10n.Groups.新建分组) { createGroup(at: point) }
         add(AtlasL10n.Canvas.贴便签) { createBoardNote(at: worldPoint(point)) }
-        add(presentationMode.wrappedValue ? AtlasL10n.Review.退出投屏 : AtlasL10n.Review.投屏演示) { togglePresentation() }
+        if !blackboard.enabled {
+          add(presentationMode.wrappedValue ? AtlasL10n.Review.退出投屏 : AtlasL10n.Review.投屏演示) { togglePresentation() }
+        }
         if !entries.isEmpty || !regions.isEmpty { add(AtlasL10n.Canvas.整理排版) { tidyLayout() } }
         add(AtlasL10n.Canvas.导入文件) { chooseMaterial() }
         if !selection.isEmpty || !selectedRegions.isEmpty { add(AtlasL10n.Canvas.整理所选) { canvasOrganization.wrappedValue = true } }
         return menu
       }
-      v.replayLayout = { redo in
-        withAnimation(AtlasMotion.layout(reduceMotion)) {
-          s.perform {
-            guard try store.replayMapEdit(redo: redo) else { return }
-            s.canvasViews = try store.canvasViews()
-            if !s.canvasViews.contains(where: { $0.id == store.canvasID }) {
-              try s.switchCanvas(store.activeCanvasID())
-              return
-            }
-            foldedThreads = Set(try store.readViewState([String].self, key: "map.folded-follow-ups") ?? [])
-            try reloadReviewMarks()
-            update()
-          }
-        }
-      }
+      v.replayLayout = { replayClassroomEdit(redo: $0, source: .shortcut) }
       v.nudge = { dx, dy in
         guard !selection.isEmpty || !selectedRegions.isEmpty else { return false }
         recordMove { batch in
@@ -475,6 +556,11 @@ extension MapOverview {
           return true
         }
         if s.boardReviewHubOpen { closeReviewHub(); return true }
+        if blackboard.enabled {
+          selection.removeAll()
+          selectedRegions.removeAll()
+          return true
+        }
         if presentationMode.wrappedValue {
           escapePresentation()
           return true
@@ -553,7 +639,7 @@ extension MapOverview {
               .insetBy(dx: -CanvasHydration.gestureMargin, dy: -CanvasHydration.gestureMargin)
             let onScreen = visible(coverage, margin: 0)
             let papers = onScreen.map { (id: $0.id, rect: displayedEndpoint($0)) }
-            let hitLines = visibleLines(coverage, papers: papers)
+            let hitLines = visibleLines(coverage, papers: EdgePapers(papers))
             if let hit = hitLines.last(where: { $0.path.strokedPath(StrokeStyle(lineWidth: 14)).contains(point) }) {
               withAnimation(AtlasMotion.surface(reduceMotion)) { inspected = hit.edge }
               return
@@ -578,29 +664,27 @@ extension MapOverview {
   func focusLayout() {
     guard isVisible, let surface = coordinates.surface, let window = surface.window,
       (window.firstResponder as? NSTextInputClient)?.hasMarkedText() != true else { return }
+    window.reclaimCanvasKey()
     if window.firstResponder !== surface { window.makeFirstResponder(surface) }
   }
 
   var emptyCanvas: some View {
     let draftText = s.canvasQuestionBuffer.text ?? question?.text ?? ""
     let hasInput = !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    let style = CompanionHeroStyle.launchStyle
-    let portalSize = style.size
+    let hasModel = s.profile != nil
     return VStack(alignment: .leading, spacing: 16) {
-      HStack(alignment: .center, spacing: 16) {
-        // Reserve clean horizontal width in the header row so the starry portal NEVER touches or overlaps the input box below
-        Color.clear
-          .frame(width: portalSize + 2, height: 54)
-        VStack(alignment: .leading, spacing: 4) {
+      HStack(alignment: .center, spacing: 12) {
+        TaskCompanion(pose: draftText.isEmpty ? .calm : .exploring, size: 42)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 3) {
           Text(AtlasL10n.Canvas.你想先弄清什么)
-            .font(AtlasTypeface.reading.font(24).weight(.medium))
+            .font(AtlasTypeface.reading.font(22).weight(.medium))
             .foregroundStyle(AtlasPalette.ink)
           Text(AtlasL10n.Canvas.也可以拖入文件)
             .font(.system(size: 12.5))
             .foregroundStyle(AtlasPalette.umber)
-          Button(AtlasL10n.BoardTemplates.start, action: s.openBoardTemplatePicker)
-            .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 0))
         }
+        Spacer(minLength: 0)
       }
       ZStack(alignment: .topLeading) {
         if draftText.isEmpty {
@@ -612,56 +696,85 @@ extension MapOverview {
             .allowsHitTesting(false)
         }
         Composer(value: draftText, focusRequest: questionFocus, blur: flushQuestion,
-          changed: stageQuestion, send: { withSavedQuestion { s.send(canvas: $0) } })
+          changed: stageQuestion, send: {
+            if hasModel {
+              withSavedQuestion { s.send(canvas: $0) }
+            } else {
+              withSavedQuestion(keepQuestion)
+            }
+          })
       }
-      .frame(height: 98)
-      .background(AtlasPalette.titlePaper, in: RoundedRectangle(cornerRadius: 9))
-      .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(AtlasPalette.cardLine, lineWidth: 0.5) }
-      if s.profile == nil && hasInput {
+      .frame(height: 102)
+      .background(AtlasPalette.titlePaper, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+      .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(AtlasPalette.cardLine, lineWidth: 0.7) }
+      if !hasModel && hasInput {
         Text(AtlasL10n.Canvas.草稿已保存)
           .opacity(pendingInput == nil ? 1 : 0)
           .font(.system(size: 11.5))
           .foregroundStyle(AtlasPalette.umber)
       }
       HStack(spacing: 8) {
+        if hasModel {
+          Button(AtlasL10n.Canvas.只保存问题) { withSavedQuestion(keepQuestion) }
+            .buttonStyle(PaperButton(compact: true))
+            .disabled(!hasInput)
+          Spacer()
+          Button { withSavedQuestion { s.send(canvas: $0) } } label: {
+            HStack(spacing: 6) {
+              Text(AtlasL10n.Canvas.提交问题)
+              Text("⌘↵")
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .padding(.horizontal, 4.5)
+                .padding(.vertical, 1.5)
+                .background(.foreground.opacity(0.10), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            }
+          }
+          .buttonStyle(PaperButton(primary: true, compact: true))
+          .disabled(!hasInput)
+        } else {
+          Button(AtlasL10n.Canvas.连接模型) { s.openSettings(.models) }
+            .buttonStyle(PaperButton(primary: !hasInput, compact: true))
+          Spacer()
+          Button { withSavedQuestion(keepQuestion) } label: {
+            HStack(spacing: 6) {
+              Text(AtlasL10n.Canvas.只保存问题)
+              if hasInput {
+                Text("⌘↵")
+                  .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                  .padding(.horizontal, 4.5)
+                  .padding(.vertical, 1.5)
+                  .background(.foreground.opacity(0.10), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+              }
+            }
+          }
+          .buttonStyle(PaperButton(primary: hasInput, compact: true))
+          .disabled(!hasInput)
+        }
+      }
+      PaperRule(opacity: 0.25)
+      Button(action: s.exploreStarterAtlas) {
+        Label(AtlasL10n.Navigation.exploreStarter, systemImage: "map")
+      }.buttonStyle(PaperButton(compact: true))
+      HStack(spacing: 6) {
         Button(action: { chooseMaterial() }) {
           Label(AtlasL10n.Canvas.导入文件, systemImage: "doc.badge.plus")
         }
-        .buttonStyle(PaperButton(compact: true))
-        Spacer()
-        Button(AtlasL10n.Canvas.只保存问题) { withSavedQuestion(keepQuestion) }
-          .buttonStyle(PaperButton(compact: true))
-          .disabled(!hasInput)
-        Button {
-          if s.profile == nil && !hasInput { s.openSettings() }
-          else { withSavedQuestion { s.send(canvas: $0) } }
-        } label: {
-          HStack(spacing: 6) {
-            Text(s.profile == nil ? AtlasL10n.Canvas.连接模型 : AtlasL10n.Canvas.提交问题)
-            Text("⌘↵")
-              .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-              .padding(.horizontal, 4.5)
-              .padding(.vertical, 1.5)
-              .background(.foreground.opacity(0.10), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-          }
+        Button(action: importChat) {
+          Label(AtlasL10n.Canvas.导入旧聊天, systemImage: "tray.and.arrow.down")
         }
-        .buttonStyle(PaperButton(primary: true, compact: true))
-        .disabled(s.profile != nil && !hasInput)
+        Button(action: { createWriting(.markdown) }) {
+          Label(AtlasL10n.Navigation.新卡片, systemImage: "square.and.pencil")
+        }
+        Spacer(minLength: 4)
+        Button(AtlasL10n.BoardTemplates.start, action: s.openBoardTemplatePicker)
+          .foregroundStyle(AtlasPalette.umber)
       }
+      .buttonStyle(AtlasChipButtonStyle())
     }
-    .padding(26)
-    .frame(width: min(528, max(280, canvasSize.width - 36)))
-    .paperSheet(cornerRadius: 16, elevated: true)
-    .overlay(alignment: .topLeading) {
-      TaskCompanion(pose: draftText.isEmpty ? .calm : .exploring, size: portalSize, hero: style)
-        .offset(x: 24, y: style == .portal ? -44 : -23)
-        .allowsHitTesting(false)
-    }
+    .padding(24)
+    .frame(width: min(560, max(320, canvasSize.width - 36)))
+    .atlasGlassCard(cornerRadius: 22)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .overlay(alignment: .bottom) {
-      AtlasFolioCartouche()
-        .padding(.bottom, 26)
-    }
   }
 
   @ViewBuilder var canvasNotice: some View {
@@ -793,6 +906,7 @@ extension MapOverview {
   }
 
   private func duplicateSelection() -> Bool {
+    if hasSketchSelection { duplicateClassroomSelection(source: .shortcut); return true }
     guard !chosen.isEmpty && selectedRegions.isEmpty || selectedRegions.count == 1 else { return false }
     s.perform {
       let objects = try copiedGroup() ?? CanvasPasteboard(workspace: store.workspaceID, references: chosen.map(entranceReference))
@@ -803,6 +917,10 @@ extension MapOverview {
   }
 
   private func copySelectedEntrances() {
+    if hasSketchSelection {
+      if copySketchSelection() { track(.copy, .shortcut) }
+      return
+    }
     if !selectedRegions.isEmpty {
       s.perform { if let group = try copiedGroup() { try group.write(text: group.regions?.first?.title ?? "", to: clipboard) } }
       return
@@ -853,6 +971,10 @@ extension MapOverview {
   }
 
   private func pasteOnCanvas() {
+    if clipboard.availableType(from: [SketchClipboard.type]) != nil {
+      if pasteSketchSelection() { track(.paste, .shortcut) }
+      return
+    }
     guard let input = CanvasPasteboard.input(from: clipboard, workspace: store.workspaceID) else { return }
     let surface = coordinates.surface
     let pointer = surface.flatMap { view in
@@ -1065,7 +1187,7 @@ extension MapOverview {
     let entry = try store.addBoardImage(image, at: point, exact: exact)
     update()
     select(entry)
-    if !exact { revealWork(reserved(entry)) }
+    if !exact && !blackboard.zoomLocked { revealWork(reserved(entry)) }
     focusLayout()
     recognizeBoardImage(entry, supplied: image)
   }

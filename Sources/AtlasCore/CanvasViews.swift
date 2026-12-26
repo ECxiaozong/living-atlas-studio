@@ -26,6 +26,8 @@ struct CanvasDatabase {
 public struct AtlasCanvasView: Identifiable, Equatable, Sendable {
   public let id, title: String
   public let cardCount, regionCount, order: Int
+  public var blackboardMode = false
+  public var zoomLocked = false
   public var isDefault: Bool { id == "atlas" }
 }
 
@@ -45,7 +47,11 @@ extension AtlasStore {
          WHERE p.view_id=c.id AND n.deleted_at IS NULL AND d.deleted_at IS NULL) AS cards,
         (SELECT count(*) FROM region r WHERE r.view_id=c.id) AS regions
       FROM canvas_view c WHERE c.id<>'reading' ORDER BY c.id='atlas' DESC,c.rowid
-      """).map { .init(id: $0["id"], title: $0["title"], cardCount: $0["cards"], regionCount: $0["regions"], order: $0["sequence"]) }
+      """).map { row in
+        let settings = try BlackboardSettings.read(db, row["id"])
+        return .init(id: row["id"], title: row["title"], cardCount: row["cards"], regionCount: row["regions"],
+          order: row["sequence"], blackboardMode: settings.enabled, zoomLocked: settings.zoomLocked)
+      }
   }
 
   public func canvasViews() throws -> [AtlasCanvasView] { try database.read(Self.canvasViews) }
@@ -60,11 +66,13 @@ extension AtlasStore {
     try db.execute(sql: "INSERT INTO canvas_view(id,title) VALUES (?,?)", arguments: [id, try canvasTitle(title)])
   }
 
-  public func createCanvasView(title: String) throws -> AtlasCanvasView {
+  public func createCanvasView(title: String, blackboardMode: Bool = false) throws -> AtlasCanvasView {
     try database.write { db in
       let id = writingID(), name = try Self.canvasTitle(title)
       try Self.createCanvas(db, id: id, title: name)
-      return .init(id: id, title: name, cardCount: 0, regionCount: 0, order: Int(db.lastInsertedRowID))
+      let order = Int(db.lastInsertedRowID)
+      if blackboardMode { try Self.writeViewState(db, key: BlackboardSettings.key(id), json: writingJSON(BlackboardSettings(true))) }
+      return .init(id: id, title: name, cardCount: 0, regionCount: 0, order: order, blackboardMode: blackboardMode, zoomLocked: false)
     }
   }
 
@@ -99,7 +107,7 @@ extension AtlasStore {
   public func activateCanvas(_ id: String) throws {
     try database.write { db in
       try Self.requireCanvas(db, id)
-      try Self.writeViewState(db, key: "activeCanvas", json: try writingJSON(id))
+      if try Self.activeCanvasID(db) != id { try Self.writeViewState(db, key: "activeCanvas", json: try writingJSON(id)) }
     }
   }
 

@@ -69,6 +69,15 @@ struct BoardNodePaper: View {
   let selected: Bool
   var scale: CGFloat = 1
 
+  var borderColor: Color {
+    selected ? AtlasPalette.linkGold :
+      (level == .sticky ? AtlasPalette.stickyLine : mineral.stroke.opacity(level == .root ? 0.62 : 0.30))
+  }
+
+  var borderWidth: CGFloat {
+    selected ? 1.35 : max(0.5, (level == .root ? 1.1 : 0.75) * scale)
+  }
+
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: max(2, 8 * scale), style: .continuous)
     ZStack(alignment: .leading) {
@@ -92,9 +101,7 @@ struct BoardNodePaper: View {
       case .leaf:
         shape.fill(AtlasPalette.paper)
       }
-      shape.strokeBorder(selected ? AtlasPalette.linkGold :
-        (level == .sticky ? AtlasPalette.stickyLine : mineral.stroke.opacity(level == .root ? 0.62 : 0.30)),
-        lineWidth: selected ? 1.35 : max(0.5, (level == .root ? 1.1 : 0.75) * scale))
+      shape.strokeBorder(borderColor, lineWidth: borderWidth)
     }
   }
 }
@@ -350,7 +357,8 @@ struct BoardPaperCard: View {
     case .compactNode: outline
     case .stickyNote:
       if let url = meta.bookmarkURL { bookmark(url) } else { note }
-    case .imageCard: illustration
+    case .imageCard, .blackboardImage: illustration
+    case .blackboardText: note
     case .standard: figure
     }
   }
@@ -935,6 +943,9 @@ struct BoardCardDetail: View {
 }
 
 struct BoardTextEditor: NSViewRepresentable {
+  static let inset = NSSize(width: 8, height: 8)
+  static let fragmentPadding: CGFloat = 5
+  static let fontSize: CGFloat = 14
   @Environment(\.boardWikiLinkTargets) private var wikiLinkTargets
   @Binding var text: String
   let placeholder: String
@@ -1028,10 +1039,11 @@ struct BoardTextEditor: NSViewRepresentable {
     field.drawsBackground = false
     field.isRichText = false
     field.allowsUndo = true
-    field.font = .systemFont(ofSize: 14)
+    field.font = .systemFont(ofSize: Self.fontSize)
     field.textColor = NSColor(AtlasPalette.ink)
     field.insertionPointColor = NSColor(AtlasPalette.blueInk)
-    field.textContainerInset = NSSize(width: 8, height: 8)
+    field.textContainerInset = Self.inset
+    field.textContainer?.lineFragmentPadding = Self.fragmentPadding
     field.isVerticallyResizable = true
     field.autoresizingMask = [.width]
     field.textContainer?.widthTracksTextView = true
@@ -1416,7 +1428,7 @@ struct BoardReviewChoices {
   private enum Preview: Sendable {
     case bitmap(CGImage, animated: Bool), vector(Data)
 
-    static func load(_ hash: String, store: AtlasStore) -> Preview? {
+    static func load(_ hash: String, store: AtlasStore, native: Bool) -> Preview? {
       guard let asset = try? store.readBoardImage(hash: hash) else { return nil }
       if asset.mime == "image/svg+xml" { return .vector(asset.bytes) }
       guard let source = CGImageSourceCreateWithData(asset.bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
@@ -1424,7 +1436,7 @@ struct BoardReviewChoices {
           kCGImageSourceCreateThumbnailFromImageAlways: true,
           kCGImageSourceCreateThumbnailWithTransform: true,
           kCGImageSourceShouldCacheImmediately: true,
-          kCGImageSourceThumbnailMaxPixelSize: 1600,
+          kCGImageSourceThumbnailMaxPixelSize: native ? 8192 : 1600,
         ] as CFDictionary) else { return nil }
       return .bitmap(thumbnail, animated: CGImageSourceGetCount(source) > 1)
     }
@@ -1438,17 +1450,18 @@ struct BoardReviewChoices {
   func cachedImage(hash: String) -> NSImage? { images.object(forKey: hash as NSString) }
   func isAnimated(hash: String) -> Bool { animatedHashes.contains(hash) }
 
-  func image(hash: String, store: AtlasStore) async -> NSImage? {
-    let key = hash as NSString
+  func image(hash: String, store: AtlasStore, native: Bool = false) async -> NSImage? {
+    let cacheKey = native ? "native." + hash : hash
+    let key = cacheKey as NSString
     if let saved = images.object(forKey: key) { return saved }
     let task: Task<Preview?, Never>
-    if let loading = pending[hash] { task = loading }
+    if let loading = pending[cacheKey] { task = loading }
     else {
-      task = Task.detached(priority: .utility) { Preview.load(hash, store: store) }
-      pending[hash] = task
+      task = Task.detached(priority: .utility) { Preview.load(hash, store: store, native: native) }
+      pending[cacheKey] = task
     }
     let preview = await task.value
-    pending.removeValue(forKey: hash)
+    pending.removeValue(forKey: cacheKey)
     if let saved = images.object(forKey: key) { return saved }
     guard let preview else { return nil }
     let image: NSImage?, cost: Int
@@ -1470,12 +1483,13 @@ struct BoardImageCard<Content: View>: View {
   let hash: String
   let store: AtlasStore
   let cache: BoardImageCache
+  var native = false
   let content: (NSImage?) -> Content
   @ViewState private var loaded: (hash: String, image: NSImage)?
 
   var body: some View {
     content(loaded?.hash == hash ? loaded?.image : nil).task(id: hash) {
-      let image = await cache.image(hash: hash, store: store)
+      let image = await cache.image(hash: hash, store: store, native: native)
       if let image, !Task.isCancelled { loaded = (hash, image) }
     }
   }

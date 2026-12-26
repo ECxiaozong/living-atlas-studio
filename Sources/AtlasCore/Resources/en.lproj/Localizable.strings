@@ -447,6 +447,7 @@
 
 "status.referenceChanged" = "The position or status of reference card “%@” has changed";
 "status.cardChanged" = "The card for “%@” has changed";
+"status.canvasCopy" = "%@ Copy";
 "status.设计画板" = "Board";
 "status.第页" = "Page %@";
 "status.第张" = "Sheet %@ · Page %@";
@@ -948,3 +949,41 @@
 "globalInbox.missingNote" = "This note is no longer in the Inbox.";
 "globalInbox.invalidImage" = "The image is missing or unreadable.";
 "globalInbox.unsupportedVersion" = "This Inbox format requires a newer version of Living Atlas.";
+"boardTemplates.lectureCourse.title" = "Online lecture";
+"boardTemplates.lectureCourse.summary" = "Start with a prediction, trace a process and test it against a contrasting case.";
+"boardTemplates.lectureCourse.markdown" = "# Opening prediction <!-- atlas:key=hook -->\n- Why does the same image load faster the second time? Take a vote. <!-- atlas:key=core_question -->\n# How a cache works <!-- atlas:key=mechanisms -->\n**Reading an image** <!-- atlas:key=key_model -->\n```mermaid\nflowchart LR\n  A[Request image] --> B[Check cache]\n  B --> C[Return on hit]\n  B --> D[Download on miss]\n```\n**Compare the requests** <!-- atlas:key=comparison -->\n| Case | Source | What takes time |\n| --- | --- | --- |\n| First request | Server | Download and store a copy |\n| Cache hit | Disk | Read a valid copy |\n# Trace a request <!-- atlas:key=worked_example -->\n- The image changed while the cached copy is valid. Which version appears? <!-- atlas:key=pitfalls -->\n# Recap and questions <!-- atlas:key=wrap_up -->\n- [Pending] How would you test a one-minute cache? <!-- atlas:key=qa_prompt -->";
+"lecture.studioName" = "Lecture Studio";
+"lecture.studioSummary" = "Time segments, check pacing and save class questions to a card.";
+"lecture.segment" = "Lesson segment";
+"lecture.predict" = "Predict";
+"lecture.explain" = "Explain";
+"lecture.practice" = "Practice and feedback";
+"lecture.recap" = "Recap and questions";
+"lecture.pacing" = "Pacing checklist";
+"lecture.quickNote" = "Class note";
+"lecture.mark" = "Mark on card";
+"lecture.unbound" = "Link a widget card to save notes.";
+"lecture.saved" = "Saved to card.";
+"lecture.failed" = "Could not save. Try again.";
+"lecture.missingTarget" = "No unique tour target for “%@”. Check the key or use an ID.";
+"lecture.frame" = "Camera frame";
+"lecture.insertSpace" = "Insert writing space";
+
+"markdown.note" = "Notes";
+"markdown.tip" = "Tip";
+"markdown.warning" = "Caution";
+"markdown.question" = "Question";
+"markdown.image" = "Figure";
+"markdown.untitledImage" = "Untitled Image";
+"markdown.missing" = "(Image not loaded)";
+
+"reviewHub.openReviewsHeading" = "# %@ — Open Reviews (%ld)";
+"reviewHub.healthChecklistHeading" = "# %@ — Health Findings (%ld)";
+
+"handout.supplement" = "Additional notes";
+"handout.problem" = "Problem %ld";
+"handout.continued" = "%@ (continued %ld/%ld)";
+"handout.notes" = "Class notes";
+"handout.complete" = "Practice handout";
+"handout.ink" = "Board work";
+"handout.empty" = "No content matches these options. Try a complete handout or include ink.";

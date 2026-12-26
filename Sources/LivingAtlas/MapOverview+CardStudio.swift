@@ -95,7 +95,7 @@ extension MapOverview {
     }
   }
 
-  private func closeQuickCapture() {
+  func closeQuickCapture() {
     withAnimation(AtlasMotion.surface(reduceMotion)) { quickCaptureID = nil }
     focusLayout()
   }

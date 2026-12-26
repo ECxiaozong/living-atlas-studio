@@ -31,13 +31,14 @@ extension AtlasStore {
 
   @discardableResult public func addBoardImage(_ image: BoardImage, caption: String = "", at origin: CGPoint, exact: Bool = false) throws -> MapEntry {
     let asset = try stageAsset(image.bytes, mime: image.mime)
-    let width = min(440, max(150, image.aspect * 220))
-    var meta = BoardPlacement(presentation: .imageCard)
+    let bare = try blackboardSettings().enabled
+    let width = bare ? image.nativeWidth : min(440, max(150, image.aspect * 220))
+    var meta = BoardPlacement(presentation: bare ? .blackboardImage : .imageCard)
     meta.role = .image; meta.imageAsset = asset.hash; meta.aspect = image.aspect; meta.pinnedByUser = true
     return try canvasDatabase.write { db in
       try asset.register(db)
       return try Self.addManualBoardEntry(db, meta: meta, title: caption.isEmpty ? CoreL10n.Status.参考图 : caption, body: caption,
-        at: origin, size: CGSize(width: width, height: width / image.aspect + 32), label: CoreL10n.Status.插入图片, insertion: exact ? .atPointer : .available)
+        at: origin, size: CGSize(width: width, height: width / image.aspect + (bare ? 0 : 32)), label: CoreL10n.Status.插入图片, insertion: exact ? .atPointer : .available)
     }
   }
 
@@ -103,7 +104,8 @@ extension AtlasStore {
 
   @discardableResult public func addBoardNote(at origin: CGPoint, body: String = "", exact: Bool = false) throws -> MapEntry {
     try canvasDatabase.write { db in
-      var meta = BoardPlacement(presentation: .stickyNote)
+      let bare = try BlackboardSettings.read(db, CanvasScope.id).enabled
+      var meta = BoardPlacement(presentation: bare ? .blackboardText : .stickyNote)
       meta.role = .note; meta.pinnedByUser = true
       return try Self.addManualBoardEntry(db, meta: meta, title: CoreL10n.Status.便签, body: body, at: origin,
         size: BoardReadingText(title: CoreL10n.Status.便签, body: body).size(for: .note, tags: []), label: CoreL10n.Status.添加便签, insertion: exact ? .atPointer : .available)
@@ -119,7 +121,8 @@ extension AtlasStore {
       throw AtlasStoreError.invalid(CoreL10n.CardLinks.invalidPosition)
     }
     return try canvasDatabase.write { db in
-      var meta = BoardPlacement(presentation: regionID == nil ? .stickyNote : .standard)
+      let bare = try BlackboardSettings.read(db, CanvasScope.id).enabled
+      var meta = BoardPlacement(presentation: bare ? .blackboardText : regionID == nil ? .stickyNote : .standard)
       meta.role = .note
       meta.pinnedByUser = true
       meta.tags = status.flatMap { status in BoardTag.statuses.first { $0.name == status.name } }.map { [$0] } ?? []
@@ -153,7 +156,7 @@ extension AtlasStore {
   package func captureInboxCards(title: String, body: String, tags: [String],
                                  images: [(BoardImage, String?)], status: BoardTag? = nil,
                                  regionID: String? = nil, at center: CGPoint,
-                                 firstEntryID: String? = nil) throws -> [MapEntry] {
+                                 firstEntryID: String? = nil, agentBatch: String? = nil) throws -> [MapEntry] {
     guard center.x.isFinite, center.y.isFinite else { throw AtlasStoreError.invalid(CoreL10n.CardLinks.invalidPosition) }
     let staged = try images.map { image, ocr in (image, try stageAsset(image.bytes, mime: image.mime), ocr) }
     let customTags = tags.map { BoardTag($0, .sage) }
@@ -172,8 +175,9 @@ extension AtlasStore {
           + regions.filter { $0.parentID == regionID }.map(\.frame)
       }
       var entries: [MapEntry] = [], edits: [RegionEdit] = []
+      let bare = try BlackboardSettings.read(db, CanvasScope.id).enabled
       for index in 0..<max(1, staged.count) {
-        var meta = BoardPlacement(presentation: regionID == nil ? .stickyNote : .standard)
+        var meta = BoardPlacement(presentation: bare ? .blackboardText : regionID == nil ? .stickyNote : .standard)
         meta.role = .note
         meta.pinnedByUser = true
         meta.tags = boardTags
@@ -181,12 +185,12 @@ extension AtlasStore {
         if !staged.isEmpty {
           let (image, asset, _) = staged[index]
           try asset.register(db)
-          meta.presentation = .imageCard
+          meta.presentation = bare ? .blackboardImage : .imageCard
           meta.role = .image
           meta.imageAsset = asset.hash
           meta.aspect = image.aspect
-          let width = min(440, max(150, image.aspect * 220))
-          size = CGSize(width: width, height: width / image.aspect + 32)
+          let width = bare ? image.nativeWidth : min(440, max(150, image.aspect * 220))
+          size = CGSize(width: width, height: width / image.aspect + (bare ? 0 : 32))
         } else {
           size = BoardReadingText(title: title, body: body).size(for: .note, tags: boardTags)
         }
@@ -204,8 +208,12 @@ extension AtlasStore {
         edits += journal
         obstacles.append(CGRect(origin: point, size: size))
       }
-      try saveRegionBatch(db, edits, title: CoreL10n.CardLinks.capture) {
+      try saveRegionBatch(db, edits, title: CoreL10n.CardLinks.capture, id: agentBatch ?? writingID(),
+        actor: agentBatch == nil ? "user" : "cli") {
         try Self.canvasNudge(db, cards: Set(entries.map(\.id)), regions: Set(regionID.map { [$0] } ?? []))
+      }
+      if let agentBatch, let entry = entries.first {
+        try DirectAgentBatch(kind: .promotion, target: entry.id, canvas: CanvasScope.id).save(db, id: agentBatch)
       }
       for (entry, image) in zip(entries, staged) {
         if let ocr = image.2 { try Self.saveBoardOCR(db, ocr, for: entry) }
@@ -293,7 +301,7 @@ extension AtlasStore {
     return entry
   }
 
-  private static func prepareManualBoardEntry(_ db: Database, meta: BoardPlacement, title: String, body: String,
+  static func prepareManualBoardEntry(_ db: Database, meta: BoardPlacement, title: String, body: String,
                                                at point: CGPoint, size: CGSize, region: String? = nil,
                                                entryID: String? = nil) throws -> (MapEntry, [RegionEdit]) {
     let target = writingID()
@@ -506,7 +514,7 @@ extension AtlasStore {
     try canvasDatabase.write { db in try Self.saveBoardOCR(db, text, for: entry) }
   }
 
-  private static func saveBoardOCR(_ db: Database, _ text: String, for entry: MapEntry) throws {
+  static func saveBoardOCR(_ db: Database, _ text: String, for entry: MapEntry) throws {
     guard let hash = entry.board?.imageAsset, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
     let asset = try String.fetchOne(db, sql: "SELECT sha256 FROM asset WHERE sha256=?", arguments: [hash])
     guard asset != nil else { return }

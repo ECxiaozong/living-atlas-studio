@@ -73,23 +73,26 @@ struct Workspace: View {
   }
 
   private var desktop: some View {
-    VStack(spacing: 0) {
-      if !canvasPresentation { windowBar.transition(.opacity) }
+    let borderless = canvasPresentation || s.blackboardActive
+    return VStack(spacing: 0) {
+      if !borderless { windowBar.transition(.opacity) }
       HStack(spacing: 0) {
-        if !canvasPresentation { navigation.transition(.opacity) }
+        if !borderless { navigation.transition(.opacity) }
         ZStack {
           if s.area != .inbox && (s.store == nil || s.area != .overview) {
             MapGround(prominentTerrain: s.store == nil)
           }
           if let store = s.store {
-            MapOverview(s: s, store: store, action: $canvasAction, importChat: { panel = .chat },
+            MapOverview(s: s, store: store, action: $canvasAction, workspaceSheet: panel?.rawValue, importChat: { panel = .chat },
               externalResearch: { panel = .research }, canvasSearch: $s.fullCanvasSearch,
               canvasOrganization: $canvasOrganization, requestedRun: $requestedCanvasRun,
               relationVisit: $requestedRelationVisit, isVisible: s.area == .overview, presentationMode: $canvasPresentation,
               spotlightOpen: $boardSpotlightOpen)
               .id(store.workspaceID + "." + store.canvasID)
+              // Keep the sidebar transition out of the native readers' layout transaction.
+              .animation(nil, value: s.assistantShown)
               .safeAreaInset(edge: .top, alignment: .leading, spacing: 0) {
-                if s.canvasViews.count > 1 && !canvasPresentation {
+                if s.canvasViews.count > 1 && !borderless {
                   CanvasSwitcher(session: s, active: store.canvasID)
                     .padding(.horizontal, 12).padding(.vertical, 3)
                 }
@@ -125,23 +128,90 @@ struct Workspace: View {
             }
             PluginWorkbenchHost(session: s)
           } else if s.area != .inbox {
-            VStack(spacing: 18) {
-              AtlasArt.compass.resizable().scaledToFit().frame(width: 34, height: 34)
-              VStack(spacing: 6) {
-                Text(AtlasL10n.Navigation.我的图谱).font(AtlasTypeface.reading.font(26).weight(.medium))
+            VStack(spacing: 20) {
+              ZStack {
+                Circle()
+                  .fill(
+                    RadialGradient(
+                      colors: [AtlasPalette.gold.opacity(0.22), AtlasPalette.blueInk.opacity(0.05)],
+                      center: .center, startRadius: 4, endRadius: 28
+                    )
+                  )
+                  .frame(width: 54, height: 54)
+                  .overlay {
+                    Circle().strokeBorder(
+                      LinearGradient(
+                        colors: [Color.white.opacity(0.85), AtlasPalette.gold.opacity(0.45)],
+                        startPoint: .top, endPoint: .bottom
+                      ),
+                      lineWidth: 0.9
+                    )
+                  }
+                AtlasArt.compass.resizable().scaledToFit().frame(width: 28, height: 28)
+              }
+              VStack(spacing: 7) {
+                Text(AtlasL10n.Navigation.我的图谱)
+                  .font(AtlasTypeface.reading.font(27).weight(.medium))
+                  .foregroundStyle(AtlasPalette.ink)
                 Text(AtlasL10n.Navigation.从一个问题)
                   .font(.system(size: 13.5))
                   .foregroundStyle(AtlasPalette.umber)
               }
-              PaperRule().frame(width: 180).padding(.vertical, 2)
-              HStack(spacing: 12) {
-                Button(AtlasL10n.Navigation.新建图谱) { s.showNewAtlas = true }.buttonStyle(PaperButton(primary: true))
-                Button(AtlasL10n.Navigation.打开已有文件夹) { s.choose(new: false) }.buttonStyle(PaperButton())
+              HStack(spacing: 10) {
+                Button { s.showNewAtlas = true } label: {
+                  Label(AtlasL10n.Navigation.新建图谱, systemImage: "plus")
+                }
+                .buttonStyle(PaperButton(primary: true))
+                Button { s.choose(new: false) } label: {
+                  Label(AtlasL10n.Navigation.打开已有文件夹, systemImage: "folder")
+                }
+                .buttonStyle(PaperButton())
+              }
+              .padding(.top, 2)
+              Button(action: s.exploreStarterAtlas) {
+                Label(AtlasL10n.Navigation.exploreStarter, systemImage: "map")
+              }.buttonStyle(AtlasChipButtonStyle())
+              if !s.recentAtlases.isEmpty {
+                PaperRule(opacity: 0.24).padding(.top, 4)
+                VStack(alignment: .leading, spacing: 6) {
+                  Text(AtlasL10n.Navigation.最近图谱)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AtlasPalette.umber.opacity(0.85))
+                  ForEach(Array(s.recentAtlases.prefix(3)), id: \.path) { url in
+                    Button {
+                      s.perform { try s.open(url) }
+                    } label: {
+                      HStack(spacing: 8) {
+                        Image(systemName: "folder.fill")
+                          .font(.system(size: 11))
+                          .foregroundStyle(AtlasPalette.gold)
+                        Text(Session.atlasName(url))
+                          .font(.system(size: 12.5, weight: .medium))
+                          .foregroundStyle(AtlasPalette.ink)
+                          .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(url.deletingLastPathComponent().lastPathComponent)
+                          .font(.system(size: 11))
+                          .foregroundStyle(AtlasPalette.umber.opacity(0.75))
+                          .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                          .font(.system(size: 9.5, weight: .semibold))
+                          .foregroundStyle(AtlasPalette.umber.opacity(0.55))
+                      }
+                      .padding(.horizontal, 11)
+                      .padding(.vertical, 7)
+                      .background(AtlasPalette.paperInset.opacity(0.55), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                  }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
               }
             }
-            .padding(.horizontal, 40)
+            .padding(.horizontal, 38)
             .padding(.vertical, 34)
-            .paperSheet(cornerRadius: 16, elevated: true)
+            .frame(width: 448)
+            .atlasGlassCard(cornerRadius: 24)
           }
           if s.area == .inbox {
             GlobalInboxView(controller: s.inbox, board: s.store) { board in
@@ -156,6 +226,7 @@ struct Workspace: View {
       }.animation(AtlasMotion.surface(reduceMotion), value: s.assistantShown)
     }
     .background(AtlasPalette.cream)
+    .ignoresSafeArea(.all, edges: borderless ? .top : [])
     .foregroundStyle(AtlasPalette.ink)
   }
   var body:some View {desktop
@@ -177,11 +248,17 @@ struct Workspace: View {
       s.boardTourActive = false
     }
     .sheet(item: $s.citationList) { list in
-      if let store = s.store { CanvasCitationPanel(store: store, citations: list.citations) }
+      if let store = s.store { CanvasCitationPanel(store: store, citations: list.citations, focused: list.focused) }
     }
     .sheet(item: $s.canvasEditor) { request in CanvasEditorSheet(session: s, request: request) }
     .sheet(isPresented: $s.showNewAtlas) {
-      NewAtlasSheet(session: s)
+      NewAtlasSheet(session: s) { startAction in
+        switch startAction {
+        case .blank: break
+        case .importFile: runOnCanvas(.material)
+        case .template: s.openBoardTemplatePicker()
+        }
+      }
     }
     .sheet(item: $s.relationSource, onDismiss: {
       if let pendingRelationVisit {
@@ -257,16 +334,18 @@ struct Workspace: View {
     let compact = width < 1080
     let narrow = width < 890
     return HStack(spacing: narrow ? 6 : (compact ? 9 : 12)) {
-      HStack(spacing: narrow ? 4 : 8) {
-        AtlasArt.compass.resizable().scaledToFit().frame(width: 22, height: 22)
+      HStack(spacing: narrow ? 4 : 7) {
+        AtlasArt.compass.resizable().scaledToFit().frame(width: 20, height: 20)
           .accessibilityHidden(true)
-        Text("Living Atlas")
-          .font(.custom("Georgia-Italic", size: narrow ? 16 : 20))
-          .foregroundStyle(Color(red: 0.969, green: 0.945, blue: 0.894))
-          .tracking(0.3).fixedSize()
+        if !narrow {
+          Text("Living Atlas")
+            .font(.custom("Georgia-Italic", size: compact ? 16.5 : 18.5))
+            .foregroundStyle(Color(red: 0.969, green: 0.945, blue: 0.894))
+            .tracking(0.3).fixedSize()
+        }
       }
       .allowsHitTesting(false)
-      Rectangle().fill(AtlasPalette.gold.opacity(0.32)).frame(width: 1, height: 18)
+      Rectangle().fill(AtlasPalette.gold.opacity(0.30)).frame(width: 1, height: 16)
         .padding(.horizontal, 2)
         .allowsHitTesting(false)
       Menu {
@@ -311,11 +390,26 @@ struct Workspace: View {
 
       if s.store != nil {
         Menu {
-          Button(AtlasL10n.Navigation.提问) { runOnCanvas(.ask) }
-          Button(AtlasL10n.Boards.create) { s.canvasEditor = .create }
-            .keyboardShortcut("n", modifiers: [.command, .shift])
-          Button(AtlasL10n.Navigation.新卡片) { runOnCanvas(.card) }
-          Button(AtlasL10n.Navigation.导入文件) { runOnCanvas(.material) }
+          Button { runOnCanvas(.ask) } label: {
+            Label(AtlasL10n.Navigation.提问, systemImage: "bubble.left.and.text.bubble.right")
+          }
+          Button { runOnCanvas(.material) } label: {
+            Label(AtlasL10n.Navigation.导入文件, systemImage: "doc.badge.plus")
+          }
+          Button { panel = .chat } label: {
+            Label(AtlasL10n.Canvas.导入旧聊天, systemImage: "tray.and.arrow.down")
+          }
+          Button { runOnCanvas(.card) } label: {
+            Label(AtlasL10n.Navigation.新卡片, systemImage: "square.and.pencil")
+          }
+          Divider()
+          Button { s.canvasEditor = .create } label: {
+            Label(AtlasL10n.Boards.create, systemImage: "rectangle.badge.plus")
+          }
+          .keyboardShortcut("n", modifiers: [.command, .shift])
+          Button { s.openBoardTemplatePicker() } label: {
+            Label(AtlasL10n.BoardTemplates.newBoard(), systemImage: "rectangle.3.group")
+          }
         } label: {
           HStack(spacing: 5) {
             Image(systemName: "plus").foregroundStyle(AtlasPalette.color(0xFFE0A4))
@@ -326,6 +420,19 @@ struct Workspace: View {
         .menuStyle(.button).menuIndicator(.hidden)
         .buttonStyle(AtlasBookButtonStyle(brass: true))
         .fixedSize().accessibilityLabel(AtlasL10n.Navigation.新建)
+
+        if s.classroomControlsVisible {
+          Button {
+            if s.blackboardActive { s.liveCanvas.send { $0.endOneClickClass(showSummary: true) } }
+            else { s.toggleOneClickClass() }
+          } label: {
+            Label(s.blackboardActive ? AtlasL10n.Classroom.endClass : AtlasL10n.Classroom.startClass,
+              systemImage: s.blackboardActive ? "stop.circle.fill" : "pencil.and.outline")
+              .fontWeight(.semibold)
+          }
+          .buttonStyle(TopBarPillButtonStyle(active: s.blackboardActive, dark: true))
+          .fixedSize().accessibilityIdentifier("blackboard.oneClickClass")
+        }
       }
       Spacer(minLength: 10)
       if !s.saving.isEmpty && s.saving != AtlasL10n.Navigation.已保存 {
@@ -341,17 +448,17 @@ struct Workspace: View {
           sync: { Task { await s.syncGitHubNow(openWorkbenchOnFailure: false) } })
       }
       UpdateReadyBanner(updater: s.updater, compact: narrow)
-      if s.store != nil && s.area == .overview {
-        let label = boardSpotlightOpen ? AtlasL10n.Spotlight.hide : AtlasL10n.Spotlight.show
-        Button { boardSpotlightOpen.toggle() } label: {
-          Image(systemName: "line.3.horizontal.decrease")
-            .font(.system(size: 12, weight: .medium))
+      if s.store != nil && s.area == .overview && s.currentCanvasHasContent {
+        Button { canvasOrganization = true } label: {
+          HStack(spacing: 5) {
+            Image(systemName: "wand.and.stars").font(.system(size: 11.5, weight: .medium))
+            if !narrow { Text(AtlasL10n.Canvas.整理材料) }
+          }
         }
-        .buttonStyle(TopBarPillButtonStyle(active: boardSpotlightOpen))
-        .keyboardShortcut("l", modifiers: [.command, .shift])
-        .accessibilityLabel(label).help(label)
-        .accessibilityIdentifier("canvas.spotlight.toggle")
-        .disabled(s.commandPalette)
+        .buttonStyle(TopBarPillButtonStyle(active: canvasOrganization))
+        .fixedSize()
+        .accessibilityLabel(AtlasL10n.Canvas.整理材料)
+        .help(AtlasL10n.Canvas.整理材料)
       }
       if s.store != nil {
         Button { s.openCanvasPalette() } label: {
@@ -389,8 +496,8 @@ struct Workspace: View {
         }
       }
     }
-    .padding(.leading, 80)
-    .padding(.trailing, narrow ? 10 : 18)
+    .padding(.leading, 78)
+    .padding(.trailing, narrow ? 10 : 16)
     .frame(width: width, height: 50)
     .background {
       ZStack(alignment: .bottom) {
@@ -475,33 +582,50 @@ struct Workspace: View {
         Text(AtlasL10n.Navigation.原文).tag(false)
         Text(AtlasL10n.Navigation.笔记).tag(true)
       }.pickerStyle(.segmented).labelsHidden().frame(width: 142)
-      Button(AtlasL10n.Navigation.聊天记录) { panel = .chat }
-      Button(AtlasL10n.Navigation.外部研究) { panel = .research }
-      Spacer()
-      if s.area == .library {
-        if let pdf = s.shownPDF {
-          Button(AtlasL10n.Boards.current) { s.perform { try s.placeFromLibrary(pdf.id, kind: "document") } }
-        }
+      Spacer(minLength: 0)
+      if s.area == .library, let pdf = s.shownPDF {
+        Button(AtlasL10n.Boards.current) { s.perform { try s.placeFromLibrary(pdf.id, kind: "document") } }
         readingLayoutOptions(store)
+      }
+      Divider().frame(height: 18)
+      ViewThatFits(in: .horizontal) {
+        libraryActions.labelStyle(.titleAndIcon).fixedSize()
+        libraryActions.labelStyle(.iconOnly)
       }
     }.buttonStyle(AtlasChipButtonStyle()).padding(.horizontal, 16).padding(.vertical, 9)
   }
 
+  private var libraryActions: some View {
+    HStack(spacing: 6) {
+      Button { panel = .chat } label: { Label(AtlasL10n.Library.importChat, systemImage: "bubble.left.and.bubble.right") }
+        .help(AtlasL10n.Library.importChat)
+      Button { panel = .research } label: { Label(AtlasL10n.Library.externalResearch, systemImage: "globe") }
+        .help(AtlasL10n.Library.externalResearch)
+    }
+  }
+
   private var navigation: some View {
     VStack(spacing: 6) {
-      ForEach([Session.Area.overview, .library, .history, .inbox], id: \.self) { area in
-        let icon = [Session.Area.overview: "map", .library: "books.vertical", .history: "clock", .inbox: "tray.and.arrow.down"][area]!
-        let active = area == .overview ? (s.area == .overview || s.area == .graph)
-          : (area == .library ? (s.area == .library || s.area == .notes) : s.area == area)
+      ForEach([Session.Area.overview, .library, .history], id: \.self) { area in
+        let icon = [Session.Area.overview: "map", .library: "books.vertical", .history: "clock"][area]!
+        let active = s.store != nil && (area == .overview ? (s.area == .overview || s.area == .graph)
+          : (area == .library ? (s.area == .library || s.area == .notes) : s.area == area))
         Button {
           if area == .library { s.readingPane = .source }
           withAnimation(reduceMotion ? nil : .spring(response: 0.27, dampingFraction: 0.76)) { s.area = area == .library ? libraryArea : area }
         } label: {
           RailNavItem(title: area.navigationTitle, icon: icon, active: active, indicatorNamespace: railNamespace)
         }
-        .disabled(s.store == nil && area != .inbox)
+        .disabled(s.store == nil)
         .help(area.navigationTitle)
       }
+      Rectangle().fill(Color.white.opacity(0.12)).frame(width: 28, height: 1).padding(.vertical, 4)
+      Button {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.27, dampingFraction: 0.76)) { s.area = .inbox }
+      } label: {
+        RailNavItem(title: Session.Area.inbox.navigationTitle, icon: "tray.and.arrow.down", active: s.area == .inbox, indicatorNamespace: railNamespace)
+      }
+      .help(Session.Area.inbox.navigationTitle)
       if !s.sidebarPlugins.isEmpty {
         Rectangle().fill(Color.white.opacity(0.12)).frame(width: 28, height: 1).padding(.vertical, 4)
         ScrollView {
@@ -623,19 +747,13 @@ struct Workspace: View {
         }
         HStack(alignment: .top, spacing: tight ? 0 : 16) {
           if library || !compact || s.readingPane == .source {
-            SheetCanvas(
-              store: store, key: "library", target: s.shownPDF.map { .document($0.id) },
-              zoom: s.canvasZoom, zoomChanged: s.zoomCanvas, failure: { s.error = $0 }
-            ) { move, reset in
-              ReadingPaper(
-                s: s, store: store, selection: $sourceSelection, move: move, reset: reset)
-            }
+            ReadingPaper(s: s, store: store, selection: $sourceSelection)
             .frame(
-              width: compact
+              width: library || compact
                 ? nil : (tight ? (proxy.size.width - 4) * 0.53 : (proxy.size.width - 64) * 0.6)
             )
-            .padding(.top, compact ? 0 : 8)
-            .padding(.bottom, compact ? 0 : min(112, max(12, proxy.size.height - 600) * 0.43))
+            .padding(.top, library || compact ? 0 : 8)
+            .padding(.bottom, library || compact ? 0 : min(112, max(12, proxy.size.height - 600) * 0.43))
           }
           if !library && (!compact || s.readingPane == .task) {
             SheetCanvas(
@@ -645,13 +763,11 @@ struct Workspace: View {
               ExplorationPaper(s: s, store: store, move: move, reset: reset)
             }
             .padding(.bottom, compact ? 0 : min(34, max(0, proxy.size.height - 680) * 0.22))
-          } else if library && !compact {
-            Spacer(minLength: 0)
           }
         }
-        .padding(.horizontal, tight ? 2 : 14)
-        .padding(.top, compact ? 0 : 7)
-        .padding(.bottom, compact ? 3 : 12)
+        .padding(.horizontal, library ? 0 : (tight ? 2 : 14))
+        .padding(.top, library || compact ? 0 : 7)
+        .padding(.bottom, library ? 0 : (compact ? 3 : 12))
         .overlay {
           if !library, !compact, let file = s.shownPDF, let anchor = s.displayedCitation,
             file.versionID == anchor.versionID
@@ -673,52 +789,60 @@ private struct RailNavItem: View {
   @ViewState private var hovering = false
 
   var body: some View {
-    VStack(spacing: 4.5) {
+    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    return VStack(spacing: 4.5) {
       Image(systemName: icon)
-        .font(.system(size: 16, weight: active ? .medium : .regular))
+        .font(.system(size: 16, weight: active ? .semibold : .regular))
       Text(title)
-        .font(.system(size: 11, weight: active ? .semibold : .medium))
+        .font(.system(size: 10.5, weight: active ? .semibold : .medium))
+        .lineLimit(1)
+        .minimumScaleFactor(0.82)
+        .padding(.horizontal, 2)
     }
     .foregroundStyle(
       active
-        ? AtlasPalette.railActiveText
-        : Color(red: 0.945, green: 0.922, blue: 0.875).opacity(hovering ? 0.92 : 0.64)
+        ? Color(red: 0.992, green: 0.968, blue: 0.915)
+        : Color(red: 0.945, green: 0.922, blue: 0.875).opacity(hovering ? 0.94 : 0.62)
     )
-    .frame(width: 54, height: 50)
-    .background(
-      active
-        ? AtlasPalette.railActive.opacity(0.22)
-        : (hovering ? Color.white.opacity(0.06) : .clear),
-      in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-    )
+    .frame(width: 60, height: 50)
+    .background {
+      if active {
+        ZStack {
+          shape.fill(Color.white.opacity(0.14))
+          shape.fill(
+            LinearGradient(
+              colors: [Color.white.opacity(0.24), AtlasPalette.gold.opacity(0.10), .clear],
+              startPoint: .top,
+              endPoint: .bottom
+            )
+          )
+        }
+        .matchedGeometryEffect(id: "rail.active.glass", in: indicatorNamespace ?? fallbackNamespace)
+      } else if hovering {
+        shape.fill(Color.white.opacity(0.07))
+      }
+    }
     .overlay {
       if active {
-        RoundedRectangle(cornerRadius: 9, style: .continuous)
-          .strokeBorder(AtlasPalette.gold.opacity(0.32), lineWidth: 0.75)
+        shape.strokeBorder(
+          LinearGradient(
+            colors: [Color.white.opacity(0.48), AtlasPalette.gold.opacity(0.28), Color.white.opacity(0.08)],
+            startPoint: .top,
+            endPoint: .bottom
+          ),
+          lineWidth: 0.9
+        )
       }
     }
-    .overlay(alignment: .leading) {
-      if active {
-        if let ns = indicatorNamespace {
-          RoundedRectangle(cornerRadius: 1.5)
-            .fill(AtlasPalette.gold)
-            .frame(width: 2.5, height: 22)
-            .matchedGeometryEffect(id: "rail.active.bar", in: ns)
-            .offset(x: -5)
-        } else {
-          RoundedRectangle(cornerRadius: 1.5)
-            .fill(AtlasPalette.gold)
-            .frame(width: 2.5, height: 22)
-            .offset(x: -5)
-        }
-      }
-    }
-    .scaleEffect(hovering && !active && !reduceMotion ? 1.04 : 1)
-    .contentShape(Rectangle())
+    .shadow(color: active ? Color.black.opacity(0.28) : .clear, radius: 9, y: 3)
+    .scaleEffect(hovering && !active && !reduceMotion ? 1.03 : 1)
+    .contentShape(shape)
     .onHover { hovering = $0 }
     .animation(AtlasMotion.tactile(reduceMotion), value: hovering)
     .animation(AtlasMotion.tactile(reduceMotion), value: active)
   }
+
+  @Namespace private var fallbackNamespace
 }
 
 struct ChatOriginSheet: View {
@@ -760,10 +884,31 @@ struct ChatOriginSheet: View {
 }
 
 struct NewAtlasSheet: View {
+  enum StartMode: CaseIterable, Identifiable {
+    case blank, importFile, template
+    var id: Self { self }
+    var icon: String {
+      switch self {
+      case .blank: "sparkles"
+      case .importFile: "doc.badge.plus"
+      case .template: "rectangle.3.group"
+      }
+    }
+    var title: String {
+      switch self {
+      case .blank: AtlasL10n.Navigation.提问
+      case .importFile: AtlasL10n.Navigation.importMode
+      case .template: AtlasL10n.BoardTemplates.start
+      }
+    }
+  }
+
   @ObservedObject var session: Session
+  var onCreated: (StartMode) -> Void = { _ in }
   @Environment(\.dismiss) private var dismiss
   @ViewState private var name = AtlasL10n.Navigation.阅读札记
   @ViewState private var customParent: URL?
+  @ViewState private var startMode: StartMode = .blank
   @FocusState private var nameFocused: Bool
 
   private var targetParent: URL {
@@ -790,42 +935,55 @@ struct NewAtlasSheet: View {
   }
 
   private func submit() {
-    if session.createAtlas(named: name, in: customParent) { dismiss() }
+    if session.createAtlas(named: name, in: customParent) {
+      let chosen = startMode
+      dismiss()
+      if chosen != .blank {
+        DispatchQueue.main.async { onCreated(chosen) }
+      }
+    }
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 15) {
-      HStack(spacing: 10) {
-        AtlasArt.compass
-          .resizable()
-          .scaledToFit()
-          .frame(width: 24, height: 24)
-          .accessibilityHidden(true)
+    VStack(alignment: .leading, spacing: 18) {
+      HStack(spacing: 12) {
+        ZStack {
+          Circle()
+            .fill(AtlasPalette.gold.opacity(0.16))
+            .frame(width: 38, height: 38)
+            .overlay { Circle().strokeBorder(AtlasPalette.gold.opacity(0.35), lineWidth: 0.8) }
+          AtlasArt.compass
+            .resizable()
+            .scaledToFit()
+            .frame(width: 20, height: 20)
+        }
+        .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 2) {
           Text(AtlasL10n.Navigation.新建图谱2)
-            .font(AtlasTypeface.reading.font(21).weight(.medium))
+            .font(AtlasTypeface.reading.font(20).weight(.semibold))
             .foregroundStyle(AtlasPalette.ink)
+          Text(AtlasL10n.Navigation.从一个问题)
+            .font(.system(size: 12))
+            .foregroundStyle(AtlasPalette.umber)
         }
       }
 
-      PaperRule()
-
-      VStack(alignment: .leading, spacing: 7) {
+      VStack(alignment: .leading, spacing: 8) {
         Text(AtlasL10n.Navigation.图谱名称)
-          .font(.system(size: 12, weight: .medium))
+          .font(.system(size: 11.5, weight: .semibold))
           .foregroundStyle(AtlasPalette.umber)
         TextField(AtlasL10n.Navigation.例如, text: $name)
           .textFieldStyle(.plain)
           .font(AtlasTypeface.reading.font(15.5))
           .foregroundStyle(AtlasPalette.ink)
           .padding(.horizontal, 12)
-          .padding(.vertical, 9)
-          .background(AtlasPalette.paperInset.opacity(0.75), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          .padding(.vertical, 10)
+          .background(AtlasPalette.paperInset.opacity(0.85), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
           .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
               .strokeBorder(
-                nameFocused ? AtlasPalette.blueInk.opacity(0.65) : AtlasPalette.line.opacity(0.55),
-                lineWidth: nameFocused ? 1.2 : 0.85
+                nameFocused ? AtlasPalette.blueInk.opacity(0.65) : AtlasPalette.line.opacity(0.45),
+                lineWidth: nameFocused ? 1.25 : 0.85
               )
           }
           .focused($nameFocused)
@@ -850,21 +1008,44 @@ struct NewAtlasSheet: View {
         .padding(.top, 2)
       }
 
-      PaperRule()
+      VStack(alignment: .leading, spacing: 8) {
+        Text(AtlasL10n.Navigation.startWith)
+          .font(.system(size: 11.5, weight: .semibold))
+          .foregroundStyle(AtlasPalette.umber)
+        HStack(spacing: 7) {
+          ForEach(StartMode.allCases) { mode in
+            AtlasPillOption(title: mode.title, icon: mode.icon, selected: startMode == mode) {
+              startMode = mode
+            }
+          }
+        }
+      }
 
-      HStack(spacing: 8) {
+      PaperRule(opacity: 0.25)
+
+      HStack(spacing: 10) {
         Spacer()
         Button(AtlasL10n.Navigation.取消) { dismiss() }
-          .buttonStyle(AtlasChipButtonStyle())
+          .buttonStyle(PaperButton(compact: true))
           .keyboardShortcut(.cancelAction)
         Button(AtlasL10n.Navigation.创建并进入, action: submit)
-          .buttonStyle(PaperButton(primary: true))
+          .buttonStyle(PaperButton(primary: true, compact: true))
           .keyboardShortcut(.defaultAction)
       }
     }
     .padding(24)
-    .frame(width: 446)
-    .background(AtlasPalette.paper)
+    .frame(width: 468)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background {
+      ZStack {
+        AtlasPalette.paper
+        LinearGradient(
+          colors: [Color.white.opacity(0.45), .clear, AtlasPalette.paperInset.opacity(0.35)],
+          startPoint: .top, endPoint: .bottom
+        )
+      }
+    }
+    .ignoresSafeArea(.all)
     .onAppear {
       DispatchQueue.main.async { nameFocused = true }
     }

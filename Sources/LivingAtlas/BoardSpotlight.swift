@@ -42,16 +42,20 @@ struct BoardSpotlightFilter: Equatable {
 
   var preset: Preset = .all
   var query = ""
+  var tag = ""
+  var onlyOpenReviews = false
 
-  var isActive: Bool { preset != .all || query.contains { !$0.isWhitespace } }
+  var isActive: Bool { !tag.isEmpty || onlyOpenReviews || preset != .all || query.contains { !$0.isWhitespace } }
 
   func matchingIDs(in entries: [MapEntry], marks: [BoardReviewMark],
                    title: (MapEntry) -> String, body: (MapEntry) -> String) -> [String] {
     let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
     let requiredTags = preset.requiredTags
-    let unresolved = preset == .unresolved ? Set(marks.lazy.filter { !$0.resolved }.map(\.targetID)) : []
+    let requireOpen = onlyOpenReviews || preset == .unresolved
+    let unresolved = requireOpen ? Set(marks.lazy.filter { !$0.resolved }.map(\.targetID)) : []
     return entries.filter { entry in
-      if preset == .unresolved && !unresolved.contains(entry.id) { return false }
+      if !tag.isEmpty && !entry.placementTags.contains(where: { $0.name == tag || $0.displayName == tag }) { return false }
+      if requireOpen && !unresolved.contains(entry.id) { return false }
       if let status = preset.lifecycleStatus {
         guard BoardTagsReport.statuses(on: entry).contains(status) else { return false }
       } else if !requiredTags.isEmpty, !entry.statusTags.contains(where: { requiredTags.contains($0.name) }) {
