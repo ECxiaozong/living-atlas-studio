@@ -4,28 +4,39 @@ import SwiftUI
 struct BlackboardFunctionPlotSheet: View {
   private typealias L = AtlasL10n.Plot
   private static let presets = ["x^2 - 2x - 3", "sin(x)", "2/x", "x^3 - 3x", "2^x"]
-  private static let inks: [CanvasEdgeStyle.Ink] = [.ocean, .ink, .red, .green, .brass]
+  private static let ranges = ["5", "10", "2π"]
 
   @Environment(\.dismiss) private var dismiss
-  @ViewState private var formula = presets[0]
+  @ViewState private var curves = [FunctionCurveSpec(formula: presets[0])]
   @ViewState private var xMin = "-5"
   @ViewState private var xMax = "5"
   @ViewState private var yMin = "-5"
   @ViewState private var yMax = "5"
   @ViewState private var features = true
-  @ViewState private var ink = CanvasEdgeStyle.Ink.ocean
   let insert: ([CanvasSketchElement]) -> Void
 
   private var plot: (marks: [CanvasSketchElement], error: String?) {
     func number(_ s: String) -> Double {
-      Double(s.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: .widthInsensitive, locale: nil)) ?? .nan
+      let value = s.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: .widthInsensitive, locale: nil)
+      if let n = Double(value) { return n }
+      guard !value.lowercased().contains("x"), !value.contains("=") else { return .nan }
+      return (try? MathExpression.parse(value).evaluate(at: 0)) ?? .nan
     }
-    let spec = FunctionPlotSpec(formula: formula, xMin: number(xMin), xMax: number(xMax),
-      yMin: number(yMin), yMax: number(yMax), showFeatures: features, ink: ink)
+    let spec = FunctionPlotSpec(curves: curves, xMin: number(xMin), xMax: number(xMax),
+      yMin: number(yMin), yMax: number(yMax), showFeatures: features)
     do {
       let marks = try BlackboardGuides.functionPlot(spec, origin: .zero).marks
       return (marks, marks.contains { $0.kind == .freehand } ? nil : L.outside)
     } catch { return ([], error.localizedDescription) }
+  }
+
+  // Field editors can retain an earlier submit handler. Read the live bindings
+  // here so Return and the primary button always insert the current preview.
+  private func submit() {
+    let result = plot
+    guard result.error == nil else { return }
+    insert(result.marks)
+    dismiss()
   }
 
   var body: some View {
@@ -33,31 +44,38 @@ struct BlackboardFunctionPlotSheet: View {
     VStack(alignment: .leading, spacing: 18) {
       Label(L.title, systemImage: "function").font(.title2.weight(.semibold))
       HStack(alignment: .center, spacing: 24) {
-        VStack(alignment: .leading, spacing: 16) {
-          Text(L.formula).font(.headline)
-          TextField(L.formula, text: $formula).textFieldStyle(.plain)
-            .font(.system(size: 17, design: .monospaced)).padding(10).modifier(AtlasInputWell())
-            .accessibilityIdentifier("blackboard.plot.formula")
-          VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 10) {
+          HStack {
+            Text(L.formula).font(.headline)
+            Spacer()
+            Button {
+              let next = [CanvasEdgeStyle.Ink.red, .green, .ocean].first { ink in
+                !curves.contains { $0.ink == ink }
+              } ?? .brass
+              curves.append(.init(formula: curves.count == 1 ? "x - 1" : "sin(x)", ink: next))
+            } label: { Label(L.addCurve, systemImage: "plus") }
+              .buttonStyle(PaperButton(compact: true)).disabled(curves.count >= 3)
+              .accessibilityIdentifier("blackboard.plot.addCurve")
+          }
+          ForEach($curves) { $curve in
+            curveEditor($curve, index: curves.firstIndex { $0.id == curve.id } ?? 0)
+          }
+          VStack(alignment: .leading, spacing: 5) {
             presetsRow(Self.presets.prefix(3))
             presetsRow(Self.presets.suffix(2))
           }
           Divider()
-          range("x", $xMin, $xMax)
-          range("y", $yMin, $yMax)
-          HStack(spacing: 12) {
-            ForEach(Self.inks, id: \.self) { color in
-              let swatch = CanvasSketchElement(kind: .line, points: [], ink: color, roughness: 0)
-              Button { ink = color } label: {
-                Circle().fill(swatch.lectureInk.map(BlackboardPaper.ink) ?? color.color)
-                  .frame(width: 20, height: 20).padding(4)
-                  .overlay(Circle().strokeBorder(ink == color ? AtlasPalette.brass : .clear, lineWidth: 2))
-              }.buttonStyle(.plain).help(color.label).accessibilityLabel(color.label)
-                .accessibilityAddTraits(ink == color ? .isSelected : [])
+          HStack(spacing: 6) {
+            ForEach(Self.ranges, id: \.self) { limit in
+              Button("[-\(limit), \(limit)]") { xMin = "-" + limit; xMax = limit }
+                .buttonStyle(PaperButton(primary: xMin == "-" + limit && xMax == limit, compact: true))
+                .accessibilityIdentifier("blackboard.plot.range." + limit)
             }
           }
+          range("x", $xMin, $xMax)
+          range("y", $yMin, $yMax)
           Toggle(L.features, isOn: $features).toggleStyle(AtlasSwitchStyle())
-        }.frame(width: 296)
+        }.frame(width: 316).onSubmit(submit)
         Canvas { context, size in
           let bounds = result.marks.reduce(CGRect.null) { $0.union($1.geometryBounds) }
           guard !bounds.isEmpty else { return }
@@ -71,27 +89,52 @@ struct BlackboardFunctionPlotSheet: View {
         .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(AtlasPalette.line.opacity(0.55)))
         .accessibilityElement(children: .ignore).accessibilityLabel(L.preview)
-        .accessibilityValue(result.marks.isEmpty ? "" : formula)
+        .accessibilityValue(result.marks.isEmpty ? "" : curves.map(\.formula).joined(separator: ", "))
         .accessibilityIdentifier("blackboard.plot.preview")
       }
       HStack {
         if let error = result.error { Text(error).foregroundStyle(AtlasPalette.terracotta).lineLimit(2) }
         Spacer()
         Button(AtlasL10n.Common.cancel) { dismiss() }.buttonStyle(PaperButton()).keyboardShortcut(.cancelAction)
-        Button(L.insert) {
-          guard result.error == nil else { return }
-          insert(result.marks)
-          dismiss()
-        }.buttonStyle(PaperButton(primary: true)).disabled(result.error != nil)
+        Button(L.insert, action: submit)
+          .buttonStyle(PaperButton(primary: true)).disabled(result.error != nil)
+          .keyboardShortcut(.defaultAction)
           .accessibilityIdentifier("blackboard.plot.insert")
       }
     }.foregroundStyle(AtlasPalette.ink).padding(24).background(AtlasPalette.cream)
   }
 
+  private func curveEditor(_ curve: Binding<FunctionCurveSpec>, index: Int) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+      HStack {
+        Text(verbatim: curves.count == 1 ? "y =" : ["y₁ =", "y₂ =", "y₃ ="][index])
+          .foregroundStyle(curve.wrappedValue.ink.color)
+        TextField(L.formula, text: curve.formula).textFieldStyle(.plain)
+          .font(.system(size: 16, design: .monospaced)).padding(7).modifier(AtlasInputWell())
+          .accessibilityIdentifier(index == 0 ? "blackboard.plot.formula" : "blackboard.plot.formula.\(index + 1)")
+        if index > 0 {
+          Button { curves.remove(at: index) } label: { Image(systemName: "minus.circle") }
+            .buttonStyle(.plain).accessibilityLabel(L.removeCurve).help(L.removeCurve)
+            .accessibilityIdentifier("blackboard.plot.removeCurve.\(index + 1)")
+        }
+      }
+      HStack(spacing: 6) {
+        ForEach(CanvasEdgeStyle.Ink.allCases, id: \.self) { color in
+          let selected = curve.wrappedValue.ink == color
+          Button { curve.ink.wrappedValue = color } label: {
+            Circle().fill(color.color).frame(width: 14, height: 14).padding(4)
+              .overlay(Circle().strokeBorder(selected ? AtlasPalette.brass : .clear, lineWidth: 2))
+          }.buttonStyle(.plain).help(color.label).accessibilityLabel(color.label)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+      }
+    }
+  }
+
   private func presetsRow(_ values: ArraySlice<String>) -> some View {
     HStack(spacing: 6) {
       ForEach(values, id: \.self) { value in
-        Button(value) { formula = value }.buttonStyle(PaperButton(primary: formula == value, compact: true))
+        Button(value) { curves[0].formula = value }.buttonStyle(PaperButton(primary: curves[0].formula == value, compact: true))
       }
     }
   }

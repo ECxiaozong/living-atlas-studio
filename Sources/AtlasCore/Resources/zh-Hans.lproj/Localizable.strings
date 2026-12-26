@@ -1015,6 +1015,9 @@
 "synthesis.gapQuestion" = "哪些判断有多份独立材料支持？还缺哪些证据？";
 "synthesis.archive" = "已按本地摘录整理。连接模型后可进一步综合分析。";
 
+"plot.toc" = "题目目录";
+"plot.theme" = "切换深色模式";
+"plot.page" = "第 %ld 页";
 "plot.empty" = "请输入含 x 的函数式。";
 "plot.syntax" = "请检查数字、运算符和括号。";
 "plot.function" = "请使用 x、π、e 或 sin(x) 等支持的函数。";

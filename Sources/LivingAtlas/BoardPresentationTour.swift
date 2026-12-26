@@ -221,6 +221,10 @@ extension MapOverview {
       !PluginWidgetFocusableWebView.hasFocus(in: window) else { return false }
     let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
     let key = event.charactersIgnoringModifiers?.lowercased()
+    if blackboard.enabled, modifiers == [.option, .command], event.canvasShortcut == "g" {
+      if !event.isARepeat { classroomAction(.plotFunction, source: .shortcut) }
+      return true
+    }
     if modifiers.isEmpty, event.keyCode == 48, let presenter {
       guard !(event.window?.className.contains("Popover") ?? false),
             !CanvasHistoryRoute.isEditingText(in: presenter),

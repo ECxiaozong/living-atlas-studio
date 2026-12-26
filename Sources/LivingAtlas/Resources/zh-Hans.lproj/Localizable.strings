@@ -1,3 +1,7 @@
+"changelog.0.33.0.headline" = "日常 Markdown 精写、PDF 一键摘录、跨画板反链图谱、自定义多卡综合与多曲线交点作图";
+"changelog.0.33.0.writingExcerpt" = "全编辑器支持 ⌘B/I/E/⇧⌘X/⇧⌘T 格式化、智能列表续行与缩进、选字悬浮格式条、粘贴/拖拽图片直入内容寻址资产库以及 /quote /note /toggle /date 新斜杠块；PDF 选句新增 ⌥⌘E 一键「摘录为卡片」，自动冻结历史页锚点、建边并附带可点击回源的 p.N 胶囊。";
+"changelog.0.33.0.backlinksSynthesis" = "关系面板升级为统一「连接与反链」视图，展示 [[WikiLink]] 反向链接（含上下文与跨画板提及）及「同时出现在其他画板」胶囊，[[ 补全与点击正式支持跨画板跳转；多卡综合新增自定义提问、实时格式化 Markdown 流式渲染与一键重新综合。";
+"changelog.0.33.0.stemResizeReplay" = "全量 6 色草图/作图油墨升级深色模式自适应（全部 ≥ 5:1 WCAG AA 对比度），黑板函数作图支持最多 3 条曲线同屏、自动交点求解标注、[-2π, 2π] 区间与 ⌥⌘G 呼出；新增画板缩放磁吸线与 W×H 尺寸胶囊，离线 HTML 讲义升级题号目录、键盘回放、四档倍速与暖夜深色切换。";
 "changelog.0.32.0.headline" = "多卡空间综合对比、智能排布、Markdown 斜杠菜单、磁吸参考线与网课函数作图/板书回放";
 "changelog.0.32.0.synthesisLayouts" = "多选 2 张及以上画板卡片可一键发起「综合对比」（共识与分歧 / 结构化综述 / 行动清单），自动生成带 [[双链]] 与语义连线的综述卡（支持在线流式推理与离线结构化降级，单步 ⌘Z 撤回）；新增「整齐网格」与「脉络树」智能排布及卡片头部外链计数徽章。";
 "changelog.0.32.0.slashSnap" = "全应用 Markdown 编辑器新增 `/` 斜杠命令菜单（11 类结构化块、智能光标落点、输入法保护与 `/link` 无缝衔接双链）；拖拽画板卡片与分组时实时呈现 Figma 级金色磁吸对齐参考线与等距胶囊（按住 ⌘ 随时自由脱离）。";
@@ -2489,10 +2493,12 @@
 "slash.keys" = "↑↓ · ↵ · Esc";
 "slash.headers" = "| 第一列 | 第二列 |";
 
+"plot.addCurve" = "添加曲线";
+"plot.removeCurve" = "移除曲线";
 "plot.menu" = "函数作图…";
 "plot.title" = "函数作图";
 "plot.formula" = "函数式";
-"plot.features" = "标出零点与极值";
+"plot.features" = "标出零点、极值与交点";
 "plot.insert" = "插入黑板";
 "plot.preview" = "图像预览";
 "plot.lower" = "下限";

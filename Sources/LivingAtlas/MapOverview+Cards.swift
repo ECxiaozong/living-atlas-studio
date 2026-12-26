@@ -1409,20 +1409,7 @@ extension MapOverview {
               .padding(4)
               .contentShape(Rectangle())
               .accessibilityLabel(AtlasL10n.Canvas.调整卡片尺寸).gesture(
-                DragGesture(minimumDistance: 2, coordinateSpace: .global).onChanged { v in
-                  if focusedReader != e.id { focusedReader = e.id }
-                  if resizeID == nil { clearHover() }
-                  resizeID = e.id
-                  resizeDelta = CGSize(
-                    width: v.translation.width / camera.zoom,
-                    height: v.translation.height / camera.zoom)
-                }.onEnded { _ in
-                  let next = size(e)
-                  resizeID = nil
-                  resizeDelta = .zero
-                  if obstructed(e, size: next) { openReader(.card(e)) }
-                  else { update { try store.resizeMapEntry(e, width: next.width, height: next.height) } }
-                })
+                cardResizeGesture(e))
           }
         }
         .padding(.horizontal, 12)
@@ -1793,15 +1780,18 @@ extension MapOverview {
       .font(.system(size: 9)).foregroundStyle(AtlasPalette.umber.opacity(0.7))
       .padding(5).background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 4))
       .accessibilityLabel(AtlasL10n.Canvas.调整卡片尺寸)
-      .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global).onChanged { move in
-        if resizeID == nil { clearHover() }
-        resizeID = e.id
-        resizeDelta = CGSize(width: move.translation.width / camera.zoom, height: move.translation.height / camera.zoom)
-      }.onEnded { _ in
-        let next = size(e)
-        resizeID = nil; resizeDelta = .zero
-        update { try store.resizeMapEntry(e, width: next.width, height: next.height) }
-      })
+      .gesture(cardResizeGesture(e))
+  }
+
+  private func cardResizeGesture(_ entry: MapEntry) -> some Gesture {
+    DragGesture(minimumDistance: 2, coordinateSpace: .global)
+      .updating($trackingCardDrag) { _, active, _ in active = true }
+      .onChanged { move in
+        if entry.board == nil && focusedReader != entry.id { focusedReader = entry.id }
+        resizeCard(entry, raw: move.translation, finished: false, bypassSnap: NSEvent.modifierFlags.contains(.command))
+      }.onEnded { move in
+        resizeCard(entry, raw: move.translation, finished: true, bypassSnap: NSEvent.modifierFlags.contains(.command))
+      }
   }
 
   func boardBranches(_ onscreen: [MapEntry], overviewFrames: [String: CGRect]? = nil) -> some View {

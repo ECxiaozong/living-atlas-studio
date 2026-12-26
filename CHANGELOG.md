@@ -1,5 +1,15 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.33.0（2026-12-26）
+
+### 日常写作精修、PDF 一键摘录、跨画板反链图谱、自定义多卡综合与多曲线作图 / Markdown Craft, PDF Excerpt Cards, Cross-Board Backlinks, Synthesis v2 & Multi-Curve Plotter
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 日常 Markdown 写作与 PDF 摘录 / Markdown Craft & PDF Excerpt | 全应用编辑器新增 `⌘B/I/E/⇧⌘X/⇧⌘T` 快捷键、智能列表续行与 `Tab` 缩进、选字悬浮格式条、粘贴/拖拽图片直入内容寻址资产库以及 `/quote` `/note` `/toggle` `/date` 新斜杠块；PDF 选句新增 `⌥⌘E` 一键「摘录为卡片」，自动冻结 `PDFAnchor`、建立 `direct_source` 语义边并在卡片头部显示可点击回源的 `p.N` 胶囊（单步 `⌘Z` 撤回）。 | Added `⌘B/I/E/⇧⌘X/⇧⌘T` formatting shortcuts, smart list continuation/indentation, floating selection formatting pill, native image paste/drop into Markdown, and `/quote` `/note` `/toggle` `/date` slash blocks; added `⌥⌘E` 1-click **Excerpt to Card** on PDF selections with frozen `PDFAnchor`, `direct_source` links, and clickable `p.N` jump pills (single-step `⌘Z` undo). |
+| 跨画板反链图谱与多卡综合 v2 / Backlinks, Cross-Board Graph & Synthesis v2 | 关系面板升级为统一「连接与反链」视图，完整展示 `[[WikiLink]]` 反向链接（含上下文与跨画板提及）及「同时出现在其他画板」胶囊，`[[` 补全与点击正式支持跨画板跳转；多卡综合新增「自定义问题综合…」、100ms 节流实时格式化 Markdown 流式渲染与一键「重新综合 / 切换意图」。 | Upgraded the connections inspector with incoming `[[WikiLink]]` **Backlinks** (context snippets + cross-board mentions) and **Also on Other Boards** presence pills, plus cross-board `[[` autocomplete & navigation; upgraded multi-card synthesis with **Ask Selected Cards**, live formatted Markdown streaming, and **Re-synthesize / Switch Intent**. |
+| 深色模式油墨、多曲线作图、缩放磁吸与讲义回放 v2 / Dark Inks, Multi-Curve Plotter, Resize Snap & Replay v2 | 全量 6 色草图/作图油墨升级深色模式自适应（全部 ≥ 5.0:1 WCAG AA 对比度）；黑板函数作图升级支持最多 3 条曲线同屏、自动二分求交点标注、`[-2π, 2π]` 区间、`↩` 确认与 `⌥⌘G` 快捷键；新增画板缩放磁吸参考线与实时 `W × H` 尺寸胶囊；离线 HTML 讲义升级顶部题号目录、键盘回放（`Space`/`←`/`→`）、`0.5×–4×` 四档倍速与暖夜深色切换。 | Made all 6 sketch/plot inks dark-mode adaptive (`≥ 5.0:1` WCAG AA contrast); upgraded Function Plotter to up to 3 simultaneous curves with automatic intersection detection, `[-2π, 2π]` presets, `↩` insert, and `⌥⌘G`; added canvas resize magnetic snap guides with `W × H` pills; upgraded offline HTML handouts with sticky Problem TOC, keyboard replay (`Space`/`←`/`→`), `0.5×–4×` speed cycle, and Warm Night dark mode. |
+
 ## v0.32.0（2026-12-26）
 
 ### 空间知识综合、斜杠编辑、磁吸参考线与理工科网课演播室跃升 / Spatial Synthesis, Slash Commands, Magnetic Guides & STEM Lecture Studio

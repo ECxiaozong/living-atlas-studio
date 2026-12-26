@@ -18,6 +18,8 @@ enum AtlasL10n {
   }
 
   enum Plot {
+    static let addCurve = tr("plot.addCurve")
+    static let removeCurve = tr("plot.removeCurve")
     static let menu = tr("plot.menu")
     static let title = tr("plot.title")
     static let formula = tr("plot.formula")
@@ -905,6 +907,10 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0330Headline = tr("changelog.0.33.0.headline")
+    static let v0330WritingExcerpt = tr("changelog.0.33.0.writingExcerpt")
+    static let v0330BacklinksSynthesis = tr("changelog.0.33.0.backlinksSynthesis")
+    static let v0330StemResizeReplay = tr("changelog.0.33.0.stemResizeReplay")
     static let v0320Headline = tr("changelog.0.32.0.headline")
     static let v0320SynthesisLayouts = tr("changelog.0.32.0.synthesisLayouts")
     static let v0320SlashSnap = tr("changelog.0.32.0.slashSnap")

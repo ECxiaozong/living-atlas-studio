@@ -1,3 +1,7 @@
+"changelog.0.33.0.headline" = "Everyday Markdown Craft, 1-Click PDF Excerpt Cards, Cross-Board Backlinks, Synthesis v2 & Multi-Curve Plotter";
+"changelog.0.33.0.writingExcerpt" = "Added ⌘B/I/E/⇧⌘X/⇧⌘T formatting shortcuts, smart list continuation & indentation, a floating selection formatting pill, native image paste/drop into Markdown, and /quote /note /toggle /date slash blocks; added ⌥⌘E one-click Excerpt to Card on PDF selections with frozen anchors, direct_source links, and clickable p.N jump pills.";
+"changelog.0.33.0.backlinksSynthesis" = "Upgraded the connections inspector with incoming [[WikiLink]] Backlinks (including context snippets and cross-board mentions) plus Also on Other Boards presence pills and cross-board [[ autocomplete; upgraded multi-card synthesis with Ask Selected Cards custom prompts, live formatted Markdown streaming, and Re-synthesize.";
+"changelog.0.33.0.stemResizeReplay" = "Made all 6 sketch/plot inks dark-mode adaptive (≥ 5:1 WCAG AA contrast across light & dark surfaces); upgraded Function Plotter to 3 simultaneous curves with auto-intersection detection, [-2π, 2π] range presets, and ⌥⌘G shortcut; added canvas resize magnetic snap guides with W×H pills and HTML Handout Replay v2 (Problem TOC, Space/←/→ keys, 0.5×–4× speed, dark mode).";
 "changelog.0.32.0.headline" = "Multi-Card Spatial Synthesis, Smart Layouts, Markdown Slash Menu, Magnetic Snap Guides & STEM Plotter/Replay";
 "changelog.0.32.0.synthesisLayouts" = "Select 2+ cards to launch one-click Synthesize (Consensus & Tensions / Structured Synthesis / Action Checklist), generating a linked synthesis card with [[WikiLinks]], live streaming, offline structured fallback, and single-step ⌘Z undo; added Tidy Grid & Flow Tree smart layouts plus clickable card link-count pills.";
 "changelog.0.32.0.slashSnap" = "Added a `/` Markdown Slash Command Menu across all editors (11 structured blocks, smart cursor landing, IME safety, and seamless `/link` handoff to WikiLink autocomplete); added Figma-grade magnetic alignment guides and equal-spacing pills when dragging cards or groups (hold ⌘ to bypass).";
@@ -2480,10 +2484,12 @@
 "slash.keys" = "↑↓ · ↵ · Esc";
 "slash.headers" = "| Column 1 | Column 2 |";
 
+"plot.addCurve" = "Add Curve";
+"plot.removeCurve" = "Remove Curve";
 "plot.menu" = "Plot Function…";
 "plot.title" = "Plot Function";
 "plot.formula" = "Formula";
-"plot.features" = "Annotate roots & extrema";
+"plot.features" = "Mark roots, extrema & intersections";
 "plot.insert" = "Insert on Blackboard";
 "plot.preview" = "Graph preview";
 "plot.lower" = "Minimum";

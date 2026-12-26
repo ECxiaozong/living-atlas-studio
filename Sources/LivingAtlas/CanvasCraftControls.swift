@@ -39,8 +39,14 @@ struct CanvasAlignmentBar: View {
 
 extension CanvasEdgeStyle.Ink {
   var color: Color {
-    let rgb = Int(hex.dropFirst(), radix: 16)!
-    return Color(.sRGB, red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
+    switch self {
+    case .ink: AtlasPalette.adaptive(0x2D2621, 0xF2EFE9)
+    case .ocean: AtlasPalette.adaptive(0x234E70, 0x6AB0F3)
+    case .brass: AtlasPalette.adaptive(0x7A561E, 0xE2B55A)
+    case .red: AtlasPalette.adaptive(0xA6382E, 0xF06A60)
+    case .gray: AtlasPalette.adaptive(0x5B5650, 0xB8C0C8)
+    case .green: AtlasPalette.adaptive(0x266644, 0x5CC489)
+    }
   }
   var label: String {
     switch self {

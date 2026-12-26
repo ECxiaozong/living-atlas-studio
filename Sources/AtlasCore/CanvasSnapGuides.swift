@@ -16,7 +16,87 @@ public struct CanvasSnapResult: Equatable, Sendable {
   public let guides: [CanvasSnapGuide]
 }
 
+public struct CanvasResizeSnapResult: Equatable, Sendable {
+  public let snappedSize: CGSize
+  public let guides: [CanvasSnapGuide]
+}
+
 public enum CanvasSnapEngine {
+  public static func snapResize(original: CGRect, rawSize: CGSize, minSize: CGSize,
+    against candidates: [CGRect], zoom: CGFloat, screenThreshold: CGFloat = 6.0) -> CanvasResizeSnapResult {
+    resizeFrame(original: original, rawSize: rawSize, minSize: minSize, against: candidates,
+      zoom: zoom, screenThreshold: screenThreshold, x: .end, y: .end)
+  }
+
+  package enum MovingEdge { case start, end }
+
+  // A nil edge leaves that axis fixed for single-edge handles and aspect-locked cards.
+  package static func resizeFrame(original: CGRect, rawSize: CGSize, minSize: CGSize,
+    against candidates: [CGRect], zoom: CGFloat, screenThreshold: CGFloat = 6,
+    x: MovingEdge?, y: MovingEdge?,
+    maxSize: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity)) -> CanvasResizeSnapResult {
+    let rects = candidates.filter(valid)
+    let threshold = zoom.isFinite && zoom > 0 && screenThreshold.isFinite ? screenThreshold / zoom : -1
+    func dimension(_ axis: CanvasSnapAxis, _ edge: MovingEdge?, _ raw: CGFloat,
+      _ minimum: CGFloat, _ maximum: CGFloat) -> CGFloat {
+      let base = Projection(original, axis)
+      let value = raw.isFinite ? raw : base.end - base.start
+      var best = max(minimum, min(maximum, value))
+      guard let edge, threshold >= 0, valid(original) else { return best }
+      var distance = CGFloat.infinity
+      var matchedEdge = false
+      for rect in rects {
+        let item = Projection(rect, axis)
+        func consider(_ length: CGFloat, alignment: Bool) {
+          let delta = abs(length - value)
+          guard length >= minimum, length <= maximum, delta <= threshold,
+            delta < distance || (delta == distance && alignment && !matchedEdge) else { return }
+          best = length
+          distance = delta
+          matchedEdge = alignment
+        }
+        for position in [item.start, item.end] {
+          consider(edge == .start ? base.end - position : position - base.start, alignment: true)
+        }
+        consider(item.end - item.start, alignment: false)
+      }
+      return best
+    }
+    let width = dimension(.horizontal, x, rawSize.width, minSize.width, maxSize.width)
+    let height = dimension(.vertical, y, rawSize.height, minSize.height, maxSize.height)
+    let final = CGRect(x: x == .start ? original.maxX - width : original.minX,
+      y: y == .start ? original.maxY - height : original.minY, width: width, height: height)
+    var guides = [CanvasSnapGuide]()
+    func measure(_ axis: CanvasSnapAxis, _ edge: MovingEdge?, raw: CGFloat, length: CGFloat) {
+      guard let edge, abs(raw - length) <= threshold, valid(final) else { return }
+      let m = Projection(final, axis), position = edge == .start ? m.start : m.end
+      var low = m.low, high = m.high, aligned = false
+      var peer: Projection?
+      for rect in rects {
+        let item = Projection(rect, axis)
+        if min(abs(item.start - position), abs(item.end - position)) < 1e-7 {
+          aligned = true
+          low = min(low, item.low)
+          high = max(high, item.high)
+        } else if abs(item.end - item.start - length) < 1e-7, peer == nil {
+          peer = item
+        }
+      }
+      if aligned {
+        guides.append(.alignment(axis: axis == .horizontal ? .vertical : .horizontal,
+          coordinate: position, spanStart: low, spanEnd: high))
+      } else if let peer {
+        for item in [m, peer] {
+          guides.append(.equalSpacing(axis: axis, start: item.start, end: item.end,
+            crossCoordinate: item.low, gap: length))
+        }
+      }
+    }
+    measure(.horizontal, x, raw: rawSize.width, length: width)
+    measure(.vertical, y, raw: rawSize.height, length: height)
+    return .init(snappedSize: final.size, guides: guides)
+  }
+
   public static func snap(moving: CGRect, against candidates: [CGRect], zoom: CGFloat,
     screenThreshold: CGFloat = 6.0) -> CanvasSnapResult {
     let origin = CGPoint(x: moving.origin.x.isFinite ? moving.origin.x : 0,

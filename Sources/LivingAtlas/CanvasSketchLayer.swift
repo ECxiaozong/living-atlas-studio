@@ -118,13 +118,22 @@ enum CanvasSketchTool: String, CaseIterable, Identifiable, Sendable {
     return built
   }
 
+  static func displayInk(_ element: CanvasSketchElement) -> Color {
+    // Smooth geometry also qualifies for the legacy classroom pen fallback.
+    // Diagrams use their named inks unless the author chose a specific pen.
+    if element.diagramID != nil, element.strokeHex == nil, element.isHighlighter != true {
+      return element.ink.color
+    }
+    return element.lectureInk.map(BlackboardPaper.ink) ?? element.ink.color
+  }
+
   static func draw(_ element: CanvasSketchElement, in context: inout GraphicsContext, cached: Bool = true) {
     defer {
       if element.kind == .text || element.hasLabel { drawText(element, in: &context) }
     }
     guard element.kind != .text else { return }
     let compiled = cached ? entry(for: element) : Entry(element)
-    let color = element.lectureInk.map(BlackboardPaper.ink) ?? element.ink.color
+    let color = displayInk(element)
     let tint = element.fillInk?.color ?? color
     if let fill = compiled.fill {
       context.fill(fill, with: .color(tint.opacity(0.16)))
@@ -150,7 +159,7 @@ enum CanvasSketchTool: String, CaseIterable, Identifiable, Sendable {
       let font = AtlasTypeface.reading.sketchFont(element.textSize)
       let layout = element.textLayout
       for (i, line) in layout.lines.enumerated() {
-        let text = context.resolve(Text(verbatim: line).font(Font(font)).foregroundStyle(element.lectureInk.map(BlackboardPaper.ink) ?? element.ink.color))
+        let text = context.resolve(Text(verbatim: line).font(Font(font)).foregroundStyle(displayInk(element)))
         let baseline = text.firstBaseline(in: text.measure(in: CGSize(width: CGFloat.infinity, height: CGFloat.infinity)))
         context.draw(text, at: CGPoint(x: element.hasLabel ? element.labelCenter.x : origin.x, y: origin.y + CGFloat(i) * layout.lineHeight + layout.ascent - baseline), anchor: element.hasLabel ? .top : .topLeading)
       }

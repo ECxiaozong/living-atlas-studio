@@ -8,6 +8,9 @@ public enum CoreL10n {
   }
 
   enum Plot {
+    static let toc = tr("plot.toc")
+    static let theme = tr("plot.theme")
+    static func page(_ number: Int) -> String { tr("plot.page", number) }
     static let empty = tr("plot.empty")
     static let syntax = tr("plot.syntax")
     static let function = tr("plot.function")

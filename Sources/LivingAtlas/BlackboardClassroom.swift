@@ -313,6 +313,7 @@ struct BlackboardSimpleBar: View {
     Section(C.mathTools) {
       Button(C.axes) { board.classroomAction(.axes) }
       Button(AtlasL10n.Plot.menu, systemImage: "function") { board.classroomAction(.plotFunction) }
+        .keyboardShortcut("g", modifiers: [.option, .command])
       Button(C.line) { board.classroomAction(.numberLine) }
       Button(C.table) { board.classroomAction(.table) }
     }

@@ -242,6 +242,7 @@ struct MapOverview: View {
   @StateObject var trial = CanvasTrialDiagnostics()
   @ViewState var coordinates = MapCoordinates()
   @ViewState var answerOrigin: String?
+  @ViewState var resizeFeedback: (corner: CGPoint, size: CGSize)?
   @ViewState var resizeID: String?
   @ViewState var resizeDelta: CGSize = .zero
   @ViewState var naturalAnswers = Set<String>()
@@ -608,6 +609,16 @@ struct MapOverview: View {
         CanvasSnapGuidesOverlay(guides: snapGuides, camera: camera)
           .frame(width: paneSize.width, height: paneSize.height)
           .allowsHitTesting(false).accessibilityHidden(true).zIndex(11)
+      }
+      if let resizeFeedback {
+        let anchor = camera.screen(resizeFeedback.corner)
+        Text(verbatim: String(format: "%.0f × %.0f", resizeFeedback.size.width, resizeFeedback.size.height))
+          .font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(AtlasPalette.ink)
+          .padding(.horizontal, 9).padding(.vertical, 4).background(AtlasPalette.paper, in: Capsule())
+          .overlay(Capsule().strokeBorder(AtlasPalette.gold)).fixedSize()
+          .position(x: max(55, min(paneSize.width - 55, anchor.x - 34)),
+                    y: max(14, min(paneSize.height - 14, anchor.y + 20)))
+          .accessibilityIdentifier("canvas.resize.dimensions").allowsHitTesting(false).zIndex(12)
       }
       sceneOverlays(paneSize)
       lectureLayers(size: paneSize, coverage: coverage)

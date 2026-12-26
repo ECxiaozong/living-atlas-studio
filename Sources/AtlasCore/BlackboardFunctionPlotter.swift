@@ -159,10 +159,67 @@ private func plotNumber(_ n: Double) -> String {
 }
 
 public struct MathPlotFeature: Equatable, Sendable {
-  public enum Kind: Sendable { case yIntercept, root, localMax, localMin }
+  public enum Kind: Sendable { case yIntercept, root, localMax, localMin, intersection }
   public let kind: Kind
   public let x, y: Double
   public var label: String { "(\(plotNumber(x)), \(plotNumber(y)))" }
+
+  public static func intersections(_ f: MathExpression, _ g: MathExpression,
+    xRange: ClosedRange<Double>, yRange: ClosedRange<Double>) -> [Self] {
+    let span = xRange.upperBound - xRange.lowerBound
+    guard span.isFinite, span > 0, f.formula != g.formula else { return [] }
+    func difference(_ x: Double) -> Double? {
+      guard let a = f.evaluate(at: x), let b = g.evaluate(at: x), (a - b).isFinite else { return nil }
+      return a - b
+    }
+    let count = 300
+    let xs = (0...count).map { $0 == count ? xRange.upperBound : xRange.lowerBound + span * (Double($0) / Double(count)) }
+    let ds = xs.map(difference)
+    var hits = [Self]()
+    func record(_ x: Double) {
+      // A bracket can converge on a jump or a pole. Require actual agreement,
+      // and reject isolated samples between two wildly different branches.
+      guard let a = f.evaluate(at: x), let b = g.evaluate(at: x),
+        abs(a - b) < 1e-9, yRange.contains(a),
+        !hits.contains(where: { abs($0.x - x) < 1e-7 }) else { return }
+      let probe = max(span * 1e-10, x.ulp * 4)
+      for t in [x - probe, x + probe] where xRange.contains(t) {
+        if let u = f.evaluate(at: t), let v = g.evaluate(at: t),
+           max(abs(u - a), abs(v - b)) > max(1, abs(a)) { return }
+      }
+      hits.append(Self(kind: .intersection, x: x, y: a))
+    }
+    for i in xs.indices {
+      guard let d = ds[i] else { continue }
+      if d == 0 {
+        // An interval of coincident curves has no isolated intersection.
+        if (i == 0 || ds[i - 1] != 0) && (i == count || ds[i + 1] != 0) { record(xs[i]) }
+        continue
+      }
+      guard i > 0, let left = ds[i - 1], left != 0 else { continue }
+      var lo = xs[i - 1], hi = xs[i]
+      if left.sign != d.sign {
+        for _ in 0..<56 {
+          let mid = lo + (hi - lo) / 2
+          guard let value = difference(mid) else { break }
+          if value == 0 { lo = mid; hi = mid; break }
+          if value.sign == left.sign { lo = mid } else { hi = mid }
+        }
+        record(lo + (hi - lo) / 2)
+      } else if i < count, let right = ds[i + 1], right.sign == d.sign,
+                abs(left) > abs(d), abs(d) <= abs(right) {
+        // Tangencies do not change sign. Bisect around the minimum of |f-g|.
+        hi = xs[i + 1]
+        for _ in 0..<48 {
+          let mid = lo + (hi - lo) / 2, quarter = (hi - lo) / 4
+          guard let a = difference(mid - quarter), let b = difference(mid + quarter) else { break }
+          if abs(a) < abs(b) { hi = mid } else { lo = mid }
+        }
+        record(lo + (hi - lo) / 2)
+      }
+    }
+    return hits
+  }
 
   public static func analyze(_ expr: MathExpression, xRange: ClosedRange<Double>,
                              yRange: ClosedRange<Double>) -> [Self] {
@@ -219,29 +276,62 @@ public struct MathPlotFeature: Equatable, Sendable {
   }
 }
 
-public struct FunctionPlotSpec: Equatable, Sendable {
+public struct FunctionCurveSpec: Equatable, Identifiable, Sendable {
+  public var id: UUID
   public var formula: String
+  public var ink: CanvasEdgeStyle.Ink
+
+  public init(id: UUID = UUID(), formula: String, ink: CanvasEdgeStyle.Ink = .ocean) {
+    self.id = id
+    self.formula = formula
+    self.ink = ink
+  }
+}
+
+public struct FunctionPlotSpec: Equatable, Sendable {
+  public var curves: [FunctionCurveSpec]
   public var xMin, xMax, yMin, yMax, size: Double
   public var showFeatures: Bool
-  public var ink: CanvasEdgeStyle.Ink
+
+  public var formula: String {
+    get { curves.first?.formula ?? "" }
+    set {
+      if curves.isEmpty { curves.append(.init(formula: newValue)) }
+      else { curves[0].formula = newValue }
+    }
+  }
+  public var ink: CanvasEdgeStyle.Ink {
+    get { curves.first?.ink ?? .ocean }
+    set {
+      if curves.isEmpty { curves.append(.init(formula: "", ink: newValue)) }
+      else { curves[0].ink = newValue }
+    }
+  }
 
   public init(formula: String, xMin: Double = -5, xMax: Double = 5, yMin: Double = -5, yMax: Double = 5,
               size: Double = 380, showFeatures: Bool = true, ink: CanvasEdgeStyle.Ink = .ocean) {
-    self.formula = formula
+    self.init(curves: [.init(formula: formula, ink: ink)], xMin: xMin, xMax: xMax, yMin: yMin,
+              yMax: yMax, size: size, showFeatures: showFeatures)
+  }
+
+  public init(curves: [FunctionCurveSpec], xMin: Double = -5, xMax: Double = 5, yMin: Double = -5,
+              yMax: Double = 5, size: Double = 380, showFeatures: Bool = true) {
+    self.curves = curves
     self.xMin = xMin
     self.xMax = xMax
     self.yMin = yMin
     self.yMax = yMax
     self.size = size
     self.showFeatures = showFeatures
-    self.ink = ink
   }
 }
 
 extension BlackboardGuides {
   public static func functionPlot(_ spec: FunctionPlotSpec, origin: CGPoint) throws
     -> (marks: [CanvasSketchElement], features: [MathPlotFeature]) {
-    let expr = try MathExpression.parse(spec.formula)
+    let curves = try spec.curves.lazy.filter { !$0.formula.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+      .prefix(3).map { (expr: try MathExpression.parse($0.formula), ink: $0.ink) }
+    guard !curves.isEmpty else { throw AtlasStoreError.invalid(CoreL10n.Plot.empty) }
     let w = spec.xMax - spec.xMin, h = spec.yMax - spec.yMin, size = spec.size
     guard w > 0, h > 0, w.isFinite, h.isFinite, (60...6000).contains(size),
           origin.x.isFinite, origin.y.isFinite else { throw AtlasStoreError.invalid(CoreL10n.Plot.range) }
@@ -282,8 +372,13 @@ extension BlackboardGuides {
     let right = origin.x + size, bottom = origin.y + size
     line(.init(x: origin.x, y: zero.y), .init(x: right, y: zero.y), arrow: true)
     line(.init(x: zero.x, y: bottom), .init(x: zero.x, y: origin.y), arrow: true)
-    label("y = " + expr.formula, at: .init(x: right, y: origin.y), font: 17, ink: spec.ink,
-      offsets: [.init(x: -1, y: -16)])
+    var legendY = origin.y - 16
+    for i in curves.indices.reversed() {
+      let prefix = curves.count == 1 ? "y" : ["y₁", "y₂", "y₃"][i]
+      label(prefix + " = " + curves[i].expr.formula, at: .init(x: right, y: legendY), font: 17,
+        ink: curves[i].ink, offsets: [.init(x: -1, y: -1)])
+      if let frame = occupied.last { legendY = frame.minY - 4 }
+    }
     label("x", at: .init(x: right + 8, y: zero.y - 9), font: 15)
     label("y", at: .init(x: zero.x + 8, y: origin.y), font: 15)
     if xr.contains(0), yr.contains(0) {
@@ -306,65 +401,91 @@ extension BlackboardGuides {
       }
     }
 
-    // Clip each edge independently so leaving and re-entering the viewport never joins two branches.
-    var path = [CanvasSketchPoint]()
-    func finish() {
-      if path.count > 1 {
-        marks.append(.init(kind: .freehand, points: path, ink: spec.ink, strokeWidth: 2.2, roughness: 0, thinning: 0))
+    for (expr, ink) in curves {
+      // Clip each edge independently so leaving and re-entering the viewport never joins two branches.
+      var path = [CanvasSketchPoint]()
+      func finish() {
+        if path.count > 1 {
+          marks.append(.init(kind: .freehand, points: path, ink: ink, strokeWidth: 2.2, roughness: 0, thinning: 0))
+        }
+        path = []
       }
-      path = []
+      var previous: (Double, Double)?
+      for i in 0...240 {
+        let x = i == 240 ? spec.xMax : spec.xMin + w * (Double(i) / 240)
+        guard let y = expr.evaluate(at: x) else { finish(); previous = nil; continue }
+        defer { previous = (x, y) }
+        guard let (a, b) = previous else { continue }
+        guard abs(y - b) <= h * 0.4, min(y, b) <= spec.yMax, max(y, b) >= spec.yMin,
+              let mid = expr.evaluate(at: a + (x - a) / 2),
+              abs(mid - b) <= h * 0.4, abs(mid - y) <= h * 0.4 else { finish(); continue }
+        // A step can be small relative to a tall viewport. Across a pole the
+        // midpoint falls outside the two samples even when the jump fits on screen.
+        if y != b && (mid == y || mid == b ||
+            (y.sign != b.sign && (mid < min(b, y) || mid > max(b, y)))) {
+          finish()
+          continue
+        }
+        func clipped(_ value: Double, _ at: Double) -> CanvasSketchPoint {
+          if yr.contains(value) { return .init(point(at, value)) }
+          let edge = value < spec.yMin ? spec.yMin : spec.yMax
+          return .init(point(a + (x - a) * ((edge - b) / (y - b)), edge))
+        }
+        if path.isEmpty { path.append(clipped(b, a)) }
+        let end = clipped(y, x)
+        if path.last != end { path.append(end) }
+        if !yr.contains(y) { finish() }
+      }
+      finish()
     }
-    var previous: (Double, Double)?
-    for i in 0...240 {
-      let x = i == 240 ? spec.xMax : spec.xMin + w * (Double(i) / 240)
-      guard let y = expr.evaluate(at: x) else { finish(); previous = nil; continue }
-      defer { previous = (x, y) }
-      guard let (a, b) = previous else { continue }
-      guard abs(y - b) <= h * 0.4, min(y, b) <= spec.yMax, max(y, b) >= spec.yMin,
-            let mid = expr.evaluate(at: a + (x - a) / 2),
-            abs(mid - b) <= h * 0.4, abs(mid - y) <= h * 0.4 else { finish(); continue }
-      // A step can be small relative to a tall viewport. Across a pole the
-      // midpoint falls outside the two samples even when the jump fits on screen.
-      if y != b && (mid == y || mid == b ||
-          (y.sign != b.sign && (mid < min(b, y) || mid > max(b, y)))) {
-        finish()
-        continue
-      }
-      func clipped(_ value: Double, _ at: Double) -> CanvasSketchPoint {
-        if yr.contains(value) { return .init(point(at, value)) }
-        let edge = value < spec.yMin ? spec.yMin : spec.yMax
-        return .init(point(a + (x - a) * ((edge - b) / (y - b)), edge))
-      }
-      if path.isEmpty { path.append(clipped(b, a)) }
-      let end = clipped(y, x)
-      if path.last != end { path.append(end) }
-      if !yr.contains(y) { finish() }
-    }
-    finish()
 
-    let features = spec.showFeatures ? MathPlotFeature.analyze(expr, xRange: xr, yRange: yr) : []
+    var annotations = [(feature: MathPlotFeature, ink: CanvasEdgeStyle.Ink)]()
+    func annotate(_ feature: MathPlotFeature, _ ink: CanvasEdgeStyle.Ink) {
+      guard !annotations.contains(where: {
+        abs($0.feature.x - feature.x) < 1e-7 && abs($0.feature.y - feature.y) < 1e-7
+      }) else { return }
+      annotations.append((feature, ink))
+    }
+    if spec.showFeatures {
+      // Give crossings priority when an intercept or another pair shares the point.
+      for i in curves.indices {
+        for j in curves.indices where j > i {
+          for hit in MathPlotFeature.intersections(curves[i].expr, curves[j].expr, xRange: xr, yRange: yr) {
+            annotate(hit, .brass)
+          }
+        }
+      }
+      for (expr, ink) in curves {
+        for feature in MathPlotFeature.analyze(expr, xRange: xr, yRange: yr) { annotate(feature, ink) }
+      }
+    }
     // Prefer a clear quadrant around each dot, even when a branch bends back
     // toward its label. In dense plots prioritize keeping text mutually legible.
-    for mark in marks where !features.isEmpty && mark.kind != .text {
+    for mark in marks where !annotations.isEmpty && mark.kind != .text {
       for (a, b) in zip(mark.points, mark.points.dropFirst()) {
         let segment = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
         obstacles.append(segment.insetBy(dx: -3, dy: -3))
       }
     }
-    for feature in features {
+    for (feature, ink) in annotations {
       let p = point(feature.x, feature.y)
       occupied.append(CGRect(x: p.x - 5, y: p.y - 5, width: 10, height: 10))
-      marks.append(.init(kind: .ellipse, points: [.init(x: p.x - 3, y: p.y - 3), .init(x: p.x + 3, y: p.y + 3)],
-        ink: spec.ink, strokeWidth: 3, filled: true, roughness: 0))
+      let ring = feature.kind == .intersection
+      let r: CGFloat = ring ? 5 : 3
+      marks.append(.init(kind: .ellipse, points: [.init(x: p.x - r, y: p.y - r), .init(x: p.x + r, y: p.y + r)],
+        ink: ink, strokeWidth: ring ? 2 : 3, filled: !ring, roughness: 0))
     }
-    for feature in features {
+    for (feature, ink) in annotations {
       let offsets = [9.0, 29, 49, 69, 89].flatMap { d in
         [CGPoint(x: 9, y: -d), CGPoint(x: -9, y: -d), CGPoint(x: 9, y: d), CGPoint(x: -9, y: d)]
       }
-      label(feature.label, at: point(feature.x, feature.y), ink: spec.ink, offsets: offsets)
+      label(feature.label, at: point(feature.x, feature.y), ink: ink, offsets: offsets)
     }
-    for i in marks.indices { marks[i].diagramID = id }
+    for i in marks.indices {
+      marks[i].diagramID = id
+      marks[i].strokeOpacity = 1
+    }
     guard marks.allSatisfy(\.isValid) else { throw AtlasStoreError.invalid(CoreL10n.Plot.range) }
-    return (marks, features)
+    return (marks, annotations.map(\.feature))
   }
 }

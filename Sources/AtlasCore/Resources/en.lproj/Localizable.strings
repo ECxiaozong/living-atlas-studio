@@ -1009,6 +1009,9 @@
 "synthesis.gapQuestion" = "Which claims have independent support? What evidence is still missing?";
 "synthesis.archive" = "Compiled from local excerpts. Connect a model to enrich the synthesis.";
 
+"plot.toc" = "Problems";
+"plot.theme" = "Toggle dark mode";
+"plot.page" = "p. %ld";
 "plot.empty" = "Enter a formula using x.";
 "plot.syntax" = "Check the numbers, operators and parentheses.";
 "plot.function" = "Use x, π, e or a supported function such as sin(x).";

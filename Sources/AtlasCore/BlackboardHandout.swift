@@ -787,7 +787,8 @@ extension AtlasStore {
             PDFDocument(data: bytes)?.outlineRoot?.numberOfChildren == plan.ranges.count else { throw AgentFault.invalid }
       data = bytes
     } else {
-      var html = HandoutHTML.header(plan.pages[0].header, width: options.pageWidth)
+      var html = HandoutHTML.header(plan.pages[0].header, width: options.pageWidth, ranges: plan.ranges)
+      let anchors = Dictionary(uniqueKeysWithValues: plan.ranges.enumerated().map { ($1.startPage, $0 + 1) })
       for (i, page) in plan.pages.enumerated() {
         try autoreleasepool {
           let box = page.size
@@ -799,7 +800,7 @@ extension AtlasStore {
           try page.render(ctx, store: self, number: i + 1, total: plan.pages.count, includeInk: false)
           guard let image = ctx.makeImage(), let bytes = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
           else { throw AgentFault.invalid }
-          html += HandoutHTML.section(page, number: i + 1, png: bytes)
+          html += HandoutHTML.section(page, number: i + 1, problem: anchors[i + 1], png: bytes)
         }
       }
       html += HandoutHTML.script
@@ -825,35 +826,62 @@ private enum HandoutHTML {
       .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
   }
 
-  static func header(_ title: String, width: CGFloat) -> String {
-    """
+  static func header(_ title: String, width: CGFloat, ranges: [ProblemPageRange]) -> String {
+    var navigation = ""
+    if ranges.count >= 2 {
+      navigation = #"<nav class="toc-bar" aria-label="\#(L.toc)">"#
+      for (index, range) in ranges.enumerated() {
+        navigation += """
+          <a href="#problem-\(index + 1)"><span>\(escaped(range.title))</span><small>\(L.page(range.startPage))</small></a>
+          """
+      }
+      navigation += "</nav>"
+    }
+    return """
     <!doctype html><html lang="\(CoreL10n.language)"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>\(escaped(title))</title>
     <style>
-    body{margin:0;background:#EFECE6;color:#302b24;font:14px system-ui,sans-serif}
-    section{max-width:\(width)px;margin:24px auto;background:#FBF8F2;box-shadow:0 5px 22px #49351f16;border:1px solid #ddd5c7}
+    :root{--desk:#EFECE6;--paper:#FBF8F2;--ink:#302b24;--line:#d8cbb5;--chip:#f5efe2;--gold:#7A561E;scroll-behavior:smooth}
+    @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--desk:#181A1D;--paper:#20262C;--ink:#F2EFE9;
+      --line:#525960;--chip:#303840;--gold:#E2B55A;--sun:inline;--moon:none}}
+    :root[data-theme="dark"]{--desk:#181A1D;--paper:#20262C;--ink:#F2EFE9;
+      --line:#525960;--chip:#303840;--gold:#E2B55A;--sun:inline;--moon:none}
+    @media (prefers-reduced-motion: reduce){:root{scroll-behavior:auto}}
+    body{margin:0;background:var(--desk);color:var(--ink);font:14px system-ui,sans-serif}
+    .toolbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:flex-end;
+      gap:10px;padding:8px max(12px,calc((100% - \(width)px)/2));background:var(--paper);border-bottom:1px solid var(--line)}
+    .toc-bar{display:flex;flex:1;gap:8px;overflow-x:auto;scrollbar-width:thin}
+    .toc-bar a{display:flex;align-items:center;gap:10px;flex:none;white-space:nowrap;text-decoration:none;
+      color:inherit;border:1px solid var(--line);padding:6px 12px;border-radius:20px}
+    .toc-bar span{max-width:min(44vw,26em);overflow:hidden;text-overflow:ellipsis}
+    .toc-bar small{color:var(--gold);font-variant-numeric:tabular-nums}
+    .theme-toggle{flex:none;font-size:19px}.sun{display:var(--sun,none)}.moon{display:var(--moon,inline)}
+    section{scroll-margin-top:74px;max-width:\(width)px;margin:24px auto;background:#fff;box-shadow:0 5px 22px #49351f16;border:1px solid var(--line)}
     .page{position:relative} img,.ink-layer{position:absolute;inset:0;width:100%;height:100%}
     .ink-layer{stroke-linecap:round;stroke-linejoin:round;white-space:pre}
-    .replay-bar{position:sticky;bottom:0;display:flex;align-items:center;gap:8px;padding:12px;background:#FBF8F2;border-top:1px solid #ddd5c7}
+    .replay-bar{position:sticky;bottom:0;display:flex;align-items:center;gap:8px;padding:12px;background:var(--paper);border-top:1px solid var(--line)}
     strong{margin-right:6px;font-weight:600}output{font-variant-numeric:tabular-nums;white-space:nowrap}
-    input{flex:1;min-width:30px;accent-color:#906936}
-    button{font:inherit;color:inherit;background:#f5efe2;min-width:34px;height:34px;border:1px solid #d8cbb5;border-radius:9px;cursor:pointer}
-    button:hover{border-color:#906936}button.play{color:#fff;background:#304c54}
+    input{flex:1;min-width:30px;accent-color:var(--gold)}
+    button{font:inherit;color:inherit;background:var(--chip);min-width:34px;height:34px;border:1px solid var(--line);border-radius:9px;cursor:pointer}
+    button:hover,.toc-bar a:hover{border-color:var(--gold)}button.play{color:#fff;background:#304c54}
     @media(max-width:560px){strong{display:none}.replay-bar{gap:4px;padding:8px;font-size:12px}}
     @media print{
-      body{background:white}.replay-bar,.toolbar{display:none!important}
+      html,body,section,.page{background:white!important;color:black!important}
+      .toc-bar,.theme-toggle,.replay-bar,.toolbar{display:none!important}
       [data-step] { opacity: 1 !important; visibility: visible !important; }
       section{break-inside:avoid;break-after:page;border:none;box-shadow:none;margin:0 auto;max-width:none}
       section:last-of-type{break-after:auto}
       .page{width:min(100%,var(--print-width));margin:auto}
     }
     </style></head><body>
+    <header class="toolbar">\(navigation)<button class="theme-toggle" aria-label="\(L.theme)" title="\(L.theme)">
+    <span class="sun">☀</span><span class="moon">☾</span></button></header>
     """
   }
 
   // Blocks are in page layout order. Recover source order before grouping diagrams
   // and the individually paginated lines of a single text element.
-  static func section(_ page: HandoutPage, number: Int, png: Data) -> String {
+  static func section(_ page: HandoutPage, number: Int, problem: Int?, png: Data) -> String {
     let w = page.size.width, h = page.size.height
     var parts = [(mark: CanvasSketchElement, transform: String)]()
     var clip = ""
@@ -884,8 +912,9 @@ private enum HandoutHTML {
       steps[indices[key]!] += svg(mark, transform: transform)
     }
     let n = steps.count
+    let anchor = problem.map { #" id="problem-\#($0)""# } ?? ""
     var html = """
-      <section title="\(escaped(page.header))"><div class="page" style="aspect-ratio:\(w)/\(h);--print-width:\(96 * w / h)vh">
+      <section title="\(escaped(page.header))"\(anchor) tabindex="-1"><div class="page" style="aspect-ratio:\(w)/\(h);--print-width:\(96 * w / h)vh">
       <img alt="\(number)" src="data:image/png;base64,\(png.base64EncodedString())">
       """
     if n > 0 {
@@ -943,6 +972,13 @@ private enum HandoutHTML {
 
   static let script = """
     <script>
+    const root = document.documentElement, theme = document.querySelector('.theme-toggle');
+    const systemDark = matchMedia('(prefers-color-scheme: dark)');
+    theme.onclick = () => {
+      const dark = root.dataset.theme ? root.dataset.theme === 'dark' : systemDark.matches;
+      root.dataset.theme = dark ? 'light' : 'dark';
+    };
+    const speeds = [0.5, 1, 2, 4], intervals = [900, 450, 225, 112];
     for (const bar of document.querySelectorAll('.replay-bar')) {
       const find = selector => bar.querySelector(selector);
       const steps = bar.parentElement.querySelectorAll('[data-step]');
@@ -967,18 +1003,42 @@ private enum HandoutHTML {
         if (current === steps.length) seek(0);
         play.textContent = '⏸';
         play.setAttribute('aria-label', play.dataset.pause);
-        timer = setInterval(() => seek(current + 1), 450 / rate);
+        timer = setInterval(() => seek(current + 1), intervals[rate]);
       }
       play.onclick = () => timer === null ? start() : pause();
       find('.back').onclick = () => { pause(); seek(current - 1); };
       find('.next').onclick = () => { pause(); seek(current + 1); };
       slider.oninput = () => { pause(); seek(+slider.value); };
       speed.onclick = () => {
-        rate = 3 - rate;
-        speed.textContent = rate + '×';
+        rate = (rate + 1) % speeds.length;
+        speed.textContent = speeds[rate] + '×';
         if (timer !== null) { pause(); start(); }
       };
     }
+    const sections = document.querySelectorAll('section');
+    function activePage() {
+      const focus = document.activeElement.closest('section');
+      const top = document.querySelector('.toolbar').getBoundingClientRect().bottom;
+      let best = null, height = 0;
+      for (const page of sections) {
+        const rect = page.getBoundingClientRect();
+        const visible = Math.min(innerHeight, rect.bottom) - Math.max(top, rect.top);
+        if (page === focus && visible > 0) return page;
+        if (visible > height) { height = visible; best = page; }
+      }
+      return best;
+    }
+    document.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey ||
+          event.shiftKey || document.activeElement.matches('input,textarea,select,[contenteditable],.theme-toggle')) return;
+      const space = event.code === 'Space' || event.key === ' ';
+      const action = space ? '.play' : event.key === 'ArrowLeft' ? '.back' : event.key === 'ArrowRight' ? '.next' : null;
+      if (!action) return;
+      const button = activePage()?.querySelector(action);
+      if (!button) return;
+      event.preventDefault();
+      if (!space || !event.repeat) button.click();
+    });
     </script></body></html>
     """
 }

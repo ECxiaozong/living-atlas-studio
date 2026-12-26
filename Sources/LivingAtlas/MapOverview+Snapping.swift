@@ -10,6 +10,13 @@ extension MapOverview {
     let z = camera.zoom
     guard !bypassSnap, z.isFinite, z > 0, !movingWorldRect.isNull else { return (raw, []) }
     let moving = movingWorldRect.offsetBy(dx: raw.width / z, dy: raw.height / z)
+    let candidates = snapCandidates(excludedEntryIDs: excludedEntryIDs, excludedRegionIDs: excludedRegionIDs)
+    let result = CanvasSnapEngine.snap(moving: moving, against: candidates, zoom: z)
+    return (CGSize(width: raw.width + result.adjustment.width * z,
+                   height: raw.height + result.adjustment.height * z), result.guides)
+  }
+
+  private func snapCandidates(excludedEntryIDs: Set<String>, excludedRegionIDs: Set<String>) -> [CGRect] {
     let viewport = CGRect(origin: .zero, size: canvasSize)
     let candidates: [CGRect]
     if excludedEntryIDs.isEmpty {
@@ -30,9 +37,75 @@ extension MapOverview {
         return screenRect(rect).intersects(viewport) ? rect : nil
       }
     }
-    let result = CanvasSnapEngine.snap(moving: moving, against: candidates, zoom: z)
-    return (CGSize(width: raw.width + result.adjustment.width * z,
-                   height: raw.height + result.adjustment.height * z), result.guides)
+    return candidates
+  }
+
+  func resizeCard(_ entry: MapEntry, raw: CGSize, finished: Bool, bypassSnap: Bool) {
+    guard !snapCancelled else { if finished { clearSnap() }; return }
+    let base = reserved(entry)
+    let minimum = entry.board == nil ? CGSize(width: 320, height: 220) : CGSize(width: 150, height: 80)
+    let candidates = bypassSnap ? [] : snapCandidates(excludedEntryIDs: [entry.id], excludedRegionIDs: [])
+    let rawSize = CGSize(width: base.width + raw.width / camera.zoom, height: base.height + raw.height / camera.zoom)
+    let result = CanvasSnapEngine.resizeFrame(original: base, rawSize: rawSize, minSize: minimum,
+      against: candidates, zoom: camera.zoom, x: .end, y: entry.board?.aspect == nil ? .end : nil,
+      maxSize: CGSize(width: 2400, height: 6000))
+    var next = result.snappedSize
+    if let board = entry.board, let aspect = board.aspect {
+      next.height = board.presentation == .blackboardImage ? next.width / aspect : next.width / max(0.05, aspect) + 32
+    }
+    if finished {
+      clearSnap()
+      if entry.board == nil && obstructed(entry, size: next) { openReader(.card(entry)) }
+      else { update { try store.resizeMapEntry(entry, width: next.width, height: next.height) } }
+    } else {
+      if resizeID == nil { clearHover() }
+      resizeID = entry.id
+      resizeDelta = CGSize(width: next.width - base.width, height: next.height - base.height)
+      previewResize(CGRect(origin: base.origin, size: next), edges: [.right, .bottom], guides: result.guides)
+      monitorSnap(raw) { delta, bypass in
+        resizeCard(entry, raw: delta, finished: false, bypassSnap: bypass)
+      }
+    }
+  }
+
+  func resizeGroup(_ region: CanvasRegion, edges: CanvasRegionEdges, raw: CGSize, finished: Bool, bypassSnap: Bool) {
+    guard !snapCancelled else { if finished { clearSnap() }; return }
+    let base = region.frame
+    var frame = edges.resize(base, by: CGSize(width: raw.width / camera.zoom, height: raw.height / camera.zoom))
+    let candidates = bypassSnap ? [] : snapCandidates(excludedEntryIDs: [], excludedRegionIDs: [region.id])
+    let result = CanvasSnapEngine.resizeFrame(original: base, rawSize: frame.size,
+      minSize: CGSize(width: 96, height: 64), against: candidates, zoom: camera.zoom,
+      x: edges.contains(.left) ? .start : edges.contains(.right) ? .end : nil,
+      y: edges.contains(.top) ? .start : edges.contains(.bottom) ? .end : nil)
+    frame.size = result.snappedSize
+    if edges.contains(.left) { frame.origin.x = base.maxX - frame.width }
+    if edges.contains(.top) { frame.origin.y = base.maxY - frame.height }
+    if finished {
+      clearSnap()
+      focusLayout()
+      update { try store.resizeMapRegion(region.id, frame: frame); showUndoNotice(AtlasL10n.Groups.已调整分组) }
+    } else {
+      if resizeRegion == nil { clearHover() }
+      resizeRegion = (region.id, frame)
+      previewResize(frame, edges: edges, guides: result.guides)
+      monitorSnap(raw) { delta, bypass in
+        resizeGroup(region, edges: edges, raw: delta, finished: false, bypassSnap: bypass)
+      }
+    }
+  }
+
+  private func previewResize(_ frame: CGRect, edges: CanvasRegionEdges, guides: [CanvasSnapGuide]) {
+    snapGuides = guides
+    let corner = CGPoint(x: edges.contains(.left) ? frame.minX : frame.maxX,
+                         y: edges.contains(.top) ? frame.minY : frame.maxY)
+    resizeFeedback = (corner, frame.size)
+  }
+
+  private func clearResize() {
+    resizeFeedback = nil
+    resizeID = nil
+    resizeDelta = .zero
+    resizeRegion = nil
   }
 
   private func cardSnapRect(_ entry: MapEntry) -> CGRect {
@@ -63,11 +136,18 @@ extension MapOverview {
 
   // Listen only during an object drag. Command can be pressed or released while the mouse is still.
   func trackSnap(_ raw: CGSize, regionsOnly: Bool) {
+    guard !snapCancelled else { return }
+    monitorSnap(raw) { delta, bypass in previewSnap(delta, regionsOnly: regionsOnly, bypass: bypass) }
+    previewSnap(raw, regionsOnly: regionsOnly, bypass: NSEvent.modifierFlags.contains(.command))
+  }
+
+  private func monitorSnap(_ raw: CGSize, onFlags: @escaping (CGSize, Bool) -> Void) {
+    rawDrag = raw
     if snapMonitor == nil {
       snapMonitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .leftMouseUp, .leftMouseDown]) { event in
         switch event.type {
         case .flagsChanged:
-          if !snapCancelled { previewSnap(rawDrag, regionsOnly: regionsOnly, bypass: event.modifierFlags.contains(.command)) }
+          if !snapCancelled { onFlags(rawDrag, event.modifierFlags.contains(.command)) }
         case .keyDown where event.keyCode == 53 && !snapCancelled:
           cancelSnap()
           return nil
@@ -81,9 +161,6 @@ extension MapOverview {
         return event
       }
     }
-    guard !snapCancelled else { return }
-    rawDrag = raw
-    previewSnap(raw, regionsOnly: regionsOnly, bypass: NSEvent.modifierFlags.contains(.command))
   }
 
   private func previewSnap(_ raw: CGSize, regionsOnly: Bool, bypass: Bool) {
@@ -96,6 +173,7 @@ extension MapOverview {
     guard snapMonitor != nil else { return }
     snapCancelled = true
     snapGuides = []
+    clearResize()
     drag = .zero
     regionDrag = .zero
     activeDrop = nil
@@ -107,6 +185,7 @@ extension MapOverview {
     snapCancelled = false
     rawDrag = .zero
     snapGuides = []
+    clearResize()
     drag = .zero
     regionDrag = .zero
     activeDrop = nil

@@ -95,15 +95,8 @@ extension MapOverview {
         review: { openReviewBubble(r.id, mode: .add) },
         ungroup: { update { try store.deleteMapRegion(r.id); selectedRegions.remove(r.id); showUndoNotice(AtlasL10n.Boards.ungroup) } },
         resize: { edges, delta, finished in
-          let frame = edges.resize(r.frame, by: CGSize(width: delta.width / camera.zoom, height: delta.height / camera.zoom))
-          if finished {
-            resizeRegion = nil
-            focusLayout()
-            update { try store.resizeMapRegion(r.id, frame: frame); showUndoNotice(AtlasL10n.Groups.已调整分组) }
-          } else {
-            if resizeRegion == nil { clearHover() }
-            resizeRegion = (r.id, frame)
-          }
+          resizeGroup(r, edges: edges, raw: delta, finished: finished,
+            bypassSnap: NSEvent.modifierFlags.contains(.command))
         }, mineral: mineral(for: r.id)
       )
       .atlasArrivalHalo(active: arrivalPulseID == r.id, cornerRadius: 12)
@@ -274,16 +267,11 @@ extension MapOverview {
 
   func size(_ e: MapEntry) -> CGSize {
     if e.page != nil { return reserved(e).size }
-    if let board = e.board {
-      let base = reserved(e).size
-      guard e.id == resizeID else { return base }
-      let width = max(150, base.width + resizeDelta.width)
-      return CGSize(width: width, height: board.aspect.map { width / $0 + (blackboard.enabled || board.presentation == .blackboardImage ? 0 : 32) } ?? max(80, base.height + resizeDelta.height))
-    }
+    if e.id == resizeID, let resizeFeedback { return resizeFeedback.size }
+    if e.board != nil { return reserved(e).size }
     guard readingEntry(e) else { return CGSize(width: CanvasFootprint.preview.width, height: compactHeights[e.id] ?? CanvasFootprint.preview.height) }
     let base = reserved(e).size
-    let delta = e.id == resizeID ? resizeDelta : .zero
-    return CGSize(width: max(320, base.width + delta.width), height: max(220, base.height + delta.height))
+    return CGSize(width: max(320, base.width), height: max(220, base.height))
   }
 
   func reserved(_ e: MapEntry) -> CGRect {
