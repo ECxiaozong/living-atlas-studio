@@ -2,6 +2,9 @@ extension CanvasCommandPalette {
   /// Direct data commands produce reusable output. UI-only actions dispatch their exact palette ID
   /// through ui.command, including actions whose availability depends on the live selection.
   static let cliCommandMap: [String: String] = [
+    "cmd.arrange-grid": "ui.command",
+    "cmd.arrange-tree": "ui.command",
+    "cmd.synthesize": "ui.command",
     "cmd.ask": "inquiry.ask",
     "cmd.assistant": "ui.command",
     "cmd.blackboard.completePDF": "ui.command",

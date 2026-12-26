@@ -576,7 +576,11 @@ extension MapOverview {
     // width and viewport agree before and after the gesture transform settles.
     Group {
       if let meta = e.board, let content = boardCards[e.target] {
-        boardCard(e, meta: meta, content: content)
+        if let synthesis, synthesis.cardID == e.id {
+          SynthesisPreview(controller: synthesis, title: content.title, links: linkPill(e))
+        } else {
+          boardCard(e, meta: meta, content: content)
+        }
       } else {
         card(e, mounted: mounted && quickEntry?.id != e.id, overlaps: overlaps)
       }
@@ -646,6 +650,7 @@ extension MapOverview {
         if let file = file(e) {
           HStack(spacing: 6) {
             AtlasKindBadge(kind: .pdf)
+            linkPill(e)
             Text((temporary ? AtlasL10n.Canvas.临时查看 : "") + file.title + " · " + meta.caption)
               .font(AtlasTypeface.reading.font(13))
               .foregroundStyle(AtlasPalette.ink)
@@ -966,6 +971,7 @@ extension MapOverview {
             TaskCompanion(pose: .discovery, size: 22)
           }
           AtlasKindBadge(kind: cardKind(e))
+          linkPill(e)
           ForEach(e.statusTags, id: \.name) { tag in
             BoardStamp(name: tag.displayName, ink: tag.color.ink)
           }
@@ -1605,7 +1611,7 @@ extension MapOverview {
               showUndoNotice(AtlasL10n.Board.statusTagChanged)
             }
           }
-        } : nil, copyEnabled: interactive)
+        } : nil, copyEnabled: interactive, links: interactive ? linkPill(e) : nil)
     }
     return Group {
       if (blackboard.enabled && meta.media == nil) || meta.presentation == .blackboardImage || meta.presentation == .blackboardText {
@@ -1709,6 +1715,11 @@ extension MapOverview {
   private func boardCard(_ e: MapEntry, meta: BoardPlacement, content: BoardCard) -> some View {
     let active = selection.contains(e.id)
     return boardFace(e, meta: meta, content: content)
+    .overlay(alignment: .topTrailing) {
+      if meta.media != nil || blackboard.enabled || meta.presentation == .blackboardText || meta.presentation == .blackboardImage {
+        linkPill(e)?.padding(5)
+      }
+    }
     .onTapGesture(count: 2) {
       if let media = meta.media, media.kind != .audio {
         openBoardMedia(media, title: content.title)
@@ -1802,5 +1813,35 @@ private extension View {
         if case .active = phase { (dragging ? NSCursor.closedHand : .openHand).set() }
       }
     }
+  }
+}
+
+struct CardLinkPill: View {
+  let cardID: String
+  let count: Int
+  let inspect: () -> Void
+
+  var body: some View {
+    let label = AtlasL10n.Synthesis.links(count)
+    Button(action: inspect) {
+      HStack(spacing: 3) {
+        Image(systemName: "link").font(.system(size: 10))
+        Text(String(count)).font(.system(size: 10.5, weight: .medium).monospacedDigit())
+      }
+      .foregroundStyle(AtlasPalette.umber)
+      .padding(.horizontal, 6).padding(.vertical, 2)
+      .background(AtlasPalette.paperInset, in: Capsule())
+      .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.65) }
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain).fixedSize().help(label).accessibilityLabel(label)
+    .accessibilityIdentifier("card.links.pill.\(cardID)")
+  }
+}
+
+extension MapOverview {
+  func linkPill(_ e: MapEntry) -> CardLinkPill? {
+    guard let count = cardLinkCounts[e.id], count > 0 else { return nil }
+    return CardLinkPill(cardID: e.id, count: count) { openCardLinks(e) }
   }
 }

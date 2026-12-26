@@ -4,6 +4,8 @@ import SwiftUI
 extension CanvasAlignment {
   var control: (String, String) {
     switch self {
+    case .arrangeGrid: ("square.grid.2x2", AtlasL10n.Synthesis.grid)
+    case .arrangeFlowTree: ("point.3.connected.trianglepath.dotted", AtlasL10n.Synthesis.tree)
     case .alignLeft: ("align.horizontal.left", AtlasL10n.Craft.alignLeft)
     case .alignCenterX: ("align.horizontal.center", AtlasL10n.Craft.alignCenterX)
     case .alignRight: ("align.horizontal.right", AtlasL10n.Craft.alignRight)
@@ -23,11 +25,11 @@ struct CanvasAlignmentBar: View {
   var body: some View {
     HStack(spacing: 3) {
       ForEach(CanvasAlignment.allCases, id: \.self) { action in
-        if action == .distributeHorizontally { Divider().frame(height: 16) }
+        if action == .distributeHorizontally || action == .arrangeGrid { Divider().frame(height: 16) }
         let (symbol, label) = action.control
         Button { apply(action) } label: {
           Image(systemName: symbol).frame(width: 13, height: 22)
-        }.buttonStyle(AtlasChipButtonStyle()).disabled(action.distribution && count < 3)
+        }.buttonStyle(AtlasChipButtonStyle(horizontalPadding: 5)).disabled(action.distribution && count < 3)
           .accessibilityLabel(label).help(label)
       }
     }.font(.system(size: 12, weight: .medium)).foregroundStyle(AtlasPalette.umber)

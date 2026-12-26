@@ -2,6 +2,31 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  struct Synthesis {
+    let language: String?
+    private func tr(_ key: String) -> String { catalog.text(key, language: language) }
+    var consensus: String { tr("synthesis.consensus") }
+    var brief: String { tr("synthesis.brief") }
+    var actions: String { tr("synthesis.actions") }
+    var comparePrompt: String { tr("synthesis.comparePrompt") }
+    var briefPrompt: String { tr("synthesis.briefPrompt") }
+    var actionsPrompt: String { tr("synthesis.actionsPrompt") }
+    var policy: String { tr("synthesis.policy") }
+    var note: String { tr("synthesis.note") }
+    var sticky: String { tr("synthesis.sticky") }
+    var turn: String { tr("synthesis.turn") }
+    var document: String { tr("synthesis.document") }
+    var missing: String { tr("synthesis.missing") }
+    var table: String { tr("synthesis.table") }
+    var repeated: String { tr("synthesis.repeated") }
+    var compare: String { tr("synthesis.compare") }
+    var review: String { tr("synthesis.review") }
+    var next: String { tr("synthesis.next") }
+    var gaps: String { tr("synthesis.gaps") }
+    var gapQuestion: String { tr("synthesis.gapQuestion") }
+    var archive: String { tr("synthesis.archive") }
+  }
+
   static let markdownLabels = [
     "note": tr("markdown.note"),
     "tip": tr("markdown.tip"),

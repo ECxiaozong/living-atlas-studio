@@ -263,7 +263,7 @@ private final class CraftWindow: NSWindow {
 }
 
 extension WhiteboardCraftTests {
-  @Test func allEightOperationsRespectUnequalBoundsAndUndoInOneStep() throws {
+  @Test func allOperationsRespectUnequalBoundsAndUndoInOneStep() throws {
     let f = try BoardOfficeTests.Fixture()
     defer { f.cleanUp() }
     let store = f.store
@@ -285,6 +285,8 @@ extension WhiteboardCraftTests {
         case .alignBottom: wanted.y = 140 - r.height
         case .distributeHorizontally: if i == 1 { wanted.x = 56 }
         case .distributeVertically: if i == 1 { wanted.y = 48 }
+        case .arrangeGrid: wanted = [CGPoint(x: -10, y: -8), CGPoint(x: 58, y: -8), CGPoint(x: -10, y: 40)][i]
+        case .arrangeFlowTree: wanted = CGPoint(x: -10, y: [-8, 40, 84][i])
         }
         #expect(result[entries[i].id] == wanted)
       }

@@ -46,6 +46,7 @@ extension MapOverview {
             focusStudioCard(id)
           },
           close: { cardRelationsEntry = nil })
+          .accessibilityIdentifier("card.links.panel." + card.id)
           .onDisappear(perform: focusLayout)
       }
   }

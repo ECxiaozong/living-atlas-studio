@@ -2459,3 +2459,14 @@
 "blackboard.noObservations" = "这道题还没有学情记录。";
 "organize.searchGuide" = "选择一条搜索结果，在这里查看原文。用 ↑ ↓ 切换结果。";
 "cardLinks.clearTarget" = "重新选择目标卡片";
+
+"synthesis.menu" = "综合对比";
+"synthesis.command" = "综合对比所选卡片";
+"synthesis.grid" = "整齐网格";
+"synthesis.tree" = "脉络树";
+"synthesis.stop" = "停止综合";
+"synthesis.offline" = "已用本地摘录生成综合卡片。";
+"synthesis.partial" = "综合已停止，已保留收到的内容。";
+"synthesis.limited" = "仅摘录前 10 张卡片，已关联全部所选卡片。";
+"synthesis.links" = "查看 %ld 条关联";
+"synthesis.oneLink" = "查看 1 条关联";

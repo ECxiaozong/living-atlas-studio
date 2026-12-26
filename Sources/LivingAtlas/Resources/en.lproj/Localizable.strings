@@ -2450,3 +2450,14 @@
 "blackboard.noObservations" = "No notes for this question yet.";
 "organize.searchGuide" = "Select a result to preview its source. Use ↑ and ↓ to move between results.";
 "cardLinks.clearTarget" = "Choose another target card";
+
+"synthesis.menu" = "Synthesize";
+"synthesis.command" = "Synthesize Selected Cards";
+"synthesis.grid" = "Tidy Grid";
+"synthesis.tree" = "Flow Tree";
+"synthesis.stop" = "Stop synthesis";
+"synthesis.offline" = "Saved a synthesis from local excerpts.";
+"synthesis.partial" = "Synthesis stopped. The text received so far was saved.";
+"synthesis.limited" = "Only the first 10 cards were excerpted. All selected cards are linked.";
+"synthesis.links" = "Inspect %ld links";
+"synthesis.oneLink" = "Inspect 1 link";

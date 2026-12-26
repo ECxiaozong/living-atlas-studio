@@ -287,6 +287,7 @@ struct BoardPaperCard: View {
   var previewBookmark: ((URL) -> Void)? = nil
   var changeStatus: ((BoardTag, BoardTag?) -> Void)? = nil
   var copyEnabled = true
+  var links: CardLinkPill? = nil
   var onCopyCard: ((String) -> Void)? = nil
   @AppStorage(AtlasTypeface.readingStyleKey) private var readingFontStyleRaw = AtlasReadingFontStyle.wenkai.rawValue
 
@@ -478,8 +479,8 @@ struct BoardPaperCard: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           .overlay(alignment: .topTrailing) { copyButton(payload).padding(2) }
       }
-      if !inlineTags.isEmpty {
-        HStack(spacing: 4) { ForEach(inlineTags, id: \.name) { stamp($0) } }
+      if !inlineTags.isEmpty || links != nil {
+        HStack(spacing: 4) { links; ForEach(inlineTags, id: \.name) { stamp($0) } }
       }
       additionalTags
       HStack(spacing: 7) {
@@ -515,6 +516,7 @@ struct BoardPaperCard: View {
           )
             .fixedSize(horizontal: false, vertical: true)
           Spacer(minLength: 0)
+          links
           ForEach(inlineTags, id: \.name) { tag in
             stamp(tag)
               .background(level == .root ? AtlasPalette.paper.opacity(0.75) : .clear, in: RoundedRectangle(cornerRadius: 4))
@@ -577,6 +579,7 @@ struct BoardPaperCard: View {
             boldColor: titleInk
           ).fixedSize(horizontal: false, vertical: true)
           Spacer()
+          links
           ForEach(inlineTags, id: \.name) { stamp($0) }
         }
         additionalTags
@@ -630,6 +633,7 @@ struct BoardPaperCard: View {
           ).lineLimit(1)
         }
         Spacer(minLength: 0)
+        links
         ForEach(inlineTags, id: \.name) { stamp($0) }
         if card.ocr != nil { Image(systemName: "text.viewfinder").accessibilityLabel(AtlasL10n.Board.识别文字) }
       }.font(.system(size: 11)).foregroundStyle(AtlasPalette.umber).padding(.horizontal, 8)
@@ -650,6 +654,7 @@ struct BoardPaperCard: View {
           boldColor: titleInk
         ).lineLimit(1)
         Spacer()
+        links
         ForEach(inlineTags, id: \.name) { stamp($0) }
       }
       additionalTags

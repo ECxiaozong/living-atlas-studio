@@ -212,6 +212,8 @@ struct MapOverview: View {
   @ViewState var sourceRequests: [String: UUID] = [:]
   @ViewState var documentVisits: [String] = []
   @ViewState var versionChoice: VersionChoice?
+  @ViewState var synthesis: BoardSynthesisController?
+  @ViewState var cardLinkCounts: [String: Int] = [:]
   @ViewState var cardRelationsEntry: MapEntry?
   @ViewState var outlineOpen = false
   @ViewState var phoneShare = false
@@ -323,6 +325,10 @@ struct MapOverview: View {
       }
       pageFiles = files
       map = snapshot
+      if let synthesis, !snapshot.entries.contains(where: { $0.id == synthesis.cardID }) {
+        synthesis.cancel()
+        self.synthesis = nil
+      }
       placementTopics = try store.placementTopics()
       boardParents = Set(snapshot.entries.compactMap { $0.board?.parent })
       boardRegions = Set(snapshot.entries.compactMap { $0.board?.role == .module ? $0.regionID : nil })
@@ -379,8 +385,14 @@ struct MapOverview: View {
       visibility = CanvasVisibility(map: snapshot, regions: regions, tree: regionTree, endpoints: endpoint, minimumZoom: MapCamera.minimumZoom)
       var neighbours = [String: [MapEntry]]()
       var counts = [String: Int]()
-      for edge in map?.edges ?? [] {
+      var linkCounts = [String: Int]()
+      var counted = Set<String>()
+      for edge in snapshot.edges {
         guard let (from, to) = edge.entrances(defaults: endpoint) else { continue }
+        if edge.relationKind != nil && counted.insert(edge.id).inserted {
+          linkCounts[from.id, default: 0] += 1
+          if to.id != from.id { linkCounts[to.id, default: 0] += 1 }
+        }
         neighbours[from.id, default: []].append(to)
         neighbours[to.id, default: []].append(from)
         let l = regionTree.collapsedOwner(of: from.regionID)
@@ -392,6 +404,7 @@ struct MapOverview: View {
       }
       threads = CanvasThreads(map: snapshot, endpoints: endpoint)
       refreshThreads()
+      cardLinkCounts = linkCounts
       connectedEntrances = neighbours
       externalEdgeCounts = counts
       drafts = try store.canvasDrafts()
@@ -1382,6 +1395,7 @@ struct MapOverview: View {
       widgetHighlightTask?.cancel()
       highlightedWidgetCardID = nil
       boardWorking?.cancel()
+      synthesis?.cancel()
       flushQuestion()
       interruptCameraGlide(save: false)
       arrivalTask?.cancel()

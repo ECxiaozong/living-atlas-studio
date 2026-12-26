@@ -90,6 +90,18 @@ extension MapOverview {
         subtitle: nil, icon: "list.bullet.indent", shortcut: "⇧⌘O", keywords: "画板大纲 board outline",
         run: openBoardOutline))
     }
+    if selection.count >= 2 {
+      items.append(.init(id: "cmd.synthesize", group: .command, title: AtlasL10n.Synthesis.command, subtitle: nil,
+        icon: "sparkles", shortcut: nil, keywords: "综合 对比 综述 synthesize compare merge",
+        run: { synthesizeSelection(.consensus) }))
+      for action in [CanvasAlignment.arrangeGrid, .arrangeFlowTree] {
+        let grid = action == .arrangeGrid
+        items.append(.init(id: grid ? "cmd.arrange-grid" : "cmd.arrange-tree", group: .command,
+          title: action.control.1, subtitle: nil, icon: action.control.0, shortcut: nil,
+          keywords: grid ? "网格 排列 tidy grid layout" : "脉络 树 排列 flow tree layout",
+          run: { alignSelectedCards(action) }))
+      }
+    }
     items.append(.init(id: "cmd.tidy", group: .command, title: AtlasL10n.Canvas.整理排版, subtitle: nil,
       icon: "square.grid.2x2", shortcut: nil, keywords: "对齐 重叠 布局 tidy layout",
       run: { tidyLayout() }))

@@ -5,6 +5,7 @@ struct BoardBatchToolbar: View {
   let cards: [MapEntry]
   let setStatus: (String) -> Void
   let align: (CanvasAlignment) -> Void
+  let synthesize: (BoardSynthesisIntent) -> Void
   let clear: () -> Void
 
   private static let statuses = ["已定稿", "待定", "风险", "砍项"].compactMap(BoardTag.statusPill)
@@ -17,6 +18,7 @@ struct BoardBatchToolbar: View {
         divider
         statusButtons
         divider
+        synthesisMenu
         alignmentButtons
         clearButton
       }
@@ -28,12 +30,14 @@ struct BoardBatchToolbar: View {
           statusButtons
         }
         HStack(spacing: 5) {
+          synthesisMenu
           alignmentButtons
           clearButton
         }
       }
       .fixedSize().atlasFloatingBar()
     }
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("board.batch.toolbar")
   }
 
@@ -67,6 +71,20 @@ struct BoardBatchToolbar: View {
     }
   }
 
+  private var synthesisMenu: some View {
+    Menu {
+      ForEach(BoardSynthesisIntent.allCases) { intent in
+        Button(intent.label) { synthesize(intent) }
+      }
+    } label: {
+      Label(AtlasL10n.Synthesis.menu, systemImage: "sparkles").foregroundStyle(AtlasPalette.umber)
+    }
+    .menuStyle(.button).menuIndicator(.hidden)
+    .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 6))
+    .accessibilityLabel(AtlasL10n.Synthesis.menu)
+    .accessibilityIdentifier("board.batch.synthesize")
+  }
+
   private var alignmentButtons: some View {
     HStack(spacing: 1) {
       ForEach(Self.quickAlignment, id: \.self) { action in
@@ -78,7 +96,9 @@ struct BoardBatchToolbar: View {
       }
       Menu {
         ForEach(CanvasAlignment.allCases.filter { !Self.quickAlignment.contains($0) }, id: \.self) { action in
-          Button(action.control.1) { align(action) }.disabled(action.distribution && cards.count < 3)
+          Button { align(action) } label: {
+            Label(action.control.1, systemImage: action.control.0)
+          }.disabled(action.distribution && cards.count < 3)
         }
       } label: {
         Image(systemName: "ellipsis").frame(width: 14)
@@ -114,12 +134,14 @@ extension MapOverview {
     return BoardBatchToolbar(cards: selected, setStatus: { status in
       update { try store.replaceBoardStatusTag(placementIDs: selected.map(\.id), status: status) }
       focusLayout()
-    }, align: { action in
-      let frames = Dictionary(uniqueKeysWithValues: selected.map { entry in
-        (entry.id, CGRect(origin: CGPoint(x: entry.x, y: entry.y), size: size(entry)))
-      })
-      update { try store.alignCanvas(action, frames: frames, groups: false) }
-      focusLayout()
-    }, clear: clearBoardBatchSelection)
+    }, align: alignSelectedCards, synthesize: synthesizeSelection, clear: clearBoardBatchSelection)
+  }
+
+  func alignSelectedCards(_ action: CanvasAlignment) {
+    let frames = Dictionary(uniqueKeysWithValues: chosen.map { entry in
+      (entry.id, CGRect(origin: CGPoint(x: entry.x, y: entry.y), size: size(entry)))
+    })
+    update { try store.alignCanvas(action, frames: frames, groups: false) }
+    focusLayout()
   }
 }

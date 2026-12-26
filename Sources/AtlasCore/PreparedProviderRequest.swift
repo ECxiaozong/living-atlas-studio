@@ -50,9 +50,9 @@ public struct PreparedProviderRequest: Sendable {
   public let outputLimitParameter: String?
   public var sentOutputTokens: Int? { outputLimitParameter == nil ? nil : requestedOutputTokens }
 
-  fileprivate init(
+  init(
     profile: ProviderProfile, question: String, materials: [ProviderMaterial],
-    maxOutputTokens: Int, task: AnswerTask
+    maxOutputTokens: Int, task: AnswerTask, synthesisPolicy: String? = nil
   ) throws {
     guard maxOutputTokens > 0 else { throw ServiceError.outputBudget }
     self.profile = profile
@@ -62,7 +62,7 @@ public struct PreparedProviderRequest: Sendable {
     var input = materials.map(\.message)
     input.append(["role": "user", "content": question])
     var payload: [String: Any] = ["model": profile.model, "stream": true]
-    systemPrompt = task == .structured ? task.instruction : Self.answerPolicy + "\n" + task.instruction
+    systemPrompt = synthesisPolicy ?? (task == .structured ? task.instruction : Self.answerPolicy + "\n" + task.instruction)
     if profile.subscriptionAccount != nil {
       payload["store"] = false
       payload["instructions"] = systemPrompt

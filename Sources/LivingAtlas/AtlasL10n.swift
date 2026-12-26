@@ -3,6 +3,19 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Synthesis {
+    static let menu = tr("synthesis.menu")
+    static let command = tr("synthesis.command")
+    static let grid = tr("synthesis.grid")
+    static let tree = tr("synthesis.tree")
+    static let stop = tr("synthesis.stop")
+    static let offline = tr("synthesis.offline")
+    static let partial = tr("synthesis.partial")
+    static let limited = tr("synthesis.limited")
+    static func links(_ count: Int) -> String { count == 1 ? oneLink : tr("synthesis.links", count) }
+    static let oneLink = tr("synthesis.oneLink")
+  }
+
   enum Common {
     static let cancel = tr("common.cancel")
     static let save = tr("common.save")
