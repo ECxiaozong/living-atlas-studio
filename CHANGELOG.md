@@ -1,5 +1,15 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.31.1（2026-12-26）
+
+### 网课多模态识图、离线样卷与二轮体验精修 / Multimodal Lecture Vision, Sample Worksheet & Round-2 UX Polish
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 网课多模态视觉与样卷 / Lecture Vision & Sample Worksheet | 打通 OpenAI 兼容多模态视觉接口（支持 GPT-4o/4.1/5、Gemini、Claude、Qwen-VL、LLaVA 等），解锁黑板「圈问」、手写算式验算/提示与看图辅助；新增一键离线 3 题「体验示例试卷」（含几何向量图与双轨讲授/解析稿），提词器内恢复学生随堂观察栏与「揭晓参考解析」按钮。 | Wired OpenAI-compatible multimodal vision (`ProviderProfile.supportsVision`) across GPT-4o/4.1/5, Gemini, Claude, and Qwen-VL for Circle & Ask, handwriting check/hints, and visual prompts; added a 1-click offline 3-problem Sample Worksheet (`StarterWorksheet`) and restored in-teleprompter Student Observation & Reveal Answer controls. |
+| 暖夜深色与全量双语 / Warm Obsidian & Localization | 提升暖夜深色模式次级文字与占位符对比度至 WCAG AA/AAA；修复设置中心与插件商店在英文环境下的残留硬编码中文；统一搜索、关系面板、分享与评审中心的暖纸控件（消除默认系统蓝框与原生 Checkbox）。 | Raised Warm Obsidian dark mode contrast to WCAG AA/AAA (`≥ 10.18:1` primary, `≥ 4.78:1` secondary); fixed remaining English localization leaks in Settings & Plugins; unified archival warm-parchment controls across Search, Relations, Share, and Review Hub. |
+| 防误触与错误恢复 / Safety Gates & Recovery | 「下课小结」新增「继续上课」安全撤回按钮；「噗噗」侧栏新增明确失败态、一键重试与「去配置模型」引导；画板公开分享与局域网分享增加发送前确认门控。 | Added a safe **Continue Class** escape hatch on End-of-Class; added explicit failure state, retry, and **Configure Model** action in Pupu sidebar; added pre-publish confirmation gates to Board Share & LAN Share. |
+
 ## v0.31.0（2026-12-26）
 
 ### 全链路体验、网课演播室、语义检索与性能升级 / UX Overhaul, Lecture Studio, Semantic Search & Performance

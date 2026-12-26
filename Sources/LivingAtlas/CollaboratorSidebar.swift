@@ -47,7 +47,8 @@ struct CollaboratorSidebar: View {
         icon("clock.arrow.circlepath", L.history) { showingHistory.toggle() }
           .popover(isPresented: $showingHistory) { historyList }
         icon("square.and.pencil", L.newChat) { thread.reset(); focusRequest = UUID() }
-          .disabled(thread.messages.isEmpty)
+          .disabled(thread.messages.isEmpty && thread.error.isEmpty)
+          .accessibilityIdentifier("pupu.newChat")
         icon("sidebar.right", L.collapse) { session.toggleAssistant() }
       }.padding(.horizontal, 14).frame(height: 46)
         .background(.thinMaterial).background(AtlasPalette.paperHeader.opacity(0.85))
@@ -190,7 +191,7 @@ struct CollaboratorSidebar: View {
               Label(L.thinking, systemImage: "ellipsis.bubble").font(.callout).foregroundStyle(AtlasPalette.umber)
             }
             if !thread.error.isEmpty {
-              Text(thread.error).font(.callout).foregroundStyle(AtlasPalette.terracotta).textSelection(.enabled)
+              errorBanner
             }
             Color.clear.frame(height: 1).id("bottom")
           }.padding(.horizontal, 14).padding(.top, 16).frame(maxWidth: .infinity, alignment: .leading)
@@ -206,13 +207,19 @@ struct CollaboratorSidebar: View {
           let nearBottom = frame.maxY <= viewport.size.height + 40
           let old = previousContentFrame
           previousContentFrame = frame
-          if let old, frame.minY > old.minY + 0.5 && !nearBottom { followsBottom = false }
+          // A reflow (for example, replacing a streaming placeholder) isn't a user scroll.
+          if let old, old.height == frame.height, frame.minY > old.minY + 0.5 && !nearBottom {
+            followsBottom = false
+          }
           if nearBottom { followsBottom = true }
           if followsBottom && old?.height != frame.height { proxy.scrollTo("bottom", anchor: .bottom) }
         }
         .onChange(of: messages.last(where: { $0.user })?.id) {
           followsBottom = true
           proxy.scrollTo("bottom", anchor: .bottom)
+        }
+        .onChange(of: !thread.error.isEmpty || messages.last?.proposal != nil) { _, hasActions in
+          if hasActions && followsBottom { proxy.scrollTo("bottom", anchor: .bottom) }
         }
         .onAppear { previousContentFrame = nil; followsBottom = true }
       }
@@ -256,6 +263,29 @@ struct CollaboratorSidebar: View {
         }.frame(height: min(CGFloat(thread.history.count) * 48, 300))
       }
     }.padding(14).frame(width: 280, alignment: .leading).background(AtlasPalette.paper)
+  }
+
+  private var errorBanner: some View {
+    let card = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    return HStack(alignment: .top, spacing: 9) {
+      Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(AtlasPalette.terracotta)
+      VStack(alignment: .leading, spacing: 9) {
+        Text(thread.error).font(.callout).textSelection(.enabled)
+        if session.profile == nil {
+          Button(L.configure + "…") { session.openSettings(.models) }
+            .buttonStyle(PaperButton(primary: true, compact: true))
+            .accessibilityIdentifier("pupu.error.openModels")
+        } else if !thread.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+          Button(AtlasL10n.Canvas.重试) { thread.send(session: session, store: store) }
+            .buttonStyle(PaperButton(compact: true)).disabled(thread.running)
+        }
+      }
+      Spacer(minLength: 0)
+      icon("xmark", AtlasL10n.Canvas.关闭) { thread.error = "" }
+    }
+    .padding(12)
+    .background(AtlasPalette.paper, in: card)
+    .overlay(card.strokeBorder(AtlasPalette.terracotta.opacity(0.38), lineWidth: 1))
   }
 
   private var composer: some View {
@@ -436,7 +466,9 @@ private struct PupuToolSteps: View {
             Label([title(step), step.query].compactMap { $0 }.joined(separator: " · "),
               systemImage: step.failed ? "exclamationmark.circle" : step.complete ? "checkmark" : "ellipsis")
             ForEach(step.cards.keys.sorted(), id: \.self) { id in
-              Button(step.cards[id] ?? id) { locate(step.canvasID, id) }.buttonStyle(.link)
+              Button { locate(step.canvasID, id) } label: {
+                Text(step.cards[id] ?? id).lineLimit(1).padding(.horizontal, 8).frame(minHeight: 22)
+              }.buttonStyle(AssistantGhostStyle(pill: true))
             }
           }
         }

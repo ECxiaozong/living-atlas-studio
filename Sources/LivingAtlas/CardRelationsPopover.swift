@@ -66,7 +66,15 @@ struct CardRelationsPopover: View {
         .modifier(AtlasInputWell(border: (AtlasPalette.line.opacity(0.55), 0.8)))
         .onChange(of: query) { _, _ in target = nil }
       if let candidate = candidates.first(where: { $0.id == target }) {
-        candidateLabel(candidate)
+        HStack(spacing: 6) {
+          candidateLabel(candidate)
+          Button { target = nil } label: {
+            Image(systemName: "xmark").frame(width: 22, height: 22)
+          }.buttonStyle(AssistantGhostStyle(pill: true)).accessibilityLabel(AtlasL10n.CardLinks.clearTarget)
+        }
+        .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 3)
+        .background(AtlasPalette.gold.opacity(0.12), in: Capsule())
+        .overlay(Capsule().strokeBorder(AtlasPalette.gold.opacity(0.38)))
       } else if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         if matches.isEmpty {
           Text(AtlasL10n.CardLinks.noMatches).font(.subheadline).foregroundStyle(AtlasPalette.umber)
@@ -82,10 +90,12 @@ struct CardRelationsPopover: View {
         }
       }
       HStack {
-        Picker(AtlasL10n.CardLinks.relation, selection: $relation) {
-          ForEach(MapRelation.allCases) { item in Text(item.label).tag(item) }
-        }
-        .pickerStyle(.menu)
+        Text(AtlasL10n.CardLinks.relation).foregroundStyle(AtlasPalette.umber)
+        Menu {
+          ForEach(MapRelation.allCases) { item in Button(item.label) { relation = item } }
+        } label: {
+          AtlasMenuPillLabel(title: relation.label)
+        }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasMenuButtonStyle(compact: true))
         Spacer()
         Button(AtlasL10n.CardLinks.connect) {
           guard let target else { return }

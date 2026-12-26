@@ -70,6 +70,7 @@ struct EndOfClassSheet: View {
   let store: AtlasStore
   let journal: StudentJournal
   let exported, finish: () -> Void
+  var onResumeClass: (() -> Void)? = nil
   @ViewState private var estimate: Int?
   @ViewState private var delivery: HandoutExportResult?
   @ViewState private var observation = ""
@@ -122,6 +123,11 @@ struct EndOfClassSheet: View {
         .accessibilityIdentifier("blackboard.summary.observation")
       if let message { Text(message).font(.callout).foregroundStyle(AtlasPalette.terracotta) }
       HStack {
+        if let onResumeClass {
+          Button(C.continueClass, action: onResumeClass)
+            .buttonStyle(PaperButton()).keyboardShortcut(.cancelAction).disabled(busy)
+            .accessibilityIdentifier("blackboard.continueClass")
+        }
         if saved { Label(C.savedNote, systemImage: "checkmark").font(.callout).foregroundStyle(AtlasPalette.sage) }
         Spacer()
         Button(C.finishNow) { saveNote(ending: true) }.buttonStyle(PaperButton()).disabled(busy)

@@ -215,7 +215,7 @@ import Testing
     let f = try BoardOfficeTests.Fixture()
     defer { f.cleanUp() }
     let key = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
-    let previous = NSApp.accessibilityAttributeValue(key) as? Bool ?? false
+    let previous = NSApplication.shared.accessibilityAttributeValue(key) as? Bool ?? false
     NSApp.accessibilitySetValue(true, forAttribute: key)
     defer { NSApp.accessibilitySetValue(previous, forAttribute: key) }
     let journal = StudentJournal(defaults: f.defaults, workspace: "lesson", canvas: "sample")

@@ -40,7 +40,13 @@ struct BlackboardPaper: View {
 
   static func ink(_ hex: String) -> Color {
     let rgb = UInt32(hex.dropFirst(), radix: 16) ?? 0x1C2127
-    return isCharcoal(hex) ? AtlasPalette.adaptive(rgb, 0xFAF8F2) : AtlasPalette.color(rgb)
+    if isCharcoal(hex) { return AtlasPalette.adaptive(rgb, 0xFAF8F2) }
+    switch rgb {
+    case 0xC93B32: return AtlasPalette.adaptive(rgb, 0xF06A60)
+    case 0x1F5FA8: return AtlasPalette.adaptive(rgb, 0x6AB0F3)
+    case 0x247A4B: return AtlasPalette.adaptive(rgb, 0x5CC489)
+    default: return AtlasPalette.color(rgb)
+    }
   }
 
   var body: some View {

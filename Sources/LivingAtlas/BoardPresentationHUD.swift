@@ -175,8 +175,7 @@ struct BoardPresentationHUD: View {
             if !presenterOpen, let stop = tour.current {
               VStack(alignment: .leading, spacing: 12) {
                 Toggle(AtlasL10n.Tour.showNotes, isOn: Binding(get: { tour.notesShown }, set: showNotes))
-                  .toggleStyle(.switch)
-                  .tint(AtlasPalette.blueInk)
+                  .toggleStyle(AtlasSwitchStyle())
                 PaperRule()
                 BoardTourStopEditor(stop: stop, error: error, cancel: { showsNoteOptions = false }) { edited in
                   if change({ $0.edit(edited) }) { showsNoteOptions = false }
@@ -260,14 +259,14 @@ struct BoardTourRouteEditor: View {
             .buttonStyle(AtlasChipButtonStyle())
           Toggle(AtlasL10n.Lecture.spotlight, isOn: Binding(get: { route.spotlight }, set: { enabled in
             _ = change { $0.spotlight = enabled }
-          }))
+          })).toggleStyle(AtlasSwitchStyle())
         }
         if let reset {
           Button(AtlasL10n.Tour.reset) { confirmsReset = true }
             .buttonStyle(AtlasChipButtonStyle())
             .confirmationDialog(AtlasL10n.Tour.confirmReset, isPresented: $confirmsReset, titleVisibility: .visible) {
               Button(AtlasL10n.Tour.reset, role: .destructive, action: reset)
-              Button(AtlasL10n.Center.cancel, role: .cancel) {}
+              Button(AtlasL10n.Common.cancel, role: .cancel) {}
             } message: {
               Text(AtlasL10n.Tour.resetMessage)
             }
@@ -344,7 +343,7 @@ struct BoardTourStopEditor: View {
         .foregroundStyle(AtlasPalette.ink)
         .padding(7)
         .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 6))
-      Toggle(AtlasL10n.Lecture.curtain, isOn: $curtain)
+      Toggle(AtlasL10n.Lecture.curtain, isOn: $curtain).toggleStyle(AtlasCheckRow())
       Text(AtlasL10n.Classroom.answer).font(.caption).foregroundStyle(AtlasPalette.umber)
       TextField(AtlasL10n.Classroom.answerHint, text: $summary)
         .textFieldStyle(.plain).padding(7)
@@ -367,8 +366,8 @@ struct BoardTourStopEditor: View {
       if let error { tourErrorText(error) }
       HStack {
         Spacer()
-        Button(AtlasL10n.Center.cancel, action: cancel).buttonStyle(AtlasChipButtonStyle())
-        Button(AtlasL10n.Center.save) {
+        Button(AtlasL10n.Common.cancel, action: cancel).buttonStyle(AtlasChipButtonStyle())
+        Button(AtlasL10n.Common.save) {
           save(Self.edited(stop, title: title, note: note, curtain: curtain, summary: summary,
                            hideSpeakerNote: hideSpeakerNote))
         }

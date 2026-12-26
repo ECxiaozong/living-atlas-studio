@@ -548,6 +548,20 @@ struct PaperButton: ButtonStyle {
   }
 }
 
+private struct ObsidianControlGlass<S: Shape>: View {
+  let shape: S
+  let pressed: Bool
+  let hovering: Bool
+
+  var body: some View {
+    // Keep the sheen at the edge so secondary ink stays legible over the skyline.
+    shape.fill(.black.opacity(0.96))
+      .overlay(shape.fill(AtlasPalette.paperHeader.opacity(pressed ? 0.60 : hovering ? 0.84 : 0.76)))
+      .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.14), .clear],
+        startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.18))))
+  }
+}
+
 struct TopBarPillButtonStyle: ButtonStyle {
   var active = false
   var dark = false
@@ -558,11 +572,13 @@ struct TopBarPillButtonStyle: ButtonStyle {
     let configuration: Configuration
     let active: Bool
     let dark: Bool
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var hovering = false
 
     var body: some View {
+      let obsidian = !dark && colorScheme == .dark
       let fg: Color = dark
         ? (active ? AtlasPalette.color(0xFFE9BF) : Color(red: 0.955, green: 0.935, blue: 0.895))
         : (active ? AtlasPalette.blueInk : AtlasPalette.ink)
@@ -584,24 +600,28 @@ struct TopBarPillButtonStyle: ButtonStyle {
         .frame(height: 28)
         .foregroundStyle(fg)
         .background {
-          ZStack {
-            if !dark {
-              Capsule(style: .circular).fill(.ultraThinMaterial)
-            }
-            Capsule(style: .circular).fill(tintFill)
-            Capsule(style: .circular).fill(
-              LinearGradient(
-                colors: [Color.white.opacity(dark ? 0.22 : 0.62), Color.white.opacity(0.02), .clear],
-                startPoint: .top,
-                endPoint: .bottom
+          if obsidian {
+            ObsidianControlGlass(shape: Capsule(style: .circular), pressed: configuration.isPressed, hovering: hovering)
+          } else {
+            ZStack {
+              if !dark {
+                Capsule(style: .circular).fill(.ultraThinMaterial)
+              }
+              Capsule(style: .circular).fill(tintFill)
+              Capsule(style: .circular).fill(
+                LinearGradient(
+                  colors: [Color.white.opacity(dark ? 0.22 : 0.62), Color.white.opacity(0.02), .clear],
+                  startPoint: .top,
+                  endPoint: .bottom
+                )
               )
-            )
+            }
           }
         }
         .overlay {
           RoundedRectangle(cornerRadius: 14, style: .circular)
             .strokeBorder(
-              LinearGradient(colors: [rimTop, rimBottom], startPoint: .top, endPoint: .bottom),
+              LinearGradient(colors: obsidian ? [.white.opacity(0.24), .white.opacity(0.10)] : [rimTop, rimBottom], startPoint: .top, endPoint: .bottom),
               lineWidth: 0.9
             )
         }
@@ -715,11 +735,13 @@ struct AtlasMenuButtonStyle: ButtonStyle {
     let compact: Bool
     let capsule: Bool
     let borderColor: Color?
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var hovering = false
 
     var body: some View {
+      let obsidian = !dark && colorScheme == .dark
       let radius: CGFloat = capsule ? 14.5 : 7.5
       let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
       let darkTint = Color.white.opacity(configuration.isPressed ? 0.20 : (hovering ? 0.16 : 0.10))
@@ -730,7 +752,7 @@ struct AtlasMenuButtonStyle: ButtonStyle {
         configuration.label
         Image(systemName: "chevron.down")
           .font(.system(size: 8.5, weight: .semibold))
-          .foregroundStyle(dark ? Color.white.opacity(0.76) : AtlasPalette.umber.opacity(0.8))
+          .foregroundStyle(dark ? Color.white.opacity(0.76) : AtlasPalette.umber.opacity(obsidian ? 1 : 0.8))
       }
       .font(.system(size: compact ? 12 : 12.5, weight: .medium))
       .lineLimit(1)
@@ -738,29 +760,35 @@ struct AtlasMenuButtonStyle: ButtonStyle {
       .frame(height: compact ? 24 : 29)
       .foregroundStyle(dark ? Color(red: 0.972, green: 0.952, blue: 0.914) : AtlasPalette.ink)
       .background {
-        ZStack {
-          if capsule && !dark {
-            shape.fill(.ultraThinMaterial)
-          }
-          shape.fill(dark ? darkTint : lightTint)
-          if capsule {
-            shape.fill(
-              LinearGradient(
-                colors: [
-                  Color.white.opacity(dark ? 0.24 : 0.62),
-                  Color.white.opacity(dark ? 0.04 : 0.10),
-                  Color.black.opacity(dark ? 0.08 : 0.0),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
+        if obsidian {
+          ObsidianControlGlass(shape: shape, pressed: configuration.isPressed, hovering: hovering)
+        } else {
+          ZStack {
+            if capsule && !dark {
+              shape.fill(.ultraThinMaterial)
+            }
+            shape.fill(dark ? darkTint : lightTint)
+            if capsule {
+              shape.fill(
+                LinearGradient(
+                  colors: [
+                    Color.white.opacity(dark ? 0.24 : 0.62),
+                    Color.white.opacity(dark ? 0.04 : 0.10),
+                    Color.black.opacity(dark ? 0.08 : 0.0),
+                  ],
+                  startPoint: .top,
+                  endPoint: .bottom
+                )
               )
-            )
+            }
           }
         }
       }
       .overlay {
         if let borderColor {
           shape.strokeBorder(borderColor, lineWidth: 0.85)
+        } else if obsidian {
+          shape.strokeBorder(Color.white.opacity(0.24), lineWidth: 0.85)
         } else if capsule {
           shape.strokeBorder(
             LinearGradient(

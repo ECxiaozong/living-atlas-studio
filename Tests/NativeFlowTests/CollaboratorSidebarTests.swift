@@ -138,8 +138,8 @@ extension BoardOfficeTests {
     thread.draft = ""
     try await settle(window)
     if session.assistantGroup != nil || !session.assistantSelectedEntrances.isEmpty {
-      let editor = host.convert(input.bounds, from: input)
-      try click(window, x: margin + 43, y: editor.minY - 21)
+      // The scope chip shares the bottom action row with Send, below the editor.
+      try click(window, x: margin + 43, y: host.bounds.height - 38)
       try await settle(window)
     }
     #expect(try AssistantSelection(session.currentCollaboratorContext(store)) == nil)
@@ -176,8 +176,7 @@ extension BoardOfficeTests {
     try await settle(window, 700)
     #expect(session.assistantSelectedEntrances == [wind.id])
     let editor = try #require(native(QuestionText.self, in: host))
-    let editorFrame = host.convert(editor.bounds, from: editor)
-    try click(window, x: margin + 42, y: editorFrame.minY - 21)
+    try click(window, x: margin + 42, y: host.bounds.height - 38)
     try await settle(window, 100)
     #expect(try session.currentCollaboratorContext(active).selected.isEmpty)
     session.assistantDestination = encounter.id

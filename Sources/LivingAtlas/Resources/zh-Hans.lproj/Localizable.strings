@@ -1,3 +1,6 @@
+"changelog.0.31.1.headline" = "网课多模态视觉识图、一键离线示例试卷、暖夜深色高对比度与交互精修";
+"changelog.0.31.1.lectureVision" = "网课演播室打通 OpenAI 兼容多模态视觉接口（GPT-4o/4.1/5、Gemini、Claude、Qwen-VL 等），解锁黑板「圈问」、手写算式验算/提示与看图出题；新增「体验示例试卷」3 题离线几何与函数样卷，提词器内直接记录学生观察并支持随时揭晓参考解析。";
+"changelog.0.31.1.darkPolish" = "暖夜深色模式主/次字色对比度达标 WCAG AA/AAA；补全插件商店与设置中心中英文切换文案；下课小结支持「继续上课」安全撤回，噗噗侧栏新增错误重试与配置引导，局域网与分享导出增加确认门控并统一暖纸视觉组件。";
 "changelog.0.31.0.headline" = "全链路体验重塑、网课演播室升级、多窗口语义检索与 300 卡片 60 Hz 概览引擎";
 "changelog.0.31.0.workspace" = "全新极简山脊与液态玻璃外壳体验；内置免配模型即可探索的示例图谱；模型设置新增 DeepSeek / OpenAI / Anthropic / Gemini / Ollama 一键预设与「测试并保存」，修复修改地址清空密钥及打开噗噗侧栏致画板卡片正文变白问题。";
 "changelog.0.31.0.workflows" = "AI 整理升级为三档一键意图预设并折叠高级权限；记录页修复 SQLite 时间戳并支持行内确认撤回；资料库原文新增 196pt 左侧 PDF 目录与拖拽导入；Markdown 切入预览自动发布版本，立即可高亮、批注与追问；⌘K 高频命令前置并补充底部渐隐。";
@@ -2237,7 +2240,7 @@
 
 "classroom.startClass" = "上课";
 "classroom.endClass" = "下课";
-"classroom.highlighter" = "3 号荧光笔";
+"classroom.highlighter" = "荧光笔";
 "classroom.shapes" = "图形与数学工具";
 "classroom.basicShapes" = "基础图形";
 "classroom.mathTools" = "数学教具";
@@ -2388,7 +2391,7 @@
 "classroom.htmlDetail" = "选 HTML 保存为网页，内容与学生 PDF 讲义相同。文件只保存到你选择的位置。";
 "classroom.journalTitle" = "私密学情记录";
 "classroom.journalDetail" = "已保存的学情记录留在本机，不会写入讲义。";
-"classroom.pensKeys" = "1–4  ⌥5  C  [ ]";
+"classroom.pensKeys" = "⌥1–⌥5  C  [ ]";
 "classroom.copyKeys" = "1  ⌘D  ⌥拖动  ⌘C  ⌘V";
 "classroom.pointKeys" = "K  L  ⌘1";
 "classroom.eraserKeys" = "E  0  ⌥";
@@ -2448,3 +2451,11 @@
 "starter.secondAnswer" = "水流变缓时，细沙沉到了石头上，水也变清了。这支持沉降的解释。下次可以同时记录流速和水的透明度，看看两者是否一起变化。";
 "starter.group" = "河水变清的线索";
 "starter.reason" = "下午的沉沙为早晨的悬沙猜想提供了证据。";
+
+"common.cancel" = "取消";
+"common.save" = "保存";
+"plugins.install" = "安装";
+"classroom.continueClass" = "继续上课";
+"blackboard.noObservations" = "这道题还没有学情记录。";
+"organize.searchGuide" = "选择一条搜索结果，在这里查看原文。用 ↑ ↓ 切换结果。";
+"cardLinks.clearTarget" = "重新选择目标卡片";

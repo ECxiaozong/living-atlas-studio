@@ -145,56 +145,7 @@ struct AtlasSearchPanel: View {
           .font(.system(size: 12)).foregroundStyle(AtlasPalette.umber)
       }
       HSplitView {
-        ScrollView {
-          LazyVStack(alignment: .leading, spacing: 6) {
-            ForEach(items) { hit in
-              let isSelected = selected == hit.id
-              Button {
-                selected = hit.id
-              } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                  Text(hit.title)
-                    .font(AtlasTypeface.reading.font(14).weight(.medium))
-                    .foregroundStyle(AtlasPalette.ink)
-                    .lineLimit(1)
-                  Text(hit.kind.label + AtlasL10n.Organize.版本2(String(hit.ordinal), hit.reason))
-                    .font(.system(size: 11))
-                    .foregroundStyle(AtlasPalette.umber)
-                    .lineLimit(2)
-                  Text(hit.preview)
-                    .font(AtlasTypeface.reading.font(12.5))
-                    .foregroundStyle(AtlasPalette.ink.opacity(0.80))
-                    .lineLimit(2)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                  isSelected ? AtlasPalette.blueInk.opacity(0.09) : AtlasPalette.paperInset.opacity(0.35),
-                  in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
-                .overlay {
-                  RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(
-                      isSelected ? AtlasPalette.blueInk.opacity(0.36) : AtlasPalette.line.opacity(0.26),
-                      lineWidth: isSelected ? 1.0 : 0.65
-                    )
-                }
-                .overlay(alignment: .leading) {
-                  if isSelected {
-                    RoundedRectangle(cornerRadius: 2)
-                      .fill(AtlasPalette.gold)
-                      .frame(width: 3)
-                      .padding(.vertical, 6)
-                  }
-                }
-              }
-              .buttonStyle(.plain)
-            }
-          }
-          .padding(.trailing, 8)
-          .padding(.vertical, 2)
-        }
+        results
         .frame(minWidth: 270)
         VStack(alignment: .leading, spacing: 8) {
           if let source {
@@ -203,7 +154,7 @@ struct AtlasSearchPanel: View {
               .font(.system(size: 11.5))
               .foregroundStyle(AtlasPalette.umber)
             ScrollView {
-              Text(highlight(source))
+              Text(highlight(source)).foregroundStyle(AtlasPalette.ink)
                 .font(AtlasTypeface.reading.font(14))
                 .lineSpacing(3)
                 .textSelection(.enabled)
@@ -224,6 +175,7 @@ struct AtlasSearchPanel: View {
                 } catch { status = error.localizedDescription }
               }
               .buttonStyle(PaperButton(compact: true))
+              .accessibilityIdentifier("atlas.search.open")
               if source.hit.kind != .topic {
                 Button(AtlasL10n.Organize.引用此段追问) {
                   do {
@@ -257,7 +209,13 @@ struct AtlasSearchPanel: View {
               }.buttonStyle(PaperButton(compact: true))
             }
           } else {
-            Color.clear.accessibilityHidden(true)
+            VStack(spacing: 12) {
+              AtlasCompassEmblem(size: 40, icon: "text.magnifyingglass")
+              Text(AtlasL10n.Organize.searchGuide).font(AtlasTypeface.reading.font(14))
+                .foregroundStyle(AtlasPalette.umber).multilineTextAlignment(.center)
+                .frame(maxWidth: 260)
+            }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+              .background(AtlasPalette.paperInset.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
           }
         }.padding(8).frame(
           minWidth: 230, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -285,6 +243,8 @@ struct AtlasSearchPanel: View {
         status = error.localizedDescription
       }
     }
+    .onKeyPress(.upArrow) { step(-1) }
+    .onKeyPress(.downArrow) { step(1) }
     .onDisappear { work?.cancel() }
     .onChange(of: query) { _, _ in run(semantic: false, debounce: true) }
     .onChange(of: kind) { _, _ in run(semantic: false) }
@@ -301,17 +261,82 @@ struct AtlasSearchPanel: View {
     .onChange(of: selected) { _, _ in selectSource() }
   }
 
+  private var results: some View {
+    ScrollViewReader { proxy in
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 6) {
+          ForEach(items) { hit in
+            let isSelected = selected == hit.id
+            Button {
+              selected = hit.id
+            } label: {
+              VStack(alignment: .leading, spacing: 3) {
+                Text(hit.title)
+                  .font(AtlasTypeface.reading.font(14).weight(.medium))
+                  .foregroundStyle(AtlasPalette.ink)
+                  .lineLimit(1)
+                Text(hit.kind.label + AtlasL10n.Organize.版本2(String(hit.ordinal), hit.reason))
+                  .font(.system(size: 11))
+                  .foregroundStyle(AtlasPalette.umber)
+                  .lineLimit(2)
+                Text(hit.preview)
+                  .font(AtlasTypeface.reading.font(12.5))
+                  .foregroundStyle(AtlasPalette.ink.opacity(0.80))
+                  .lineLimit(2)
+              }
+              .padding(.horizontal, 11)
+              .padding(.vertical, 8)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .background(
+                isSelected ? AtlasPalette.blueInk.opacity(0.09) : AtlasPalette.paperInset.opacity(0.35),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+              )
+              .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                  .strokeBorder(
+                    isSelected ? AtlasPalette.blueInk.opacity(0.36) : AtlasPalette.line.opacity(0.26),
+                    lineWidth: isSelected ? 1.0 : 0.65
+                  )
+              }
+              .overlay(alignment: .leading) {
+                if isSelected {
+                  RoundedRectangle(cornerRadius: 2)
+                    .fill(AtlasPalette.gold)
+                    .frame(width: 3)
+                    .padding(.vertical, 6)
+                }
+              }
+            }
+            .buttonStyle(.plain)
+          }
+        }
+        .padding(.trailing, 8)
+        .padding(.vertical, 2)
+      }
+      .onChange(of: selected) { _, id in
+        if let id { proxy.scrollTo(id) }
+      }
+    }
+  }
+
+  private func step(_ delta: Int) -> KeyPress.Result {
+    guard !items.isEmpty else { return .ignored }
+    let index = items.firstIndex { $0.id == selected } ?? -1
+    selected = items[min(max(index + delta, 0), items.count - 1)].id
+    return .handled
+  }
+
   func highlight(_ source: AtlasSearchSource) -> AttributedString {
     var attributed = AttributedString(source.fullText)
     if let ns = source.range, let r = Range(ns, in: source.fullText),
       let selection = Range(r, in: attributed)
     {
-      attributed[selection].backgroundColor = Color.orange.opacity(0.22)
+      attributed[selection].backgroundColor = AtlasPalette.gold.opacity(0.20)
     }
     if let ns = source.matchRange, let r = Range(ns, in: source.fullText),
       let selection = Range(r, in: attributed)
     {
-      attributed[selection].backgroundColor = Color.yellow.opacity(0.48)
+      attributed[selection].backgroundColor = AtlasPalette.brass.opacity(0.40)
     }
     return attributed
   }

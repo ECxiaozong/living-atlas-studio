@@ -182,8 +182,13 @@ struct BoardLANShareSheet: View {
         .frame(maxWidth: .infinity).accessibilityLabel(AtlasL10n.LAN.scan)
     }
     if info.addresses.count > 1 {
-      Picker(AtlasL10n.LAN.network, selection: $address) {
-        ForEach(info.addresses, id: \.self) { Text($0.label).tag(Optional($0)) }
+      HStack {
+        Text(AtlasL10n.LAN.network).foregroundStyle(AtlasPalette.umber)
+        Menu {
+          ForEach(info.addresses, id: \.self) { item in Button(item.label) { address = item } }
+        } label: {
+          AtlasMenuPillLabel(title: address?.label ?? AtlasL10n.LAN.network)
+        }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasMenuButtonStyle(compact: true))
       }
     } else if let address { Text(address.label).font(.caption).foregroundStyle(AtlasPalette.umber) }
     if let url {

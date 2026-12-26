@@ -65,9 +65,14 @@ struct QuickCaptureCardSheet: View {
           Text(AtlasL10n.CardLinks.status).font(.subheadline).foregroundStyle(AtlasPalette.umber)
           ForEach(AtlasStore.quickCaptureStatuses, id: \.self) { tag in statusPill(tag) }
         }
-        Picker(AtlasL10n.CardLinks.destination, selection: $regionID) {
-          Text(AtlasL10n.CardLinks.viewport).tag(nil as String?)
-          ForEach(regions) { region in Text(region.title).tag(Optional(region.id)) }
+        HStack(spacing: 6) {
+          Text(AtlasL10n.CardLinks.destination).font(.subheadline).foregroundStyle(AtlasPalette.umber)
+          Menu {
+            Button(AtlasL10n.CardLinks.viewport) { regionID = nil }
+            ForEach(regions) { region in Button(region.title) { regionID = region.id } }
+          } label: {
+            AtlasMenuPillLabel(title: regions.first { $0.id == regionID }?.title ?? AtlasL10n.CardLinks.viewport)
+          }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasMenuButtonStyle(compact: true))
         }
       }
 

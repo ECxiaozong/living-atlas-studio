@@ -541,6 +541,16 @@ private struct PresenterView: View {
         headerButton(AtlasL10n.Blackboard.peek, icon: "rectangle.compress.vertical") { compact(true) }
         headerButton(AtlasL10n.Canvas.关闭, icon: "xmark", identifier: "presenter.close", action: closePanel)
       }
+      if playback.covered {
+        Button(AtlasL10n.Classroom.reveal, systemImage: "eye") {
+          remote.reveal()
+          resume()
+        }
+        .buttonStyle(PresenterPillButtonStyle())
+        .background(.mint.opacity(0.16), in: Capsule())
+        .help(AtlasL10n.Classroom.reveal + " (U)")
+        .accessibilityIdentifier("presenter.revealAnswer")
+      }
       if controls.tools { readingControls }
       if let stop = playback.current { notes(stop) }
     }
@@ -565,13 +575,6 @@ private struct PresenterView: View {
       if let journal = remote.journal, let stop = playback.current {
         ObservationBar(controls: controls, journal: journal, stop: stop, beginTyping: beginTyping, resume: resume)
           .id(stop.id)
-      }
-      if playback.covered {
-        Button(AtlasL10n.Classroom.reveal, systemImage: "eye") {
-          remote.reveal()
-          resume()
-        }.buttonStyle(PresenterPillButtonStyle())
-          .accessibilityIdentifier("presenter.revealAnswer")
       }
     }
     .padding(.horizontal, 10).padding(.vertical, 6)

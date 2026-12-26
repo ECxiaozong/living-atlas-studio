@@ -1378,6 +1378,7 @@ import WebKit
       _ = try exporter.markdown(to: outDir.appendingPathComponent("示例Agent开发规格.md"), selected: all)
 
       let host = NSHostingView(rootView: BoardShareSheet(store: store, selectedRegions: [], viewport: .zero, zoom: 1)
+        .environmentObject(f.session)
         .environment(\.colorScheme, .light))
       let window = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 566, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
       window.isReleasedWhenClosed = false

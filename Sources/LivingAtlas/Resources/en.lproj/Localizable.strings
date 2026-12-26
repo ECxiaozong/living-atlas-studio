@@ -1,3 +1,6 @@
+"changelog.0.31.1.headline" = "Multimodal Lecture Vision, One-Click Sample Worksheet, Warm Obsidian Contrast & UX Polish";
+"changelog.0.31.1.lectureVision" = "Wired OpenAI-compatible multimodal vision across GPT-4o/4.1/5, Gemini, Claude, and Qwen-VL for blackboard Circle & Ask, handwriting check/hints, and visual diagram prompts; added a 1-click offline 3-problem Sample Worksheet and restored in-teleprompter student observation & Reveal Answer controls.";
+"changelog.0.31.1.darkPolish" = "Raised Warm Obsidian dark mode contrast to WCAG AA/AAA; fixed remaining English localization leaks in Settings and Plugins; added a safe Continue Class escape hatch on End-of-Class, Pupu error recovery & retry, share/LAN confirmation gates, and unified archival controls.";
 "changelog.0.31.0.headline" = "End-to-End UX Overhaul, Upgraded Lecture Studio, Multi-Window Semantic Search & 60 Hz Dense Overview";
 "changelog.0.31.0.workspace" = "Refined Liquid Glass & minimal ridge canvas aesthetic; added an offline-ready built-in Starter Atlas; added one-click DeepSeek / OpenAI / Anthropic / Gemini / Ollama presets with Test & Save, fixing API key loss on URL edits and Pupu sidebar blanking expanded cards.";
 "changelog.0.31.0.workflows" = "Redesigned AI Organize with 3 one-click intent presets and collapsed advanced options; fixed SQLite timestamps and added inline Rollback in History; added a 196pt PDF sidebar with drag-and-drop in Library; auto-publish non-empty Markdown on Preview for immediate highlighting and citations; reordered ⌘K with daily actions first.";
@@ -2228,7 +2231,7 @@
 
 "classroom.startClass" = "Teach";
 "classroom.endClass" = "End Class";
-"classroom.highlighter" = "Highlighter 3";
+"classroom.highlighter" = "Highlighter";
 "classroom.shapes" = "Shapes & Math Tools";
 "classroom.basicShapes" = "Basic Shapes";
 "classroom.mathTools" = "Math Guides";
@@ -2379,7 +2382,7 @@
 "classroom.htmlDetail" = "Save the same student material as an HTML page. The file stays where you save it.";
 "classroom.journalTitle" = "Private student notes";
 "classroom.journalDetail" = "Saved observations stay on this Mac and are excluded from handouts.";
-"classroom.pensKeys" = "1–4  ⌥5  C  [ ]";
+"classroom.pensKeys" = "⌥1–⌥5  C  [ ]";
 "classroom.copyKeys" = "1  ⌘D  ⌥-drag  ⌘C  ⌘V";
 "classroom.pointKeys" = "K  L  ⌘1";
 "classroom.eraserKeys" = "E  0  ⌥";
@@ -2439,3 +2442,11 @@
 "starter.secondAnswer" = "The slower current, sand on the stones and clearer water all suggest settling. Next time, measure flow and clarity together to see whether the pattern repeats.";
 "starter.group" = "Why the river cleared";
 "starter.reason" = "The afternoon deposit supports the morning hypothesis about suspended sand.";
+
+"common.cancel" = "Cancel";
+"common.save" = "Save";
+"plugins.install" = "Install";
+"classroom.continueClass" = "Resume Class";
+"blackboard.noObservations" = "No notes for this question yet.";
+"organize.searchGuide" = "Select a result to preview its source. Use ↑ and ↓ to move between results.";
+"cardLinks.clearTarget" = "Choose another target card";

@@ -3,6 +3,11 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Common {
+    static let cancel = tr("common.cancel")
+    static let save = tr("common.save")
+  }
+
   enum Starter {
     static let heading = tr("starter.heading")
     static let intro = tr("starter.intro")
@@ -17,6 +22,7 @@ enum AtlasL10n {
   }
 
   enum Classroom {
+    static let continueClass = tr("classroom.continueClass")
     static func penSlot(_ count: Int) -> String { tr("classroom.penSlot", count) }
     static let fine = tr("classroom.fine")
     static let medium = tr("classroom.medium")
@@ -215,6 +221,7 @@ enum AtlasL10n {
   }
 
   enum Blackboard {
+    static let noObservations = tr("blackboard.noObservations")
     static let penSettings = tr("blackboard.penSettings")
     static let strokeWidth = tr("blackboard.strokeWidth")
     static let strokeColor = tr("blackboard.strokeColor")
@@ -387,6 +394,7 @@ enum AtlasL10n {
   }
 
   enum CardLinks {
+    static let clearTarget = tr("cardLinks.clearTarget")
     static func capture(language: String? = nil) -> String {
       let tr: (String) -> String = { catalog.text($0, language: language) }
       return tr("cardLinks.capture")
@@ -823,6 +831,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0311Headline = tr("changelog.0.31.1.headline")
+    static let v0311LectureVision = tr("changelog.0.31.1.lectureVision")
+    static let v0311DarkPolish = tr("changelog.0.31.1.darkPolish")
     static let v0310Headline = tr("changelog.0.31.0.headline")
     static let v0310Workspace = tr("changelog.0.31.0.workspace")
     static let v0310Workflows = tr("changelog.0.31.0.workflows")
@@ -942,6 +953,7 @@ enum AtlasL10n {
   }
 
   enum Plugins {
+    static let install = tr("plugins.install")
     static let capSync = tr("plugins.capSync")
     static let zipInstall = tr("plugins.zipInstall")
     static let urlInstall = tr("plugins.urlInstall")
@@ -2208,6 +2220,7 @@ enum AtlasL10n {
   }
 
   enum Organize {
+    static let searchGuide = tr("organize.searchGuide")
     static let layoutIntent = tr("organize.layoutIntent")
     static let groupIntent = tr("organize.groupIntent")
     static let deepIntent = tr("organize.deepIntent")

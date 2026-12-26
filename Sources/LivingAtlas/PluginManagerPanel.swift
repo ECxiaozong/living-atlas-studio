@@ -114,7 +114,7 @@ struct PluginManagerPanel: View {
     .alert(AtlasL10n.Plugins.uninstallTitle(pendingRemoval?.name ?? ""),
       isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
       presenting: pendingRemoval) { plugin in
-        Button(AtlasL10n.Center.cancel, role: .cancel) {}
+        Button(AtlasL10n.Common.cancel, role: .cancel) {}
         Button(AtlasL10n.Plugins.uninstall, role: .destructive) { remove(plugin) }
       } message: { _ in
         Text(AtlasL10n.Plugins.uninstallMessage)
@@ -299,7 +299,7 @@ struct PluginManagerPanel: View {
               if let installed, !item.offersUpdate(to: installed.version) {
                 AtlasStamp(title: AtlasL10n.Plugins.installed, ink: AtlasPalette.sage)
               } else {
-                Button(installed == nil ? AtlasL10n.Center.install : AtlasL10n.Plugins.updatePlugin) {
+                Button(installed == nil ? AtlasL10n.Plugins.install : AtlasL10n.Plugins.updatePlugin) {
                   perform(AtlasL10n.Plugins.installFailed, initial: item.downloadUrl == nil
                     ? AtlasL10n.Plugins.verifying : AtlasL10n.Plugins.downloading) {
                     _ = try await item.install { await verifying() }
@@ -357,8 +357,8 @@ struct PluginManagerPanel: View {
       HStack {
         if let phase { ProgressView().controlSize(.small); detail(phase) }
         Spacer()
-        Button(AtlasL10n.Center.cancel) { form = nil; problem = nil }
-        Button(kind == .registry ? AtlasL10n.Center.save : AtlasL10n.Center.install) { submit(kind) }
+        Button(AtlasL10n.Common.cancel) { form = nil; problem = nil }
+        Button(kind == .registry ? AtlasL10n.Common.save : AtlasL10n.Plugins.install) { submit(kind) }
           .keyboardShortcut(.defaultAction)
       }.buttonStyle(PaperButton(compact: true))
     }

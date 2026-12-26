@@ -136,13 +136,20 @@ import WebKit
     let document = try #require(scroll.documentView)
     try #require(web.isDescendant(of: document) && document.bounds.height > scroll.documentVisibleRect.height)
     // Position the middle reply's center inside the viewport, away from either edge.
-    let center = CGPoint(x: web.bounds.midX, y: web.bounds.midY)
-    let target = web.convert(center, to: document)
-    scroll.contentView.scroll(to: CGPoint(x: 0, y: target.y - scroll.documentVisibleRect.height / 2))
-    scroll.reflectScrolledClipView(scroll.contentView)
+    func centerReply() -> CGPoint {
+      let center = CGPoint(x: web.bounds.midX, y: web.bounds.midY)
+      let target = web.convert(center, to: document)
+      scroll.contentView.scroll(to: CGPoint(x: 0, y: target.y - scroll.documentVisibleRect.height / 2))
+      scroll.reflectScrolledClipView(scroll.contentView)
+      return center
+    }
+    let center = centerReply()
     try await Task.sleep(for: .milliseconds(200))
+    // Earlier replies can grow by thousands of points during initial WebKit layout.
+    // Re-aim at the same reply before the gesture, then keep the pointer still.
+    let point = scroll.documentVisibleRect.contains(web.convert(center, to: document)) ? center : centerReply()
+    let location = web.convert(point, to: nil)
     func dispatch(_ delta: Int32) throws {
-      let location = web.convert(center, to: nil)
       try #require(scroll.contentView.bounds.contains(scroll.contentView.convert(location, from: nil)))
       let screenPoint = window.convertPoint(toScreen: location)
       // An offscreen AppKit window uses the origin of its virtual screen.

@@ -34,6 +34,11 @@ struct ObservationBar: View {
   let stop: BoardTourStop
   let beginTyping, resume: () -> Void
   @ViewState private var showHistory = false
+  @ViewState private var confirmation: UUID?
+
+  private var draft: String {
+    (controls.drafts[stop.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+  }
 
   // Keep the drawer non-activating until the teacher requests a field editor.
   @ViewBuilder private var observation: some View {
@@ -52,8 +57,10 @@ struct ObservationBar: View {
   }
 
   private func save() {
+    guard !draft.isEmpty else { return }
     do {
-      try journal.record(controls.drafts[stop.id] ?? "", at: stop)
+      try journal.record(draft, at: stop)
+      confirmation = UUID()
       controls.drafts[stop.id] = nil
       resume()
     } catch { NSSound.beep() }
@@ -68,12 +75,18 @@ struct ObservationBar: View {
           RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 0.8)
         }
       Button(action: save) {
-        Image(systemName: "plus.circle.fill")
+        Image(systemName: confirmation == nil ? "plus.circle.fill" : "checkmark.circle.fill")
           .font(.system(size: 13.5))
-          .foregroundStyle(Color.white.opacity(0.82))
+          .foregroundStyle(confirmation == nil ? Color.white.opacity(draft.isEmpty ? 0.38 : 0.82) : .mint)
           .frame(width: 26, height: 26)
           .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-      }.buttonStyle(.plain).help(AtlasL10n.Lecture.save).accessibilityLabel(AtlasL10n.Lecture.save)
+      }.buttonStyle(.plain).disabled(draft.isEmpty)
+        .help(AtlasL10n.Lecture.save).accessibilityLabel(confirmation == nil ? AtlasL10n.Lecture.save : AtlasL10n.Classroom.savedNote)
+        .task(id: confirmation) {
+          guard confirmation != nil else { return }
+          try? await Task.sleep(for: .milliseconds(1200))
+          if !Task.isCancelled { confirmation = nil }
+        }
       Button { showHistory.toggle() } label: {
         Image(systemName: "clock.arrow.circlepath")
           .font(.system(size: 12.5))
@@ -84,14 +97,24 @@ struct ObservationBar: View {
       .buttonStyle(.plain)
       .help(AtlasL10n.Blackboard.observation)
       .accessibilityLabel(AtlasL10n.Blackboard.observation)
-        .popover(isPresented: $showHistory) {
-          ScrollView {
-            ForEach(journal.entries(stop), id: \.date) { item in
-              Text(item.date.formatted() + " · " + item.text).frame(maxWidth: .infinity, alignment: .leading)
+      .popover(isPresented: $showHistory) {
+        let entries = journal.entries(stop)
+        VStack(alignment: .leading, spacing: 10) {
+          Text(AtlasL10n.Blackboard.observation).font(.headline)
+          Divider()
+          if entries.isEmpty {
+            Text(AtlasL10n.Blackboard.noObservations).foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+          } else {
+            ScrollView {
+              ForEach(entries, id: \.date) { item in
+                Text(item.date.formatted() + " · " + item.text).frame(maxWidth: .infinity, alignment: .leading)
+              }
             }
-          }.padding().frame(width: 310, height: 170)
-            .background(PrivateHistory())
-        }
+          }
+        }.padding().frame(width: 310, height: 170)
+          .background(PrivateHistory())
+      }
     }
   }
 }

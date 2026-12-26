@@ -641,8 +641,7 @@ struct DocumentReader: NSViewRepresentable {
     view.autoScales = placementID == nil
     view.displayMode = .singlePageContinuous
     view.displaysPageBreaks = true
-    view.backgroundColor = NSColor(
-      calibratedRed: 247 / 255, green: 242 / 255, blue: 233 / 255, alpha: 1)
+    view.backgroundColor = NSColor(AtlasPalette.cream)
     view.pageBreakMargins = NSEdgeInsets(top: 3, left: 3, bottom: 3, right: 3)
     NotificationCenter.default.addObserver(
       context.coordinator, selector: #selector(Coordinator.flushPlace(_:)),
@@ -664,6 +663,7 @@ struct DocumentReader: NSViewRepresentable {
     return view
   }
   func updateNSView(_ view: PDFView, context: Context) {
+    view.backgroundColor = NSColor(AtlasPalette.cream)
     let c = context.coordinator
     c.selected = { [weak c, weak view] anchor in
       DispatchQueue.main.async { [weak c, weak view] in

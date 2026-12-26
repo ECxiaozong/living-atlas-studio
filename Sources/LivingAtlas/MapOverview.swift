@@ -77,6 +77,7 @@ struct MapOverview: View {
   @ViewState var presenter: PresenterTeleprompterPanel?
   @ViewState var tourHotWatcher = TourHotWatcher()
   @ViewState var endSummary: EndOfClassSummary?
+  @ViewState private var presenterWasVisible = false
   @ViewState var lessonSession: ClassroomLessonSession?
   @ViewState var scratchState: LectureScratchpad.Snapshot?
   var scratch: [CanvasSketchElement] { scratchState?.strokes ?? [] }
@@ -1037,6 +1038,7 @@ struct MapOverview: View {
       let summary = EndOfClassSummary(lesson: lessonSession, ownership: problemOwnership,
         marks: sketches + scratch, stop: navigationTour?.current)
       if summary.hasWork {
+        presenterWasVisible = presenter?.isVisible == true
         endSummary = summary
         presenter?.orderOut(nil)
         return
@@ -1099,7 +1101,11 @@ struct MapOverview: View {
       EndOfClassSheet(summary: summary, store: store,
         journal: StudentJournal(defaults: s.defaults, workspace: store.workspaceID, canvas: store.canvasID),
         exported: { track(.export, .bar, .pdf) },
-        finish: { endOneClickClass(source: .bar, showSummary: false) })
+        finish: { endOneClickClass(source: .bar, showSummary: false) },
+        onResumeClass: {
+          endSummary = nil
+          if presenterWasVisible { presenter?.orderFront(nil) }
+        })
         .interactiveDismissDisabled()
     }
     .sheet(isPresented: $showClassroomGuide, onDismiss: finishClassroomGuide) {
@@ -1107,7 +1113,7 @@ struct MapOverview: View {
     }
     .confirmationDialog(AtlasL10n.Classroom.confirm, isPresented: $confirmClearScratch, titleVisibility: .visible) {
       Button(AtlasL10n.Classroom.clear, role: .destructive) { if lecturing { clearScratch() } }
-      Button(AtlasL10n.Center.cancel, role: .cancel) {}
+      Button(AtlasL10n.Common.cancel, role: .cancel) {}
     } message: { Text(AtlasL10n.Classroom.consequence) }
     .sheet(isPresented: $s.boardTemplatePicker, onDismiss: focusLayout) {
       BoardTemplatePickerSheet(canFillCurrent: entries.isEmpty && regions.isEmpty, availableHeight: canvasSize.height,

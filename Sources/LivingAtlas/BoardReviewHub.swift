@@ -447,9 +447,14 @@ struct BoardReviewHub: View {
     HStack(spacing: 8) {
       if let locate {
         Button(action: locate) {
-          rowLabel(icon: icon, tint: tint, title: title, detail: detail)
+          HStack(spacing: 6) {
+            rowLabel(icon: icon, tint: tint, title: title, detail: detail)
+            Image(systemName: "chevron.right").font(.caption.weight(.medium))
+              .foregroundStyle(AtlasPalette.umber).accessibilityHidden(true)
+          }.contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(LocateHover())
       } else {
         rowLabel(icon: icon, tint: tint, title: title, detail: detail)
       }
@@ -457,6 +462,20 @@ struct BoardReviewHub: View {
     }
     .padding(9)
     .background(AtlasPalette.paperInset.opacity(0.64), in: RoundedRectangle(cornerRadius: 8))
+  }
+
+  private struct LocateHover: ViewModifier {
+    @ViewState private var hovering = false
+
+    func body(content: Content) -> some View {
+      content
+        .background {
+          RoundedRectangle(cornerRadius: 6)
+            .fill(AtlasPalette.gold.opacity(hovering ? 0.12 : 0))
+            .padding(-5)
+        }
+        .onHover { hovering = $0 }
+    }
   }
 
   private func rowLabel(icon: String, tint: Color, title: String, detail: String?) -> some View {

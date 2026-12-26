@@ -66,118 +66,10 @@ struct BoardShareSheet: View {
         AtlasArt.compass.resizable().scaledToFit().frame(width: 40, height: 40)
       }
       PaperRule()
-      VStack(alignment: .leading, spacing: 8) {
-        Text(AtlasL10n.Share.documents).font(.headline)
-        LazyVGrid(columns: [.init(.flexible()), .init(.flexible()), .init(.flexible())], spacing: 9) {
-          modeButton(.markdown, badge: AtlasL10n.Share.markdownBadge)
-          modeButton(.html, badge: nil)
-          modeButton(.all, badge: nil)
-        }
-        LazyVGrid(columns: [.init(.flexible(), spacing: 9), .init(.flexible())], spacing: 9) {
-          quickTool(AtlasL10n.Share.vault, detail: AtlasL10n.Share.vaultDetail,
-                    icon: "folder.badge.plus", tint: AtlasPalette.blueInk, action: exportVault)
-          quickTool(AtlasL10n.LAN.entry, detail: AtlasL10n.LAN.previewDetail,
-                    icon: "qrcode", tint: AtlasPalette.gold) { phoneShare = true }
-        }
-        HStack(spacing: 8) {
-          VStack(alignment: .leading, spacing: 3) {
-            Text(AtlasL10n.Classroom.handout).font(.headline)
-            Text(AtlasL10n.Classroom.handoutDetail).font(.caption).foregroundStyle(AtlasPalette.umber)
-              .fixedSize(horizontal: false, vertical: true)
-          }
-          Spacer(minLength: 0)
-          Button(AtlasL10n.Classroom.pdfShort) { saveHandout(.pdf) }
-          Button(AtlasL10n.Classroom.htmlShort) { saveHandout(.html) }
-        }.buttonStyle(PaperButton(compact: true)).padding(10).paperSheet(cornerRadius: 9)
-        Text(AtlasL10n.Share.albums).font(.headline).padding(.top, 3)
-        LazyVGrid(columns: [.init(.flexible()), .init(.flexible()), .init(.flexible())], spacing: 9) {
-          ForEach([Mode.album, .pdf, .single], id: \.self) { option in modeButton(option, badge: nil) }
-        }
+      ScrollView {
+        shareOptions.padding(.horizontal, 2)
       }
-      if mode == .all {
-        Button {
-          packageAsZip.toggle()
-          status = ""; exportedURL = nil
-        } label: {
-          HStack(spacing: 8) {
-            Image(systemName: packageAsZip ? "checkmark.square.fill" : "square")
-              .font(.system(size: 14))
-              .foregroundStyle(packageAsZip ? AtlasPalette.blueInk : AtlasPalette.umber.opacity(0.75))
-            Text(AtlasL10n.Share.packageAsZip)
-              .font(.system(size: 12.5, weight: .medium))
-              .foregroundStyle(AtlasPalette.ink)
-            Text(AtlasL10n.Share.packageAsZipHint)
-              .font(.caption)
-              .foregroundStyle(AtlasPalette.umber)
-            Spacer()
-          }
-          .padding(.horizontal, 11).padding(.vertical, 8)
-          .background(packageAsZip ? AtlasPalette.blueInk.opacity(0.08) : AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8))
-          .overlay {
-            RoundedRectangle(cornerRadius: 8)
-              .strokeBorder(packageAsZip ? AtlasPalette.blueInk.opacity(0.45) : AtlasPalette.line.opacity(0.65), lineWidth: 1)
-          }
-        }.buttonStyle(.plain)
-      }
-      if mode == .markdown {
-        Toggle(AtlasL10n.Share.actionItemsOnly, isOn: $actionItemsOnly)
-          .toggleStyle(.checkbox)
-          .font(.system(size: 12.5))
-          .tint(AtlasPalette.blueInk)
-          .padding(.horizontal, 11).padding(.vertical, 8)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8))
-          .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(AtlasPalette.line.opacity(0.65)) }
-          .onChange(of: actionItemsOnly) { _, _ in status = ""; exportedURL = nil }
-      }
-      if let exporter, mode != .single {
-        HStack {
-          Text(AtlasL10n.Share.directory).font(.headline)
-          Spacer()
-          Text(AtlasL10n.Share.selectedCount(selected.count, exporter.plan.sections.count)).font(.caption).foregroundStyle(AtlasPalette.umber)
-          Button {
-            selected = selected.count == exporter.plan.sections.count ? [] : Set(exporter.plan.sections.map(\.id))
-            status = ""; exportedURL = nil
-          } label: {
-            Text(selected.count == exporter.plan.sections.count ? AtlasL10n.Share.deselectAll : AtlasL10n.Share.selectAll)
-              .font(.system(size: 11.5, weight: .medium))
-              .padding(.horizontal, 9).frame(height: 24)
-          }.buttonStyle(AssistantGhostStyle(pill: true))
-        }
-        ScrollView {
-          LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 7) {
-            ForEach(exporter.plan.sections) { group in
-              let picked = selected.contains(group.id)
-              Button {
-                if picked { selected.remove(group.id) } else { selected.insert(group.id) }
-                status = ""; exportedURL = nil
-              } label: {
-                HStack(spacing: 7) {
-                  Image(systemName: picked ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 13.5))
-                    .foregroundStyle(picked ? AtlasPalette.blueInk : AtlasPalette.umber.opacity(0.7))
-                  Text(group.title)
-                    .font(.system(size: 12.5, weight: picked ? .medium : .regular))
-                    .foregroundStyle(AtlasPalette.ink)
-                    .lineLimit(1)
-                  Spacer(minLength: 4)
-                  Text("\(group.count)")
-                    .font(.system(size: 10.5))
-                    .monospacedDigit()
-                    .foregroundStyle(AtlasPalette.umber)
-                }
-                .padding(.horizontal, 9).padding(.vertical, 7)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(picked ? AtlasPalette.blueInk.opacity(0.08) : AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8))
-                .overlay {
-                  RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(picked ? AtlasPalette.blueInk.opacity(0.45) : AtlasPalette.line.opacity(0.65), lineWidth: 1)
-                }
-              }.buttonStyle(.plain).help(group.title)
-            }
-          }.padding(2)
-        }.frame(height: min(116, max(36, CGFloat((exporter.plan.sections.count + 1) / 2) * 36)))
-      }
+      .scrollBounceBehavior(.basedOnSize)
       PaperRule()
       HStack {
         Button(AtlasL10n.Center.done) { dismiss() }.buttonStyle(PaperButton(compact: true)).keyboardShortcut(.cancelAction)
@@ -227,7 +119,7 @@ struct BoardShareSheet: View {
             .strokeBorder((failed ? AtlasPalette.terracotta : busy ? AtlasPalette.blueInk : AtlasPalette.sage).opacity(0.28), lineWidth: 1)
         }
       }
-    }.padding(22).frame(width: 566).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.cream)
+    }.padding(22).frame(width: 566).frame(minHeight: 420, idealHeight: 584, maxHeight: 620).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.cream)
       .disabled(busy).interactiveDismissDisabled(busy)
       .sheet(isPresented: $phoneShare) {
         BoardLANShareSheet(session: session, store: store, center: CGPoint(x: viewport.midX, y: viewport.midY))
@@ -240,6 +132,123 @@ struct BoardShareSheet: View {
           exporter = share
         } catch { status = error.localizedDescription }
       }
+  }
+
+  private var shareOptions: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      VStack(alignment: .leading, spacing: 8) {
+        Text(AtlasL10n.Share.documents).font(.headline)
+        LazyVGrid(columns: [.init(.flexible()), .init(.flexible()), .init(.flexible())], spacing: 9) {
+          modeButton(.markdown, badge: AtlasL10n.Share.markdownBadge)
+          modeButton(.html, badge: nil)
+          modeButton(.all, badge: nil)
+        }
+        LazyVGrid(columns: [.init(.flexible(), spacing: 9), .init(.flexible())], spacing: 9) {
+          quickTool(AtlasL10n.Share.vault, detail: AtlasL10n.Share.vaultDetail,
+                    icon: "folder.badge.plus", tint: AtlasPalette.blueInk, action: exportVault)
+          quickTool(AtlasL10n.LAN.entry, detail: AtlasL10n.LAN.previewDetail,
+                    icon: "qrcode", tint: AtlasPalette.gold) { phoneShare = true }
+        }
+        if session.classroomControlsVisible {
+          HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+              Text(AtlasL10n.Classroom.handout).font(.headline).accessibilityIdentifier("share.classroom.handout")
+              Text(AtlasL10n.Classroom.handoutDetail).font(.caption).foregroundStyle(AtlasPalette.umber)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button(AtlasL10n.Classroom.pdfShort) { saveHandout(.pdf) }
+            Button(AtlasL10n.Classroom.htmlShort) { saveHandout(.html) }
+          }.buttonStyle(PaperButton(compact: true)).padding(10).paperSheet(cornerRadius: 9)
+        }
+        Text(AtlasL10n.Share.albums).font(.headline).padding(.top, 3)
+        LazyVGrid(columns: [.init(.flexible()), .init(.flexible()), .init(.flexible())], spacing: 9) {
+          ForEach([Mode.album, .pdf, .single], id: \.self) { option in modeButton(option, badge: nil) }
+        }
+      }
+      if mode == .all {
+        Button {
+          packageAsZip.toggle()
+          status = ""; exportedURL = nil
+        } label: {
+          HStack(spacing: 8) {
+            Image(systemName: packageAsZip ? "checkmark.square.fill" : "square")
+              .font(.system(size: 14))
+              .foregroundStyle(packageAsZip ? AtlasPalette.blueInk : AtlasPalette.umber.opacity(0.75))
+            Text(AtlasL10n.Share.packageAsZip)
+              .font(.system(size: 12.5, weight: .medium))
+              .foregroundStyle(AtlasPalette.ink)
+            Text(AtlasL10n.Share.packageAsZipHint)
+              .font(.caption)
+              .foregroundStyle(AtlasPalette.umber)
+            Spacer()
+          }
+          .padding(.horizontal, 11).padding(.vertical, 8)
+          .background(packageAsZip ? AtlasPalette.blueInk.opacity(0.08) : AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8))
+          .overlay {
+            RoundedRectangle(cornerRadius: 8)
+              .strokeBorder(packageAsZip ? AtlasPalette.blueInk.opacity(0.45) : AtlasPalette.line.opacity(0.65), lineWidth: 1)
+          }
+        }.buttonStyle(.plain)
+      }
+      if mode == .markdown {
+        Toggle(AtlasL10n.Share.actionItemsOnly, isOn: $actionItemsOnly)
+          .toggleStyle(AtlasCheckRow())
+          .font(.system(size: 12.5))
+          .tint(AtlasPalette.blueInk)
+          .padding(.horizontal, 11).padding(.vertical, 8)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8))
+          .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(AtlasPalette.line.opacity(0.65)) }
+          .onChange(of: actionItemsOnly) { _, _ in status = ""; exportedURL = nil }
+      }
+      if let exporter, mode != .single {
+        HStack {
+          Text(AtlasL10n.Share.directory).font(.headline)
+          Spacer()
+          Text(AtlasL10n.Share.selectedCount(selected.count, exporter.plan.sections.count)).font(.caption).foregroundStyle(AtlasPalette.umber)
+          Button {
+            selected = selected.count == exporter.plan.sections.count ? [] : Set(exporter.plan.sections.map(\.id))
+            status = ""; exportedURL = nil
+          } label: {
+            Text(selected.count == exporter.plan.sections.count ? AtlasL10n.Share.deselectAll : AtlasL10n.Share.selectAll)
+              .font(.system(size: 11.5, weight: .medium))
+              .padding(.horizontal, 9).frame(height: 24)
+          }.buttonStyle(AssistantGhostStyle(pill: true))
+        }
+        LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 7) {
+          ForEach(exporter.plan.sections) { group in
+            let picked = selected.contains(group.id)
+            Button {
+              if picked { selected.remove(group.id) } else { selected.insert(group.id) }
+              status = ""; exportedURL = nil
+            } label: {
+              HStack(spacing: 7) {
+                Image(systemName: picked ? "checkmark.square.fill" : "square")
+                  .font(.system(size: 13.5))
+                  .foregroundStyle(picked ? AtlasPalette.blueInk : AtlasPalette.umber.opacity(0.7))
+                Text(group.title)
+                  .font(.system(size: 12.5, weight: picked ? .medium : .regular))
+                  .foregroundStyle(AtlasPalette.ink)
+                  .lineLimit(1)
+                Spacer(minLength: 4)
+                Text("\(group.count)")
+                  .font(.system(size: 10.5))
+                  .monospacedDigit()
+                  .foregroundStyle(AtlasPalette.umber)
+              }
+              .padding(.horizontal, 9).padding(.vertical, 7)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .background(picked ? AtlasPalette.blueInk.opacity(0.08) : AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8))
+              .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                  .strokeBorder(picked ? AtlasPalette.blueInk.opacity(0.45) : AtlasPalette.line.opacity(0.65), lineWidth: 1)
+              }
+            }.buttonStyle(.plain).help(group.title)
+          }
+        }.padding(2)
+      }
+    }
   }
 
   private func quickTool(_ title: String, detail: String, icon: String, tint: Color,

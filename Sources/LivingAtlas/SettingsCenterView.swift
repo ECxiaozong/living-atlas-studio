@@ -126,10 +126,10 @@ struct SettingsCenterView: View {
           } catch { saveError = error.localizedDescription }
         }
         Button(AtlasL10n.Canvas.放弃, role: .destructive) { finishNavigation() }
-        Button(AtlasL10n.Center.cancel, role: .cancel) {}
+        Button(AtlasL10n.Common.cancel, role: .cancel) {}
       } message: { Text(modelDraft.address) }
       .alert(saveError ?? "", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
-        Button(AtlasL10n.Center.cancel, role: .cancel) {}
+        Button(AtlasL10n.Common.cancel, role: .cancel) {}
       }
   }
 

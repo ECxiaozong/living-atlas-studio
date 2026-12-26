@@ -177,7 +177,7 @@ struct ModelSettings: View {
           Spacer()
           if testing {
             ProgressView().controlSize(.small)
-            Button(AtlasL10n.Center.cancel) {
+            Button(AtlasL10n.Common.cancel) {
               testTask?.cancel()
               message = ""
             }.buttonStyle(PaperButton(compact: true))
@@ -215,7 +215,7 @@ struct ModelSettings: View {
         Button(pendingTest ? AtlasL10n.Settings.testAndSave : AtlasL10n.Center.save) {
           if pendingTest { test() } else { save() }
         }
-        Button(AtlasL10n.Center.cancel, role: .cancel) {}
+        Button(AtlasL10n.Common.cancel, role: .cancel) {}
       } message: { Text(draft.address) }
       .onAppear {
         guard !draft.dirty else { return }
