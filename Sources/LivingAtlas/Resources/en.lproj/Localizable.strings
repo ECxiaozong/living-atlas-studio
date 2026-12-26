@@ -2527,3 +2527,19 @@
 "graph.backlinks" = "Backlinks";
 "graph.presence" = "Also on Other Boards";
 "graph.breakdown" = "Links %ld · Backlinks %ld · Other boards %ld";
+
+"inlineAI.optionalKey" = "API key optional for local services";
+"inlineAI.optional" = "Optional";
+"inlineAI.entry" = "✨ AI";
+"inlineAI.local" = "Local · %@";
+"inlineAI.cloud" = "Cloud · %@";
+"inlineAI.setup" = "Set up a model to edit the selected text.";
+"inlineAI.settings" = "Model Settings";
+"inlineAI.custom" = "Enter an instruction and press Return";
+"inlineAI.preview" = "Preview";
+"inlineAI.diff" = "Diff";
+"inlineAI.replace" = "Replace";
+"inlineAI.below" = "Insert Below";
+"inlineAI.retry" = "Retry";
+"inlineAI.failed" = "Generation stopped early. Try again.";
+"inlineAI.scope" = "Only the selection and instruction are sent";

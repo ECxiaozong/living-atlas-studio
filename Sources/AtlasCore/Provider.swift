@@ -43,6 +43,15 @@ public struct ProviderProfile: Codable, Equatable, Sendable {
   private static let cliEndpoint = URL(string: "codex-cli://local")!
   public var isCodexCLI: Bool { endpoint == Self.cliEndpoint }
   public var usesAPIKey: Bool { !isCodexCLI && subscriptionAccount == nil }
+  private static let loopbackHosts: Set<String> = ["127.0.0.1", "localhost", "[::1]", "::1"]
+  public var isLocalLoopback: Bool {
+    usesAPIKey && Self.loopbackHosts.contains(endpoint.host?.lowercased() ?? "")
+  }
+  public var requiresAPIKey: Bool { usesAPIKey && !isLocalLoopback }
+  public var privacyDestinationLabel: (isLocal: Bool, host: String) {
+    (isLocalLoopback, isCodexCLI ? "Codex" : endpoint.host?.lowercased() ?? serviceLabel)
+  }
+
   /// Model-name hint for OpenAI-compatible gateways, including namespaced model IDs.
   public var supportsVision: Bool {
     if isCodexCLI { return true }
@@ -95,7 +104,7 @@ public struct ProviderProfile: Codable, Equatable, Sendable {
       let host = parts.host, parts.user == nil, parts.password == nil, parts.query == nil,
       parts.fragment == nil,
       parts.scheme == "https"
-        || (parts.scheme == "http" && ["127.0.0.1", "localhost", "[::1]", "::1"].contains(host)),
+        || (parts.scheme == "http" && Self.loopbackHosts.contains(host.lowercased())),
       let url = parts.url
     else { throw ServiceError.address }
     subscriptionAccount = nil

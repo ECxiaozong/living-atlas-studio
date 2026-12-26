@@ -305,6 +305,7 @@ struct Workspace: View {
       }.padding(22).frame(minWidth:550,minHeight:420).background(AtlasPalette.paper)
     }
     .sheet(isPresented: $s.settings) { SettingsCenterView().environmentObject(s) }
+    .boardInlineAI(session: s, store: s.store)
     .modifier(InstalledUpdatePresentation(updater: s.updater))
     .alert(
       AtlasL10n.Navigation.这一步未完成, isPresented: Binding(get: { !s.error.isEmpty }, set: { if !$0 { s.error = "" } })

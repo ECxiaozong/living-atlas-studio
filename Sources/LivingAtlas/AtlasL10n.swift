@@ -3,6 +3,24 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum InlineAI {
+    static let optionalKey = tr("inlineAI.optionalKey")
+    static let optional = tr("inlineAI.optional")
+    static let entry = tr("inlineAI.entry")
+    static func local(_ host: String) -> String { tr("inlineAI.local", host) }
+    static func cloud(_ host: String) -> String { tr("inlineAI.cloud", host) }
+    static let setup = tr("inlineAI.setup")
+    static let settings = tr("inlineAI.settings")
+    static let custom = tr("inlineAI.custom")
+    static let preview = tr("inlineAI.preview")
+    static let diff = tr("inlineAI.diff")
+    static let replace = tr("inlineAI.replace")
+    static let below = tr("inlineAI.below")
+    static let retry = tr("inlineAI.retry")
+    static let failed = tr("inlineAI.failed")
+    static let scope = tr("inlineAI.scope")
+  }
+
   enum Excerpt {
     static let create = tr("excerpt.create")
     static let done = tr("excerpt.done")

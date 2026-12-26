@@ -103,7 +103,7 @@ extension ProviderProfile {
     request.timeoutInterval = 120
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-    if let bearer, !bearer.isEmpty {
+    if let bearer = bearer?.trimmingCharacters(in: .whitespacesAndNewlines), !bearer.isEmpty {
       request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
     }
     request.httpBody = body

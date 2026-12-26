@@ -65,6 +65,11 @@ struct APIModelDraft: Equatable {
     model = values.model
   }
 
+  var keyOptional: Bool { (try? ProviderProfile(address: address, model: "_"))?.isLocalLoopback == true }
+  func missingKey(hasKey: Bool) -> Bool {
+    !hasKey && !keyOptional && secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
   var dirty: Bool { !secret.isEmpty || address != originalAddress || model != originalModel }
   func parsed() throws -> ProviderProfile { try ProviderProfile(address: address, model: model) }
 
@@ -144,11 +149,12 @@ struct ModelSettings: View {
           }
           VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-              Text(hasKey ? AtlasL10n.Settings.API密钥2 : AtlasL10n.Settings.API密钥3)
+              Text(hasKey ? AtlasL10n.Settings.API密钥2 :
+                (draft.keyOptional ? AtlasL10n.InlineAI.optionalKey : AtlasL10n.Settings.API密钥3))
                 .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(hasKey ? AtlasPalette.umber : AtlasPalette.terracotta)
+                .foregroundStyle(draft.missingKey(hasKey: hasKey) ? AtlasPalette.terracotta : AtlasPalette.umber)
             }
-            SecureField(AtlasL10n.Settings.输入API密钥, text: $draft.secret)
+            SecureField(draft.keyOptional ? AtlasL10n.InlineAI.optional : AtlasL10n.Settings.输入API密钥, text: $draft.secret)
               .textFieldStyle(.plain)
               .font(AtlasTypeface.code.font(13))
               .padding(.horizontal, 10).padding(.vertical, 7)
@@ -156,7 +162,7 @@ struct ModelSettings: View {
               .overlay {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                   .strokeBorder(
-                    (!hasKey && draft.secret.isEmpty) ? AtlasPalette.gold.opacity(0.70) : AtlasPalette.line.opacity(0.55),
+                    draft.missingKey(hasKey: hasKey) ? AtlasPalette.gold.opacity(0.70) : AtlasPalette.line.opacity(0.55),
                     lineWidth: 0.85
                   )
               }

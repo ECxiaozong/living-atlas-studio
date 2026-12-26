@@ -2536,3 +2536,19 @@
 "graph.backlinks" = "反向链接";
 "graph.presence" = "同时出现在";
 "graph.breakdown" = "连线 %ld · 反向链接 %ld · 其他画板 %ld";
+
+"inlineAI.optionalKey" = "本机服务可留空 API 密钥";
+"inlineAI.optional" = "可选";
+"inlineAI.entry" = "✨ AI";
+"inlineAI.local" = "本机 · %@";
+"inlineAI.cloud" = "云端 · %@";
+"inlineAI.setup" = "请先配置模型，再编辑选中的文字。";
+"inlineAI.settings" = "模型设置";
+"inlineAI.custom" = "输入编辑要求，按回车发送";
+"inlineAI.preview" = "预览";
+"inlineAI.diff" = "差异 Diff";
+"inlineAI.replace" = "替换原文";
+"inlineAI.below" = "插入下方";
+"inlineAI.retry" = "重试";
+"inlineAI.failed" = "生成未完成，请重试。";
+"inlineAI.scope" = "仅发送选区和编辑要求";

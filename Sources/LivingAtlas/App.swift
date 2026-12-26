@@ -127,6 +127,7 @@ struct LivingAtlasApp: App {
     MenuBarExtra(AtlasL10n.Inbox.title, systemImage: "tray.and.arrow.down") {
       GlobalInboxPopoverView(controller: session.inbox,
         openInbox: OpenGlobalInboxButton(session: session, title: AtlasL10n.Inbox.openInbox))
+        .boardInlineAI(session: session)
         .defaultAppStorage(session.defaults)
         .preferredColorScheme(session.appearancePreference.colorScheme)
     }

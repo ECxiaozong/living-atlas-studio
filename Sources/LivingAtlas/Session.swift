@@ -201,6 +201,13 @@ final class Session: ObservableObject {
     assistantShown.toggle()
   }
 
+  // Global inbox editors can be used before opening an atlas.
+  func inlineAIConnection(in board: AtlasStore?) throws -> (ProviderProfile, String?) {
+    if let active = board ?? store { return try assistantProvider(in: active) }
+    guard let profile else { throw AtlasStoreError.invalid(AtlasL10n.Navigation.请先设置模型) }
+    return try (profile, credential(profile))
+  }
+
   func assistantProvider(in board: AtlasStore) throws -> (ProviderProfile, String?) {
     guard let profile, store === board else { throw AtlasStoreError.invalid(AtlasL10n.Navigation.请先设置模型) }
     guard try board.readViewState(Bool.self, key: "restore.needs-model-confirmation") != true else {
@@ -402,7 +409,7 @@ final class Session: ObservableObject {
   // Ask only the currently mounted canvas for its SwiftUI bindings. Never retain a stale view.
   let liveCanvas = PassthroughSubject<(MapOverview) -> Void, Never>()
   var phoneSharing = PhoneShareSession()
-  private lazy var inboxPanel = GlobalInboxFloatingPanel(controller: inbox)
+  private lazy var inboxPanel = GlobalInboxFloatingPanel(controller: inbox, session: self)
 
   func toggleInboxPanel() {
     let now = ProcessInfo.processInfo.systemUptime

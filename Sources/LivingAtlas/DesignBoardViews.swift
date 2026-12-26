@@ -1084,6 +1084,8 @@ struct BoardTextEditor: NSViewRepresentable {
     field.pasteImage = onPasteImage
     field.dropImages = onDropImages
     field.submit = onSave
+    field.inlineAIProvider = context.environment.boardInlineAIProvider
+    field.inlineAISettings = context.environment.boardInlineAISettings
     field.wikiLinkTargets = wikiLinkTargets
     if !field.hasMarkedText(), field.string != text { field.string = text }
   }

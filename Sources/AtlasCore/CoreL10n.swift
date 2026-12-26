@@ -2,6 +2,18 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  struct InlineAI {
+    let language: String
+    private func tr(_ key: String) -> String { catalog.text(key, language: language) }
+    var polish: String { tr("inlineAI.polish") }
+    var concise: String { tr("inlineAI.concise") }
+    var expand: String { tr("inlineAI.expand") }
+    var translate: String { tr("inlineAI.translate") }
+    var explain: String { tr("inlineAI.explain") }
+    var fixGrammar: String { tr("inlineAI.fixGrammar") }
+    var policy: String { tr("inlineAI.policy") }
+  }
+
   enum Excerpt {
     static let create = tr("excerpt.create")
     static func source(_ title: String, _ page: Int) -> String { tr("excerpt.source", title, page) }

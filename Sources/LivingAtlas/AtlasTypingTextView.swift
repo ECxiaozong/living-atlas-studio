@@ -356,6 +356,8 @@ struct AtlasPlainTextEditor: NSViewRepresentable {
 
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     guard let field = scroll.documentView as? BoardWikiLinkTextView else { return }
+    field.inlineAIProvider = context.environment.boardInlineAIProvider
+    field.inlineAISettings = context.environment.boardInlineAISettings
     field.wikiLinkTargets = wikiLinkTargets
     field.onInsertImageData = onInsertImageData
     context.coordinator.onEdit = onEdit

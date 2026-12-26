@@ -1,7 +1,0 @@
-[package]
-name = "atlas-server"
-version.workspace = true
-edition.workspace = true
-
-[dependencies]
-atlas-core = { path = "../atlas-core" }

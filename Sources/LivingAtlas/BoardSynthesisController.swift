@@ -10,6 +10,10 @@ import SwiftUI
 
   init(cardID: String) { self.cardID = cardID }
 
+  static func canStream(profile: ProviderProfile, key: String?) -> Bool {
+    !profile.requiresAPIKey || key?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+  }
+
   func cancel() { task?.cancel() }
 
   func start(store: AtlasStore, stream: @escaping Stream, finished: @escaping (String?) -> Void) {
@@ -246,7 +250,7 @@ extension MapOverview {
       focusLayout()
       let limited = ids.count > sources.count ? AtlasL10n.Synthesis.limited : nil
       guard let (profile, key) = try? s.assistantProvider(in: store),
-        !profile.usesAPIKey || key?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else {
+        BoardSynthesisController.canStream(profile: profile, key: key) else {
         actionNotice = [AtlasL10n.Synthesis.offline, limited].compactMap { $0 }.joined(separator: " ")
         return
       }

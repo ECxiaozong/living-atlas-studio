@@ -99,6 +99,7 @@ struct MapOverview: View {
   @ViewState var boardDetail: BoardDetailRequest?
   @ViewState var boardMediaTheater = BoardMediaTheaterPresenter()
   @ViewState var boardDetailLinkUnavailable = false
+  @ViewState private var detailModelSettings = false
   @ViewState var pendingAtlasJump: (query: String, source: String?)?
   @ViewState var atlasJumpNotice: String?
   @ViewState var mediaCoverRevision = 0
@@ -1201,6 +1202,8 @@ struct MapOverview: View {
             update()
           }
           .environment(\.boardInlineLinkHandler, { openBoardInlineLink($0, fromDetail: true) })
+          .environment(\.boardInlineAISettings, { s.settingsSection = .models; detailModelSettings = true })
+          .sheet(isPresented: $detailModelSettings) { SettingsCenterView().environmentObject(s) }
           .alert(AtlasL10n.Media.unavailable, isPresented: $boardDetailLinkUnavailable) {
             Button(AtlasL10n.Navigation.好, role: .cancel) {}
           }
@@ -1604,6 +1607,7 @@ struct MapOverview: View {
           edgePulse = 0
         }
       }
+      .boardInlineAI(session: s, store: store)
       .environment(\.boardWikiLinkTargets, {
         .init(regions: regions, cards: entries, titles: boardCards,
               workspace: connections?.targets ?? [], currentCanvasID: store.canvasID)

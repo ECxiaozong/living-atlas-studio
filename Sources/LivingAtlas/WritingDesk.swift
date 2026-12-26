@@ -205,6 +205,7 @@ struct WritingDesk: View {
               AtlasPlainTextEditor(text: source, accessibilityLabel: AtlasL10n.Library.Markdown源码, wikiLinkTargets: {
                 try? .init(regions: store.canvasRegions(), cards: store.atlasMap().entries, titles: store.boardCards())
               }, onInsertImageData: insertImage, onEdit: saveDraft)
+              .id(current.id)
             }
           } else if let questionPrompt, let promptText {
             Button {

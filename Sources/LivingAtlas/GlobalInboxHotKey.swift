@@ -72,7 +72,7 @@ import SwiftUI
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
 
-  init(controller: GlobalInboxController) {
+  init(controller: GlobalInboxController, session: Session) {
     super.init(contentRect: NSRect(x: 0, y: 0, width: 440, height: 200),
       styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
     title = AtlasL10n.Inbox.floating
@@ -91,7 +91,7 @@ import SwiftUI
       NSSound(named: "Pop")?.play()
       self?.dismiss()
     }
-    let hosting = NSHostingView(rootView: content)
+    let hosting = NSHostingView(rootView: content.boardInlineAI(session: session))
     hosting.sizingOptions = [.minSize, .intrinsicContentSize]
     contentView = hosting
   }
@@ -121,7 +121,7 @@ import SwiftUI
       MainActor.assumeIsolated { self?.dismissOutsideClick() }
     }
     localClick = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
-      if let self, event.window !== self { self.dismissOutsideClick() }
+      if let self, event.window !== self, event.window?.parent !== self { self.dismissOutsideClick() }
       return event
     }
     keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -136,7 +136,9 @@ import SwiftUI
     if !GlobalInboxImageInput.choosingFiles { dismiss() }
   }
 
-  func windowDidResignKey(_ notification: Notification) { dismissOutsideClick() }
+  func windowDidResignKey(_ notification: Notification) {
+    if childWindows?.contains(where: { $0 is InlineAIEditPanel }) != true { dismissOutsideClick() }
+  }
 
   private func dismiss() {
     for monitor in [outsideClick, localClick, keyMonitor].compactMap({ $0 }) { NSEvent.removeMonitor(monitor) }

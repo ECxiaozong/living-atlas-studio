@@ -20,6 +20,9 @@ private final class WikiLinkPanel: NSPanel {
 
 /// The child panel leaves the text view as first responder for typing, undo and IME.
 class BoardWikiLinkTextView: AtlasTypingTextView {
+  var inlineAIProvider: InlineAIProvider?
+  var inlineAISettings: (() -> Void)?
+  var inlineAIPanel: InlineAIEditPanel?
   var wikiLinkTargets: (() -> BoardWikiLinkAutocomplete.Targets?)?
   var onInsertImageData: ((Data, String) -> String?)? {
     didSet {
@@ -50,6 +53,7 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
 
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
+    inlineAIPanel?.dismiss(restore: false)
     endEditingSession()
     for token in observers { NotificationCenter.default.removeObserver(token) }
     observers.removeAll()
@@ -85,11 +89,12 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
 
   override func resignFirstResponder() -> Bool {
     let accepted = super.resignFirstResponder()
-    if accepted { endEditingSession() }
+    if accepted { inlineAIPanel?.dismiss(restore: false); endEditingSession() }
     return accepted
   }
 
   override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+    inlineAIPanel?.dismiss(restore: false)
     closePicker()
     super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
   }
@@ -101,13 +106,14 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
 
   override func didChangeText() {
     super.didChangeText()
+    inlineAIPanel?.dismiss(restore: false)
     dismissedRange = nil
     updatePicker()
   }
 
   private func updatePicker() {
     let caret = selectedRange()
-    guard let window, window.isKeyWindow, window.firstResponder === self, isEditable, !hasMarkedText()
+    guard inlineAIPanel == nil, let window, window.isKeyWindow, window.firstResponder === self, isEditable, !hasMarkedText()
       else { closePicker(); return }
     if caret.length > 0 {
       options = []
@@ -269,6 +275,7 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
     let key = flags.contains(.command) ? event.charactersIgnoringModifiers?.lowercased() : nil
     if flags == .command {
       switch key {
+      case "j": openInlineAI()
       case "b": format(.bold)
       case "i": format(.italic)
       case "e": format(.code)
@@ -295,10 +302,29 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
     return true
   }
 
+  func openInlineAI() {
+    guard let window, window.firstResponder === self, isEditable, !hasMarkedText(),
+      inlineAIPanel == nil else { return }
+    let text = string as NSString
+    var range = selectedRange()
+    if range.length == 0 {
+      var start = 0, end = 0
+      text.getParagraphStart(&start, end: nil, contentsEnd: &end, for: range)
+      range = NSRange(location: start, length: end - start)
+    }
+    guard !text.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    if selectedRange() != range { setSelectedRange(range) }
+    closePicker()
+    let popup = InlineAIEditPanel(editor: self, target: range)
+    inlineAIPanel = popup
+    popup.present(in: window)
+  }
+
   private func showFormatBar(in window: NSWindow) {
     let popup = childPanel(in: window)
     if !(popup.contentView is NSHostingView<SelectionFormatBar>) {
-      popup.contentView = NSHostingView(rootView: SelectionFormatBar { [weak self] in self?.format($0) })
+      popup.contentView = NSHostingView(rootView: SelectionFormatBar(
+        choose: { [weak self] in self?.format($0) }, ai: { [weak self] in self?.openInlineAI() }))
     }
     guard let size = popup.contentView?.fittingSize else { return }
     let rect = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
@@ -459,6 +485,7 @@ private struct SlashMenuRows<Row: View>: View {
 
 private struct SelectionFormatBar: View {
   let choose: (InlineFormat) -> Void
+  let ai: () -> Void
 
   var body: some View {
     HStack(spacing: 2) {
@@ -469,6 +496,12 @@ private struct SelectionFormatBar: View {
       Divider().frame(height: 15)
       button(.link, AtlasL10n.Format.link, "link")
       button(.wikilink, AtlasL10n.Slash.wikilink, nil)
+      Divider().frame(height: 15)
+      Button(action: ai) {
+        Text(verbatim: AtlasL10n.InlineAI.entry).padding(.horizontal, 8).frame(height: 24)
+          .background(AtlasPalette.gold.opacity(0.14), in: Capsule())
+      }.buttonStyle(.plain).focusable(false).help(AtlasL10n.InlineAI.entry + " ⌘J")
+        .accessibilityIdentifier("editor.selection.ai")
     }
     .font(.system(size: 13, weight: .medium)).foregroundStyle(AtlasPalette.ink)
     .padding(4).background(AtlasPalette.paper, in: Capsule())
