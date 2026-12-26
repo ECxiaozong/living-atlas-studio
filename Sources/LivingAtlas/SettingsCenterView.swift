@@ -114,8 +114,11 @@ struct SettingsCenterView: View {
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }.frame(minWidth: 760, idealWidth: 820, maxWidth: .infinity, minHeight: 540, idealHeight: 580, maxHeight: .infinity)
       .background {
-        AtlasPalette.barFill
-        AtlasArt.paper.resizable().opacity(colorScheme == .dark ? 0.035 : 0.09).accessibilityHidden(true)
+        ZStack {
+          AtlasPalette.barFill
+          AtlasArt.paper.resizable().opacity(colorScheme == .dark ? 0.035 : 0.09).accessibilityHidden(true)
+        }
+        .ignoresSafeArea()
       }.foregroundStyle(AtlasPalette.ink)
       .interactiveDismissDisabled(busy || modelDraft.dirty)
       .alert(modelDraft.needsKeyConfirmation ? AtlasL10n.Settings.confirmKey : AtlasL10n.Settings.saveChanges, isPresented: $confirmModel) {

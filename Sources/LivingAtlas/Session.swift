@@ -666,6 +666,13 @@ final class Session: ObservableObject {
     else {searchOrigin=SearchOrigin(source:source)}
   }
   @Published var writingReference: String?
+  @Published var pendingWritingItemID: String?
+
+  func openWritingDraft(_ item: WritingItem) {
+    writingReference = nil
+    pendingWritingItemID = item.id
+    area = .notes
+  }
   func openReference(_ id: String) {
     guard let store else { return }
     perform {
@@ -822,6 +829,7 @@ final class Session: ObservableObject {
     relationSource = nil
     chatOriginList = nil
     writingReference = nil
+    pendingWritingItemID = nil
     focusedReadingOrigin = nil
     fullCanvasSearch = false
     excerpt = draftState.excerpt

@@ -12,6 +12,7 @@ struct PendingPDFNoteExcerpt: Identifiable {
 struct WritingDesk: View {
   let store: AtlasStore
   var initialReferenceID: String? = nil
+  var initialItemID: String? = nil
   var onQuestion: ((String) -> Void)? = nil
   var placeInCanvas: ((WritingItem) throws -> Void)? = nil
   var canvasItemID: String? = nil
@@ -362,7 +363,9 @@ struct WritingDesk: View {
           return
         }
         items = try deskItems()
-        if let ref = initialReferenceID {
+        if let itemID = initialItemID, let targetItem = items.first(where: { $0.id == itemID }) {
+          try open(targetItem)
+        } else if let ref = initialReferenceID {
           try reveal(ref)
         } else if let last = try store.readViewState(String.self, key: "writing.item"),
           let remembered = items.first(where: { $0.id == last })
@@ -447,6 +450,16 @@ struct WritingDesk: View {
       }
     }
     .onChange(of: initialReferenceID) { _, ref in if let ref { run { try reveal(ref) } } }
+    .onChange(of: initialItemID) { _, itemID in
+      guard let itemID, canvasItemID == nil else { return }
+      run {
+        try flush()
+        items = try deskItems()
+        if let targetItem = items.first(where: { $0.id == itemID }) {
+          try open(targetItem)
+        }
+      }
+    }
     .sheet(item: $annotationTarget) { target in
       AtlasCommentSheet(title: AtlasL10n.Library.文字批注, quote: target.selection.map(\.quote).joined(separator: " "),
         text: $comment, cancel: { annotationTarget = nil }) {

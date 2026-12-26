@@ -119,6 +119,54 @@
     state.pos += 2;
     return true;
   });
+  // Highlight {{cloze}} spans consistently with canvas cards and Knowledge Locks,
+  // skipping code spans, math spans, and newlines.
+  md.inline.ruler.push("atlas_cloze", (state, silent) => {
+    const src = state.src, start = state.pos, max = state.posMax;
+    if (start + 4 >= max || src.charCodeAt(start) !== 0x7b || src.charCodeAt(start + 1) !== 0x7b) return false;
+    if (src.charCodeAt(start + 2) === 0x7b) return false;
+    let i = start + 2;
+    while (i + 1 < max) {
+      const ch = src.charCodeAt(i);
+      if (ch === 0x0a || ch === 0x0d) return false;
+      if (ch === 0x5c) { i += 2; continue; }
+      if (ch === 0x60) {
+        let ticks = 1;
+        while (i + ticks < max && src.charCodeAt(i + ticks) === 0x60) ticks++;
+        const close = src.indexOf("`".repeat(ticks), i + ticks);
+        if (close < 0 || close >= max) return false;
+        i = close + ticks;
+        continue;
+      }
+      if (ch === 0x24) {
+        const dbl = i + 1 < max && src.charCodeAt(i + 1) === 0x24;
+        const delim = dbl ? "$$" : "$";
+        const close = src.indexOf(delim, i + delim.length);
+        if (close < 0 || close >= max) return false;
+        i = close + delim.length;
+        continue;
+      }
+      if (ch === 0x7d && src.charCodeAt(i + 1) === 0x7d) {
+        const inner = src.slice(start + 2, i);
+        if (!inner.trim()) return false;
+        if (!silent) {
+          const open = state.push("atlas_cloze_open", "mark", 1);
+          open.attrSet("class", "atlas-cloze");
+          const prevPos = state.pos, prevMax = state.posMax;
+          state.pos = start + 2;
+          state.posMax = i;
+          state.md.inline.tokenize(state);
+          state.pos = prevPos;
+          state.posMax = prevMax;
+          state.push("atlas_cloze_close", "mark", -1);
+        }
+        state.pos = i + 2;
+        return true;
+      }
+      i++;
+    }
+    return false;
+  });
   md.renderer.rules.table_open = () => '<div class="table-wrap"><table>';
   md.renderer.rules.table_close = () => "</table></div>";
   md.renderer.rules.fence = (tokens, i, _options, env) => {

@@ -108,6 +108,25 @@ final class ChinesePassageSearch {
     return last < width ? [0, last] : [0, last / 2, last]
   }
 
+  package func passageVector(title: String, body: String) -> [Float]? {
+    let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    let titleLength = 15
+    let width = length - titleLength - 3
+    let titleSlice = trimmedTitle.prefix(titleLength)
+    let sample: String
+    if trimmedBody.isEmpty {
+      guard !titleSlice.isEmpty else { return nil }
+      sample = String(titleSlice)
+    } else if titleSlice.isEmpty || trimmedBody.hasPrefix(titleSlice) {
+      sample = String(trimmedBody.prefix(width))
+    } else {
+      sample = String(titleSlice) + "。" + String(trimmedBody.prefix(width))
+    }
+    guard !sample.isEmpty else { return nil }
+    return try? vector(sample)
+  }
+
   func rankedChunks(query: String, lexical: [Int64], db: Database) throws -> [Match] {
     guard let question = try? vector("为这个句子生成表示以用于检索相关文章：" + String(query.prefix(160))) else { return [] }
     let chars = Self.han(String(query.prefix(160)))

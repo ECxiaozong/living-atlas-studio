@@ -42,19 +42,117 @@ public struct RecallCard: Identifiable, Codable, Equatable, Sendable {
 }
 
 public struct RecallClozeParse: Equatable, Sendable {
+  /// Parses `{{term}}` cloze spans while skipping fenced code, inline code, and LaTeX `$...$` / `$$...$$` math.
   public static func parse(_ text: String) -> (prompt: String, answer: String, clozeCount: Int)? {
-    var prompt = "", answer = "", count = 0, start = text.startIndex
-    for match in text.matches(of: #/\{\{([^{}\r\n]+)\}\}/#) {
-      let term = match.1.trimmingCharacters(in: .whitespaces)
-      guard !term.isEmpty else { continue }
-      let prefix = text[start..<match.range.lowerBound]
-      prompt += prefix + "[…]"
-      answer += prefix + "**" + term + "**"
-      count += 1
-      start = match.range.upperBound
+    guard text.contains("{{") else { return nil }
+    let chars = Array(text)
+    let n = chars.count
+    var prompt = "", answer = "", count = 0, i = 0
+    var atLineStart = true
+
+    func appendBoth(_ slice: ArraySlice<Character>) {
+      let s = String(slice)
+      prompt += s
+      answer += s
+    }
+
+    while i < n {
+      let c = chars[i]
+      // 1. Fenced code block at line start (``` or ~~~)
+      if atLineStart {
+        var j = i
+        while j < n && (chars[j] == " " || chars[j] == "\t") { j += 1 }
+        if j + 2 < n && (chars[j] == "`" || chars[j] == "~") {
+          let fenceChar = chars[j]
+          var fenceLen = 0
+          while j + fenceLen < n && chars[j + fenceLen] == fenceChar { fenceLen += 1 }
+          if fenceLen >= 3 {
+            // Advance through closing fence line or EOF
+            var k = j + fenceLen
+            while k < n && chars[k] != "\n" { k += 1 }
+            if k < n { k += 1 }
+            while k < n {
+              var lineEnd = k
+              while lineEnd < n && chars[lineEnd] != "\n" { lineEnd += 1 }
+              var p = k
+              while p < lineEnd && (chars[p] == " " || chars[p] == "\t") { p += 1 }
+              var run = 0
+              while p + run < lineEnd && chars[p + run] == fenceChar { run += 1 }
+              let restBlank = (p + run..<lineEnd).allSatisfy { chars[$0] == " " || chars[$0] == "\t" || chars[$0] == "\r" }
+              k = lineEnd < n ? lineEnd + 1 : n
+              if run >= fenceLen && restBlank { break }
+            }
+            appendBoth(chars[i..<k])
+            i = k
+            atLineStart = true
+            continue
+          }
+        }
+      }
+
+      // 2. Backslash escape
+      if c == "\\", i + 1 < n {
+        appendBoth(chars[i..<(i + 2)])
+        atLineStart = chars[i + 1] == "\n"
+        i += 2
+        continue
+      }
+
+      // 3. Inline code span (`...` / ``...``)
+      if c == "`" {
+        var ticks = 1
+        while i + ticks < n && chars[i + ticks] == "`" { ticks += 1 }
+        var j = i + ticks
+        var closed: Int? = nil
+        while j < n {
+          if chars[j] == "`" {
+            var run = 1
+            while j + run < n && chars[j + run] == "`" { run += 1 }
+            if run == ticks { closed = j + run; break }
+            j += run
+          } else { j += 1 }
+        }
+        let end = closed ?? (i + ticks)
+        appendBoth(chars[i..<end])
+        atLineStart = chars[end - 1] == "\n"
+        i = end
+        continue
+      }
+
+      // 4. LaTeX display ($$...$$) or inline ($...$) math span
+      if c == "$", let end = BoardInlineMarkdown.skipMathSpan(chars, from: i) {
+        appendBoth(chars[i..<end])
+        atLineStart = chars[end - 1] == "\n"
+        i = end
+        continue
+      }
+
+      // 5. Cloze span: {{term}} (no nested braces or newlines)
+      if c == "{", i + 1 < n, chars[i + 1] == "{" {
+        var j = i + 2
+        while j < n && chars[j] != "{" && chars[j] != "}" && chars[j] != "\n" && chars[j] != "\r" {
+          j += 1
+        }
+        if j + 1 < n && chars[j] == "}" && chars[j + 1] == "}" {
+          let term = String(chars[(i + 2)..<j]).trimmingCharacters(in: .whitespaces)
+          if !term.isEmpty {
+            prompt += "[…]"
+            answer += "**" + term + "**"
+            count += 1
+            i = j + 2
+            atLineStart = false
+            continue
+          }
+        }
+      }
+
+      prompt.append(c)
+      answer.append(c)
+      atLineStart = (c == "\n")
+      i += 1
     }
     guard count > 0 else { return nil }
-    return (prompt + text[start...], answer + text[start...], count)
+    return (prompt, answer, count)
   }
 }
 
@@ -134,8 +232,18 @@ extension AtlasStore {
     return cards.filter { live.contains($0.id) }
   }
 
+  static func pruneDeletedCanvases(_ db: Database) throws {
+    let cards = try recallDeck(db, liveOnly: false)
+    guard !cards.isEmpty else { return }
+    let canvases = try Set(String.fetchAll(db, sql: "SELECT id FROM canvas_view"))
+    let kept = cards.filter { canvases.contains($0.canvasID) }
+    if kept.count != cards.count { try saveDeck(db, kept) }
+  }
+
   private static func saveDeck(_ db: Database, _ cards: [RecallCard]) throws {
-    let json = String(decoding: try JSONEncoder().encode(cards), as: UTF8.self)
+    let canvases = try Set(String.fetchAll(db, sql: "SELECT id FROM canvas_view"))
+    let pruned = cards.filter { canvases.contains($0.canvasID) }
+    let json = String(decoding: try JSONEncoder().encode(pruned), as: UTF8.self)
     try db.execute(sql: """
       INSERT INTO workspace_settings(key,value_json,revision,updated_at) VALUES('recall.deck.v1',?,1,?)
       ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,revision=revision+1,updated_at=excluded.updated_at

@@ -14,8 +14,10 @@ extension MapOverview {
     .task(id: nextRecallDate) {
       guard let date = nextRecallDate else { return }
       do {
-        try await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow)))
-        try Task.checkCancellation()
+        while Date() < date {
+          try await Task.sleep(for: .seconds(max(0.05, date.timeIntervalSinceNow + 0.05)))
+          try Task.checkCancellation()
+        }
         refreshRecall()
       } catch {}
     }
@@ -62,16 +64,30 @@ extension MapOverview {
   @ViewBuilder func recallBadge(_ entry: MapEntry) -> some View {
     if dueRecallCardIDs.contains(entry.id), allowsCardStudio {
       Button { openLens(.recall, startingAt: entry.id) } label: {
-        Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(AtlasPalette.linkGold)
-          .frame(width: 19, height: 19).background(AtlasPalette.paper, in: Circle())
+        Image(systemName: "lock.fill")
+          .font(.system(size: 9.5, weight: .semibold))
+          .foregroundStyle(AtlasPalette.linkGold)
+          .frame(width: 21, height: 21)
+          .background(AtlasPalette.paper, in: Circle())
+          .overlay {
+            Circle().strokeBorder(AtlasPalette.gold.opacity(0.75), lineWidth: 1)
+          }
+          .shadow(color: AtlasPalette.shadowInk.opacity(0.14), radius: 3, y: 1.5)
       }
-      .buttonStyle(.plain).help(AtlasL10n.Lens.due).accessibilityLabel(AtlasL10n.Lens.due)
-      .accessibilityIdentifier("card.recall.due.\(entry.id)").padding(4)
+      .buttonStyle(.plain)
+      .help(AtlasL10n.Lens.due)
+      .accessibilityLabel(AtlasL10n.Lens.due)
+      .accessibilityIdentifier("card.recall.due.\(entry.id)")
+      .offset(x: -6, y: -6)
     }
   }
 
   func openLens(_ kind: Lens, startingAt placement: String? = nil) {
     guard allowsCardStudio, !quickCaptureOpen else { return }
+    if lens == kind && placement == nil {
+      closeLens()
+      return
+    }
     s.commandPalette = false
     tableKanbanOpen = false
     closeSpotlight()
@@ -115,6 +131,18 @@ extension MapOverview {
       (event.window?.firstResponder as? NSTextInputClient)?.hasMarkedText() != true else { return false }
     let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
     if event.keyCode == 53 && flags.isEmpty { closeLens(); return true }
+    if flags == [.command, .option] && event.canvasShortcut == "r" {
+      if !event.isARepeat { openLens(.recall) }
+      return true
+    }
+    if flags == [.command, .shift] && event.canvasShortcut == "g" {
+      if !event.isARepeat { openLens(.graph) }
+      return true
+    }
+    if flags == [.command, .option] && event.canvasShortcut == "b" {
+      if !event.isARepeat { toggleTableKanban() }
+      return true
+    }
     guard lens == .recall else { return false }
     if flags == .command && event.canvasShortcut == "o" {
       if !event.isARepeat { openRecallSource() }
@@ -138,76 +166,298 @@ struct KnowledgeRecallSheet: View {
   let board: MapOverview
   private var stats: RecallStats { board.recallStats }
 
+  private var masteryRatio: Double {
+    guard stats.total > 0 else { return 0 }
+    return min(1, Double(stats.total - stats.dueNow) / Double(stats.total))
+  }
+
   var body: some View {
-    VStack(spacing: 22) {
-      HStack(spacing: 14) {
-        Label(L.recall, systemImage: "lock").font(.title3.bold())
-        Text(L.progress(stats.dueNow, stats.total)).padding(.horizontal, 10).padding(.vertical, 5)
-          .background(AtlasPalette.gold.opacity(0.2), in: Capsule())
-        Spacer()
-        Text(L.stats(stats.total, stats.mastered, stats.reviewedToday)).foregroundStyle(AtlasPalette.umber)
-        Button(action: board.closeLens) { Image(systemName: "xmark") }
-          .accessibilityLabel(AtlasL10n.Canvas.关闭).keyboardShortcut(.cancelAction)
-      }
-      PaperRule()
+    VStack(spacing: 18) {
+      header
+      PaperRule(opacity: 0.36)
       if let card = board.recallQueue.first {
         stage(card).id(card.id)
       } else {
-        VStack(spacing: 14) {
-          Image(systemName: "checkmark.seal").font(.largeTitle).foregroundStyle(AtlasPalette.linkGold)
-          Text(L.clear).font(.title2)
-          Text(L.tip).foregroundStyle(AtlasPalette.umber).multilineTextAlignment(.center)
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        emptyState
       }
     }
     .environment(\.boardInlineLinkHandler, { url in
       board.closeLens()
       board.openBoardInlineLink(url)
     })
-    .buttonStyle(AtlasChipButtonStyle()).padding(26)
-    .foregroundStyle(AtlasPalette.ink).background(AtlasPalette.paperInset)
-    .accessibilityElement(children: .contain).accessibilityIdentifier("recall.sheet")
+    .buttonStyle(AtlasChipButtonStyle())
+    .padding(.horizontal, 28).padding(.vertical, 24)
+    .foregroundStyle(AtlasPalette.ink)
+    .background(AtlasPalette.paperInset)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("recall.sheet")
+  }
+
+  private var header: some View {
+    HStack(spacing: 14) {
+      AtlasCompassEmblem(size: 34, icon: "lock.open.fill")
+      VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 10) {
+          Text(L.recall)
+            .font(.system(size: 20, weight: .medium, design: .serif))
+            .foregroundStyle(AtlasPalette.ink)
+            .accessibilityAddTraits(.isHeader)
+          Text(L.progress(stats.dueNow, stats.total))
+            .font(.system(size: 11.5, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(AtlasPalette.linkGold)
+            .padding(.horizontal, 9).padding(.vertical, 3.5)
+            .background(AtlasPalette.gold.opacity(0.16), in: Capsule())
+            .overlay { Capsule().strokeBorder(AtlasPalette.gold.opacity(0.38), lineWidth: 0.75) }
+        }
+        GeometryReader { proxy in
+          ZStack(alignment: .leading) {
+            Capsule().fill(AtlasPalette.line.opacity(0.35))
+            Capsule().fill(AtlasPalette.sage.opacity(0.85))
+              .frame(width: max(0, proxy.size.width * masteryRatio))
+          }
+        }
+        .frame(width: 180, height: 3.5)
+      }
+      Spacer()
+      Text(L.stats(stats.total, stats.mastered, stats.reviewedToday))
+        .font(.system(size: 12))
+        .monospacedDigit()
+        .foregroundStyle(AtlasPalette.umber)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(AtlasPalette.paper.opacity(0.72), in: Capsule())
+        .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.5), lineWidth: 0.7) }
+      Button(action: board.closeLens) {
+        Image(systemName: "xmark")
+          .font(.system(size: 12, weight: .medium))
+      }
+      .accessibilityLabel(AtlasL10n.Canvas.关闭)
+      .keyboardShortcut(.cancelAction)
+    }
+  }
+
+  private var emptyState: some View {
+    VStack(spacing: 16) {
+      ZStack {
+        Circle()
+          .fill(AtlasPalette.gold.opacity(0.14))
+          .frame(width: 72, height: 72)
+        Circle()
+          .strokeBorder(AtlasPalette.gold.opacity(0.42), lineWidth: 1)
+          .frame(width: 72, height: 72)
+        Image(systemName: "checkmark.seal.fill")
+          .font(.system(size: 32, weight: .medium))
+          .foregroundStyle(AtlasPalette.linkGold)
+      }
+      Text(L.clear)
+        .font(.system(size: 22, weight: .medium, design: .serif))
+        .foregroundStyle(AtlasPalette.ink)
+      Text(L.tip)
+        .font(.system(size: 13.5))
+        .foregroundStyle(AtlasPalette.umber)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 440)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  private func promptAttributed(_ prompt: String) -> AttributedString {
+    let parts = prompt.components(separatedBy: "[…]")
+    guard parts.count > 1 else {
+      return BoardInlineAttributedCache.attributed(
+        prompt,
+        size: 22,
+        baseWeight: .regular,
+        tone: .title,
+        colorKey: "recall.prompt",
+        baseColor: AtlasPalette.ink,
+        boldColor: AtlasPalette.ink
+      )
+    }
+    var result = AttributedString()
+    for (index, segment) in parts.enumerated() {
+      if !segment.isEmpty {
+        result.append(BoardInlineAttributedCache.attributed(
+          segment,
+          size: 22,
+          baseWeight: .regular,
+          tone: .title,
+          colorKey: "recall.prompt",
+          baseColor: AtlasPalette.ink,
+          boldColor: AtlasPalette.ink
+        ))
+      }
+      if index + 1 < parts.count {
+        var blank = AttributedString("  [ … ]  ")
+        blank.font = .system(size: 18, weight: .semibold, design: .serif)
+        blank.foregroundColor = AtlasPalette.linkGold
+        blank.backgroundColor = AtlasPalette.gold.opacity(0.24)
+        result.append(blank)
+      }
+    }
+    return result
+  }
+
+  private func ratingInk(_ rating: RecallRating) -> Color {
+    switch rating {
+    case .again: AtlasPalette.terracotta
+    case .hard: AtlasPalette.ochre
+    case .good: AtlasPalette.blueInk
+    case .easy: AtlasPalette.sage
+    }
+  }
+
+  private func ratingTitle(_ rating: RecallRating) -> String {
+    switch rating {
+    case .again: L.again
+    case .hard: L.hard
+    case .good: L.good
+    case .easy: L.easy
+    }
   }
 
   private func stage(_ card: RecallCard) -> some View {
     VStack(spacing: 20) {
       ScrollView {
-        VStack(alignment: .leading, spacing: 24) {
-          Text(verbatim: card.prompt).font(.system(size: 24, design: .serif)).lineSpacing(6)
-            .fixedSize(horizontal: false, vertical: true)
-          if board.recallRevealed {
-            PaperRule()
-            SynthesisLiveMarkdownView(markdown: card.answer).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 22) {
+          HStack(spacing: 8) {
+            Label(L.recall, systemImage: "lock.fill")
+              .font(.system(size: 11, weight: .semibold))
+              .foregroundStyle(AtlasPalette.linkGold)
+              .padding(.horizontal, 8).padding(.vertical, 3)
+              .background(AtlasPalette.gold.opacity(0.14), in: Capsule())
+            if let source = card.pdfExcerpt {
+              Label(L.pdf(source.pageIndex + 1), systemImage: "doc.text")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(AtlasPalette.blueInk)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(AtlasPalette.blueInk.opacity(0.10), in: Capsule())
+            }
+            Spacer()
+            Text(verbatim: "\(board.recallQueue.count)")
+              .font(.system(size: 11, weight: .medium, design: .monospaced))
+              .foregroundStyle(AtlasPalette.umber)
           }
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(32)
-      }.paperSheet(cornerRadius: 14, elevated: true)
+
+          if !card.title.isEmpty && card.title != card.prompt {
+            Text(verbatim: card.title)
+              .font(.system(size: 13.5, weight: .semibold, design: .serif))
+              .foregroundStyle(AtlasPalette.umber)
+          }
+
+          Text(promptAttributed(card.prompt))
+            .lineSpacing(7)
+            .fixedSize(horizontal: false, vertical: true)
+
+          if board.recallRevealed {
+            HStack(spacing: 10) {
+              Capsule()
+                .fill(AtlasPalette.gold.opacity(0.75))
+                .frame(width: 24, height: 2)
+              PaperRule(opacity: 0.4)
+            }
+            SynthesisLiveMarkdownView(markdown: card.answer)
+              .textSelection(.enabled)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 36).padding(.vertical, 30)
+      }
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.88), AtlasPalette.gold.opacity(0.45)],
+              startPoint: .leading,
+              endPoint: .trailing
+            )
+          )
+          .frame(height: 2.5)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+      .paperSheet(cornerRadius: 15, elevated: true)
+
       if board.recallRevealed {
         HStack(spacing: 12) {
           ForEach(RecallRating.allCases) { rating in
+            let ink = ratingInk(rating)
+            let isRecommended = rating == .good
             Button { board.rateRecall(rating) } label: {
-              VStack(spacing: 4) {
-                Text(verbatim: "\(rating.shortcut)  " + [L.again, L.hard, L.good, L.easy][rating.shortcut - 1])
-                  .font(.headline)
-                Text(RecallScheduler.previewIntervalLabel(for: card, rating: rating,
-                  isChinese: !AtlasL10n.language.hasPrefix("en"))).font(.caption)
-              }.frame(minWidth: 80)
+              VStack(spacing: 5) {
+                HStack(spacing: 6) {
+                  Text(verbatim: "\(rating.shortcut)")
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(isRecommended ? AtlasPalette.cream : ink)
+                    .frame(width: 18, height: 18)
+                    .background(
+                      (isRecommended ? ink : ink.opacity(0.14)),
+                      in: RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    )
+                  Text(ratingTitle(rating))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(AtlasPalette.ink)
+                }
+                Text(RecallScheduler.previewIntervalLabel(
+                  for: card,
+                  rating: rating,
+                  isChinese: !AtlasL10n.language.hasPrefix("en")
+                ))
+                .font(.system(size: 11))
+                .monospacedDigit()
+                .foregroundStyle(AtlasPalette.umber)
+              }
+              .frame(minWidth: 108)
+              .padding(.horizontal, 12).padding(.vertical, 10)
+              .background(
+                (isRecommended ? ink.opacity(0.11) : AtlasPalette.paper),
+                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+              )
+              .overlay {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                  .strokeBorder(ink.opacity(isRecommended ? 0.58 : 0.28), lineWidth: isRecommended ? 1.25 : 0.85)
+              }
+              .shadow(color: AtlasPalette.shadowInk.opacity(0.06), radius: 3, y: 1.5)
             }
-            .buttonStyle(AtlasChipButtonStyle(emphasized: rating == .good))
+            .buttonStyle(.plain)
             .accessibilityIdentifier("recall.rate." + rating.rawValue)
           }
         }
       } else {
-        Button(L.reveal) { board.recallRevealed = true }
-          .buttonStyle(PaperButton(primary: true)).accessibilityIdentifier("recall.reveal")
+        Button { board.recallRevealed = true } label: {
+          HStack(spacing: 10) {
+            Text(L.reveal)
+            Text(verbatim: "Space")
+              .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+              .padding(.horizontal, 6).padding(.vertical, 2)
+              .background(AtlasPalette.cream.opacity(0.18), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+          }
+          .padding(.horizontal, 8)
+        }
+        .buttonStyle(PaperButton(primary: true))
+        .accessibilityIdentifier("recall.reveal")
       }
-      HStack {
-        Button(L.source + "  ⌘O") { board.openRecallSource() }
-          .accessibilityIdentifier("recall.openSource")
+
+      HStack(spacing: 10) {
+        Button { board.openRecallSource() } label: {
+          HStack(spacing: 6) {
+            Image(systemName: "arrow.up.right.square")
+              .font(.system(size: 11))
+            Text(L.source)
+            Text(verbatim: "⌘O")
+              .font(.system(size: 10.5, design: .monospaced))
+              .foregroundStyle(AtlasPalette.umber)
+          }
+        }
+        .accessibilityIdentifier("recall.openSource")
+
         if let source = card.pdfExcerpt {
-          Button(L.pdf(source.pageIndex + 1)) { board.openRecallSource(pdf: true) }
-            .accessibilityIdentifier("recall.openPDF")
+          Button { board.openRecallSource(pdf: true) } label: {
+            Label(L.pdf(source.pageIndex + 1), systemImage: "doc.text.magnifyingglass")
+          }
+          .accessibilityIdentifier("recall.openPDF")
         }
       }
-    }.frame(maxWidth: 780, maxHeight: .infinity)
+    }
+    .frame(maxWidth: 800, maxHeight: .infinity)
   }
 }

@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 import GRDB
 import NaturalLanguage
@@ -177,6 +178,61 @@ public final class AtlasSearchIndex: Sendable {
     .appendingPathComponent(
       "local.livingatlas.mac/Search/"
         + atlasHash(Data((workspaceID + directory.standardizedFileURL.path).utf8)))
+  }
+
+  /// Fast read-only lookup of previously persisted 512-dim L2-normalized CoreML passage embeddings
+  /// from the disposable search sidecar. Performs zero model inference.
+  package static func cachedObjectEmbeddings(
+    directory: URL,
+    workspaceID: String,
+    objectIDs: Set<String>,
+    cacheDirectory: URL? = nil
+  ) -> [String: [Float]] {
+    guard !objectIDs.isEmpty else { return [:] }
+    guard let cache = try? (cacheDirectory ?? Self.cacheDirectory(for: directory, workspaceID: workspaceID)) else {
+      return [:]
+    }
+    let file = cache.appendingPathComponent("index.sqlite")
+    guard FileManager.default.fileExists(atPath: file.path) else { return [:] }
+    var config = Configuration()
+    config.readonly = true
+    guard let queue = try? DatabaseQueue(path: file.path, configuration: config) else { return [:] }
+    let dimension = 512
+    let bytesPerVector = dimension * MemoryLayout<Float>.size
+    var sums: [String: [Float]] = [:]
+    var counts: [String: Int] = [:]
+    try? queue.read { db in
+      guard try Int.fetchOne(db, sql: "PRAGMA user_version") == Self.cacheVersion else { return }
+      let rows = try Row.fetchCursor(db, sql: """
+        SELECT s.object_id, c.embedding
+        FROM search_chunk c
+        JOIN search_source s ON s.reference_id = c.source_reference_id
+        WHERE c.embedding IS NOT NULL
+        """)
+      while let row = try rows.next() {
+        guard let objectID: String = row["object_id"], objectIDs.contains(objectID),
+              let data: Data = row["embedding"],
+              data.count >= bytesPerVector, data.count % bytesPerVector == 0 else { continue }
+        let windowCount = data.count / bytesPerVector
+        var floats = [Float](repeating: 0, count: windowCount * dimension)
+        _ = floats.withUnsafeMutableBytes { data.copyBytes(to: $0) }
+        var acc = sums[objectID] ?? [Float](repeating: 0, count: dimension)
+        for w in 0..<windowCount {
+          let slice = Array(floats[(w * dimension)..<((w + 1) * dimension)])
+          vDSP.add(acc, slice, result: &acc)
+        }
+        sums[objectID] = acc
+        counts[objectID, default: 0] += windowCount
+      }
+    }
+    var result: [String: [Float]] = [:]
+    result.reserveCapacity(sums.count)
+    for (objectID, sum) in sums where (counts[objectID] ?? 0) > 0 {
+      let norm = sqrt(vDSP.sumOfSquares(sum))
+      guard norm.isFinite && norm > 0 else { continue }
+      result[objectID] = vDSP.divide(sum, norm)
+    }
+    return result
   }
 
   /// Called after the workspace and its search sessions have closed.

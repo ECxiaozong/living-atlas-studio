@@ -67,8 +67,18 @@ public enum CanvasAlignment: CaseIterable, Sendable {
     return result
   }
 
-  fileprivate static func flow(_ frames: [String: CGRect], parents: [String: Set<String>]) -> [String: CGPoint] {
-    let bounds = frames.values.reduce(CGRect.null) { $0.union($1) }
+  /// Cycle-safe topological ordering with left-to-right, top-to-bottom spatial tie-breaking.
+  public static func topologicalOrder(frames: [String: CGRect], parents: [String: Set<String>]) -> [String] {
+    let layers = topologicalLayers(frames: frames, parents: parents)
+    return layers.keys.sorted().flatMap { depth in
+      (layers[depth] ?? []).sorted { a, b in
+        let l = frames[a]!, r = frames[b]!
+        return (l.minY, l.minX, a) < (r.minY, r.minX, b)
+      }
+    }
+  }
+
+  private static func topologicalLayers(frames: [String: CGRect], parents: [String: Set<String>]) -> [Int: [String]] {
     func precedes(_ a: String, _ b: String) -> Bool {
       let l = frames[a]!, r = frames[b]!
       return (l.minX, l.minY, a) < (r.minX, r.minY, b)
@@ -96,6 +106,12 @@ public enum CanvasAlignment: CaseIterable, Sendable {
       }
       remaining.subtract(ready)
     }
+    return layers
+  }
+
+  fileprivate static func flow(_ frames: [String: CGRect], parents: [String: Set<String>]) -> [String: CGPoint] {
+    let bounds = frames.values.reduce(CGRect.null) { $0.union($1) }
+    let layers = topologicalLayers(frames: frames, parents: parents)
     var result = [String: CGPoint]()
     var centers = [String: CGFloat]()
     var x = bounds.minX

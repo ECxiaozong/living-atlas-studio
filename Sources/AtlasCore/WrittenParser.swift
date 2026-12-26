@@ -55,6 +55,46 @@ package final class WrittenParser {
             state.pos += match[0].length;
             return true;
           });
+          md.inline.ruler.before("emphasis", "atlas_cloze", (state, silent) => {
+            const src = state.src, pos = state.pos;
+            if (src.charCodeAt(pos) === 0x24 /* $ */) {
+              if (src.charCodeAt(pos + 1) === 0x24) {
+                const end = src.indexOf("$$", pos + 2);
+                if (end > pos + 2) {
+                  if (!silent) { const t = state.push("text", "", 0); t.content = src.slice(pos, end + 2); }
+                  state.pos = end + 2;
+                  return true;
+                }
+              } else if (pos + 1 < state.posMax && !/\\s/.test(src[pos + 1])) {
+                let j = pos + 1;
+                while (j < state.posMax && src[j] !== "\\n") {
+                  if (src[j] === "\\\\") { j += 2; continue; }
+                  if (src[j] === "$" && j > pos + 1 && !/\\s/.test(src[j - 1])) {
+                    if (!silent) { const t = state.push("text", "", 0); t.content = src.slice(pos, j + 1); }
+                    state.pos = j + 1;
+                    return true;
+                  }
+                  j += 1;
+                }
+              }
+              return false;
+            }
+            if (src.charCodeAt(pos) !== 0x7B || src.charCodeAt(pos + 1) !== 0x7B) return false;
+            let end = pos + 2;
+            while (end < state.posMax && src[end] !== "{" && src[end] !== "}" && src[end] !== "\\n" && src[end] !== "\\r") end += 1;
+            if (end + 1 >= state.posMax || src[end] !== "}" || src[end + 1] !== "}") return false;
+            const inner = src.slice(pos + 2, end);
+            if (!inner.trim()) return false;
+            if (!silent) {
+              const open = state.push("atlas_cloze_open", "mark", 1);
+              open.attrSet("class", "atlas-cloze");
+              const t = state.push("text", "", 0);
+              t.content = inner;
+              state.push("atlas_cloze_close", "mark", -1);
+            }
+            state.pos = end + 2;
+            return true;
+          });
           const fence = md.renderer.rules.fence;
           md.renderer.rules.fence = (ts,i,opts,env,self) =>
             atlasMermaidFence(ts[i],env.lines,escape) ?? fence(ts,i,opts,env,self);

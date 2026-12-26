@@ -187,6 +187,7 @@ final class MapSurface: NSView {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   var participatesInCanvasCommands = true
   var canvasOverlayOpen = false
+  var allowsHistoryUndo = true
   var tableShortcut: ((NSEvent) -> Bool)?
   var copyObjects: (() -> Void)?
   var duplicateObjects: (() -> Bool)?

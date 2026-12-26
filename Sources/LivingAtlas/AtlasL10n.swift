@@ -32,6 +32,9 @@ enum AtlasL10n {
     static let noBridges = tr("lens.noBridges")
     static func degree(_ count: Int) -> String { tr("lens.degree", count) }
     static let locked = tr("lens.locked")
+    static func semantic(_ percent: Int) -> String { tr("lens.semantic", percent) }
+    static let composeEssay = tr("lens.composeEssay")
+    static func essayCreated(_ title: String) -> String { tr("lens.essayCreated", title) }
   }
 
   enum Table {
@@ -1036,6 +1039,10 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0370Headline = tr("changelog.0.37.0.headline")
+    static let v0370SemanticBridge = tr("changelog.0.37.0.semanticBridge")
+    static let v0370TrailEssay = tr("changelog.0.37.0.trailEssay")
+    static let v0370CraftHardening = tr("changelog.0.37.0.craftHardening")
     static let v0360Headline = tr("changelog.0.36.0.headline")
     static let v0360TableKanban = tr("changelog.0.36.0.tableKanban")
     static let v0360RecallGraph = tr("changelog.0.36.0.recallGraph")

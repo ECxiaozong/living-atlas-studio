@@ -599,7 +599,7 @@ extension MapOverview {
         card(e, mounted: mounted && quickEntry?.id != e.id, overlaps: overlaps)
       }
     }
-      .overlay(alignment: .topTrailing) { recallBadge(e) }
+      .overlay(alignment: .topLeading) { recallBadge(e) }
       .contextMenu {
         recallAction(e)
         if let media = e.board?.media, media.kind == .file {

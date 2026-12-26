@@ -65,13 +65,25 @@ public enum DailyJournalBuilder {
   }
 
   public static func initialMarkdown(date: Date, captures: [GlobalInboxNote], isChinese: Bool,
-                                     calendar: Calendar = .current, dueRecallCards: [RecallCard] = []) -> String {
+                                     calendar: Calendar = .current, dueRecallCards: [RecallCard] = [],
+                                     currentCanvasID: String? = nil, canvasTitles: [String: String] = [:]) -> String {
     let text = CoreL10n.Journal(isChinese: isChinese)
     let lines = fresh(captures, date: date, calendar: calendar, body: "")
       .map { captureLine(for: $0, calendar: calendar) }.joined(separator: "\n")
     let journal = "## \(text.focus)\n\n- [ ] \n\n## \(text.captures)\n\n\(lines)\n\n## \(text.reflections)\n\n"
     guard !dueRecallCards.isEmpty else { return journal }
-    let links = dueRecallCards.prefix(5).map { "- " + BoardInlineMarkdown.wikiLink(title: $0.title, fallback: $0.placementID) }
+    let links = dueRecallCards.prefix(5).map { card -> String in
+      if let currentCanvasID, card.canvasID != currentCanvasID,
+        let board = canvasTitles[card.canvasID]?.trimmingCharacters(in: .whitespacesAndNewlines),
+        !board.isEmpty, !board.contains("/")
+      {
+        let cleanTitle = BoardInlineMarkdown.oneLine(card.title)
+          .replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
+          .replacingOccurrences(of: "|", with: "｜")
+        if !cleanTitle.isEmpty { return "- [[\(board)/\(cleanTitle)|\(cleanTitle)]]" }
+      }
+      return "- " + BoardInlineMarkdown.wikiLink(title: card.title, fallback: card.placementID)
+    }
     return journal + "## " + text.due + "\n\n" + links.joined(separator: "\n") + "\n"
   }
 }
@@ -109,8 +121,9 @@ extension AtlasStore {
         }
         return (existing, false, fresh.count)
       }
+      let boardTitles = Dictionary(uniqueKeysWithValues: try Self.canvasViews(db).map { ($0.id, $0.title) })
       body = DailyJournalBuilder.initialMarkdown(date: date, captures: fresh, isChinese: isChinese, calendar: calendar,
-        dueRecallCards: try Self.dueLocks(db, date))
+        dueRecallCards: try Self.dueLocks(db, date), currentCanvasID: canvasID, canvasTitles: boardTitles)
       var meta = BoardPlacement(presentation: .standard)
       meta.journalDate = title
       meta.role = .note

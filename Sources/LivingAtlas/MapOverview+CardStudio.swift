@@ -64,6 +64,8 @@ extension MapOverview {
 
   func openQuickCapture() {
     guard allowsCardStudio, !quickCaptureOpen else { return }
+    tableKanbanOpen = false
+    closeLens()
     cardRelationsEntry = nil
     closeReviewBubble()
     s.commandPalette = false

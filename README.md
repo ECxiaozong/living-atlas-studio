@@ -7,11 +7,11 @@
 
 [![Release](https://img.shields.io/github/v/release/ECxiaozong/living-atlas-studio?style=flat-square&color=2C4A5E)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
-[![Swift](https://img.shields.io/badge/Swift-6%20%7C%20100k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#架构与技术栈)
+[![Swift](https://img.shields.io/badge/Swift-6%20%7C%20101k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#架构与技术栈)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#本地优先开放生态与-cli--mcp)
-[![Tests](https://img.shields.io/badge/Tests-162%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
+[![Tests](https://img.shields.io/badge/Tests-167%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
 
-[English](README.en.md) · [下载最新版 (v0.36.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
+[English](README.en.md) · [下载最新版 (v0.37.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
 
 <br/>
 
@@ -55,9 +55,17 @@ flowchart LR
 ```
 
 - **PDF 冻结摘录 × 知识锁（`⌥⌘E` → `⌥⌘R`）**：选中论文原句一键建卡并上锁；间隔复习时按 `⌘O` 直接一跳回到当年高亮的 PDF 原页与空间邻域，彻底告别孤立背闪卡。
-- **全图谱桥接雷达 × 跨界类比（`⇧⌘G` → Analogy Spark）**：后台自动发现跨画板、跨分组却隐含共享概念的远距离「桥接对」，一键激发**跨界类比**，生成结构同构映射表与“锁与钥匙”迁移洞见，并把新连接写回画板。
-- **表格/看板 × 实时空间画板（`⌥⌘B`）**：无需维护第二份数据库——拖拽看板卡片改状态或换分组，实时原子更新空间画板（单步 `⌘Z` 撤回）；表格内多选卡片可直接发起跨界类比或综述。
-- **随手记 × 每日日志 × 到期知识锁（`⇧⌘D`）**：30 天捕获热力条记录灵感节奏，`⇧⌘D` 一键打开当日日志卡，幂等汇入今日随手记并自动列出到期知识锁 `[[双链]]`。
+- **全图谱语义桥接雷达 × 跨界类比（`⇧⌘G` → Analogy Spark）**：结合词法标签与本机 **CoreML 句向量余弦相似度**，即便零关键词重叠也能在跨画板、跨分组间自动发现隐含结构同构的远距离「桥接对」，一键激发**跨界类比**并写回可追溯连线。
+- **拓扑路径成文 × 分屏精写（`路径成文` → `⌥⌘S` / `⌘J`）**：框选画板卡片、邻域聚焦或表格多选，按有向因果边与父子拓扑序自动组装为完整 Markdown 长文草稿（保留 `[[双链]]`、`{{填空}}` 与去重 APA 参考文献），一键进入 PDF + 笔记分屏工作台配合行内 AI 精修。
+- **表格/看板 × 实时空间画板（`⌥⌘B`）**：无需维护第二份数据库——拖拽看板卡片改状态或换分组，实时原子更新空间画板（单步 `⌘Z` 撤回）；表格内多选卡片可直接发起跨界类比或路径成文。
+- **随手记 × 每日日志 × 到期知识锁（`⇧⌘D`）**：30 天捕获热力条记录灵感节奏，`⇧⌘D` 一键打开当日日志卡，幂等汇入今日随手记并自动列出跨画板到期知识锁 `[[双链]]`。
+
+<div align="center">
+<img src="docs/screenshots/atlas-graph-radar.png" alt="全图谱语义桥接雷达与跨画板流金桥接弧" width="960" />
+<br/><br/>
+<img src="docs/screenshots/board-kanban.png" alt="零冗余表格与语义色看板视图" width="474" />
+<img src="docs/screenshots/knowledge-locks.png" alt="典藏卡片式知识锁主动回忆复习" width="474" />
+</div>
 
 ---
 
@@ -71,7 +79,11 @@ flowchart LR
 ### 2. 深度阅读与精写工作台
 - **PDF + 笔记分屏深读工作台（`⌥⌘S`）**：左侧原生 PDF 深度阅读器内置 **`PDFDocument.outlineRoot` 大纲目录侧栏**、**非阻塞异步 `⌘F` 页内搜索**与**页码直跳胶囊**；选中原文按 `⌥⌘E` 一键「摘录为卡片」带可点击 `p.N` 回源胶囊，或按 `⌥⌘I` 一键将格式化块引用与页码插入右侧活跃笔记。
 - **Craft 级 Markdown 与行内 AI 写作伙伴（`⌘J`）**：全编辑器共享 120 Hz 平滑光标、15 类 `/` 斜杠结构化块（Callout、LaTeX 公式、Mermaid、表格、折叠块等）、`⌘B/I/E/⇧⌘X/⇧⌘T` 快捷键、智能列表续行与图片粘贴直入内容寻址资产库；选字按 `⌘J` 或点击 `✨ AI` 呼出**行内 AI 写作伙伴**，内置 6 项一键改写 + 自定义指令、**本机/云端透明隐私标签**、词与汉字级 LCS Diff 预览及单步 `⌘Z` 替换/插入下方。
-- **沉浸专注模式（`⇧⌘\`）**：一键收起顶栏、左侧导航栏与侧边列表，进入纯粹的暖纸读写与思考心流。
+- **沉浸专注模式（`⇧⌘\`）**：一键收起顶栏、左侧导航栏与侧边列表，进入纯粹的暖纸读写与思考心流；配合**路径成文**把空间探索拓扑组装为带 `[@citeKey]` 参考文献的长文初稿。
+
+<div align="center">
+<img src="docs/screenshots/split-reading-studio.png" alt="PDF + 笔记分屏深读与路径成文长文工作台" width="960" />
+</div>
 
 ### 3. 零冗余多视角透镜、主动回忆与学术导出
 - **表格与看板双视图（`⌥⌘B`）**：对画板真实卡片提供 6 维排序、即时搜索筛选、行内改状态、按状态/分组拖拽看板与列尾快速建卡。
@@ -109,9 +121,9 @@ flowchart LR
 | 维度 | 实测指标 | 说明 |
 | --- | --- | --- |
 | **300 卡片画布平移帧间隔 (p95)** | **16.73 ms**（CPU 绘制中位数 14.07 ms） | 贴合 60 Hz 垂直同步，平移输入处理 p95 `0.32 ms` |
-| **全图谱 360 节点后台布局** | **4.30 ms** | 脱离 `@MainActor` 计算，主线程零卡顿 |
+| **全图谱 360 节点后台布局** | **1.54 ms** | 脱离 `@MainActor` 计算，自适应防标签重叠，主线程零卡顿 |
 | **离线中文混合语义检索（留出集）** | **Top-1 83.3% · MRR 0.8981 · 34.3 ms** | FTS5 + CoreML 多窗口最大池化 RRF，Top-5 命中率 100% |
-| **代码与自动化验证规模** | **320 源文件（100,170 行）· 162 测试文件（42,134 行）** | 中英双语 3,642 词条 100% 键对齐，深浅主题 WCAG AA/AAA 校验通过 |
+| **代码与自动化验证规模** | **321 源文件（101,643 行）· 167 测试文件（42,767 行）** | 中英双语 3,649 词条 100% 键对齐，深浅主题 WCAG AA/AAA 校验通过 |
 
 ---
 

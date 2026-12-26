@@ -6,6 +6,7 @@ struct BoardBatchToolbar: View {
   let setStatus: (String) -> Void
   let align: (CanvasAlignment) -> Void
   let synthesize: (BoardSynthesisIntent) -> Void
+  let composeEssay: () -> Void
   let ask: () -> Void
   let clear: () -> Void
 
@@ -77,6 +78,8 @@ struct BoardBatchToolbar: View {
       Button(intent.label) { synthesize(intent) }
     }
     Divider()
+    Button(action: composeEssay) { Label(AtlasL10n.Lens.composeEssay, systemImage: "doc.text.magnifyingglass") }
+      .accessibilityIdentifier("board.batch.composeEssay")
     Button(action: ask) { Label(AtlasL10n.Synthesis.custom, systemImage: "text.bubble") }
       .accessibilityIdentifier("board.batch.synthesize.custom")
   }
@@ -142,7 +145,9 @@ extension MapOverview {
     return BoardBatchToolbar(cards: selected, setStatus: { status in
       update { try store.replaceBoardStatusTag(placementIDs: selected.map(\.id), status: status) }
       focusLayout()
-    }, align: alignSelectedCards, synthesize: synthesizeSelection, ask: askSelection, clear: clearBoardBatchSelection)
+    }, align: alignSelectedCards, synthesize: synthesizeSelection,
+      composeEssay: { composeEssayDraft(from: selected.map(\.id)) },
+      ask: askSelection, clear: clearBoardBatchSelection)
   }
 
   func alignSelectedCards(_ action: CanvasAlignment) {

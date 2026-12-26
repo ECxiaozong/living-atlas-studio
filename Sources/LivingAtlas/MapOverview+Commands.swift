@@ -119,6 +119,10 @@ extension MapOverview {
         subtitle: nil, icon: "arrow.triangle.branch", shortcut: nil,
         keywords: "类比 跨界 迁移 同构 发现 analogy transfer isomorphism bridge spark",
         run: { synthesizeSelection(.analogy) }))
+      items.append(.init(id: "cmd.compose-essay", group: .command, title: AtlasL10n.Lens.composeEssay,
+        subtitle: nil, icon: "doc.text.magnifyingglass", shortcut: nil,
+        keywords: "路径成文 长文 草稿 论文 拓扑 组装 essay draft trail compose manuscript",
+        run: { composeEssayDraft(from: selection) }))
       items.append(.init(id: "cmd.synthesize-custom", group: .command, title: AtlasL10n.Synthesis.custom,
         subtitle: nil, icon: "text.bubble", shortcut: nil, keywords: "自定义问题 提问 ask custom question", run: askSelection))
       for action in [CanvasAlignment.arrangeGrid, .arrangeFlowTree] {
@@ -509,6 +513,7 @@ extension MapOverview {
       v.participatesInCanvasCommands = isVisible
       v.tableShortcut = lens != nil ? handleLensShortcut : (tableKanbanOpen ? handleTableShortcut : nil)
       v.canvasOverlayOpen = s.commandPalette || quickCaptureOpen || tableKanbanOpen || lens != nil
+      v.allowsHistoryUndo = !(s.commandPalette || quickCaptureOpen || lens != nil)
       v.settleCamera = {
         interruptCameraGlide()
         settleGestureCamera()
@@ -1740,6 +1745,12 @@ extension MapOverview {
           synthesize(.analogy, sourceIDs: result.nodes.map(\.id))
         } label: { Label(AtlasL10n.Exploration.analogy, systemImage: "sparkles") }
         .accessibilityIdentifier("canvas.neighborhood.analogy")
+        Button {
+          let ids = result.nodes.map(\.id)
+          clearNeighborhood()
+          composeEssayDraft(from: ids)
+        } label: { Label(AtlasL10n.Lens.composeEssay, systemImage: "doc.text.magnifyingglass") }
+        .accessibilityIdentifier("canvas.neighborhood.composeEssay")
       }
       Button(AtlasL10n.Exploration.exit, action: clearNeighborhood)
         .help("Esc").accessibilityIdentifier("canvas.neighborhood.close")
@@ -1747,5 +1758,18 @@ extension MapOverview {
     .font(.callout.weight(.medium)).buttonStyle(AtlasChipButtonStyle())
     .foregroundStyle(AtlasPalette.ink).padding(7).paperSheet(cornerRadius: 14, elevated: true)
     .accessibilityElement(children: .contain).accessibilityIdentifier("canvas.neighborhood.pill")
+  }
+
+  func composeEssayDraft(from cardIDs: [String]) {
+    guard cardIDs.count >= 2 else { return }
+    s.perform {
+      let result = try store.composeEssayDraft(
+        from: cardIDs,
+        isChinese: !AtlasL10n.language.hasPrefix("en")
+      )
+      update()
+      actionNotice = AtlasL10n.Lens.essayCreated(result.title)
+      s.openWritingDraft(result.writing)
+    }
   }
 }

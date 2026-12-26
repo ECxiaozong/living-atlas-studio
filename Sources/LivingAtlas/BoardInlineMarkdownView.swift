@@ -160,12 +160,21 @@ enum BoardInlineLink {
           piece.font = font
           if run.link != nil {
             piece.foregroundColor = AtlasPalette.blueInk
-            if isJump { piece.backgroundColor = AtlasPalette.blueInk.opacity(0.10) }
+            if run.cloze {
+              piece.backgroundColor = AtlasPalette.gold.opacity(0.24)
+            } else if isJump {
+              piece.backgroundColor = AtlasPalette.blueInk.opacity(0.10)
+            }
             piece.underlineStyle = .single
             piece.link = link
           } else if run.strikethrough {
             piece.foregroundColor = baseColor.opacity(0.62)
             piece.strikethroughStyle = .single
+            if run.cloze { piece.backgroundColor = AtlasPalette.gold.opacity(0.20) }
+          } else if run.cloze {
+            piece.foregroundColor = run.bold ? boldColor : AtlasPalette.ink
+            piece.backgroundColor = AtlasPalette.gold.opacity(0.24)
+            piece.underlineStyle = Text.LineStyle(pattern: .dot, color: AtlasPalette.linkGold)
           } else {
             piece.foregroundColor = run.bold ? boldColor : baseColor
           }

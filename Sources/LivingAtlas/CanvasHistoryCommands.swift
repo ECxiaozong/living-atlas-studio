@@ -21,12 +21,15 @@ import SwiftUI
       NSApp.orderedWindows.first { $0.isVisible && $0.canBecomeMain }
   }
 
-  static func canvas(in window: NSWindow?) -> MapSurface? {
+  static func canvas(in window: NSWindow?, forHistory: Bool = false) -> MapSurface? {
     guard let window, window.attachedSheet == nil, !window.isSheet, let root = window.contentView else { return nil }
     guard !isEditingText(in: window) else { return nil }
     func find(_ view: NSView) -> MapSurface? {
       guard !view.isHidden else { return nil }
-      if let surface = view as? MapSurface, surface.participatesInCanvasCommands { return surface }
+      if let surface = view as? MapSurface, surface.participatesInCanvasCommands,
+         forHistory ? surface.allowsHistoryUndo : !surface.canvasOverlayOpen {
+        return surface
+      }
       for child in view.subviews {
         if let surface = find(child) { return surface }
       }
@@ -36,7 +39,7 @@ import SwiftUI
   }
 
   static func perform(redo: Bool, in window: NSWindow?) {
-    if let surface = canvas(in: window), let replay = surface.replayLayout {
+    if let surface = canvas(in: window, forHistory: true), let replay = surface.replayLayout {
       replay(redo)
       return
     }

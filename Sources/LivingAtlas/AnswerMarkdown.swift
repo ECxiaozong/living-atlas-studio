@@ -25,6 +25,7 @@ enum AnswerMarkdown {
       article{overflow-wrap:anywhere}p,ul,ol,pre,h1,h2,h3,h4,h5,h6{margin:0 0 .75em}
       a{color:var(--atlas-accent,#2a4c5d)}
       a.atlas-jump{padding:.03em .28em;border-radius:.38em;background:color-mix(in srgb,currentColor 10%,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+      mark.atlas-cloze{color:var(--atlas-ink,#1e262c);background:rgba(197,158,95,0.22);border-bottom:1.5px dotted rgba(160,118,52,0.85);padding:.02em .26em;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
       ul,ol{padding-inline-start:1.65em}li+li{margin-top:.35em}
       li::marker{color:var(--atlas-secondaryInk,#8c6f4b)}strong{font-weight:620;color:var(--atlas-ink,#1d2429)}
       h1,h2,h3,h4,h5,h6{font-family:var(--atlas-reading,\(headingFallback));font-weight:600;line-height:1.45;color:var(--atlas-ink,#1e262c);margin-top:.9em}
@@ -94,6 +95,7 @@ enum AnswerMarkdown {
           --atlas-copy-sage:\(WarmObsidian.hex(WarmObsidian.sage));
         }
         a{color:var(--atlas-accent)}
+        mark.atlas-cloze{color:var(--atlas-ink);background:color-mix(in srgb,var(--atlas-brass) 24%,transparent);border-bottom-color:var(--atlas-brass)}
         blockquote,pre{border-inline-start-color:var(--atlas-brass)}
         .callout{--accent:var(--atlas-accent);background:var(--atlas-inset)}
         .callout-tip{--accent:\(WarmObsidian.hex(WarmObsidian.sage))}

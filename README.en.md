@@ -7,11 +7,11 @@
 
 [![Release](https://img.shields.io/github/v/release/ECxiaozong/living-atlas-studio?style=flat-square&color=2C4A5E)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
-[![Swift](https://img.shields.io/badge/Swift-6%20%7C%20100k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#architecture)
+[![Swift](https://img.shields.io/badge/Swift-6%20%7C%20101k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#architecture)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#local-first-open-ecosystem--cli--mcp)
-[![Tests](https://img.shields.io/badge/Tests-162%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
+[![Tests](https://img.shields.io/badge/Tests-167%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
 
-[简体中文](README.md) · [Latest Release (v0.36.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
+[简体中文](README.md) · [Latest Release (v0.37.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
 
 <br/>
 
@@ -55,9 +55,17 @@ flowchart LR
 ```
 
 - **Frozen PDF Excerpt × Knowledge Lock (`⌥⌘E` → `⌥⌘R`)** — Extract a PDF passage into a linked spatial card and lock it for spaced recall. During review, press `⌘O` to jump straight back to the highlighted PDF page and its spatial neighborhood — never memorize decontextualized flashcards again.
-- **Atlas Bridge Radar × Analogy Spark (`⇧⌘G` → Analogy Spark)** — Off-main-thread graph analytics detect distant cross-board or cross-cluster **Bridge Pairs** sharing hidden concepts or citations, then launch **1-click Analogy Spark** to synthesize structural isomorphisms and write typed links back onto the board.
-- **Table & Kanban × Live Spatial Canvas (`⌥⌘B`)** — Zero separate database to maintain: drag a Kanban card across Status or Region columns to update the live board atomically (with single-step `⌘Z` undo), or multi-select table rows straight into Analogy Spark.
-- **Global Inbox × Daily Journal × Due Knowledge Locks (`⇧⌘D`)** — Track capture momentum on a 30-day activity strip, press `⇧⌘D` to open today's dated journal card, idempotently pull today's captures, and surface due Knowledge Locks as clickable `[[WikiLinks]]`.
+- **Semantic Bridge Radar × Analogy Spark (`⇧⌘G` → Analogy Spark)** — Combines lexical/tag signals with on-device **CoreML embedding cosine similarity** to detect distant cross-board **Bridge Pairs** even with zero keyword overlap (`Semantic XX%`), then launches **1-click Analogy Spark** to synthesize structural isomorphisms and write typed links back onto the board.
+- **Topological Trail-to-Essay × Split Reading Studio (`Compose Essay` → `⌥⌘S` / `⌘J`)** — Turn any multi-card selection, Neighborhood Spotlight web, or Table/Kanban batch into an untruncated long-form Markdown draft ordered topologically along directed links (preserving `[[WikiLinks]]`, `{{cloze}}`, and deduplicated APA References) straight inside WritingDesk for `⌘J` Inline AI refinement.
+- **Table & Kanban × Live Spatial Canvas (`⌥⌘B`)** — Zero separate database to maintain: drag a Kanban card across Status or Region columns to update the live board atomically (with single-step `⌘Z` undo), or multi-select rows straight into Analogy Spark or Compose Essay.
+- **Global Inbox × Daily Journal × Due Knowledge Locks (`⇧⌘D`)** — Track capture momentum on a 30-day activity strip, press `⇧⌘D` to open today's dated journal card, idempotently pull today's captures, and surface cross-board due Knowledge Locks as clickable `[[WikiLinks]]`.
+
+<div align="center">
+<img src="docs/screenshots/atlas-graph-radar.png" alt="Atlas-Wide Semantic Bridge Radar with luminous golden cross-board bridge arc" width="960" />
+<br/><br/>
+<img src="docs/screenshots/board-kanban.png" alt="Zero-duplication Table and semantic Kanban view" width="474" />
+<img src="docs/screenshots/knowledge-locks.png" alt="Archival Knowledge Locks active recall folio" width="474" />
+</div>
 
 ---
 
@@ -71,7 +79,11 @@ flowchart LR
 ### 2. Deep Reading & Everyday Writing Studio
 - **Split-View PDF + Notes Studio (`⌥⌘S`)** — Pair a power PDF reader (**`PDFDocument.outlineRoot` TOC sidebar**, **non-blocking async `⌘F` find**, **page-jump pill**) beside your active Markdown note. Press `⌥⌘E` to create a linked spatial excerpt card with clickable `p.N` return, or `⌥⌘I` to insert a formatted blockquote + page citation straight into your note.
 - **Craft-Grade Markdown & Inline AI Writing Partner (`⌘J`)** — Every editor shares a 120 Hz smooth caret, 15 `/` slash blocks (callouts, LaTeX, Mermaid, tables, toggles), `⌘B/I/E/⇧⌘X/⇧⌘T` shortcuts, smart list continuation, and native image paste/drop into content-addressed storage. Press `⌘J` or click `✨ AI` for 6 one-click rewrites + custom instructions with an explicit **Local vs. Cloud destination badge**, word/CJK inline LCS diff preview, and single-undo Replace or Insert Below.
-- **Zen Focus Mode (`⇧⌘\`)** — Hide the window bar, sidebar rail, and side lists with a minimal floating exit pill for distraction-free reading and writing.
+- **Zen Focus Mode (`⇧⌘\`)** — Hide the window bar, sidebar rail, and side lists with a minimal floating exit pill for distraction-free reading and writing, paired with **Trail-to-Essay** long-form drafting and automatic `[@citeKey]` references.
+
+<div align="center">
+<img src="docs/screenshots/split-reading-studio.png" alt="Split-View PDF and Trail-to-Essay Notes Studio" width="960" />
+</div>
 
 ### 3. Zero-Duplication Lenses, Active Recall & Academic Publishing
 - **Table & Kanban View (`⌥⌘B`)** — Sortable 6-column table and drag-and-drop Kanban (by Status or Region) over your live spatial cards, complete with instant search, inline status pickers, column quick-capture, and due-recall filtering.
@@ -109,9 +121,9 @@ All figures below were measured directly in automated test suites on Apple Silic
 | Benchmark | Measured Result | Notes |
 | --- | --- | --- |
 | **300-Card Canvas Pan Frame Gap (p95)** | **16.73 ms** (CPU draw median 14.07 ms) | Locked to 60 Hz VSync; pan input cost p95 `0.32 ms` |
-| **360-Node Atlas-Wide Graph Layout** | **4.30 ms** | Computed off `@MainActor` with zero UI hitch |
+| **360-Node Atlas-Wide Graph Layout** | **1.54 ms** | Off-`@MainActor` adaptive collision-free layout with zero UI hitch |
 | **Offline Chinese Hybrid Search (Holdout)** | **83.3% Top-1 · 0.8981 MRR · 34.3 ms** | FTS5 + CoreML multi-window max-pool RRF; 100% Top-5 |
-| **Native Codebase & Test Scale** | **320 source files (100,170 LOC) · 162 test files (42,134 LOC)** | 3,642 bilingual keys 100% aligned; WCAG AA/AAA verified |
+| **Native Codebase & Test Scale** | **321 source files (101,643 LOC) · 167 test files (42,767 LOC)** | 3,649 bilingual keys 100% aligned; WCAG AA/AAA verified |
 
 ---
 

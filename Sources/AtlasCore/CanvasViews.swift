@@ -92,6 +92,7 @@ extension AtlasStore {
       try db.execute(sql: "DELETE FROM workspace_settings WHERE key IN (SELECT 'region.pin.' || id FROM region WHERE view_id=?)", arguments: [id])
       try db.execute(sql: "DELETE FROM region WHERE view_id=?", arguments: [id])
       try db.execute(sql: "DELETE FROM canvas_view WHERE id=?", arguments: [id])
+      try Self.pruneDeletedCanvases(db)
     }
   }
 

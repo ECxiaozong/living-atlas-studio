@@ -84,9 +84,13 @@ struct BoardTableKanbanView: View {
   @State private var dueOnly = false
   @State private var ascending = true
   @State private var selectedIDs = Set<String>()
+  @State private var hoveredRowID: String?
+  @State private var dropTargetColumnID: String?
+
+  private var hasDueRows: Bool { rows.contains(where: \.isRecallDue) }
 
   private var filtered: [BoardTableRow] {
-    let subset = dueOnly && rows.contains(where: \.isRecallDue) ? rows.filter(\.isRecallDue) : rows
+    let subset = dueOnly && hasDueRows ? rows.filter(\.isRecallDue) : rows
     return BoardTableProjection.filterAndSort(subset, query: query, statusFilter: status, tagFilter: tag,
       sort: sort, ascending: ascending)
   }
@@ -94,66 +98,138 @@ struct BoardTableKanbanView: View {
   var body: some View {
     let visible = filtered
     VStack(spacing: 14) {
-      controls
-      PaperRule()
+      controls(visibleCount: visible.count)
+      PaperRule(opacity: 0.34)
       if kanban { lanes(visible) } else { table(visible) }
       if selectedIDs.count >= 2 { batch }
     }
-    .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .padding(.horizontal, 24).padding(.vertical, 20)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .foregroundStyle(AtlasPalette.ink).background(AtlasPalette.paper)
     .onChange(of: visible.map(\.id)) { _, ids in selectedIDs.formIntersection(ids) }
+    .onChange(of: hasDueRows) { _, hasDue in if !hasDue { dueOnly = false } }
     .accessibilityElement(children: .contain).accessibilityIdentifier("board.tableKanban.view")
   }
 
-  private var controls: some View {
+  private func controls(visibleCount: Int) -> some View {
     VStack(spacing: 12) {
       HStack(spacing: 14) {
+        AtlasCompassEmblem(size: 32, icon: kanban ? "rectangle.3.group" : "tablecells")
+        HStack(spacing: 8) {
+          Text(L.view)
+            .font(.system(size: 19, weight: .medium, design: .serif))
+            .foregroundStyle(AtlasPalette.ink)
+            .accessibilityAddTraits(.isHeader)
+          Text(verbatim: "\(visibleCount)")
+            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+            .foregroundStyle(AtlasPalette.umber)
+            .padding(.horizontal, 7).padding(.vertical, 2.5)
+            .background(AtlasPalette.paperInset, in: Capsule())
+            .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.7) }
+        }
         Picker(L.view, selection: $kanban) {
           Text(L.table).tag(false)
           Text(L.kanban).tag(true)
         }.labelsHidden().pickerStyle(.segmented).frame(width: 174)
           .accessibilityIdentifier("board.tableKanban.mode")
-        HStack {
-          Image(systemName: "magnifyingglass").foregroundStyle(AtlasPalette.umber)
-          TextField(L.search, text: $query).textFieldStyle(.plain)
+        HStack(spacing: 7) {
+          Image(systemName: "magnifyingglass")
+            .font(.system(size: 12))
+            .foregroundStyle(AtlasPalette.umber)
+          TextField(L.search, text: $query)
+            .textFieldStyle(.plain)
             .accessibilityIdentifier("board.tableKanban.search")
-        }.padding(8).background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 9))
-        Button(action: board.toggleTableKanban) { Image(systemName: "xmark") }
-          .buttonStyle(AtlasChipButtonStyle()).keyboardShortcut(.cancelAction)
-          .accessibilityLabel(AtlasL10n.Canvas.关闭).accessibilityIdentifier("board.tableKanban.close")
+          if !query.isEmpty {
+            Button { query = "" } label: {
+              Image(systemName: "xmark.circle.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(AtlasPalette.umber.opacity(0.75))
+            }.buttonStyle(.plain)
+          }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6.5)
+        .modifier(AtlasInputWell())
+        Button(action: board.toggleTableKanban) {
+          Image(systemName: "xmark").font(.system(size: 12, weight: .medium))
+        }
+        .buttonStyle(AtlasChipButtonStyle()).keyboardShortcut(.cancelAction)
+        .accessibilityLabel(AtlasL10n.Canvas.关闭).accessibilityIdentifier("board.tableKanban.close")
       }
-      HStack {
+      HStack(spacing: 8) {
         Menu {
           Button(L.allStatus) { status = nil }
           statusChoices { status = $0 ?? "" }
-        } label: { pill(status.map(statusTitle) ?? L.allStatus) }.menuStyle(.borderlessButton).fixedSize()
+        } label: {
+          statusPill(status, fallback: L.allStatus, showChevron: true)
+        }.menuStyle(.button).buttonStyle(.plain).fixedSize()
         Menu {
           Button(L.allTags) { tag = nil }
           ForEach(Set(rows.flatMap(\.customTags)).sorted(), id: \.self) { name in
             Button(name) { tag = name }
           }
-        } label: { pill(tag ?? L.allTags) }.menuStyle(.borderlessButton).fixedSize()
-        if rows.contains(where: \.isRecallDue) {
-          Button(AtlasL10n.Lens.due) { dueOnly.toggle() }
-            .buttonStyle(AtlasChipButtonStyle(emphasized: dueOnly))
-            .accessibilityIdentifier("board.tableKanban.dueFilter")
+        } label: {
+          tagPill(tag ?? L.allTags, active: tag != nil, showChevron: true)
+        }.menuStyle(.button).buttonStyle(.plain).fixedSize()
+        if hasDueRows {
+          Button {
+            dueOnly.toggle()
+          } label: {
+            Label(AtlasL10n.Lens.due, systemImage: "lock.fill")
+              .font(.system(size: 12, weight: .medium))
+          }
+          .buttonStyle(AtlasChipButtonStyle(emphasized: dueOnly))
+          .accessibilityIdentifier("board.tableKanban.dueFilter")
         }
         Spacer()
         if kanban {
           Picker(L.region, selection: $grouping) {
             Text(L.byStatus).tag(BoardKanbanGrouping.byStatus)
             Text(L.byRegion).tag(BoardKanbanGrouping.byRegion)
-          }.labelsHidden().pickerStyle(.segmented).frame(width: 190)
+          }.labelsHidden().pickerStyle(.segmented).frame(width: 196)
             .accessibilityIdentifier("board.tableKanban.grouping")
         }
       }
     }
   }
 
-  private func pill(_ text: String) -> some View {
-    Text(verbatim: text).lineLimit(1).font(.callout.weight(.medium))
-      .padding(.horizontal, 10).padding(.vertical, 4)
-      .background(AtlasPalette.gold.opacity(0.14), in: Capsule())
+  private func statusInk(_ name: String?) -> Color {
+    guard let name, !name.isEmpty,
+          let preset = BoardTableProjection.statuses.first(where: { $0.name == name }) else {
+      return AtlasPalette.umber
+    }
+    return preset.color.ink
+  }
+
+  private func statusPill(_ name: String?, fallback: String? = nil, showChevron: Bool = false) -> some View {
+    let label = name == nil ? (fallback ?? L.unclassified) : statusTitle(name)
+    let ink = name == nil ? AtlasPalette.umber : statusInk(name)
+    return HStack(spacing: 5) {
+      Circle().fill(ink.opacity(0.88)).frame(width: 6, height: 6)
+      Text(verbatim: label).lineLimit(1)
+      if showChevron {
+        Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold)).opacity(0.75)
+      }
+    }
+    .font(.system(size: 12, weight: .medium))
+    .foregroundStyle(ink)
+    .padding(.horizontal, 10).padding(.vertical, 4.5)
+    .background(ink.opacity(0.11), in: Capsule())
+    .overlay { Capsule().strokeBorder(ink.opacity(0.24), lineWidth: 0.7) }
+  }
+
+  private func tagPill(_ text: String, active: Bool = false, showChevron: Bool = false) -> some View {
+    let ink = active ? AtlasPalette.blueInk : AtlasPalette.umber
+    return HStack(spacing: 4) {
+      Text(verbatim: text).lineLimit(1)
+      if showChevron {
+        Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold)).opacity(0.75)
+      }
+    }
+    .font(.system(size: 12, weight: .medium))
+    .foregroundStyle(ink)
+    .padding(.horizontal, 10).padding(.vertical, 4.5)
+    .background(ink.opacity(active ? 0.12 : 0.08), in: Capsule())
+    .overlay { Capsule().strokeBorder(ink.opacity(active ? 0.28 : 0.18), lineWidth: 0.7) }
   }
 
   private func statusTitle(_ name: String?) -> String {
@@ -171,48 +247,98 @@ struct BoardTableKanbanView: View {
     Button {
       if sort == key { ascending.toggle() } else { sort = key; ascending = true }
     } label: {
-      HStack(spacing: 3) {
+      HStack(spacing: 4) {
         Text(title)
-        if sort == key { Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.caption2) }
-      }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        if sort == key {
+          Image(systemName: ascending ? "chevron.up" : "chevron.down")
+            .font(.system(size: 9.5, weight: .semibold))
+            .foregroundStyle(AtlasPalette.blueInk)
+        }
+      }
+      .foregroundStyle(sort == key ? AtlasPalette.ink : AtlasPalette.umber)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .contentShape(Rectangle())
     }.buttonStyle(.plain).frame(width: width).accessibilityIdentifier("board.tableKanban.sort." + key.rawValue)
   }
 
   private func table(_ visible: [BoardTableRow]) -> some View {
     ScrollView(.horizontal) {
       VStack(spacing: 0) {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
           Spacer().frame(width: 22)
           header(.title, L.title)
-          header(.status, L.status, width: 130)
-          header(.region, L.region, width: 135)
-          header(.links, L.links, width: 62)
-          header(.reviews, L.reviews, width: 100)
-          header(.words, L.words, width: 68)
-        }.font(.callout.weight(.semibold)).padding(12).background(AtlasPalette.paperHeader)
+          header(.status, L.status, width: 132)
+          header(.region, L.region, width: 140)
+          header(.links, L.links, width: 66)
+          header(.reviews, L.reviews, width: 96)
+          header(.words, L.words, width: 72)
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .background(AtlasPalette.paperHeader)
+        PaperRule(opacity: 0.45)
         ScrollView {
           LazyVStack(spacing: 0) {
-            if visible.isEmpty { Text(L.empty).padding(34) }
+            if visible.isEmpty {
+              VStack(spacing: 8) {
+                Image(systemName: "tray")
+                  .font(.system(size: 22))
+                  .foregroundStyle(AtlasPalette.umber.opacity(0.6))
+                Text(L.empty)
+                  .font(.callout)
+                  .foregroundStyle(AtlasPalette.umber)
+              }.padding(44)
+            }
             ForEach(visible) { row in
-              HStack(spacing: 10) {
+              let isSelected = selectedIDs.contains(row.id)
+              let isHovered = hoveredRowID == row.id
+              HStack(spacing: 12) {
                 checkbox(row).frame(width: 22)
-                jump(row)
+                HStack(spacing: 6) {
+                  if row.isRecallDue {
+                    Image(systemName: "lock.fill")
+                      .font(.system(size: 10))
+                      .foregroundStyle(AtlasPalette.linkGold)
+                  }
+                  jump(row)
+                }
                 Menu { statusChoices { board.setTableStatus([row.id], $0) } }
-                  label: { pill(statusTitle(row.primaryStatus)) }
-                  .menuStyle(.borderlessButton).frame(width: 130, alignment: .leading)
+                  label: { statusPill(row.primaryStatus, showChevron: true) }
+                  .menuStyle(.button).buttonStyle(.plain).frame(width: 132, alignment: .leading)
                   .accessibilityIdentifier("board.tableKanban.status." + row.id)
-                Text(row.regionTitle ?? L.ungrouped).lineLimit(1).frame(width: 135, alignment: .leading)
-                Text(String(row.linkCount)).frame(width: 62, alignment: .leading)
-                Text(String(row.unresolvedReviewCount)).frame(width: 100, alignment: .leading)
-                Text(String(row.wordCount)).frame(width: 68, alignment: .leading)
-              }.monospacedDigit().padding(12)
-                .background(selectedIDs.contains(row.id) ? AtlasPalette.gold.opacity(0.09) : .clear)
-              PaperRule()
+                Text(row.regionTitle ?? L.ungrouped)
+                  .font(.system(size: 13))
+                  .foregroundStyle(row.regionTitle == nil ? AtlasPalette.umber.opacity(0.7) : AtlasPalette.umber)
+                  .lineLimit(1).frame(width: 140, alignment: .leading)
+                Text(String(row.linkCount))
+                  .font(.system(size: 13))
+                  .foregroundStyle(row.linkCount > 0 ? AtlasPalette.blueInk : AtlasPalette.umber.opacity(0.65))
+                  .frame(width: 66, alignment: .leading)
+                Text(String(row.unresolvedReviewCount))
+                  .font(.system(size: 13))
+                  .foregroundStyle(row.unresolvedReviewCount > 0 ? AtlasPalette.ochre : AtlasPalette.umber.opacity(0.65))
+                  .frame(width: 96, alignment: .leading)
+                Text(String(row.wordCount))
+                  .font(.system(size: 13))
+                  .foregroundStyle(AtlasPalette.umber)
+                  .frame(width: 72, alignment: .leading)
+              }
+              .monospacedDigit()
+              .padding(.horizontal, 14).padding(.vertical, 10.5)
+              .background(
+                isSelected ? AtlasPalette.gold.opacity(0.12)
+                  : (isHovered ? AtlasPalette.paperInset.opacity(0.7) : .clear)
+              )
+              .onHover { inside in hoveredRowID = inside ? row.id : (hoveredRowID == row.id ? nil : hoveredRowID) }
+              PaperRule(opacity: 0.24)
             }
           }
         }
-      }.containerRelativeFrame(.horizontal).frame(minWidth: 790)
-    }.accessibilityElement(children: .contain).accessibilityIdentifier("board.tableKanban.table")
+      }.containerRelativeFrame(.horizontal).frame(minWidth: 800)
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .paperSheet(cornerRadius: 12, elevated: false)
+    .accessibilityElement(children: .contain).accessibilityIdentifier("board.tableKanban.table")
   }
 
   private func checkbox(_ row: BoardTableRow) -> some View {
@@ -226,7 +352,8 @@ struct BoardTableKanbanView: View {
       board.toggleTableKanban()
       board.focusStudioCard(row.id)
     } label: {
-      Text(verbatim: row.title).font(AtlasTypeface.reading.font(15).weight(.medium)).lineLimit(kanban ? 3 : 1)
+      Text(verbatim: row.title).font(AtlasTypeface.reading.font(14.5).weight(.medium)).lineLimit(kanban ? 3 : 1)
+        .foregroundStyle(AtlasPalette.ink)
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }.buttonStyle(.plain).accessibilityIdentifier("board.tableKanban.title." + row.id)
   }
@@ -237,14 +364,32 @@ struct BoardTableKanbanView: View {
     board.synthesize(intent, sourceIDs: ids)
   }
 
+  private func composeEssay() {
+    let ids = filtered.map(\.id).filter(selectedIDs.contains)
+    board.toggleTableKanban()
+    board.composeEssayDraft(from: ids)
+  }
+
   private var batch: some View {
-    HStack(spacing: 14) {
-      Text(L.selected(selectedIDs.count)).monospacedDigit()
+    HStack(spacing: 12) {
+      Text(L.selected(selectedIDs.count))
+        .font(.system(size: 12.5, weight: .semibold))
+        .monospacedDigit()
+        .foregroundStyle(AtlasPalette.ink)
       Menu(L.batch) { statusChoices { board.setTableStatus(Array(selectedIDs), $0) } }.fixedSize()
       Button(AtlasL10n.Studio.analogy) { synthesize(.analogy) }
         .accessibilityIdentifier("board.tableKanban.analogy")
       Button(L.brief) { synthesize(.brief) }.accessibilityIdentifier("board.tableKanban.brief")
-    }.buttonStyle(AtlasChipButtonStyle()).padding(8).atlasFloatingBar()
+      Button(AtlasL10n.Lens.composeEssay) { composeEssay() }
+        .accessibilityIdentifier("board.tableKanban.composeEssay")
+    }.buttonStyle(AtlasChipButtonStyle()).padding(.horizontal, 12).padding(.vertical, 8).atlasFloatingBar()
+  }
+
+  private func laneAccent(_ column: BoardKanbanColumn) -> Color {
+    if column.grouping == .byStatus {
+      return statusInk(column.statusName)
+    }
+    return column.regionID == nil ? AtlasPalette.umber : AtlasPalette.blueInk
   }
 
   private func lanes(_ visible: [BoardTableRow]) -> some View {
@@ -253,60 +398,128 @@ struct BoardTableKanbanView: View {
     return ScrollView(.horizontal) {
       HStack(alignment: .top, spacing: 14) {
         ForEach(columns) { column in
-          VStack(spacing: 12) {
-            HStack {
-              Text(column.title).font(.headline).lineLimit(1)
+          let accent = laneAccent(column)
+          let isTargeted = dropTargetColumnID == column.id
+          VStack(spacing: 10) {
+            HStack(spacing: 8) {
+              Circle().fill(accent.opacity(0.9)).frame(width: 7, height: 7)
+              Text(column.title)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(AtlasPalette.ink)
+                .lineLimit(1)
               Spacer()
-              pill(String(column.rows.count))
+              Text(verbatim: "\(column.rows.count)")
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(accent)
+                .padding(.horizontal, 7).padding(.vertical, 2)
+                .background(accent.opacity(0.12), in: Capsule())
             }
+            .padding(.horizontal, 2)
             ScrollView {
               LazyVStack(spacing: 10) {
                 ForEach(column.rows) { row in
                   tile(row, columns: columns, current: column.id).draggable(row.id)
                 }
               }
+              .padding(.vertical, 2)
             }
             Button {
               board.createTableCard(in: column)
-              query = ""; status = nil; tag = nil
-            } label: { Label(L.add, systemImage: "plus") }
-              .buttonStyle(AtlasChipButtonStyle()).accessibilityIdentifier("board.tableKanban.add." + column.id)
-          }.padding(12).frame(width: 270).frame(maxHeight: .infinity)
-            .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 14))
-            .contentShape(Rectangle())
-            .dropDestination(for: String.self) { ids, _ in
-              guard let id = ids.first, visible.contains(where: { $0.id == id }) else { return false }
-              board.moveRow(id, to: column)
-              return true
+              query = ""; status = nil; tag = nil; dueOnly = false
+            } label: {
+              Label(L.add, systemImage: "plus")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(AtlasPalette.umber)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(AtlasPalette.paper.opacity(0.75), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay {
+                  RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.75)
+                }
             }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("board.tableKanban.add." + column.id)
+          }
+          .padding(12).frame(width: 278).frame(maxHeight: .infinity)
+          .background(
+            (isTargeted ? AtlasPalette.gold.opacity(0.12) : AtlasPalette.paperInset.opacity(0.9)),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+          )
+          .overlay(alignment: .top) {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+              .fill(accent.opacity(0.65))
+              .frame(height: 2.5)
+              .padding(.horizontal, 14)
+          }
+          .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+              .strokeBorder(
+                isTargeted ? AtlasPalette.linkGold : AtlasPalette.line.opacity(0.55),
+                lineWidth: isTargeted ? 1.5 : 0.75
+              )
+          }
+          .contentShape(Rectangle())
+          .dropDestination(for: String.self) { ids, _ in
+            guard let id = ids.first, visible.contains(where: { $0.id == id }) else { return false }
+            board.moveRow(id, to: column)
+            return true
+          } isTargeted: { targeted in
+            dropTargetColumnID = targeted ? column.id : (dropTargetColumnID == column.id ? nil : dropTargetColumnID)
+          }
         }
       }
+      .padding(.bottom, 4)
     }.accessibilityElement(children: .contain).accessibilityIdentifier("board.tableKanban.kanban")
   }
 
   private func tile(_ row: BoardTableRow, columns: [BoardKanbanColumn], current: String) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(alignment: .top) {
+    VStack(alignment: .leading, spacing: 9) {
+      HStack(alignment: .top, spacing: 7) {
         checkbox(row)
         jump(row)
         Menu {
           ForEach(columns) { destination in
             Button(destination.title) { board.moveRow(row.id, to: destination) }.disabled(destination.id == current)
           }
-        } label: { Image(systemName: "arrow.right.square") }
-          .menuStyle(.borderlessButton).fixedSize().accessibilityLabel(L.move)
-          .accessibilityIdentifier("board.tableKanban.move." + row.id)
+        } label: {
+          Image(systemName: "arrow.right.square")
+            .font(.system(size: 12))
+            .foregroundStyle(AtlasPalette.umber)
+        }
+        .menuStyle(.borderlessButton).fixedSize().accessibilityLabel(L.move)
+        .accessibilityIdentifier("board.tableKanban.move." + row.id)
       }
       if !row.customTags.isEmpty {
-        Text(verbatim: row.customTags.map { "#" + $0 }.joined(separator: "  ")).lineLimit(2).foregroundStyle(AtlasPalette.umber)
+        HStack(spacing: 5) {
+          ForEach(row.customTags.prefix(3), id: \.self) { tagName in
+            Text(verbatim: "#" + tagName)
+              .font(.system(size: 10.5, weight: .medium))
+              .foregroundStyle(AtlasPalette.umber)
+              .lineLimit(1)
+              .padding(.horizontal, 6.5).padding(.vertical, 2.5)
+              .background(AtlasPalette.paperInset, in: Capsule())
+              .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.6) }
+          }
+        }
       }
-      HStack {
-        if grouping == .byRegion { pill(statusTitle(row.primaryStatus)) }
-        if row.isSynthesis || row.hasPDFSource { pill(row.kindLabel) }
-        else if board.isPDFRow(row) { pill("PDF") }
+      HStack(spacing: 6) {
+        if grouping == .byRegion { statusPill(row.primaryStatus) }
+        if row.isSynthesis || row.hasPDFSource { tagPill(row.kindLabel, active: true) }
+        else if board.isPDFRow(row) { tagPill("PDF", active: true) }
+        if row.isRecallDue {
+          Image(systemName: "lock.fill")
+            .font(.system(size: 10))
+            .foregroundStyle(AtlasPalette.linkGold)
+        }
         Spacer()
-        Label(String(row.linkCount), systemImage: "link").accessibilityLabel(AtlasL10n.Synthesis.links(row.linkCount))
-      }.font(.caption)
-    }.padding(12).paperSheet(cornerRadius: 10, elevated: true)
+        Label(String(row.linkCount), systemImage: "link")
+          .font(.system(size: 11, design: .monospaced))
+          .foregroundStyle(AtlasPalette.umber)
+          .accessibilityLabel(AtlasL10n.Synthesis.links(row.linkCount))
+      }
+    }
+    .padding(12)
+    .paperSheet(cornerRadius: 11, elevated: true)
   }
 }

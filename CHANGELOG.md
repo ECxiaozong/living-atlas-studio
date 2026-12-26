@@ -1,5 +1,16 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.37.0（2026-12-27）
+
+### 离线 CoreML 语义桥接雷达、拓扑路径成文、全链路 `{{填空}}` 高亮与典藏级视觉精修 / On-Device CoreML Semantic Bridges, Topological Trail-to-Essay, Native `{{Cloze}}` Highlighting & Archival Craft Pass
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 离线 CoreML 语义桥接雷达 / On-Device CoreML Semantic Bridges (`⇧⌘G`) | 复用搜索旁路缓存的 512 维 CoreML 句向量与 `Accelerate` (`vDSP`) 余弦计算，在全图谱桥接雷达中自动发现**零关键词重叠**的跨板/跨簇深层同构桥接（展示「语义 XX%」徽标）；升级 `NLTokenizer` 纯词信号提取与无重叠星图自适应排布（360 节点仅 **1.54 ms**）。 | Reuses cached 512-dim CoreML passage embeddings + `Accelerate` (`vDSP`) cosine scoring to discover cross-cluster/cross-board bridges with **zero keyword overlap** (`Semantic XX%` badge), alongside `NLTokenizer` pure-word signal extraction and collision-free constellation layout (360 nodes in **1.54 ms**). |
+| 拓扑路径成文 / Topological Trail-to-Essay (`路径成文`) | 支持从画板多选浮栏、邻域聚焦、`⌘K` 命令面板及表格/看板批量条一键将多张空间卡片按有向语义边与父子拓扑序组装为完整无截断的 Markdown 长文草稿，保留 `[[双链]]`、`{{填空}}`、有向边过渡语与去重 APA 参考文献，直接移交笔记工作台配合 `⌘J` 行内 AI 精修。 | Converts multi-selected cards, Neighborhood Spotlight trails, or Table/Kanban batches into an untruncated long-form Markdown draft ordered topologically along directed semantic links & parent hierarchy, preserving `[[WikiLinks]]`, `{{cloze}}`, edge transition cues, and deduplicated APA References, handing off directly into WritingDesk (`⌘J` Inline AI ready). |
+| 全链路 `{{填空}}` 高亮与第六轮 8 项加固 / Native `{{Cloze}}` Highlighting & Round-6 Hardening | 画板卡片、笔记预览与回答流原生以暖金点线渲染 `{{填空}}` 并严格跳过代码块与 `$...$`/`$$...$$` 公式；修复跨板已激发桥接退场、删除画板清理知识锁、每日日志跨板 `[[板/卡]]` 双链、遮罩层隔离 `⌘D`/`⌘Z`、早醒定时器与看板拖拽高亮等全部 8 项边界问题。 | Native warm-gold dotted `{{cloze}}` highlighting across canvas cards and Markdown previews (strictly skipping code and LaTeX math); resolved all 8 Round-6 findings including retiring already-sparked cross-board bridges, pruning recall decks on board deletion, qualified cross-board daily journal links, overlay `⌘D`/`⌘Z` gating, and Kanban drop-target highlights. |
+| 典藏级美学精修与双主题 2× Retina 验收 / Archival Art-Piece Craft & 2× Retina Showcase | 以「暖羊皮纸 / 暖黑曜石」典藏质感全面重铸知识锁学习卡片（黄铜顶线、四色键帽评分卡）、表格/看板（真实矿物语义色胶囊与泳道顶条）、星图雷达（星盘刻度环与流金贝塞尔桥接弧）及设置中心，并构建自动化 2× Retina 双主题视觉验收与门面截图流水线。 | Elevated Knowledge Locks (archival brass folio & semantic 1–4 keycap deck), Table/Kanban (mineral semantic pills & lane accent hairlines), Atlas Bridge Radar (cartographic astrolabe rings & luminous golden Bezier arcs), and Settings Center to archival Warm Parchment / Warm Obsidian craft with automated 2× Retina visual capture. |
+
 ## v0.36.0（2026-12-26）
 
 ### 零冗余表格与看板双视图、知识锁主动回忆、全图谱桥接雷达与深度打磨 / Zero-Duplication Table & Kanban, Knowledge Locks Active Recall, Atlas Bridge Radar & Hardening

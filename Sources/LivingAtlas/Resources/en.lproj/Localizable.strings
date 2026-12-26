@@ -1,3 +1,7 @@
+"changelog.0.37.0.headline" = "On-Device CoreML Semantic Bridges, Topological Trail-to-Essay, Native {{Cloze}} Highlighting & Archival Craft Pass";
+"changelog.0.37.0.semanticBridge" = "Upgraded Atlas Bridge Radar with on-device CoreML embeddings and Accelerate cosine scoring to surface cross-board bridges even with zero keyword overlap (Semantic XX% badge), NLTokenizer pure-word signal extraction, and collision-free constellation layout (360 nodes in 1.54 ms).";
+"changelog.0.37.0.trailEssay" = "Added Compose Essay (Trail-to-Essay) from canvas batch selection, Neighborhood Spotlight, Command Palette, and Table/Kanban: topologically orders cards along directed edges into an untruncated WritingDesk draft preserving [[WikiLinks]], {{cloze}} spans, deduplicated PDF citations, and APA References.";
+"changelog.0.37.0.craftHardening" = "Added math- and code-safe native {{cloze}} gold highlight styling across canvas cards and Markdown previews; elevated Knowledge Locks, Table/Kanban semantic status pills, and Atlas Graph star-map visuals to archival Warm Parchment / Warm Obsidian craft while resolving all Round-6 audit edge cases.";
 "changelog.0.36.0.headline" = "Zero-Duplication Table & Kanban View, Knowledge Locks Active Recall, Atlas Bridge Radar & 8 Polish Fixes";
 "changelog.0.36.0.tableKanban" = "Added ⌥⌘B Table & Kanban View projecting live spatial cards with zero duplication: 6-way sorting, instant filtering, drag-and-drop across Status or Region columns with single-step ⌘Z undo, and multi-select Analogy Spark & Synthesis.";
 "changelog.0.36.0.recallGraph" = "Built on Emergent Multiplicative Design: added ⌥⌘R Knowledge Locks active recall (native to any card, frozen PDF excerpt, or {{cloze}} span with Space reveal, 1–4 spaced ratings, ⌘O jump back to PDF page, Table/Kanban Due filter, and Daily Journal links) plus ⇧⌘G Atlas-Wide Graph & Bridge Radar (off-main-thread layout, Hubs/Orphans/Cross-Cluster Bridges, and 1-click cross-board Analogy Spark).";
@@ -2653,3 +2657,6 @@
 "lens.noBridges" = "No bridges found. Try adding a shared tag to cards on different boards.";
 "lens.degree" = "%ld neighbors";
 "lens.locked" = "Locked for recall";
+"lens.semantic" = "Semantic %ld%%";
+"lens.composeEssay" = "Compose Essay";
+"lens.essayCreated" = "Essay draft composed: %@";

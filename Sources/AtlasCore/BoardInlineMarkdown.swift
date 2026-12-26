@@ -26,6 +26,7 @@ public enum BoardInlineMarkdown {
     public var italic: Bool
     public var strikethrough: Bool
     public var code: Bool
+    public var cloze: Bool
     public var link: String?
 
     public init(
@@ -34,6 +35,7 @@ public enum BoardInlineMarkdown {
       italic: Bool = false,
       strikethrough: Bool = false,
       code: Bool = false,
+      cloze: Bool = false,
       link: String? = nil
     ) {
       self.text = text
@@ -41,6 +43,7 @@ public enum BoardInlineMarkdown {
       self.italic = italic
       self.strikethrough = strikethrough
       self.code = code
+      self.cloze = cloze
       self.link = link
     }
   }
@@ -49,6 +52,7 @@ public enum BoardInlineMarkdown {
     var bold = false
     var italic = false
     var strikethrough = false
+    var cloze = false
     var link: String? = nil
   }
 
@@ -113,6 +117,7 @@ public enum BoardInlineMarkdown {
         if run.strikethrough { chunk = "<del>\(chunk)</del>" }
         if run.italic { chunk = "<em>\(chunk)</em>" }
         if run.bold { chunk = "<strong>\(chunk)</strong>" }
+        if run.cloze { chunk = "<mark class=\"atlas-cloze\">\(chunk)</mark>" }
         if let href = run.link {
           if let target = atlasTarget(from: href) {
             let fragment = atlasHref == nil ? "#atlas:" + target : atlasHref?(target)
@@ -131,7 +136,7 @@ public enum BoardInlineMarkdown {
   private static func hasPotentialMarkup(_ text: String) -> Bool {
     for scalar in text.unicodeScalars {
       switch scalar {
-      case "*", "_", "~", "`", "[", "\\":
+      case "*", "_", "~", "`", "[", "\\", "{":
         return true
       default:
         continue
@@ -177,6 +182,7 @@ public enum BoardInlineMarkdown {
         italic: style.italic,
         strikethrough: style.strikethrough,
         code: false,
+        cloze: style.cloze,
         link: style.link
       ))
       plain.removeAll(keepingCapacity: true)
@@ -219,6 +225,13 @@ public enum BoardInlineMarkdown {
         continue
       }
 
+      // Skip LaTeX math spans ($...$ and $$...$$) verbatim so braces inside math never trigger cloze.
+      if c == "$", let mathEnd = skipMathSpan(chars, from: i) {
+        plain.append(contentsOf: chars[i..<mathEnd])
+        i = mathEnd
+        continue
+      }
+
       // Keep standard Markdown link precedence for labels that contain brackets.
       if c == "[", style.link == nil, let (labelSlice, url, nextIndex) = matchLink(chars, from: i) {
         flushPlain()
@@ -232,7 +245,17 @@ public enum BoardInlineMarkdown {
       if c == "[", style.link == nil, let (label, url, next) = matchWikiLink(chars, from: i) {
         flushPlain()
         runs.append(.init(text: String(label).trimmingCharacters(in: .whitespaces), bold: style.bold,
-          italic: style.italic, strikethrough: style.strikethrough, link: url))
+          italic: style.italic, strikethrough: style.strikethrough, cloze: style.cloze, link: url))
+        i = next
+        continue
+      }
+
+      // Archival cloze span: {{term}} (non-nested, no newlines or braces inside)
+      if c == "{", !style.cloze, let (inner, next) = matchCloze(chars, from: i) {
+        flushPlain()
+        var nested = style
+        nested.cloze = true
+        parseSegment(Array(inner), style: nested, into: &runs)
         i = next
         continue
       }
@@ -492,6 +515,46 @@ public enum BoardInlineMarkdown {
     return (labelSlice, url, k + 1)
   }
 
+  static func skipMathSpan(_ chars: [Character], from start: Int) -> Int? {
+    let n = chars.count
+    guard start < n, chars[start] == "$" else { return nil }
+    // Display math: $$...$$
+    if start + 1 < n, chars[start + 1] == "$" {
+      var j = start + 2
+      while j + 1 < n {
+        if chars[j] == "\\", j + 1 < n { j += 2; continue }
+        if chars[j] == "$", chars[j + 1] == "$" { return j > start + 2 ? j + 2 : nil }
+        j += 1
+      }
+      return nil
+    }
+    // Inline math: $...$ (must not open with whitespace or close after whitespace/newline)
+    guard start + 1 < n, !chars[start + 1].isWhitespace, chars[start + 1] != "\n" else { return nil }
+    var j = start + 1
+    while j < n {
+      if chars[j] == "\\", j + 1 < n { j += 2; continue }
+      if chars[j] == "\n" { return nil }
+      if chars[j] == "$", j > start + 1, !chars[j - 1].isWhitespace {
+        // Avoid matching currency like `$10 and $20` only when closing `$` is followed by ASCII digit
+        if j + 1 < n, chars[j + 1].isASCII, chars[j + 1].isNumber { return nil }
+        return j + 1
+      }
+      j += 1
+    }
+    return nil
+  }
+
+  private static func matchCloze(_ chars: [Character], from start: Int) -> (ArraySlice<Character>, Int)? {
+    guard start + 1 < chars.count, chars[start] == "{", chars[start + 1] == "{" else { return nil }
+    let content = start + 2
+    var end = content
+    while end < chars.count, !chars[end].isNewline, chars[end] != "{", chars[end] != "}" { end += 1 }
+    guard end + 1 < chars.count, chars[end] == "}", chars[end + 1] == "}" else { return nil }
+    let slice = chars[content..<end]
+    guard !String(slice).trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+    return (slice, end + 2)
+  }
+
   private static func mergeAdjacent(_ runs: [Run]) -> [Run] {
     var result: [Run] = []
     result.reserveCapacity(runs.count)
@@ -501,6 +564,7 @@ public enum BoardInlineMarkdown {
         last.italic == run.italic,
         last.strikethrough == run.strikethrough,
         last.code == run.code,
+        last.cloze == run.cloze,
         last.link == run.link
       {
         result[result.count - 1].text += run.text
