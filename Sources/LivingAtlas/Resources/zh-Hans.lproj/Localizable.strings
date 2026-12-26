@@ -2304,15 +2304,15 @@
 "classroom.quadraticTitle" = "第 1 题 · 二次函数最值与配方";
 "classroom.quadraticPrompt" = "已知 $f(x) = 2x^2 - 8x + 5$，求 $f(x)$ 在区间 $[0, 3]$ 上的最小值与最大值。";
 "classroom.quadraticAnswer" = "最小值 $-3$（$x=2$），最大值 $5$（$x=0$）";
-"classroom.quadraticNotes" = "**【讲授】**\n\n- [ ] 在数轴上标出 $0$ 和 $3$。抛物线开口朝哪边？\n- [ ] 先提出 $2$。括号里补上 $4$，括号外要减去多少？\n- [ ] 标出对称轴，比较两个端点到它的距离。哪个端点更高？\n\n**【答案解析】**\n\n### 1. 配方找顶点\n\n$$\\begin{aligned}\nf(x) &= 2(x^2-4x)+5 \\\\\n     &= 2(x-2)^2-8+5 \\\\\n     &= 2(x-2)^2-3\n\\end{aligned}$$\n\n平方项非负，且 $2\\in[0,3]$，所以最小值为 $f(2)=-3$。\n\n### 2. 比较端点\n\n对称轴左侧递减，右侧递增。代入两个端点得 $f(0)=5$，$f(3)=-1$。因此最大值为 $5$，在 $x=0$ 处取得。";
+"classroom.quadraticNotes" = "**【讲授】**\n\n1. 在数轴上标出 $0$ 和 $3$。抛物线开口朝哪边？\n2. 先提出 $2$。括号里补上 $4$，括号外要减去多少？\n3. 标出对称轴，比较两个端点到它的距离。哪个端点更高？\n\n**【答案解析】**\n\n### 1. 配方找顶点\n\n$$\\begin{aligned}\nf(x) &= 2(x^2-4x)+5 \\\\\n     &= 2(x-2)^2-8+5 \\\\\n     &= 2(x-2)^2-3\n\\end{aligned}$$\n\n平方项非负，且 $2\\in[0,3]$，所以最小值为 $f(2)=-3$。\n\n### 2. 比较端点\n\n对称轴左侧递减，右侧递增。代入两个端点得 $f(0)=5$，$f(3)=-1$。因此最大值为 $5$，在 $x=0$ 处取得。";
 "classroom.triangleTitle" = "第 2 题 · 勾股定理与等面积法";
 "classroom.trianglePrompt" = "在 $\\text{Rt}\\triangle ABC$ 中，$\\angle C = 90^\\circ$，$AC = 6$，$BC = 8$，求斜边 $AB$ 上的高 $CD$。";
 "classroom.triangleAnswer" = "$CD = \\frac{24}{5} = 4.8$";
-"classroom.triangleNotes" = "**【讲授】**\n\n- [ ] 画出直角三角形，从 $C$ 向 $AB$ 作垂线，标出垂足 $D$。\n- [ ] 以 $AC$ 为底时，高是哪条边？换成 $AB$ 为底呢？\n- [ ] 请学生用两种方法写出面积，再判断 $CD$ 能否大于 $6$。\n\n**【答案解析】**\n\n### 1. 求斜边\n\n由勾股定理，$AB=\\sqrt{6^2+8^2}=10$。\n\n### 2. 用两组底和高\n\n同一个三角形的面积不变。\n\n$$\\begin{aligned}\n2S &= AC\\cdot BC = 48 \\\\\n   &= AB\\cdot CD = 10CD\n\\end{aligned}$$\n\n因此 $CD=\\frac{48}{10}=\\frac{24}{5}=4.8$。高小于两条直角边，符合图形。";
+"classroom.triangleNotes" = "**【讲授】**\n\n1. 画出直角三角形，从 $C$ 向 $AB$ 作垂线，标出垂足 $D$。\n2. 以 $AC$ 为底时，高是哪条边？换成 $AB$ 为底呢？\n3. 请学生用两种方法写出面积，再判断 $CD$ 能否大于 $6$。\n\n**【答案解析】**\n\n### 1. 求斜边\n\n由勾股定理，$AB=\\sqrt{6^2+8^2}=10$。\n\n### 2. 用两组底和高\n\n同一个三角形的面积不变。\n\n$$\\begin{aligned}\n2S &= AC\\cdot BC = 48 \\\\\n   &= AB\\cdot CD = 10CD\n\\end{aligned}$$\n\n因此 $CD=\\frac{48}{10}=\\frac{24}{5}=4.8$。高小于两条直角边，符合图形。";
 "classroom.tangentTitle" = "第 3 题 · 导数与切线方程";
 "classroom.tangentPrompt" = "已知曲线 $y = x^3 - 3x + 2$，求在点 $P(2, 4)$ 处的切线方程。";
 "classroom.tangentAnswer" = "切线方程：$y = 9x - 14$";
-"classroom.tangentNotes" = "**【讲授】**\n\n- [ ] 代入 $x=2$，确认 $P$ 在曲线上。\n- [ ] 区分函数值和导数值。哪一个表示切线的斜率？\n- [ ] 写出点斜式，再请学生把切点代回直线验算。\n\n**【答案解析】**\n\n### 1. 求切线斜率\n\n$f(2)=8-6+2=4$，切点正确。由 $f'(x)=3x^2-3$，得 $k=f'(2)=9$。\n\n### 2. 代入点斜式\n\n$$\\begin{aligned}\ny-4 &= 9(x-2) \\\\\ny &= 9x-14\n\\end{aligned}$$\n\n验算得 $9\\times2-14=4$，直线经过切点，斜率也等于 $9$。";
+"classroom.tangentNotes" = "**【讲授】**\n\n1. 代入 $x=2$，确认 $P$ 在曲线上。\n2. 区分函数值和导数值。哪一个表示切线的斜率？\n3. 写出点斜式，再请学生把切点代回直线验算。\n\n**【答案解析】**\n\n### 1. 求切线斜率\n\n$f(2)=8-6+2=4$，切点正确。由 $f'(x)=3x^2-3$，得 $k=f'(2)=9$。\n\n### 2. 代入点斜式\n\n$$\\begin{aligned}\ny-4 &= 9(x-2) \\\\\ny &= 9x-14\n\\end{aligned}$$\n\n验算得 $9\\times2-14=4$，直线经过切点，斜率也等于 $9$。";
 "classroom.seeGuide" = "查看上手指南";
 "classroom.menu" = "授课";
 "classroom.stageTitle" = "Living Atlas · 学生画面";
