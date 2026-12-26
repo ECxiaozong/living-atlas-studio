@@ -2470,3 +2470,17 @@
 "synthesis.limited" = "仅摘录前 10 张卡片，已关联全部所选卡片。";
 "synthesis.links" = "查看 %ld 条关联";
 "synthesis.oneLink" = "查看 1 条关联";
+
+"slash.h2" = "二级标题";
+"slash.h3" = "三级标题";
+"slash.todo" = "待办清单";
+"slash.tip" = "提示卡片";
+"slash.warning" = "警示卡片";
+"slash.math" = "数学公式";
+"slash.mermaid" = "流程图";
+"slash.table" = "表格";
+"slash.code" = "代码块";
+"slash.wikilink" = "双向链接";
+"slash.divider" = "分隔线";
+"slash.keys" = "↑↓ · ↵ · Esc";
+"slash.headers" = "| 第一列 | 第二列 |";

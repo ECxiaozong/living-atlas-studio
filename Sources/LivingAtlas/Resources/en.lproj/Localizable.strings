@@ -2461,3 +2461,17 @@
 "synthesis.limited" = "Only the first 10 cards were excerpted. All selected cards are linked.";
 "synthesis.links" = "Inspect %ld links";
 "synthesis.oneLink" = "Inspect 1 link";
+
+"slash.h2" = "Heading 2";
+"slash.h3" = "Heading 3";
+"slash.todo" = "Checklist";
+"slash.tip" = "Tip Callout";
+"slash.warning" = "Warning Callout";
+"slash.math" = "Math Block";
+"slash.mermaid" = "Mermaid Diagram";
+"slash.table" = "Table";
+"slash.code" = "Code Block";
+"slash.wikilink" = "WikiLink";
+"slash.divider" = "Divider";
+"slash.keys" = "↑↓ · ↵ · Esc";
+"slash.headers" = "| Column 1 | Column 2 |";

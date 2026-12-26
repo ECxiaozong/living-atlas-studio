@@ -3,6 +3,22 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Slash {
+    static let h2 = tr("slash.h2")
+    static let h3 = tr("slash.h3")
+    static let todo = tr("slash.todo")
+    static let tip = tr("slash.tip")
+    static let warning = tr("slash.warning")
+    static let math = tr("slash.math")
+    static let mermaid = tr("slash.mermaid")
+    static let table = tr("slash.table")
+    static let code = tr("slash.code")
+    static let wikilink = tr("slash.wikilink")
+    static let divider = tr("slash.divider")
+    static let keys = tr("slash.keys")
+    static let headers = tr("slash.headers")
+  }
+
   enum Synthesis {
     static let menu = tr("synthesis.menu")
     static let command = tr("synthesis.command")

@@ -89,6 +89,7 @@ extension MapOverview {
 
   private func titleDrag(_ e: MapEntry) -> some Gesture {
     DragGesture(minimumDistance: 3, coordinateSpace: .named("atlas-region-map"))
+      .updating($trackingCardDrag) { _, active, _ in active = true }
       .onChanged { value in
         if focusedReader != e.id { focusedReader = e.id }
         if !selection.contains(e.id) {
@@ -97,32 +98,37 @@ extension MapOverview {
         }
         trial.action("move-node")
         noteCanvasMotion(cameraMoved: false)
-        drag = value.translation
-        activeDrop = selection.count == 1 && selectedRegions.isEmpty ? regionDrop(at: value.location) : nil
+        trackSnap(value.translation, regionsOnly: false)
+        activeDrop = !snapCancelled && selection.count == 1 && selectedRegions.isEmpty ? regionDrop(at: value.location) : nil
       }
       .onEnded { value in
-        focusLayout()
-        let batch = chosen
-        let target = activeDrop
-        drag = .zero
-        activeDrop = nil
-        let dx = value.translation.width / camera.zoom
-        let dy = value.translation.height / camera.zoom
-        recordMove { id in
-          if let target, batch.count == 1, target != e.regionID {
-            try store.joinMapRegion(placementID: e.id, regionID: target, x: e.x + dx, y: e.y + dy, batchID: id)
-          } else if !selectedRegions.isEmpty {
-            try store.moveCanvasSelection(regionIDs: selectedRegions, placementIDs: Set(selection), dx: dx, dy: dy, batchID: id)
-          } else {
-            let leaving = batch.filter { entry in
-              guard let id = entry.regionID, let region = regionTree.regions[id], !region.collapsed else { return false }
-              let title = CGPoint(x: entry.x + dx + 18, y: entry.y + dy + 16)
-              return !region.frame.contains(title)
-            }.map(\.id)
-            try store.moveMapEntries(batch, dx: dx, dy: dy, batchID: id, leavingGroups: Set(leaving))
-          }
-        }
+        finishCardDrag(e, raw: value.translation, bypassSnap: NSEvent.modifierFlags.contains(.command))
       }
+  }
+
+  func finishCardDrag(_ e: MapEntry, raw: CGSize, bypassSnap: Bool) {
+    guard !snapCancelled else { clearSnap(); return }
+    focusLayout()
+    let batch = chosen
+    let target = activeDrop
+    let final = snapSelection(raw, regionsOnly: false, bypassSnap: bypassSnap).screenTranslation
+    clearSnap()
+    let dx = final.width / camera.zoom
+    let dy = final.height / camera.zoom
+    recordMove { id in
+      if let target, batch.count == 1, target != e.regionID {
+        try store.joinMapRegion(placementID: e.id, regionID: target, x: e.x + dx, y: e.y + dy, batchID: id)
+      } else if !selectedRegions.isEmpty {
+        try store.moveCanvasSelection(regionIDs: selectedRegions, placementIDs: Set(selection), dx: dx, dy: dy, batchID: id)
+      } else {
+        let leaving = batch.filter { entry in
+          guard let id = entry.regionID, let region = regionTree.regions[id], !region.collapsed else { return false }
+          let title = CGPoint(x: entry.x + dx + 18, y: entry.y + dy + 16)
+          return !region.frame.contains(title)
+        }.map(\.id)
+        try store.moveMapEntries(batch, dx: dx, dy: dy, batchID: id, leavingGroups: Set(leaving))
+      }
+    }
   }
 
   func previewOffset(_ entry: MapEntry) -> CGSize {

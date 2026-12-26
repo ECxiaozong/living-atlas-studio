@@ -136,6 +136,11 @@ struct MapOverview: View {
 
   @ViewState var selection: [String] = []
   @ViewState var drag: CGSize = .zero
+  @ViewState var snapGuides: [CanvasSnapGuide] = []
+  @ViewState var rawDrag: CGSize = .zero
+  @ViewState var snapMonitor: Any?
+  @ViewState var snapCancelled = false
+  @GestureState var trackingCardDrag = false
   @ViewState var holdingSpace = false
   @ViewState var hoveredEntry: String?
   @ViewState var hoveredConnectEntry: String?
@@ -592,6 +597,11 @@ struct MapOverview: View {
       }
       if spotlight == nil {
         BoardNavigationLayer(cache: navigationTiles, source: tileSource, flight: gestureCamera, size: paneSize)
+      }
+      if !snapGuides.isEmpty {
+        CanvasSnapGuidesOverlay(guides: snapGuides, camera: camera)
+          .frame(width: paneSize.width, height: paneSize.height)
+          .allowsHitTesting(false).accessibilityHidden(true).zIndex(11)
       }
       sceneOverlays(paneSize)
       lectureLayers(size: paneSize, coverage: coverage)
@@ -1333,6 +1343,13 @@ struct MapOverview: View {
       }
     }
     .onChange(of: wholeLibraryReview) { _, _ in s.perform { try reloadReviewMarks() } }
+    .onChange(of: trackingCardDrag) { _, active in
+      if !active && snapMonitor != nil { clearSnap() }
+    }
+    .onChange(of: cameraPose(camera)) { _, _ in cancelSnap() }
+    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+      if let window = note.object as? NSWindow, window === coordinates.surface?.window { cancelSnap() }
+    }
     .onChange(of: camera.zoom) { _, zoom in
       if zoom < 0.45 { inlineWidgetCard = nil }
     }
@@ -1386,6 +1403,7 @@ struct MapOverview: View {
       if store.sharesWorkspace(with: note.object as? AtlasStore) { update { try reloadReviewMarks() } }
     }
     .onDisappear {
+      clearSnap()
       finishLessonSession()
       countdown.close()
       tourHotWatcher.stop()

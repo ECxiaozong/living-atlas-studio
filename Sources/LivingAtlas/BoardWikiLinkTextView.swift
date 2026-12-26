@@ -21,7 +21,18 @@ private final class WikiLinkPanel: NSPanel {
 class BoardWikiLinkTextView: AtlasTypingTextView {
   var wikiLinkTargets: (() -> BoardWikiLinkAutocomplete.Targets?)?
   private var targets: BoardWikiLinkAutocomplete.Targets?
-  private var options: [BoardWikiLinkSuggestion] = []
+  private enum Option: Equatable {
+    case link(BoardWikiLinkSuggestion)
+    case slash(MarkdownSlashCommand)
+
+    var accessibilityLabel: String {
+      switch self {
+      case .link(let item): item.subtitle + ", " + item.title
+      case .slash(let command): command.title + ", /" + command.alias
+      }
+    }
+  }
+  private var options: [Option] = []
   private var selection = 0
   private var queryRange: NSRange?
   private var dismissedRange: NSRange?
@@ -76,25 +87,32 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
   }
 
   private func updatePicker() {
-    guard let window, window.isKeyWindow, window.firstResponder === self, !hasMarkedText(),
-      selectedRange().length == 0, let active = BoardWikiLinkAutocomplete.activeQuery(in: string,
-        cursorUTF16: selectedRange().location) else {
+    let caret = selectedRange()
+    guard let window, window.isKeyWindow, window.firstResponder === self, isEditable, !hasMarkedText(),
+      caret.length == 0 else { closePicker(); return }
+
+    let next: [Option]
+    let range: NSRange
+    if let active = BoardWikiLinkAutocomplete.activeQuery(in: string, cursorUTF16: caret.location) {
+      range = active.range
+      if targets == nil { targets = wikiLinkTargets?() }
+      next = targets?.suggestions(active.query).map(Option.link) ?? []
+    } else if let active = MarkdownSlashMenu.activeQuery(in: string, cursorUTF16: caret.location) {
+      range = active.range
+      next = MarkdownSlashMenu.matching(active.query).map(Option.slash)
+    } else {
       closePicker()
       return
     }
-    if dismissedRange == active.range { return }
-    dismissedRange = nil
-    if targets == nil { targets = wikiLinkTargets?() }
-    let next = targets?.suggestions(active.query) ?? []
-    guard !next.isEmpty else {
+    guard !next.isEmpty, dismissedRange?.location != range.location else {
       hidePanel()
       queryRange = nil
       options = []
       return
     }
-    if next != options || active.range != queryRange { selection = 0 }
+    if next != options || range != queryRange { selection = 0 }
     options = next
-    queryRange = active.range
+    queryRange = range
     showPicker(in: window)
   }
 
@@ -114,14 +132,15 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
         self?.handlePickerKey(event) == true ? nil : event
       }
     }
-    let rows = WikiLinkRows(options: options, selection: selection, choose: { [weak self] in self?.accept($0) })
-    let host = (popup.contentView as? NSHostingView<WikiLinkRows>) ?? NSHostingView(rootView: rows)
+    let choose: (Int) -> Void = { [weak self] in self?.accept($0) }
+    let rows = PickerRows(options: options, selection: selection, choose: choose)
+    let host = (popup.contentView as? NSHostingView<PickerRows>) ?? NSHostingView(rootView: rows)
     host.rootView = rows
     if popup.contentView !== host { popup.contentView = host }
     let size = host.fittingSize
     let caret = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
     let screen = window.screen?.visibleFrame ?? window.frame
-    let inset = WikiLinkRows.shadowInset
+    let inset = PickerRows.shadowInset
     let x = max(screen.minX - inset, min(caret.minX - inset, screen.maxX - size.width + inset))
     let below = caret.minY - size.height + inset - 4
     let y = below + inset >= screen.minY ? below : min(screen.maxY - size.height + inset, caret.maxY + 4 - inset)
@@ -149,13 +168,28 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
   }
 
   private func accept(_ index: Int) {
-    guard options.indices.contains(index), !hasMarkedText(), window?.firstResponder === self,
-      selectedRange().length == 0, let active = BoardWikiLinkAutocomplete.activeQuery(in: string,
-        cursorUTF16: selectedRange().location), queryRange == active.range else { closePicker(); return }
-    let candidate = options[index]
-    closePicker()
-    // NSTextView registers a single undo and delivers the normal draft-save notifications.
-    insertText(candidate.insertion, replacementRange: active.range)
+    let caret = selectedRange()
+    guard options.indices.contains(index), isEditable, !hasMarkedText(), window?.firstResponder === self,
+      caret.length == 0 else { closePicker(); return }
+    switch options[index] {
+    case .link(let candidate):
+      guard let active = BoardWikiLinkAutocomplete.activeQuery(in: string, cursorUTF16: caret.location),
+        active.range == queryRange else { closePicker(); return }
+      closePicker()
+      insertText(candidate.insertion, replacementRange: active.range)
+    case .slash(let command):
+      guard let active = MarkdownSlashMenu.activeQuery(in: string, cursorUTF16: caret.location),
+        active.range == queryRange else { closePicker(); return }
+      closePicker()
+      // Separate the expansion from both the typed filter and subsequent typing.
+      breakUndoCoalescing()
+      insertText(command.template, replacementRange: active.range)
+      breakUndoCoalescing()
+      let inserted = NSRange(location: active.range.location, length: command.template.utf16.count)
+      guard let range = Range(inserted, in: string), string[range] == command.template else { return }
+      setSelectedRange(NSRange(location: active.range.location + command.cursorOffsetUTF16, length: 0))
+      if command == .wikilink { updatePicker() }
+    }
   }
 
   private func hidePanel() {
@@ -170,55 +204,93 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
   private func closePicker() {
     hidePanel()
     queryRange = nil
-    dismissedRange = nil
     targets = nil
     options = []
   }
-}
 
-private struct WikiLinkRows: View {
-  // The borderless panel needs room to draw the shadow around the paper.
-  static let shadowInset: CGFloat = 24
-  let options: [BoardWikiLinkSuggestion]
-  let selection: Int
-  let choose: (Int) -> Void
+  private struct PickerRows: View {
+    static let shadowInset: CGFloat = 24
+    let options: [Option]
+    let selection: Int
+    let choose: (Int) -> Void
 
-  var body: some View {
-    let surface = RoundedRectangle(cornerRadius: 10, style: .continuous)
-    let highlight = RoundedRectangle(cornerRadius: 6, style: .continuous)
-    VStack(alignment: .leading, spacing: 2) {
-      ForEach(options.indices, id: \.self) { index in
-        let item = options[index]
-        let ink = item.kind == .region ? AtlasPalette.blueInk : AtlasPalette.umber
-        Button { choose(index) } label: {
-          HStack(spacing: 8) {
-            Image(systemName: item.kind == .region ? "square.dashed" : "doc.text")
-              .font(.system(size: 11.5, weight: .medium)).foregroundStyle(ink).accessibilityHidden(true)
-            Text(item.title).font(AtlasTypeface.reading.font(13)).foregroundStyle(AtlasPalette.ink).lineLimit(1)
+    var body: some View {
+      let surface = RoundedRectangle(cornerRadius: 10, style: .continuous)
+      VStack(alignment: .leading, spacing: 2) {
+        if case .slash = options.first {
+          SlashMenuRows(count: options.count, selection: selection, row: row)
+        } else {
+          ForEach(options.indices, id: \.self, content: row)
+        }
+        PaperRule()
+        Text(verbatim: AtlasL10n.Slash.keys)
+          .font(.system(size: 10)).foregroundStyle(AtlasPalette.umber.opacity(0.8))
+          .lineLimit(1).padding(.horizontal, 8).padding(.vertical, 3)
+      }
+      .padding(6).frame(width: 286)
+      .background(AtlasPalette.paper, in: surface)
+      .overlay { surface.strokeBorder(AtlasPalette.line).allowsHitTesting(false) }
+      .shadow(color: Color.black.opacity(0.14), radius: 14, y: 6)
+      .padding(Self.shadowInset)
+    }
+
+    private func row(_ index: Int) -> some View {
+      let highlight = RoundedRectangle(cornerRadius: 6, style: .continuous)
+      return Button { choose(index) } label: {
+        HStack(spacing: 8) {
+          switch options[index] {
+          case .link(let item):
+            let ink = item.kind == .region ? AtlasPalette.blueInk : AtlasPalette.umber
+            icon(item.kind == .region ? "square.dashed" : "doc.text", ink: ink)
+            title(item.title)
             Spacer(minLength: 0)
             AtlasStamp(title: item.subtitle, ink: ink).fixedSize()
+          case .slash(let command):
+            icon(command.symbol, ink: AtlasPalette.umber).frame(width: 18)
+            title(command.title)
+            Spacer(minLength: 0)
+            Text(verbatim: "/" + command.alias).font(.system(size: 11, design: .monospaced))
+              .foregroundStyle(AtlasPalette.umber.opacity(0.85))
           }
-          .padding(.horizontal, 8).frame(height: 30)
-          .background(index == selection ? AtlasPalette.gold.opacity(0.16) : .clear, in: highlight)
-          .overlay {
-            if index == selection { highlight.strokeBorder(AtlasPalette.gold.opacity(0.35)).allowsHitTesting(false) }
-          }
-          .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .accessibilityLabel(item.subtitle + ", " + item.title)
-        .accessibilityAddTraits(index == selection ? .isSelected : [])
+        .padding(.horizontal, 8).frame(height: 30)
+        .background(index == selection ? AtlasPalette.gold.opacity(0.16) : .clear, in: highlight)
+        .overlay {
+          if index == selection { highlight.strokeBorder(AtlasPalette.gold.opacity(0.35)).allowsHitTesting(false) }
+        }
+        .contentShape(Rectangle())
       }
-      PaperRule()
-      Text(verbatim: "↑↓ · ↵ · Esc")
-        .font(.system(size: 10)).foregroundStyle(AtlasPalette.umber.opacity(0.8))
-        .lineLimit(1).padding(.horizontal, 8).padding(.vertical, 3)
+      .buttonStyle(.plain)
+      .focusable(false)
+      .accessibilityLabel(options[index].accessibilityLabel)
+      .accessibilityAddTraits(index == selection ? .isSelected : [])
     }
-    .padding(6).frame(width: 286)
-    .background(AtlasPalette.paper, in: surface)
-    .overlay { surface.strokeBorder(AtlasPalette.line).allowsHitTesting(false) }
-    .shadow(color: Color.black.opacity(0.14), radius: 14, y: 6)
-    .padding(Self.shadowInset)
+
+    private func icon(_ symbol: String, ink: Color) -> some View {
+      Image(systemName: symbol).font(.system(size: 11.5, weight: .medium))
+        .foregroundStyle(ink).accessibilityHidden(true)
+    }
+
+    private func title(_ text: String) -> some View {
+      Text(verbatim: text).font(AtlasTypeface.reading.font(13)).foregroundStyle(AtlasPalette.ink).lineLimit(1)
+    }
+  }
+}
+
+private struct SlashMenuRows<Row: View>: View {
+  let count: Int
+  let selection: Int
+  let row: (Int) -> Row
+
+  var body: some View {
+    ScrollViewReader { proxy in
+      ScrollView {
+        VStack(spacing: 2) {
+          ForEach(0..<count, id: \.self) { index in row(index).id(index) }
+        }
+      }
+      .frame(height: CGFloat(min(count, 8) * 32 - 2))
+      .onChange(of: selection) { _, index in proxy.scrollTo(index) }
+    }
   }
 }

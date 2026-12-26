@@ -63,15 +63,18 @@ extension MapOverview {
             selectedRegions.insert(r.id)
           }
           if regionDrag == .zero { clearHover() }
-          regionDrag = delta
+          trackSnap(delta, regionsOnly: true)
         },
         finish: { delta in
+          guard !snapCancelled else { clearSnap(); return }
           focusLayout()
-          regionDrag = .zero
+          let final = snapSelection(delta, regionsOnly: true,
+            bypassSnap: NSEvent.modifierFlags.contains(.command)).screenTranslation
+          clearSnap()
           recordMove { id in
             try store.moveCanvasSelection(
               regionIDs: selectedRegions, placementIDs: Set(selection),
-              dx: delta.width / camera.zoom, dy: delta.height / camera.zoom, batchID: id)
+              dx: final.width / camera.zoom, dy: final.height / camera.zoom, batchID: id)
           }
         },
         toggle: {

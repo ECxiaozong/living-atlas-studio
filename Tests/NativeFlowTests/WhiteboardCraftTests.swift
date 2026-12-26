@@ -101,6 +101,7 @@ private final class CraftWindow: NSWindow {
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
     window.contentView = NSHostingView(rootView: Workspace().environmentObject(f.session)
+      .environment(\.accessibilityEnabled, true)
       .defaultAppStorage(f.defaults).preferredColorScheme(.light).ignoresSafeArea(.container, edges: .top))
     window.makeKeyAndOrderFront(nil)
     defer { window.orderOut(nil); window.contentView = nil; window.close() }
@@ -191,10 +192,27 @@ private final class CraftWindow: NSWindow {
       window.sendEvent(try event(.leftMouseDown, location, in: window))
       window.sendEvent(try event(.leftMouseUp, location, in: window))
     }
-    let union = rects.reduce(CGRect.null) { $0.union($1) }
-    try clickSurface(CGPoint(x: union.midX - 18, y: union.minY - 25))
+    // Toolbar contents and the inspector's clamped position can change. Locate
+    // the live button frame, then exercise the same native mouse hit testing.
+    func clickControl(_ label: String) throws {
+      var visited = Set<ObjectIdentifier>()
+      func find(_ node: AnyObject) -> CGRect? {
+        guard visited.insert(ObjectIdentifier(node)).inserted else { return nil }
+        if node.accessibilityLabel?() == label, node.accessibilityRole?() == .button {
+          return node.accessibilityFrame?()
+        }
+        for child in node.accessibilityChildren?() ?? [] {
+          if let rect = find(child as AnyObject) { return rect }
+        }
+        return nil
+      }
+      guard let rect = find(window) else { Issue.record("Missing control: \(label)"); return }
+      let point = window.convertPoint(fromScreen: CGPoint(x: rect.midX, y: rect.midY))
+      try clickSurface(surface.convert(point, from: nil))
+    }
+    try clickControl(AtlasL10n.Craft.alignTop)
     try await harness.settle(window, 100)
-    try clickSurface(CGPoint(x: union.midX + 81, y: union.minY - 25))
+    try clickControl(AtlasL10n.Craft.distributeHorizontally)
     try await harness.settle(window)
     let moved = try entries().filter { row.map(\.id).contains($0.id) }.sorted { $0.x < $1.x }
     #expect(moved.allSatisfy { abs($0.y - moved[0].y) < 0.000001 })
@@ -237,7 +255,6 @@ private final class CraftWindow: NSWindow {
     surface.box?(CGRect(x: source.midX, y: source.midY, width: 4, height: 4), false, true)
     try await harness.settle(window)
     let target = try #require(surface.entranceFrame?(child.id))
-    let midpoint = CGPoint(x: (source.maxX + target.minX)/2, y: (source.midY + target.midY)/2)
     // Pick the curve away from its center label, through the window's normal hit testing.
     let t = 0.25, u = 1 - t
     let tension = max(24, min(110, (target.minX - source.maxX) * 0.48))
@@ -245,9 +262,8 @@ private final class CraftWindow: NSWindow {
     let y = (u*u*u + 3*u*u*t)*source.midY + (3*u*t*t + t*t*t)*target.midY
     try clickSurface(CGPoint(x: x, y: y))
     try await harness.settle(window)
-    // Centers of the native stroke, pigment and arrow controls in the inspector.
-    for dx: CGFloat in [-105, -5, 68] {
-      try clickSurface(CGPoint(x: midpoint.x + dx, y: midpoint.y + 77))
+    for label in [AtlasL10n.Craft.dashed, AtlasL10n.Craft.red, AtlasL10n.Craft.both] {
+      try clickControl(label)
       try await harness.settle(window, 160)
     }
     let expected = CanvasEdgeStyle(dashed: true, ink: .red, direction: .both)
