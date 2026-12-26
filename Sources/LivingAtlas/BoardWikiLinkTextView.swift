@@ -89,7 +89,7 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
 
   override func resignFirstResponder() -> Bool {
     let accepted = super.resignFirstResponder()
-    if accepted { inlineAIPanel?.dismiss(restore: false); endEditingSession() }
+    if accepted { inlineAIPanel?.dismissIfIdle(); endEditingSession() }
     return accepted
   }
 

@@ -606,6 +606,44 @@ extension AtlasStore {
     return [.init(.topic_membership, id, nil, values)]
   }
 
+  public func assignPlacementRegion(placementID: String, regionID: String?) throws {
+    try canvasDatabase.write { db in
+      let state = try Self.placementState(db, placementID)
+      guard state["parent_region_id"] as? String != regionID else { return }
+      let entries = try Self.mapEntries(db)
+      guard let entry = entries.first(where: { $0.id == placementID }) else {
+        throw AtlasStoreError.invalid(CoreL10n.Errors.画布卡片不存在)
+      }
+      let regions = try Self.canvasRegions(db, viewID: CanvasScope.id)
+      var edits: [RegionEdit] = []
+      let size = CanvasFootprint.reserved(entry).size
+      let point: CGPoint
+      if let regionID {
+        edits = try Self.joinEdits(db, placement: state, region: regionID)
+        guard let region = regions.first(where: { $0.id == regionID }) else {
+          throw AtlasStoreError.invalid(CoreL10n.Errors.分组不存在)
+        }
+        let origin = CGPoint(x: region.frame.minX + BoardLayoutEngine.padding, y: region.frame.minY + BoardLayoutEngine.header)
+        let members = entries.filter { $0.regionID == regionID }.map { CanvasFootprint.reserved($0) }
+        point = CanvasFootprint.belowObstacles(CGRect(origin: origin, size: size),
+          obstacles: members + regions.filter { $0.parentID == regionID }.map(\.frame)).origin
+      } else {
+        point = CanvasFootprint.available(near: CGPoint(x: entry.x, y: entry.y), size: size,
+          obstacles: entries.filter { $0.id != placementID }.map { CanvasFootprint.reserved($0) } + regions.map(\.frame),
+          viewport: CGSize(width: 1200, height: 800))
+      }
+      var patch: Fields = ["parent_region_id": regionID as Any? ?? NSNull(), "x": point.x, "y": point.y]
+      if let raw = state["reader_state_json"] as? String, var board = entry.board {
+        board.pinLayout()
+        patch["reader_state_json"] = try Self.mergedBoardState(raw, board)
+      }
+      edits.append(try .patch(db, .placement, placementID, patch))
+      try saveRegionBatch(db, edits, title: regionID == nil ? CoreL10n.Status.移出分组 : CoreL10n.Status.移入分组) {
+        try Self.canvasNudge(db, cards: [placementID], regions: Set(regionID.map { [$0] } ?? []))
+      }
+    }
+  }
+
   public func joinMapRegion(placementID: String, regionID: String, x: Double, y: Double, batchID: String = UUID().uuidString) throws {
     guard x.isFinite, y.isFinite else { throw AtlasStoreError.invalid(CoreL10n.Errors.卡片位置无效) }
     try canvasDatabase.write { db in

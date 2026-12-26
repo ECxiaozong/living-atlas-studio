@@ -91,9 +91,12 @@ extension MapOverview {
       items.append(.init(id: "cmd.daily-journal", group: .command, title: AtlasL10n.Exploration.journal,
         subtitle: nil, icon: "calendar", shortcut: "⇧⌘D", keywords: "日志 每日 今天 journal daily today inbox",
         run: s.requestDailyJournal))
+      items.append(.init(id: "cmd.table-kanban", group: .command, title: AtlasL10n.Table.view,
+        subtitle: nil, icon: "tablecells", shortcut: "⌥⌘B",
+        keywords: "表格 看板 数据库 状态 列表 table kanban board database view", run: toggleTableKanban))
       if selection.count == 1 || neighborhoodRootID != nil {
         items.append(.init(id: "cmd.neighborhood-spotlight", group: .command, title: AtlasL10n.Exploration.neighborhood,
-          subtitle: nil, icon: "point.3.connected.trianglepath.dotted", shortcut: "⌥⌘H",
+          subtitle: nil, icon: "point.3.connected.trianglepath.dotted", shortcut: "⇧⌘H",
           keywords: "邻域 图谱 关系 跳 neighborhood graph hops focus", run: toggleNeighborhood))
       }
     }
@@ -498,7 +501,8 @@ extension MapOverview {
       v.boardBackLabel = { backStack.last?.label }
       #endif
       v.participatesInCanvasCommands = isVisible
-      v.canvasOverlayOpen = s.commandPalette || quickCaptureOpen
+      v.tableShortcut = tableKanbanOpen ? handleTableShortcut : nil
+      v.canvasOverlayOpen = s.commandPalette || quickCaptureOpen || tableKanbanOpen
       v.settleCamera = {
         interruptCameraGlide()
         settleGestureCamera()
@@ -541,8 +545,12 @@ extension MapOverview {
       v.cancelEraserHold = { _ = eraserKeyUp(nil) }
       v.spotlightShortcut = { event in
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        // Handle the board equivalent before AppKit's Hide Others menu command.
-        if modifiers == [.option, .command], event.canvasShortcut == "h", allowsCardStudio,
+        if modifiers == [.option, .command], event.canvasShortcut == "b", allowsCardStudio,
+           !CanvasHistoryRoute.isEditingText(in: event.window) {
+          if !event.isARepeat { toggleTableKanban() }
+          return true
+        }
+        if modifiers == [.shift, .command], event.canvasShortcut == "h", allowsCardStudio,
            !CanvasHistoryRoute.isEditingText(in: event.window), selection.count == 1 || neighborhoodRootID != nil {
           if !event.isARepeat { toggleNeighborhood() }
           return true
@@ -1678,8 +1686,11 @@ extension MapOverview {
   }
 
   func toggleNeighborhood() {
-    if neighborhoodRootID != nil { clearNeighborhood() }
-    else if selection.count == 1, let id = selection.first { focusNeighborhood(id) }
+    guard selection.count == 1, let id = selection.first, id != neighborhoodRootID else {
+      clearNeighborhood()
+      return
+    }
+    focusNeighborhood(id)
   }
 
   func focusNeighborhood(_ id: String) {

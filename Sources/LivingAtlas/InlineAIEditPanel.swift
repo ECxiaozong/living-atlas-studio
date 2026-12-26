@@ -43,7 +43,7 @@ extension View {
   @Published var diff = false
   @Published var running = false
   @Published var output = ""
-  @Published var failure = false
+  @Published var errorMessage: String?
   private var action: InlineAIAction?
   private var task: Task<Void, Never>?
   private var refresh: Task<Void, Never>?
@@ -55,7 +55,7 @@ extension View {
   }
 
   var hasOutput: Bool { !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-  var showingResult: Bool { running || failure || hasOutput }
+  var showingResult: Bool { running || errorMessage != nil || hasOutput }
 
   func submit(_ verb: InlineAIAction?) {
     guard !running, let panel, panel.canEdit, let profile,
@@ -69,14 +69,14 @@ extension View {
     action = verb
     buffer = ""
     output = ""
-    failure = false
+    errorMessage = nil
     running = true
     task = Task { [weak self] in
       guard let self else { return }
       do {
         try Task.checkCancellation()
         let prepared = try InlineAIPromptBuilder.prepare(profile: profile, selectedText: original,
-          surroundingContext: "", action: verb, customInstruction: verb == nil ? custom : nil, isChinese: chinese)
+          surroundingContext: panel.surroundingContext, action: verb, customInstruction: verb == nil ? custom : nil, isChinese: chinese)
         let emit: (String) async throws -> Void = { [weak self] delta in
           try Task.checkCancellation()
           await MainActor.run { [weak self] in self?.append(delta) }
@@ -88,11 +88,11 @@ extension View {
         }
         try Task.checkCancellation()
         stop()
-        failure = !hasOutput
+        if !hasOutput { errorMessage = AtlasL10n.InlineAI.failed }
       } catch {
         guard !Task.isCancelled else { return }
         stop()
-        failure = true
+        errorMessage = error.localizedDescription
       }
     }
   }
@@ -160,6 +160,11 @@ final class InlineAIEditPanel: NSPanel {
     makeKeyAndOrderFront(nil)
   }
 
+  fileprivate var surroundingContext: String {
+    guard let range = Range(target, in: snapshot) else { return "" }
+    return String(snapshot[..<range.lowerBound].suffix(500)) + "\n…\n" + snapshot[range.upperBound...].prefix(500)
+  }
+
   private var composing: Bool { (firstResponder as? NSTextView)?.hasMarkedText() == true }
   fileprivate var canEdit: Bool {
     guard let editor, let parent, editor.window === parent, editor.isEditable,
@@ -172,7 +177,8 @@ final class InlineAIEditPanel: NSPanel {
       let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
       if event.keyCode == 53 && flags.isEmpty { dismiss(); return }
       if [36, 76].contains(event.keyCode), flags.isEmpty || flags == .shift {
-        if state.showingResult { commit(below: flags == .shift) }
+        if flags.isEmpty, state.errorMessage != nil, !state.hasOutput { state.retry() }
+        else if state.showingResult { commit(below: flags == .shift) }
         else if flags.isEmpty { state.submit(nil) }
         return
       }
@@ -182,7 +188,11 @@ final class InlineAIEditPanel: NSPanel {
 
   override func resignKey() {
     super.resignKey()
-    dismiss(restore: false)
+    dismissIfIdle()
+  }
+
+  func dismissIfIdle() {
+    if !state.running && !state.hasOutput && state.errorMessage == nil { dismiss(restore: false) }
   }
 
   func dismiss(restore: Bool = true) {
@@ -286,7 +296,10 @@ private struct InlineAIContent: View {
           SynthesisLiveMarkdownView(markdown: state.output)
             .accessibilityElement(children: .contain).accessibilityIdentifier("editor.inlineAI.preview")
         }
-        if state.failure { Text(L.failed).foregroundStyle(AtlasPalette.terracotta) }
+        if let message = state.errorMessage {
+          Text(verbatim: message).foregroundStyle(AtlasPalette.terracotta)
+            .accessibilityIdentifier("editor.inlineAI.error")
+        }
       }.frame(maxWidth: .infinity, alignment: .leading)
     }
     if !state.running {

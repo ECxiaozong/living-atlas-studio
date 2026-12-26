@@ -3,7 +3,37 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Table {
+    static let view = tr("table.view")
+    static let scope = tr("table.scope")
+    static let current = tr("table.current")
+    static let entire = tr("table.entire")
+    static let table = tr("table.table")
+    static let kanban = tr("table.kanban")
+    static let byStatus = tr("table.byStatus")
+    static let byRegion = tr("table.byRegion")
+    static let title = tr("table.title")
+    static let status = tr("table.status")
+    static let region = tr("table.region")
+    static let links = tr("table.links")
+    static let reviews = tr("table.reviews")
+    static let words = tr("table.words")
+    static let allStatus = tr("table.allStatus")
+    static let allTags = tr("table.allTags")
+    static let unclassified = tr("table.unclassified")
+    static let ungrouped = tr("table.ungrouped")
+    static let batch = tr("table.batch")
+    static let brief = tr("table.brief")
+    static let move = tr("table.move")
+    static let add = tr("table.add")
+    static let search = tr("table.search")
+    static let empty = tr("table.empty")
+    static func cards(_ n: Int) -> String { tr("table.cards", n) }
+    static func selected(_ n: Int) -> String { tr("table.selected", n) }
+  }
+
   enum Exploration {
+    static let created = tr("exploration.created")
     static let focus = tr("exploration.focus")
     static let neighborhood = tr("exploration.neighborhood")
     static let one = tr("exploration.one")

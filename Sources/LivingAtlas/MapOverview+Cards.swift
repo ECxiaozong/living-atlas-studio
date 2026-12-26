@@ -254,6 +254,14 @@ extension MapOverview {
 
   var boardStudioCapsule: some View {
     HStack(spacing: 3) {
+      Button(action: toggleTableKanban) {
+        Image(systemName: "tablecells").frame(width: 15)
+      }
+      .buttonStyle(AtlasChipButtonStyle(emphasized: tableKanbanOpen, horizontalPadding: 6))
+      .help(AtlasL10n.Table.view + " (⌥⌘B)")
+      .accessibilityLabel(AtlasL10n.Table.view)
+      .accessibilityIdentifier("canvas.tableKanban.toggle")
+      .disabled(s.commandPalette)
       if canUseSpotlight {
         Button(action: toggleSpotlight) {
           Image(systemName: "line.3.horizontal.decrease.circle").frame(width: 15)

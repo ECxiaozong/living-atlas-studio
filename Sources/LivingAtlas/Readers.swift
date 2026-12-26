@@ -217,12 +217,10 @@ enum PDFScaleMode: String, Codable { case automatic, fixed, fitWidth }
 // Only for app-rendered documents. WebKit decides how many processes to use,
 // even with one pool. Each view retains its own scheme handlers and script bridge.
 @MainActor enum AtlasWebProcessHost {
-  static let processPool = WKProcessPool()
   static let websiteDataStore = WKWebsiteDataStore.nonPersistent()
 
   static func readerConfiguration() -> WKWebViewConfiguration {
     let config = WKWebViewConfiguration()
-    config.processPool = processPool
     config.websiteDataStore = websiteDataStore
     config.defaultWebpagePreferences.allowsContentJavaScript = false
     AtlasFontScheme.install(in: config)

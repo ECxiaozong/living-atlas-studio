@@ -27,13 +27,12 @@ struct ReadingPaper: View {
 
   var body: some View {
     paper.background {
-      if s.shownPDF != nil, s.area == .library || s.area == .graph {
-        Button(AtlasL10n.Studio.find) {
+      if s.shownPDF != nil, s.area == .library || s.area == .graph || (s.area == .notes && s.readingSplitNotes) {
+        ReaderFindShortcut {
           controller.findBarVisible = true
           findFocus = UUID()
         }
-        .keyboardShortcut("f", modifiers: .command)
-        .frame(width: 0, height: 0).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        .frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true)
       }
     }
   }
@@ -272,7 +271,7 @@ struct ReadingPaper: View {
               self.excerpt = nil
             }
           }
-          .buttonStyle(AtlasChipButtonStyle()).keyboardShortcut("z", modifiers: .command)
+          .buttonStyle(AtlasChipButtonStyle())
         }
         .padding(6).paperSheet(cornerRadius: 10, elevated: true).padding(12)
         .task(id: excerpt.batch) {
@@ -348,6 +347,23 @@ private struct PDFReaderTools: View {
   }
 }
 
+// Let the paired text editor handle its own key equivalents, including native Find.
+private struct ReaderFindShortcut: NSViewRepresentable {
+  let open: () -> Void
+  final class KeyView: NSView {
+    var open: (() -> Void)?
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+      guard event.modifierFlags.intersection([.shift, .option, .command, .control]) == .command,
+        event.charactersIgnoringModifiers?.lowercased() == "f", !isHiddenOrHasHiddenAncestor,
+        !CanvasHistoryRoute.isEditingText(in: window) else { return false }
+      open?()
+      return true
+    }
+  }
+  func makeNSView(context: Context) -> KeyView { KeyView() }
+  func updateNSView(_ view: KeyView, context: Context) { view.open = open }
+}
+
 private struct PDFReaderFindBar: View {
   @ObservedObject var controller: PDFReaderController
   let focusRequest: UUID
@@ -379,7 +395,7 @@ private struct PDFReaderFindBar: View {
         .font(.caption.monospacedDigit()).foregroundStyle(AtlasPalette.umber)
         .accessibilityIdentifier("pdf.find.count")
       Button(action: controller.previousMatch) { Image(systemName: "chevron.up") }
-        .keyboardShortcut(.return, modifiers: .shift)
+        .keyboardShortcut(focused ? KeyboardShortcut(.return, modifiers: .shift) : nil)
         .accessibilityLabel(AtlasL10n.Studio.previous).disabled(count == 0)
       Button(action: controller.nextMatch) { Image(systemName: "chevron.down") }
         .accessibilityLabel(AtlasL10n.Studio.next).disabled(count == 0)

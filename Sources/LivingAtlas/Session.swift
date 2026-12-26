@@ -154,6 +154,7 @@ final class Session: ObservableObject {
   @Published var assistantUnpinned = false
   @Published var presentationRequest: UUID?
   @Published var dailyJournalRequest: UUID?
+  @Published var tableKanbanRequest: UUID?
   @Published var neighborhoodRequest: UUID?
 
   func requestDailyJournal() {

@@ -1,5 +1,5 @@
 "changelog.0.35.0.headline" = "Interactive Local Mini-Graph, 1-Hop/2-Hop Neighborhood Spotlight, Daily Journal Timeline, Academic Citations & Slide Grid";
-"changelog.0.35.0.localGraph" = "Moved cross-board graph indexing off @MainActor into a cancellable background task; embedded an interactive radial Local Mini-Graph inside the connections inspector and added ⌥⌘H 1-Hop / 2-Hop Neighborhood Spotlight on the canvas with 1-click Analogy Spark on the focused web.";
+"changelog.0.35.0.localGraph" = "Moved cross-board graph indexing off @MainActor into a cancellable background task; embedded an interactive radial Local Mini-Graph inside the connections inspector and added ⇧⌘H 1-Hop / 2-Hop Neighborhood Spotlight on the canvas with 1-click Analogy Spark on the focused web.";
 "changelog.0.35.0.dailyJournal" = "Added a clickable 30-day capture activity strip to Global Inbox for day-level filtering, plus ⇧⌘D Today's Journal to open or create today's dated journal card on the active board and idempotently pull today's captures without duplication.";
 "changelog.0.35.0.citationsGrid" = "Added Academic Citations mode in Share & Export supporting APA, MLA, Chicago, and BibTeX (with deterministic deduplicated cite keys, LaTeX escaping, and references.bib export); added the G-key Slide Overview Grid in Presentation Mode with Escape-first dismissal.";
 "changelog.0.34.0.headline" = "Inline AI Writing Partner, Analogy Spark Synthesis, Split PDF + Notes Studio, Unlinked Mentions & Zen Focus";
@@ -2550,7 +2550,7 @@
 "inlineAI.below" = "Insert Below";
 "inlineAI.retry" = "Retry";
 "inlineAI.failed" = "Generation stopped early. Try again.";
-"inlineAI.scope" = "Only the selection and instruction are sent";
+"inlineAI.scope" = "Sends the selection, up to 500 characters on each side, and your instruction";
 "studio.analogy" = "Analogy Spark";
 "studio.zen" = "Zen Focus Mode";
 "studio.exit" = "Exit Focus";
@@ -2592,3 +2592,31 @@
 "exploration.mla" = "MLA";
 "exploration.chicago" = "Chicago";
 "exploration.bibtex" = "BibTeX";
+
+"table.view" = "Table & Kanban View";
+"table.scope" = "Citation scope";
+"table.current" = "Current Board";
+"table.entire" = "Entire Atlas";
+"table.table" = "Table";
+"table.kanban" = "Kanban";
+"table.byStatus" = "By Status";
+"table.byRegion" = "By Region";
+"table.title" = "Title";
+"table.status" = "Status";
+"table.region" = "Group";
+"table.links" = "Links";
+"table.reviews" = "Open reviews";
+"table.words" = "Words";
+"table.allStatus" = "All statuses";
+"table.allTags" = "All tags";
+"table.unclassified" = "Unclassified";
+"table.ungrouped" = "Ungrouped";
+"table.batch" = "Set status";
+"table.brief" = "Synthesize";
+"table.move" = "Move to";
+"table.add" = "New card";
+"table.search" = "Search titles, groups or tags";
+"table.empty" = "No matching cards";
+"table.cards" = "%ld cards";
+"table.selected" = "%ld selected";
+"exploration.created" = "Created today's journal";

@@ -1,5 +1,5 @@
 "changelog.0.35.0.headline" = "局部关系迷你图、1-Hop/2-Hop 邻域聚焦、每日日志时间线、学术引用导出与演示总览网格";
-"changelog.0.35.0.localGraph" = "跨画板图谱索引迁移至可取消后台任务，彻底消除多画板图谱主线程刷新卡顿；关系面板内嵌可点击的放射状「局部关系迷你图」，画板新增 ⌥⌘H「1 跳 / 2 跳邻域聚焦」，支持直接在邻域浮栏一键触发「跨界类比」。";
+"changelog.0.35.0.localGraph" = "跨画板图谱索引迁移至可取消后台任务，彻底消除多画板图谱主线程刷新卡顿；关系面板内嵌可点击的放射状「局部关系迷你图」，画板新增 ⇧⌘H「1 跳 / 2 跳邻域聚焦」，支持直接在邻域浮栏一键触发「跨界类比」。";
 "changelog.0.35.0.dailyJournal" = "随手记新增 30 天捕获密度时间线条（点击按日筛选）；全应用支持 ⇧⌘D「今日日志」，一键在当前画板打开或创建当日日志卡并幂等汇入今日随手记（单步撤销、重复拉取不重插）。";
 "changelog.0.35.0.citationsGrid" = "分享与导出新增「学术引用」模式，自动抽取 PDF 元数据、冻结网页与画板笔记生成 APA / MLA / Chicago / BibTeX 引用并支持一键复制或导出 references.bib；演示模式新增 G 键「总览网格」，一眼直达任意站点并支持 Esc 优先收起网格。";
 "changelog.0.34.0.headline" = "行内 AI 写作伙伴、跨界类比综合、PDF 笔记分屏深读、未链接提及与专注模式";
@@ -2559,7 +2559,7 @@
 "inlineAI.below" = "插入下方";
 "inlineAI.retry" = "重试";
 "inlineAI.failed" = "生成未完成，请重试。";
-"inlineAI.scope" = "仅发送选区和编辑要求";
+"inlineAI.scope" = "发送选区、前后各至多 500 个字符和编辑要求";
 "studio.analogy" = "跨界类比";
 "studio.zen" = "专注模式";
 "studio.exit" = "退出专注";
@@ -2601,3 +2601,31 @@
 "exploration.mla" = "MLA";
 "exploration.chicago" = "Chicago";
 "exploration.bibtex" = "BibTeX";
+
+"table.view" = "表格与看板视图";
+"table.scope" = "引用范围";
+"table.current" = "当前画板";
+"table.entire" = "整个图谱";
+"table.table" = "表格";
+"table.kanban" = "看板";
+"table.byStatus" = "按状态";
+"table.byRegion" = "按分组";
+"table.title" = "标题";
+"table.status" = "状态";
+"table.region" = "分组";
+"table.links" = "连接";
+"table.reviews" = "未解决";
+"table.words" = "词数";
+"table.allStatus" = "全部状态";
+"table.allTags" = "全部标签";
+"table.unclassified" = "未分类";
+"table.ungrouped" = "未分组";
+"table.batch" = "批量设状态";
+"table.brief" = "综合综述";
+"table.move" = "移至";
+"table.add" = "新建卡片";
+"table.search" = "搜索标题、分组或标签";
+"table.empty" = "没有符合条件的卡片";
+"table.cards" = "%ld 张卡片";
+"table.selected" = "已选 %ld 张";
+"exploration.created" = "已创建今日日志";

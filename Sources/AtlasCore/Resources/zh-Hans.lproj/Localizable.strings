@@ -1067,3 +1067,6 @@
 "journal.reflections" = "联系与思考";
 "journal.tag" = "日志";
 "journal.batch" = "今日日志";
+
+"table.excerpt" = "PDF 摘录";
+"table.synthesis" = "综述";

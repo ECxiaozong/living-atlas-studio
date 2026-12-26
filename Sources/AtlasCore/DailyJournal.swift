@@ -81,7 +81,12 @@ extension AtlasStore {
     let text = CoreL10n.Journal(isChinese: isChinese)
     return try canvasDatabase.write { db in
       let cards = try Self.boardCards(db)
-      let existing = try Self.mapEntries(db).first { $0.board != nil && cards[$0.target]?.title == title }
+      let entries = try Self.mapEntries(db)
+      let tags = [text.tag, CoreL10n.Journal(isChinese: !isChinese).tag]
+      let existing = entries.first { $0.board?.journalDate == title } ?? entries.first { entry in
+        guard let board = entry.board, board.journalDate == nil, let name = cards[entry.target]?.title else { return false }
+        return name.hasPrefix(title) && board.tags.contains { tags.contains($0.name) }
+      }
       var body = existing.flatMap { cards[$0.target]?.body } ?? ""
       let fresh = DailyJournalBuilder.fresh(captures, date: date, calendar: calendar, body: body)
       if let existing {
@@ -95,7 +100,7 @@ extension AtlasStore {
         } else {
           body += "\n\n" + lines
         }
-        let (edits, grew) = try Self.boardCardEdits(db, entry: existing, title: title, body: body, tags: nil)
+        let (edits, grew) = try Self.boardCardEdits(db, entry: existing, title: cards[existing.target]?.title ?? title, body: body, tags: nil)
         try saveRegionBatch(db, edits, title: text.batch) {
           try Self.canvasNudge(db, cards: grew ? [existing.id] : [])
         }
@@ -103,6 +108,7 @@ extension AtlasStore {
       }
       body = DailyJournalBuilder.initialMarkdown(date: date, captures: fresh, isChinese: isChinese, calendar: calendar)
       var meta = BoardPlacement(presentation: .standard)
+      meta.journalDate = title
       meta.role = .note
       meta.tags = [BoardTag(text.tag, .sage)]
       meta.pinnedByUser = true

@@ -23,7 +23,8 @@ struct BoardShortcutsSheet: View {
           alignment: .leading, spacing: 12) {
           group(Copy.navigation, icon: "map") {
             row(AtlasL10n.Exploration.journal, keys: "⇧⌘D")
-            row(AtlasL10n.Exploration.neighborhood, keys: "⌥⌘H")
+            row(AtlasL10n.Exploration.neighborhood, keys: "⇧⌘H")
+            row(AtlasL10n.Table.view, keys: "⌥⌘B")
             row(AtlasL10n.Outline.title, keys: "⇧⌘O")
             row(Copy.palette, keys: "⌘K", detail: Copy.paletteDetail)
             row(Copy.title, keys: "⌘/")

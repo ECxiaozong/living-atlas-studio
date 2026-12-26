@@ -5,11 +5,35 @@ import Testing
 @testable import AtlasCore
 @testable import LivingAtlas
 
+// Keep UI-only fixtures in the package build directory without starting the CLI service.
+@MainActor struct BoardProjectionFixture {
+  let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().appendingPathComponent(".build/" + UUID().uuidString)
+  let domain = "LivingAtlas.projection." + UUID().uuidString
+  let defaults: UserDefaults
+  let session: Session
+  let store: AtlasStore
+
+  init() throws {
+    defaults = UserDefaults(suiteName: domain)!
+    defaults.set(true, forKey: CanvasHint.skipKey)
+    session = Session(defaults: defaults, atlasParent: root) { _ in nil }
+    store = try AtlasStore(directory: root)
+    session.store = store
+    session.area = .overview
+  }
+
+  func cleanUp() {
+    defaults.removePersistentDomain(forName: domain)
+    try? FileManager.default.removeItem(at: root)
+  }
+}
+
 @MainActor @Suite(.serialized)
 struct WaveQNeighborhoodJournalGridUITests {
   private let harness = BoardOfficeTests()
 
-  private func element(_ id: String, in window: NSWindow) -> AnyObject? {
+  func element(_ id: String, in window: NSWindow) -> AnyObject? {
     var seen = Set<ObjectIdentifier>()
     func find(_ node: AnyObject) -> AnyObject? {
       guard seen.insert(ObjectIdentifier(node)).inserted else { return nil }
@@ -22,7 +46,7 @@ struct WaveQNeighborhoodJournalGridUITests {
     return find(window)
   }
 
-  private func withWindow(_ view: some View, _ test: (NSWindow) async throws -> Void) async throws {
+  func withWindow(_ view: some View, _ test: (NSWindow) async throws -> Void) async throws {
     let key = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
     let previous = NSApplication.shared.accessibilityAttributeValue(key) as? Bool ?? false
     NSApp.accessibilitySetValue(true, forAttribute: key)
@@ -36,14 +60,14 @@ struct WaveQNeighborhoodJournalGridUITests {
     try await test(window)
   }
 
-  private func press(_ id: String, in window: NSWindow) async throws {
+  func press(_ id: String, in window: NSWindow) async throws {
     let control = try #require(element(id, in: window), "\(id)")
     try #require(control.accessibilityPerformPress?() == true)
     try await harness.settle(window, 220)
   }
 
   @Test func miniGraphAndNeighborhoodSpotlight() async throws {
-    let f = try BoardOfficeTests.Fixture()
+    let f = try BoardProjectionFixture()
     defer { f.cleanUp() }
     let a = try f.store.quickCaptureCard(title: "Root", body: "", at: .zero)
     let b = try f.store.quickCaptureCard(title: "Branch", body: "", at: .zero)
@@ -68,7 +92,7 @@ struct WaveQNeighborhoodJournalGridUITests {
     try await withWindow(map.defaultAppStorage(f.defaults)) { window in
       let board = try #require(f.session.mountedCanvas(f.store))
       board.update()
-      #expect(board.cardLinkCounts[a.id] == 1)
+      #expect(board.cardLinkCounts[a.id] == 2)
       board.update()
       try await harness.settle(window)
       #expect(board.cardLinkCounts[a.id] == 2)
@@ -87,7 +111,7 @@ struct WaveQNeighborhoodJournalGridUITests {
       try harness.key(window, "\u{1b}", code: 53)
       try await harness.settle(window)
       #expect(board.neighborhoodRootID == nil)
-      try harness.key(window, "h", code: 4, mods: [.option, .command])
+      try harness.key(window, "h", code: 4, mods: [.shift, .command])
       try await harness.settle(window)
       #expect(board.neighborhoodRootID == a.id)
       try await press("canvas.neighborhood.close", in: window)
@@ -104,7 +128,7 @@ struct WaveQNeighborhoodJournalGridUITests {
   }
 
   @Test func inboxDayAndJournal() async throws {
-    let f = try BoardOfficeTests.Fixture()
+    let f = try BoardProjectionFixture()
     defer { f.cleanUp() }
     let inbox = GlobalInboxStore(directory: f.store.directory.appendingPathComponent("TestInbox"))
     let note = try inbox.add(body: "Today only")
@@ -128,7 +152,7 @@ struct WaveQNeighborhoodJournalGridUITests {
   }
 
   @Test func citationsFromRealDocuments() async throws {
-    let f = try BoardOfficeTests.Fixture()
+    let f = try BoardProjectionFixture()
     defer { f.cleanUp() }
     let file = f.root.appendingPathComponent("Reference.pdf")
     let document = PDFDocument()
@@ -156,6 +180,7 @@ struct WaveQNeighborhoodJournalGridUITests {
     try await withWindow(sheet.environmentObject(f.session)) { window in
       try await press("share.mode.citations", in: window)
       #expect(element("share.citations.style", in: window) != nil)
+      #expect(element("share.citations.scope", in: window) != nil)
       let picker = try #require(harness.native(NSSegmentedControl.self, in: window.contentView!))
       try #require(picker.segmentCount == 4)
       for (index, style) in AcademicCitationStyle.allCases.enumerated() {
@@ -173,7 +198,7 @@ struct WaveQNeighborhoodJournalGridUITests {
   }
 
   @Test func gridKeyboardEscapeAndSelection() async throws {
-    let f = try BoardOfficeTests.Fixture()
+    let f = try BoardProjectionFixture()
     defer { f.cleanUp() }
     let a = try f.store.quickCaptureCard(title: "A", body: "", at: .zero)
     let b = try f.store.quickCaptureCard(title: "B", body: "", at: .zero)

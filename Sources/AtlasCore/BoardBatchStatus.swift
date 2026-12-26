@@ -4,10 +4,9 @@ import GRDB
 extension AtlasStore {
   /// Changes the selected placements in one history entry without creating content versions.
   @discardableResult
-  public func replaceBoardStatusTag(placementIDs: [String], status: String) throws -> String? {
-    guard let tag = BoardTag.statusPill(forCell: status), tag.isStatus else {
-      throw AtlasStoreError.invalid(CoreL10n.Boards.invalidStatus)
-    }
+  public func replaceBoardStatusTag(placementIDs: [String], status: String?, exclusive: Bool = false) throws -> String? {
+    let tag = status.flatMap { BoardTag.statusPill(forCell: $0) }
+    if status != nil && tag?.isStatus != true { throw AtlasStoreError.invalid(CoreL10n.Boards.invalidStatus) }
     let ids = Set(placementIDs)
     guard !ids.isEmpty else { return nil }
     return try canvasDatabase.write { db in
@@ -19,7 +18,9 @@ extension AtlasStore {
         let raw = try Self.placementState(db, entry.id)["reader_state_json"] as? String ?? "{}"
         let tagsJSON = try String.fetchOne(db, sql: "SELECT json_extract(?, '$.tags')", arguments: [raw])
         let tags = try tagsJSON.map { try JSONDecoder().decode([BoardTag].self, from: Data($0.utf8)) } ?? []
-        let next = BoardTag.applying(tag, to: tags)
+        // A Kanban column represents one status. Other callers can still stack additive badges.
+        let base = exclusive || tag == nil ? tags.filter { !$0.isStatus } : tags
+        let next = tag.map { BoardTag.applying($0, to: base) } ?? base
         guard next != tags else { return nil }
         guard next.count <= 12 else { throw AtlasStoreError.invalid(CoreL10n.Boards.batchTagLimit) }
         let sql = entry.board == nil ? "SELECT json_set(?, '$.tags', json(?))" : """

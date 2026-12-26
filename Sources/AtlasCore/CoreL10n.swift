@@ -2,6 +2,11 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  enum Table {
+    static let excerpt = tr("table.excerpt")
+    static let synthesis = tr("table.synthesis")
+  }
+
   struct Journal {
     let isChinese: Bool
     private func tr(_ key: String) -> String { catalog.text(key, language: isChinese ? "zh-Hans" : "en") }

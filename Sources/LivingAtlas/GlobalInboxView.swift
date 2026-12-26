@@ -42,7 +42,7 @@ struct GlobalInboxView: View {
               .accessibilityAddTraits(.isHeader)
             Spacer()
             if let board {
-              Button(AtlasL10n.Exploration.pull) { pullJournal(board) }
+              Button(AtlasL10n.Exploration.pull) { pullJournal(board, viewport: geometry.size) }
                 .buttonStyle(PaperButton(compact: true)).accessibilityIdentifier("inbox.pullToJournal")
             }
           }
@@ -129,15 +129,18 @@ struct GlobalInboxView: View {
     }
   }
 
-  private func pullJournal(_ board: AtlasStore) {
+  private func pullJournal(_ board: AtlasStore, viewport: CGSize) {
     do {
       let now = Date.now
       let captures = try GlobalInboxTimeline.notes(in: controller.store.list(), onDayKey: DailyJournalBuilder.title(for: now))
       let result = try board.openOrCreateDailyJournal(date: now, captures: captures,
-        isChinese: !AtlasL10n.language.hasPrefix("en"))
+        isChinese: !AtlasL10n.language.hasPrefix("en"), at: center(of: viewport, in: board))
       journalFailed = false
-      journalNotice = result.created || result.appendedCount > 0
-        ? AtlasL10n.Exploration.added(result.appendedCount) : AtlasL10n.Exploration.current
+      if result.appendedCount > 0 {
+        journalNotice = AtlasL10n.Exploration.added(result.appendedCount)
+      } else {
+        journalNotice = result.created ? AtlasL10n.Exploration.created : AtlasL10n.Exploration.current
+      }
       boardChanged(board)
     } catch {
       journalFailed = true
@@ -219,11 +222,14 @@ struct GlobalInboxView: View {
     tag = tag?.caseInsensitiveCompare(value) == .orderedSame ? nil : value
   }
 
-  private func send(_ note: GlobalInboxNote, into board: AtlasStore, viewport: CGSize) {
+  private func center(of viewport: CGSize, in board: AtlasStore) -> CGPoint {
     let camera = (try? board.readViewState(MapCamera.self, key: "map.camera")) ?? MapCamera()
-    let center = CGPoint(x: (viewport.width / 2 - camera.x) / camera.zoom,
+    return CGPoint(x: (viewport.width / 2 - camera.x) / camera.zoom,
                          y: (viewport.height / 2 - camera.y) / camera.zoom)
-    if controller.send(note, into: board, at: center) {
+  }
+
+  private func send(_ note: GlobalInboxNote, into board: AtlasStore, viewport: CGSize) {
+    if controller.send(note, into: board, at: center(of: viewport, in: board)) {
       journalNotice = nil
       journalFailed = false
       sentNotice = UUID()

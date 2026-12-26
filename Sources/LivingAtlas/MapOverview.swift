@@ -73,7 +73,15 @@ struct MapOverview: View {
   @ViewState var presentation: PresentationState?
   @ViewState private var tourGridOpen = false
   var showsTourGrid: Bool { tourGridOpen && boardTour != nil && !blackboard.enabled }
-  func toggleTourGrid() { tourGridOpen.toggle() }
+  @ViewState var tourGridFocus = 0
+  @ViewState var tourPopoverOpen = false
+  var tourGridColumns: Int { max(1, Int((canvasSize.width - 46) / 214)) }
+
+  func toggleTourGrid() {
+    guard !tourPopoverOpen || tourGridOpen else { return }
+    tourGridFocus = boardTour?.index ?? 0
+    tourGridOpen.toggle()
+  }
 
   @ViewState var boardTour: BoardTourPlayback?
   @ViewState var teachingBackStack: [(stopID: String, pose: MapCamera)] = []
@@ -200,7 +208,7 @@ struct MapOverview: View {
   @ViewState var compactQuestions: Set<String> = []
   @ViewState var writingFragments: [String: String] = [:]
   @ViewState var writingLabels: [String: WritingCardVersion] = [:]
-  @ViewState private var regionCounts: [String: Int] = [:]
+  @ViewState var regionCounts: [String: Int] = [:]
   @ViewState var entranceCounts: [String: Int] = [:]
   @ViewState var writings: [String: WritingItem] = [:]
   @ViewState var visibility = CanvasVisibility()
@@ -229,12 +237,14 @@ struct MapOverview: View {
   @ViewState var neighborhoodRootID: String?
   @ViewState var neighborhoodDepth = 1
   @ViewState var neighborhood: BoardNeighborhoodResult?
+  @ViewState var connectionsCanvasID: String?
   @ViewState var connections: BoardConnectionIndex?
   @ViewState var synthesisPrompt: BoardSynthesisPrompt?
   @ViewState var cardLinkCounts: [String: Int] = [:]
   @ViewState var cardRelationsEntry: MapEntry?
   @ViewState var outlineOpen = false
   @ViewState var phoneShare = false
+  @ViewState var tableKanbanOpen = false
   @ViewState var quickCaptureID: UUID?
   @ViewState var paletteItems: [CanvasCommandPalette.Item] = []
   @ViewState var fullSearchSeed = ""
@@ -424,7 +434,13 @@ struct MapOverview: View {
       }
       threads = CanvasThreads(map: snapshot, endpoints: endpoint)
       refreshThreads()
-      cardLinkCounts = linkCounts
+      if connectionsCanvasID == store.canvasID, let connections {
+        cardLinkCounts = linkCounts.merging(connections.backlinks, uniquingKeysWith: +)
+          .merging(connections.otherBoards, uniquingKeysWith: +)
+      } else {
+        connections = nil
+        cardLinkCounts = linkCounts
+      }
       connectedEntrances = neighbours
       externalEdgeCounts = counts
       drafts = try store.canvasDrafts()
@@ -466,12 +482,22 @@ struct MapOverview: View {
     let store = self.store
     // Start immediately so the scan overlaps SwiftUI's initial layout.
     connectionIndexTask = Task.detached(priority: .utility) {
-      guard !Task.isCancelled, let index = try? store.boardConnectionIndex() else { return }
+      guard !Task.isCancelled else { return }
+      let index: BoardConnectionIndex
+      do { index = try store.boardConnectionIndex() }
+      catch {
+        await MainActor.run {
+          guard !Task.isCancelled, revision == connectionIndexRevision, store === self.store, store === s.store else { return }
+          actionNotice = error.localizedDescription
+        }
+        return
+      }
       let counts = explicitLinkCounts.merging(index.backlinks, uniquingKeysWith: +)
         .merging(index.otherBoards, uniquingKeysWith: +)
       await MainActor.run {
         guard !Task.isCancelled, revision == connectionIndexRevision,
               store === self.store, store === s.store else { return }
+        connectionsCanvasID = store.canvasID
         connections = index
         cardLinkCounts = counts
         refreshNeighborhood()
@@ -1053,7 +1079,7 @@ struct MapOverview: View {
               toggleFullScreen: {
                 coordinates.surface?.window?.toggleFullScreen(nil)
               },
-              close: finishBoardTour, toggleGrid: toggleTourGrid)
+              close: finishBoardTour, toggleGrid: toggleTourGrid, popoverChanged: { tourPopoverOpen = $0 })
               .offset(x: usableWritingRect.midX - canvasSize.width / 2)
               .transition(AtlasMotion.surfaceTransition(reduceMotion))
           }
@@ -1132,14 +1158,15 @@ struct MapOverview: View {
   private var mapScenePanels: some View {
     mapViewport.overlay {
       if showsTourGrid, let tour = boardTour {
-        BoardPresentationGridOverlay(tour: tour, close: toggleTourGrid) { id in
+        BoardPresentationGridOverlay(tour: tour, focus: tourGridFocus, columns: tourGridColumns,
+          preview: tourPreview, close: toggleTourGrid) { id in
           selectTourStop(id)
           tourGridOpen = false
         }
       }
     }
     .onChange(of: boardTour == nil) { _, ended in
-      if ended { tourGridOpen = false } else { clearNeighborhood() }
+      if ended { tourGridOpen = false; tourPopoverOpen = false } else { clearNeighborhood() }
     }
     .onChange(of: store.canvasID) { _, _ in
       clearNeighborhood()
@@ -1575,6 +1602,8 @@ struct MapOverview: View {
       .overlay(alignment: .trailing) { reviewHubOverlay }
       .overlay(alignment: .top) { paletteOverlay }
       .overlay { quickCaptureOverlay }
+      .overlay { if tableKanbanOpen { tableKanbanView.id(store.canvasID) } }
+      .onChange(of: s.tableKanbanRequest) { _, _ in if isVisible { toggleTableKanban() } }
 
       .sheet(item: $quickReader, onDismiss: finishReader) { target in
         CanvasQuickReader {

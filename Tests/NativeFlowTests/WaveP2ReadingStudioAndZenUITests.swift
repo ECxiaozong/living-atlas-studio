@@ -44,7 +44,7 @@ struct WaveP2ReadingStudioAndZenUITests {
     return result
   }
 
-  @Test func outlinePageNavigationAndFindPreserveSelectionAndCitation() throws {
+  @Test func outlinePageNavigationAndFindPreserveSelectionAndCitation() async throws {
     defer { try? FileManager.default.removeItem(at: root) }
     let document = try #require(PDFDocument(url: makePDF()))
     let view = PDFView(frame: CGRect(x: 0, y: 0, width: 480, height: 490))
@@ -69,6 +69,7 @@ struct WaveP2ReadingStudioAndZenUITests {
     reader.goToPage(-1)
     #expect(reader.currentPageIndex == 0)
     reader.search(" self-attention ")
+    for _ in 0..<200 where reader.searching { try await Task.sleep(for: .milliseconds(15)) }
     #expect(reader.findMatches.count == 2)
     #expect(view.highlightedSelections?.count == 2)
     #expect(reader.activeMatchIndex == 0)

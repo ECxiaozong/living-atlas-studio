@@ -138,7 +138,7 @@ extension NSEvent {
   }
 
   private static let canvasKeys: [UInt16: String] = [
-    0: "a", 2: "d", 6: "z", 7: "x", 8: "c", 9: "v", 14: "e", 15: "r", 16: "y", 17: "t",
+    0: "a", 2: "d", 4: "h", 5: "g", 11: "b", 6: "z", 7: "x", 8: "c", 9: "v", 14: "e", 15: "r", 16: "y", 17: "t",
     18: "1", 19: "2", 20: "3", 21: "4", 22: "6", 23: "5", 24: "=", 25: "9", 26: "7", 27: "-",
     28: "8", 29: "0", 30: "]", 31: "o", 34: "i", 35: "p", 33: "[", 37: "l", 40: "k",
     82: "0", 83: "1", 84: "2", 85: "3", 86: "4", 87: "5", 88: "6", 89: "7", 91: "8", 92: "9"
@@ -187,6 +187,7 @@ final class MapSurface: NSView {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   var participatesInCanvasCommands = true
   var canvasOverlayOpen = false
+  var tableShortcut: ((NSEvent) -> Bool)?
   var copyObjects: (() -> Void)?
   var duplicateObjects: (() -> Bool)?
   var pasteObjects: (() -> Void)?
@@ -232,7 +233,9 @@ final class MapSurface: NSView {
     }
   }
   private func routeCanvasShortcut(_ event: NSEvent) -> Bool {
-    guard participatesInCanvasCommands, !canvasOverlayOpen else { return false }
+    guard participatesInCanvasCommands else { return false }
+    if let tableShortcut { return tableShortcut(event) }
+    guard !canvasOverlayOpen else { return false }
     if tourShortcut?(event) == true { return true }
     if PluginWidgetFocusableWebView.hasFocus(in: window) {
       let modifiers = event.modifierFlags.intersection([.command, .shift, .control, .option])
@@ -323,7 +326,7 @@ final class MapSurface: NSView {
         self.setSpace(false)
         return nil
       }
-      if self.spaceAdvancesTour { return event }
+      if self.spaceAdvancesTour || self.canvasOverlayOpen { return event }
       if self.space { return nil }
       let p = self.convert(window.mouseLocationOutsideOfEventStream, from: nil)
       guard self.visibleRect.contains(p), !self.isHiddenOrHasHiddenAncestor,
@@ -368,6 +371,7 @@ final class MapSurface: NSView {
   // SwiftUI may disable its text-edit menu while the canvas owns focus.
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     if routeCanvasShortcut(event) { return true }
+    if tableShortcut != nil { return super.performKeyEquivalent(with: event) }
     if window?.firstResponder === self,
       event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command {
       switch event.charactersIgnoringModifiers?.lowercased() {
@@ -386,6 +390,7 @@ final class MapSurface: NSView {
   }
   override func keyDown(with e: NSEvent) {
     if routeCanvasShortcut(e) { return }
+    if tableShortcut != nil { super.keyDown(with: e); return }
     if e.keyCode == 49, e.modifierFlags.intersection([.command,.option,.control]).isEmpty {
       setSpace(true); return
     }

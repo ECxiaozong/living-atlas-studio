@@ -100,6 +100,7 @@ struct BoardPresentationHUD: View {
   let toggleFullScreen: () -> Void
   let close: () -> Void
   var toggleGrid: () -> Void = {}
+  var popoverChanged: (Bool) -> Void = { _ in }
 
   @ViewState private var showsRoute = false
   @ViewState private var showsNoteOptions = false
@@ -204,6 +205,8 @@ struct BoardPresentationHUD: View {
     .padding(.bottom, Self.bottomPadding)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("canvas.tour.hud")
+    .onChange(of: showsRoute || showsNoteOptions) { _, open in popoverChanged(open) }
+    .onDisappear { popoverChanged(false) }
   }
 
   private func noteText(_ note: String) -> some View {
@@ -468,6 +471,8 @@ struct LectureToolbar: View {
 
 struct BoardPresentationGridOverlay: View {
   let tour: BoardTourPlayback
+  let focus, columns: Int
+  let preview: (BoardTourStop) -> String
   let close: () -> Void
   let select: (String) -> Void
 
@@ -489,9 +494,9 @@ struct BoardPresentationGridOverlay: View {
       }
       ScrollViewReader { reader in
         ScrollView {
-          LazyVGrid(columns: [.init(.adaptive(minimum: 200, maximum: 320), spacing: 14)], spacing: 14) {
+          LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 14), count: columns), spacing: 14) {
             ForEach(Array(tour.route.stops.enumerated()), id: \.element.id) { index, stop in
-              let current = index == tour.index
+              let current = index == focus
               Button { select(stop.id) } label: {
                 VStack(alignment: .leading, spacing: 9) {
                   HStack {
@@ -500,7 +505,7 @@ struct BoardPresentationGridOverlay: View {
                     Image(systemName: icon(stop))
                   }.foregroundStyle(current ? AtlasPalette.gold : Color.white.opacity(0.72))
                   Text(stop.title).font(.headline).lineLimit(2)
-                  Text(stop.speakerNote).font(.callout).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
+                  Text(preview(stop)).font(.callout).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
                   Spacer(minLength: 0)
                 }
                 .padding(16).frame(maxWidth: .infinity).frame(height: 154)
@@ -513,7 +518,9 @@ struct BoardPresentationGridOverlay: View {
                 .accessibilityIdentifier("canvas.tour.grid.stop." + stop.id)
             }
           }
-        }.onAppear { if let id = tour.current?.id { reader.scrollTo(id, anchor: .center) } }
+        }.onChange(of: focus, initial: true) { _, index in
+          if tour.route.stops.indices.contains(index) { reader.scrollTo(tour.route.stops[index].id, anchor: .center) }
+        }
       }
     }
     .padding(30).foregroundStyle(.white)

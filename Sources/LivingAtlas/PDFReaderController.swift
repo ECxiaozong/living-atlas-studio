@@ -22,6 +22,9 @@ struct PDFOutlineNode: Identifiable, Equatable {
   private weak var document: PDFDocument?
   private var pageChanges: AnyCancellable?
   private var destinations: [Int: PDFDestination] = [:]
+  private var searchTask: Task<Void, Never>?
+  private var finder: PDFMatchCollector?
+  private(set) var searching = false
   private var citation: [PDFSelection] = []
 
   func attach(view: PDFView, document: PDFDocument) {
@@ -103,11 +106,28 @@ struct PDFOutlineNode: Identifiable, Equatable {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, let document, view?.document === document else { clearSearch(); return }
     if findQuery != query { findQuery = query }
-    findMatches = document.findString(trimmed, withOptions: .caseInsensitive)
-    activeMatchIndex = 0
-    for match in findMatches { match.color = NSColor.systemYellow.withAlphaComponent(0.28) }
-    if findMatches.isEmpty { view?.highlightedSelections = citation }
-    else { showMatch(0) }
+    cancelFind()
+    searching = true
+    searchTask = Task { [weak self, weak document] in
+      // Wait for PDFKit to finish cancelling before installing the next delegate.
+      while document?.isFinding == true {
+        do { try await Task.sleep(for: .milliseconds(15)) } catch { return }
+      }
+      guard !Task.isCancelled, let self, let document, self.document === document else { return }
+      let collector = PDFMatchCollector { [weak self, weak document] collector in
+        guard let self, let document, self.document === document, self.finder === collector else { return }
+        document.delegate = collector.previous
+        self.finder = nil
+        self.searching = false
+        guard self.findQuery == query, self.view?.document === document else { return }
+        self.findMatches = collector.matches
+        if !collector.matches.isEmpty { self.showMatch(0) }
+      }
+      collector.previous = document.delegate
+      finder = collector
+      document.delegate = collector
+      document.beginFindString(trimmed, withOptions: .caseInsensitive)
+    }
   }
 
   func nextMatch() { showMatch(activeMatchIndex + 1) }
@@ -126,8 +146,37 @@ struct PDFOutlineNode: Identifiable, Equatable {
 
   func clearSearch() {
     findQuery = ""
+    cancelFind()
+  }
+
+  private func cancelFind() {
+    searchTask?.cancel()
+    searchTask = nil
+    if let finder, document?.delegate === finder {
+      document?.delegate = finder.previous
+      document?.cancelFindString()
+    }
+    finder = nil
+    searching = false
     findMatches = []
     activeMatchIndex = 0
     if let document, view?.document === document { view?.highlightedSelections = citation }
+  }
+}
+
+private final class PDFMatchCollector: NSObject, PDFDocumentDelegate {
+  weak var previous: PDFDocumentDelegate?
+  var matches: [PDFSelection] = []
+  let finish: (PDFMatchCollector) -> Void
+
+  init(finish: @escaping (PDFMatchCollector) -> Void) { self.finish = finish }
+
+  func didMatchString(_ instance: PDFSelection) {
+    instance.color = NSColor.systemYellow.withAlphaComponent(0.28)
+    matches.append(instance)
+  }
+
+  func documentDidEndDocumentFind(_ notification: Notification) {
+    DispatchQueue.main.async { self.finish(self) }
   }
 }

@@ -159,15 +159,16 @@ extension AtlasStore {
       let (entries, cards) = try board.canvasDatabase.read { db in
         (try Self.mapEntries(db), try Self.boardCards(db))
       }
-      for entry in entries where seen.insert(entry.target).inserted {
+      for entry in entries {
         try Task.checkCancellation()
-        let id = entry.target
+        let id = entry.board?.pdfExcerptSource?.documentID ?? entry.target
+        guard seen.insert(id).inserted else { continue }
         let kind: AcademicCitationSource.Kind, title: String
         var authors: [String] = []
         var year: String?, url: String?, accessed: String?, journal: String?
         if let file = files[id] {
           kind = .pdf
-          let attrs = PDFDocument(url: file.url)?.documentAttributes
+          let attrs = try? readablePDF(file).documentAttributes
           let raw = (attrs?[PDFDocumentAttribute.titleAttribute] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
           title = raw.flatMap { $0.isEmpty ? nil : $0 } ?? file.title
           if let subject = attrs?[PDFDocumentAttribute.subjectAttribute] as? String,

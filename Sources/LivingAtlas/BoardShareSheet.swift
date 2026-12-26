@@ -22,6 +22,7 @@ struct BoardShareSheet: View {
   @ViewState private var status = ""
   @ViewState private var busy = false
   @ViewState private var exportedURL: URL?
+  @ViewState private var boardOnly = true
   @ViewState private var failed = false
 
   private enum Mode: String, CaseIterable {
@@ -177,7 +178,13 @@ struct BoardShareSheet: View {
         Text(AtlasL10n.Exploration.chicago).tag(AcademicCitationStyle.chicago)
         Text(AtlasL10n.Exploration.bibtex).tag(AcademicCitationStyle.bibtex)
       }.pickerStyle(.segmented).labelsHidden().accessibilityIdentifier("share.citations.style")
-        .onChange(of: citationStyle) { _, _ in status = ""; exportedURL = nil }
+        .onChange(of: citationStyle) { _, _ in status = ""; failed = false; exportedURL = nil }
+      Picker(AtlasL10n.Table.scope, selection: $boardOnly) {
+        Text(AtlasL10n.Table.current).tag(true)
+        Text(AtlasL10n.Table.entire).tag(false)
+      }.pickerStyle(.segmented).labelsHidden().controlSize(.small).frame(maxWidth: 260)
+        .accessibilityIdentifier("share.citations.scope")
+        .onChange(of: boardOnly) { _, _ in sources = nil; status = ""; failed = false; exportedURL = nil }
       if let sources {
         Text(sources.isEmpty ? AtlasL10n.Exploration.noSources : formatted)
           .font(citationStyle == .bibtex ? .system(.callout, design: .monospaced) : .body)
@@ -186,10 +193,9 @@ struct BoardShareSheet: View {
           .accessibilityIdentifier("share.citations.preview")
       } else { ProgressView().controlSize(.small) }
     }
-    .task {
-      guard sources == nil else { return }
+    .task(id: boardOnly) {
       do {
-        let result = try await Task.detached(priority: .utility) { [store] in try store.academicCitationSources() }.value
+        let result = try await Task.detached(priority: .utility) { [store, boardOnly] in try store.academicCitationSources(boardOnly: boardOnly) }.value
         if !Task.isCancelled { sources = result }
       } catch {
         if !Task.isCancelled { failed = true; status = error.localizedDescription; sources = [] }
@@ -349,7 +355,11 @@ struct BoardShareSheet: View {
   private func modeButton(_ option: Mode, badge: String?) -> some View {
     let active = mode == option, label = option.label
     return Button {
+      guard !active else { return }
       mode = option
+      failed = false
+      exportedURL = nil
+      sources = nil
       status = ""
     } label: {
       VStack(alignment: .leading, spacing: 6) {

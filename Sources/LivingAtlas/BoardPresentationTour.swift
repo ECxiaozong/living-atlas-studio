@@ -214,6 +214,19 @@ extension MapOverview {
 
   var spaceAdvancesTour: Bool { boardTour != nil && !blackboard.enabled && !sketchBarOpen }
 
+  func tourPreview(_ stop: BoardTourStop) -> String {
+    let note = stop.speakerNote.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !note.isEmpty { return note }
+    switch stop.targetKind {
+    case .region(let id): return AtlasL10n.Table.cards(regionCounts[id] ?? 0)
+    case .card(let id):
+      guard let entry = entries.first(where: { $0.id == id }) else { return stop.title }
+      let snippet = projectionBody(entry).prefix(140).trimmingCharacters(in: .whitespacesAndNewlines)
+      return snippet.isEmpty ? title(entry) : snippet
+    case .viewport: return AtlasL10n.Tour.currentViewport
+    }
+  }
+
   func handleBoardTourShortcut(_ event: NSEvent) -> Bool {
     guard (lecturing || blackboard.enabled), !s.commandPalette, !quickCaptureOpen, endSummary == nil,
       let window = coordinates.surface?.window, window.attachedSheet == nil, !window.isSheet,
@@ -221,9 +234,27 @@ extension MapOverview {
       !PluginWidgetFocusableWebView.hasFocus(in: window) else { return false }
     let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
     let key = event.charactersIgnoringModifiers?.lowercased()
-    if boardTour != nil, !blackboard.enabled, modifiers.isEmpty {
-      if key == "g" || (event.keyCode == 53 && showsTourGrid) {
-        if !event.isARepeat { toggleTourGrid() }
+    if let tour = boardTour, !blackboard.enabled {
+      if modifiers.isEmpty, event.canvasShortcut == "g" {
+        if !event.isARepeat && !tourPopoverOpen { toggleTourGrid() }
+        return true
+      }
+      if showsTourGrid {
+        let stops = tour.route.stops
+        guard modifiers.isEmpty else { return [49, 116, 121, 123, 124, 125, 126].contains(event.keyCode) }
+        switch event.keyCode {
+        case 53: if !event.isARepeat { toggleTourGrid() }
+        case 36, 76:
+          if !event.isARepeat && stops.indices.contains(tourGridFocus) {
+            let id = stops[tourGridFocus].id
+            toggleTourGrid()
+            selectTourStop(id)
+          }
+        case 123, 124, 125, 126:
+          let delta = [123: -1, 124: 1, 125: tourGridColumns, 126: -tourGridColumns][Int(event.keyCode)] ?? 0
+          tourGridFocus = max(0, min(stops.count - 1, tourGridFocus + delta))
+        default: break
+        }
         return true
       }
     }

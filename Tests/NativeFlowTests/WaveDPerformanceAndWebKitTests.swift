@@ -23,7 +23,6 @@ import WebKit
       // Standalone control for interleaved RSS measurements on the same build.
       if mode == "isolated" {
         config.websiteDataStore = .nonPersistent()
-        config.processPool = WKWebViewConfiguration().processPool
       }
       let web = WKWebView(frame: .zero, configuration: config)
       readers.append(web)
@@ -49,7 +48,6 @@ import WebKit
       if mode == "isolated" {
         #expect(config.websiteDataStore !== AtlasWebProcessHost.websiteDataStore)
       } else {
-        #expect(config.processPool === AtlasWebProcessHost.processPool)
         #expect(config.websiteDataStore === AtlasWebProcessHost.websiteDataStore)
       }
       #expect(!config.websiteDataStore.isPersistent)

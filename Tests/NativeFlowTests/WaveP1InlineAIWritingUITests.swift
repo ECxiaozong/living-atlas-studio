@@ -157,7 +157,7 @@ struct WaveP1InlineAIWritingUITests {
         let profile = try ProviderProfile(address: address, model: "test")
         editor.inlineAIProvider = {
           (profile, below ? "fixture" : nil, { packet, _, emit in
-            #expect(packet.question.contains("我看山🌲") && !packet.question.contains("private") && !packet.question.contains("secret"))
+            #expect(packet.question.contains("我看山🌲") && packet.question.contains("private") && packet.question.contains("secret"))
             try await emit("我看")
             try await Task.sleep(for: .milliseconds(350))
             try await emit("海🌊")

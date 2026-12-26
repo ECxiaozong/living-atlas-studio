@@ -1061,3 +1061,6 @@
 "journal.reflections" = "Connections & Reflections";
 "journal.tag" = "journal";
 "journal.batch" = "Today's Journal";
+
+"table.excerpt" = "PDF excerpt";
+"table.synthesis" = "Synthesis";
