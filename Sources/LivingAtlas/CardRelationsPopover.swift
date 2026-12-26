@@ -12,6 +12,7 @@ struct CardRelationsPopover: View {
   let open: (String) -> Void
   let jump: (String, String) -> Void
   let close: () -> Void
+  var onFocusNeighborhood: (() -> Void)? = nil
 
   struct Candidate: Identifiable {
     let id, title: String
@@ -43,6 +44,10 @@ struct CardRelationsPopover: View {
           Text(title).font(.subheadline).foregroundStyle(AtlasPalette.umber).lineLimit(1)
         }
         Spacer()
+        if let onFocusNeighborhood {
+          Button(AtlasL10n.Exploration.focus) { close(); onFocusNeighborhood() }
+            .buttonStyle(AtlasChipButtonStyle()).accessibilityIdentifier("card.relations.focusNeighborhood")
+        }
         Button(action: close) {
           Image(systemName: "xmark").frame(width: 24, height: 24)
         }
@@ -53,6 +58,8 @@ struct CardRelationsPopover: View {
       if let summary, !links.isEmpty || !summary.backlinks.isEmpty || !summary.otherBoards.isEmpty || !summary.unlinkedMentions.isEmpty {
         ScrollView {
           VStack(alignment: .leading, spacing: 12) {
+            let neighbors = neighbors(in: summary)
+            if !neighbors.isEmpty { miniGraph(neighbors) }
             if !links.isEmpty { heading(AtlasL10n.Synthesis.explicit, links.count) }
             linkSection(AtlasL10n.CardLinks.outgoing, links: links.filter { $0.fromCardID == card.id }, outgoing: true)
             linkSection(AtlasL10n.CardLinks.incoming, links: links.filter { $0.toCardID == card.id }, outgoing: false)
@@ -267,5 +274,67 @@ struct CardRelationsPopover: View {
     } catch {
       self.error = AtlasL10n.CardLinks.saveLinkFailed
     }
+  }
+}
+
+private extension CardRelationsPopover {
+  struct Neighbor: Identifiable {
+    let id, title: String
+    var boardID: String?
+    var boardTitle: String?
+  }
+
+  func neighbors(in graph: BoardCardGraphSummary) -> [Neighbor] {
+    var seen: Set<String> = [card.id]
+    let semantic = graph.links.map { link in
+      link.fromCardID == card.id ? Neighbor(id: link.toCardID, title: link.toTitle)
+        : Neighbor(id: link.fromCardID, title: link.fromTitle)
+    }
+    let incoming = graph.backlinks.map { source in
+      Neighbor(id: source.sourceCardID, title: source.sourceCardTitle,
+        boardID: source.isCurrentCanvas ? nil : source.sourceCanvasID,
+        boardTitle: source.isCurrentCanvas ? nil : source.sourceCanvasTitle)
+    }
+    return Array((semantic + incoming).filter { seen.insert($0.id).inserted }.prefix(12))
+  }
+
+  func miniGraph(_ neighbors: [Neighbor]) -> some View {
+    GeometryReader { proxy in
+      let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
+      let points = neighbors.indices.map { index in
+        let angle = 2 * Double.pi * Double(index) / Double(neighbors.count)
+        return CGPoint(x: center.x + (center.x - 42) * cos(angle), y: center.y + 83 * sin(angle))
+      }
+      ZStack {
+        Canvas { context, _ in
+          var path = Path()
+          for point in points { path.move(to: center); path.addLine(to: point) }
+          context.stroke(path, with: .color(AtlasPalette.umber.opacity(0.36)), lineWidth: 1)
+        }.allowsHitTesting(false)
+        Text(title).font(.callout.bold()).lineLimit(1).frame(width: 96).padding(8)
+          .background(AtlasPalette.paper, in: Capsule())
+          .overlay(Capsule().strokeBorder(AtlasPalette.gold, lineWidth: 1.5))
+          .shadow(color: AtlasPalette.gold.opacity(0.5), radius: 8).position(center)
+        ForEach(Array(neighbors.enumerated()), id: \.element.id) { index, node in
+          Button {
+            if let board = node.boardID { jump(board, node.id) } else { open(node.id) }
+          } label: {
+            VStack(spacing: 1) {
+              Text(node.title).font(.caption.weight(.medium))
+              if let badge = node.boardTitle {
+                Text(badge).font(.caption2).foregroundStyle(AtlasPalette.umber)
+                  .padding(.horizontal, 4).background(AtlasPalette.gold.opacity(0.18), in: Capsule())
+              }
+            }.lineLimit(1).frame(width: 60).padding(4)
+              .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 9))
+              .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(AtlasPalette.sage,
+                style: StrokeStyle(lineWidth: 1, dash: node.boardID == nil ? [] : [3, 2])))
+          }
+          .buttonStyle(.plain).help([node.title, node.boardTitle].compactMap { $0 }.joined(separator: " · "))
+          .accessibilityIdentifier("card.relations.node." + node.id).position(points[index])
+        }
+      }
+    }.frame(height: 210).background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 14))
+      .accessibilityElement(children: .contain).accessibilityIdentifier("card.relations.miniGraph")
   }
 }

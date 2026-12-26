@@ -21,6 +21,10 @@ struct GlobalInboxView: View {
     }
   }
 
+  @ViewState private var activity: [InboxDayBucket] = []
+  @ViewState private var selectedDayKey: String?
+  @ViewState private var journalNotice: String?
+  @ViewState private var journalFailed = false
   @ViewState private var query = ""
   @ViewState private var filter = Filter.all
   @ViewState private var tag: String?
@@ -32,12 +36,21 @@ struct GlobalInboxView: View {
     GeometryReader { geometry in
       ScrollView {
         VStack(alignment: .leading, spacing: 17) {
-          Text(AtlasL10n.Inbox.title)
-            .font(AtlasTypeface.reading.font(32).weight(.medium))
-            .accessibilityAddTraits(.isHeader)
+          HStack {
+            Text(AtlasL10n.Inbox.title)
+              .font(AtlasTypeface.reading.font(32).weight(.medium))
+              .accessibilityAddTraits(.isHeader)
+            Spacer()
+            if let board {
+              Button(AtlasL10n.Exploration.pull) { pullJournal(board) }
+                .buttonStyle(PaperButton(compact: true)).accessibilityIdentifier("inbox.pullToJournal")
+            }
+          }
+          timeline
           GlobalInboxComposer(controller: controller, autofocus: true, draft: draft, images: draftImages)
           filters
-          let notes = controller.filtered(query: query, tag: tag, imagesOnly: filter == .images, pinnedOnly: filter == .pinned)
+          let filtered = controller.filtered(query: query, tag: tag, imagesOnly: filter == .images, pinnedOnly: filter == .pinned)
+          let notes = selectedDayKey.map { GlobalInboxTimeline.notes(in: filtered, onDayKey: $0) } ?? filtered
           if notes.isEmpty, !controller.notes.isEmpty || !query.isEmpty || tag != nil || filter != .all {
             Text(AtlasL10n.Inbox.noResults).font(.callout).foregroundStyle(AtlasPalette.umber)
               .frame(maxWidth: .infinity, alignment: .center).padding(.top, 24)
@@ -48,6 +61,7 @@ struct GlobalInboxView: View {
                 send: board.map { target in { send(note, into: target, viewport: geometry.size) } },
                 toggleEdit: { editingID = editingID == note.id ? nil : note.id },
                 selectTag: selectTag, preview: { preview = $0 })
+                .accessibilityElement(children: .contain).accessibilityIdentifier("inbox.capture." + note.id)
             }
           }
         }
@@ -69,7 +83,11 @@ struct GlobalInboxView: View {
     .tint(AtlasPalette.blueInk)
     .accessibilityIdentifier("inbox.page")
     .onAppear { controller.reload() }
-    .onChange(of: controller.notes) { _, notes in
+    .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+      activity = GlobalInboxTimeline.buckets(for: controller.notes)
+    }
+    .onChange(of: controller.notes, initial: true) { _, notes in
+      activity = GlobalInboxTimeline.buckets(for: notes)
       if let tag, !notes.contains(where: { note in note.tags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame } }) {
         self.tag = nil
       }
@@ -81,6 +99,51 @@ struct GlobalInboxView: View {
       guard sentNotice != nil else { return }
       do { try await Task.sleep(for: .seconds(3)); sentNotice = nil } catch {}
     }
+  }
+
+  private var timeline: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack {
+        Text(AtlasL10n.Exploration.timeline).font(.caption).foregroundStyle(AtlasPalette.umber)
+        if let selectedDayKey {
+          Button { self.selectedDayKey = nil } label: {
+            Label(selectedDayKey, systemImage: "xmark.circle").font(.caption)
+          }.buttonStyle(AtlasChipButtonStyle()).accessibilityIdentifier("inbox.timeline.clear")
+        }
+      }
+      HStack(alignment: .bottom, spacing: 3) {
+        ForEach(activity) { day in
+          let selected = selectedDayKey == day.id
+          let label = day.id + " · " + String(day.count)
+          Button { selectedDayKey = selected ? nil : day.id } label: {
+            RoundedRectangle(cornerRadius: 3)
+              .fill(day.intensity == 3 ? AtlasPalette.gold : AtlasPalette.sage.opacity([0.2, 0.55, 0.94, 1][day.intensity]))
+              .frame(height: 6 + CGFloat(day.intensity) * 6)
+              .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(selected ? AtlasPalette.ink : .clear, lineWidth: 2))
+              .frame(maxWidth: .infinity, minHeight: 26, alignment: .bottom).contentShape(Rectangle())
+          }.buttonStyle(.plain).help(label).accessibilityLabel(label)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("inbox.timeline." + day.id)
+        }
+      }.accessibilityElement(children: .contain).accessibilityIdentifier("inbox.timeline.strip")
+    }
+  }
+
+  private func pullJournal(_ board: AtlasStore) {
+    do {
+      let now = Date.now
+      let captures = try GlobalInboxTimeline.notes(in: controller.store.list(), onDayKey: DailyJournalBuilder.title(for: now))
+      let result = try board.openOrCreateDailyJournal(date: now, captures: captures,
+        isChinese: !AtlasL10n.language.hasPrefix("en"))
+      journalFailed = false
+      journalNotice = result.created || result.appendedCount > 0
+        ? AtlasL10n.Exploration.added(result.appendedCount) : AtlasL10n.Exploration.current
+      boardChanged(board)
+    } catch {
+      journalFailed = true
+      journalNotice = error.localizedDescription
+    }
+    sentNotice = UUID()
   }
 
   private var filters: some View {
@@ -146,7 +209,8 @@ struct GlobalInboxView: View {
       .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(AtlasPalette.line.opacity(0.65), lineWidth: 0.75) }
     }
     if sentNotice != nil {
-      Label(AtlasL10n.Inbox.sent, systemImage: "checkmark").font(.callout).foregroundStyle(AtlasPalette.sage)
+      Label(journalNotice ?? AtlasL10n.Inbox.sent, systemImage: journalFailed ? "exclamationmark.circle" : "checkmark")
+        .font(.callout).foregroundStyle(journalFailed ? AtlasPalette.terracotta : AtlasPalette.sage)
         .padding(8).paperSheet(cornerRadius: 7)
     }
   }
@@ -160,6 +224,8 @@ struct GlobalInboxView: View {
     let center = CGPoint(x: (viewport.width / 2 - camera.x) / camera.zoom,
                          y: (viewport.height / 2 - camera.y) / camera.zoom)
     if controller.send(note, into: board, at: center) {
+      journalNotice = nil
+      journalFailed = false
       sentNotice = UUID()
       boardChanged(board)
     }

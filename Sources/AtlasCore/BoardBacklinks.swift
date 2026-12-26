@@ -40,6 +40,7 @@ public typealias BoardWikiTarget = (canvasID: String, canvasTitle: String, cardI
 
 public struct BoardConnectionIndex: Sendable {
   public fileprivate(set) var targets: [BoardWikiTarget] = []
+  public fileprivate(set) var wikiLinksByCard: [String: Set<String>] = [:]
   public fileprivate(set) var backlinks: [String: Int] = [:]
   public fileprivate(set) var otherBoards: [String: Int] = [:]
 
@@ -139,6 +140,7 @@ private struct BoardGraph {
     var first: [String: Int] = [:], qualified: [String: Int] = [:]
     let key = BoardConnectionIndex.normalized
     while let row = try rows.next() {
+      if detail == nil { try Task.checkCancellation() }
       let canvas: String = row["view_id"], board: String = row["canvas"], id: String = row["id"]
       var raw: String = row["title"] ?? CoreL10n.CardLinks.untitled
       if let json: String = row["page"], let page = try? JSONDecoder().decode(CanvasPDFPage.self, from: Data(json.utf8)) {
@@ -199,6 +201,9 @@ private struct BoardGraph {
           guard destination.target != card.target, let ids = local[destination.target] else { continue }
           let destinations = destination.wiki.canvasID == current ? [destination.wiki.cardID] : ids
           for id in destinations where seen.insert(id).inserted {
+            if source.canvasID == current && destination.wiki.canvasID == current {
+              index.wikiLinksByCard[source.cardID, default: []].insert(id)
+            }
             index.backlinks[id, default: 0] += 1
             guard id == detail else { continue }
             let excerpt = text.dropFirst(max(0, offset - 40)).prefix(104)

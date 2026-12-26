@@ -8,8 +8,8 @@
 <key>CFBundleExecutable</key><string>LivingAtlas</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>LivingAtlas</string>
-<key>CFBundleShortVersionString</key><string>0.34.0</string>
-<key>CFBundleVersion</key><string>340</string>
+<key>CFBundleShortVersionString</key><string>0.35.0</string>
+<key>CFBundleVersion</key><string>350</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAppTransportSecurity</key><dict>

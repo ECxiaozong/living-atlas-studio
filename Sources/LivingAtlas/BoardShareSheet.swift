@@ -11,6 +11,8 @@ struct BoardShareSheet: View {
   let viewport: CGRect
   let zoom: CGFloat
   @Environment(\.dismiss) private var dismiss
+  @ViewState private var citationStyle = AcademicCitationStyle.apa
+  @ViewState private var sources: [AcademicCitationSource]?
   @ViewState private var phoneShare = false
   @ViewState private var exporter: BoardShareExporter?
   @ViewState private var mode = Mode.album
@@ -23,10 +25,11 @@ struct BoardShareSheet: View {
   @ViewState private var failed = false
 
   private enum Mode: String, CaseIterable {
-    case album, pdf, html, single, markdown, all
+    case album, pdf, html, single, markdown, all, citations
     static let visual: [Mode] = [.album, .pdf, .html, .single]
     var label: (String, String, String) {
       switch self {
+      case .citations: (AtlasL10n.Exploration.citations, AtlasL10n.Exploration.citationDetail, "text.quote")
       case .album: (AtlasL10n.Share.album, AtlasL10n.Share.albumDetail, "photo.stack")
       case .pdf: (AtlasL10n.Share.pdf, AtlasL10n.Share.pdfDetail, "book.pages")
       case .html: (AtlasL10n.Share.html, AtlasL10n.Share.htmlDetail, "safari")
@@ -40,6 +43,7 @@ struct BoardShareSheet: View {
   private var preview: String {
     guard let exporter else { return "" }
     switch mode {
+    case .citations: return AtlasL10n.Exploration.citationDetail
     case .album: return AtlasL10n.Share.preview(exporter.plan.pages(selected).count)
     case .pdf: return AtlasL10n.Share.bookPreview(exporter.plan.pages(selected).count)
     case .html: return AtlasL10n.Share.webPreview(exporter.plan.sections.filter { selected.contains($0.id) }.reduce(0) { $0 + $1.count })
@@ -87,38 +91,13 @@ struct BoardShareSheet: View {
           .buttonStyle(PaperButton(compact: true))
           .disabled(exporter == nil || (selected.isEmpty && exporter?.plan.sections.isEmpty == false))
         }
-        Button(
-          mode == .single ? AtlasL10n.Share.copy
-            : mode == .markdown ? AtlasL10n.Share.exportMarkdown
-            : mode == .all ? (packageAsZip ? AtlasL10n.Share.exportAllZip : AtlasL10n.Share.exportAll)
-            : AtlasL10n.Share.export
-        ) {
-          if mode == .single, let exporter {
-            run(copiedMessage: AtlasL10n.Share.copied) { try await exporter.copy(selected: selectedRegions, viewport: viewport, zoom: zoom) }
-          } else { save() }
-        }.keyboardShortcut(.defaultAction).buttonStyle(PaperButton(primary: true, compact: true))
-          .disabled(exporter == nil || (mode != .single && selected.isEmpty && exporter?.plan.sections.isEmpty == false))
-      }
-      if busy || !status.isEmpty {
-        HStack(spacing: 8) {
-          if busy {
-            ProgressView().controlSize(.small)
-          } else {
-            Image(systemName: failed ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-              .foregroundStyle(failed ? AtlasPalette.terracotta : AtlasPalette.sage)
-          }
-          Text(busy ? AtlasL10n.Share.busy : status).textSelection(.enabled)
-          Spacer()
-          if let url = exportedURL { Button(AtlasL10n.Share.reveal) { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(PaperButton(compact: true)) }
-        }
-        .font(.system(size: 12.5, weight: .medium))
-        .padding(.horizontal, 12).padding(.vertical, 9)
-        .background((failed ? AtlasPalette.terracotta : busy ? AtlasPalette.blueInk : AtlasPalette.sage).opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
-        .overlay {
-          RoundedRectangle(cornerRadius: 9)
-            .strokeBorder((failed ? AtlasPalette.terracotta : busy ? AtlasPalette.blueInk : AtlasPalette.sage).opacity(0.28), lineWidth: 1)
+        if mode == .citations {
+          citationActions
+        } else {
+          standardAction
         }
       }
+      if busy || !status.isEmpty { feedback }
     }.padding(22).frame(width: 566).frame(minHeight: 420, idealHeight: 584, maxHeight: 620).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.cream)
       .disabled(busy).interactiveDismissDisabled(busy)
       .sheet(isPresented: $phoneShare) {
@@ -134,6 +113,90 @@ struct BoardShareSheet: View {
       }
   }
 
+  private var standardAction: some View {
+    Button(
+      mode == .single ? AtlasL10n.Share.copy
+        : mode == .markdown ? AtlasL10n.Share.exportMarkdown
+        : mode == .all ? (packageAsZip ? AtlasL10n.Share.exportAllZip : AtlasL10n.Share.exportAll)
+        : AtlasL10n.Share.export
+    ) {
+      if mode == .single, let exporter {
+        run(copiedMessage: AtlasL10n.Share.copied) { try await exporter.copy(selected: selectedRegions, viewport: viewport, zoom: zoom) }
+      } else { save() }
+    }.keyboardShortcut(.defaultAction).buttonStyle(PaperButton(primary: true, compact: true))
+      .disabled(exporter == nil || (mode != .single && selected.isEmpty && exporter?.plan.sections.isEmpty == false))
+  }
+
+  private var feedback: some View {
+    HStack(spacing: 8) {
+      if busy {
+        ProgressView().controlSize(.small)
+      } else {
+        Image(systemName: failed ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+          .foregroundStyle(failed ? AtlasPalette.terracotta : AtlasPalette.sage)
+      }
+      Text(busy ? AtlasL10n.Share.busy : status).textSelection(.enabled)
+      Spacer()
+      if let url = exportedURL { Button(AtlasL10n.Share.reveal) { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(PaperButton(compact: true)) }
+    }
+    .font(.system(size: 12.5, weight: .medium))
+    .padding(.horizontal, 12).padding(.vertical, 9)
+    .background((failed ? AtlasPalette.terracotta : busy ? AtlasPalette.blueInk : AtlasPalette.sage).opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+    .overlay {
+      RoundedRectangle(cornerRadius: 9)
+        .strokeBorder((failed ? AtlasPalette.terracotta : busy ? AtlasPalette.blueInk : AtlasPalette.sage).opacity(0.28), lineWidth: 1)
+    }
+  }
+
+  private var formatted: String { AcademicCitationFormatter.formatAll(sources ?? [], style: citationStyle) }
+
+  private var citationActions: some View {
+    HStack {
+      Button(AtlasL10n.Exploration.copy) {
+        NSPasteboard.general.clearContents()
+        failed = !NSPasteboard.general.setString(formatted, forType: .string)
+        exportedURL = nil
+        status = failed ? AtlasL10n.Canvas.无法写入剪贴板 : AtlasL10n.Exploration.copied
+      }.buttonStyle(PaperButton(compact: true)).accessibilityIdentifier("share.citations.copy")
+      Button(citationStyle == .bibtex ? AtlasL10n.Exploration.exportBib : AtlasL10n.Exploration.exportText) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = citationStyle == .bibtex ? "references.bib" : "references.txt"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let content = formatted
+        run(url: url) { try content.write(to: url, atomically: true, encoding: .utf8) }
+      }.keyboardShortcut(.defaultAction).buttonStyle(PaperButton(primary: true, compact: true))
+        .accessibilityIdentifier("share.citations.export")
+    }.disabled(sources?.isEmpty != false)
+  }
+
+  private var citationPreview: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Picker(AtlasL10n.Exploration.citations, selection: $citationStyle) {
+        Text(AtlasL10n.Exploration.apa).tag(AcademicCitationStyle.apa)
+        Text(AtlasL10n.Exploration.mla).tag(AcademicCitationStyle.mla)
+        Text(AtlasL10n.Exploration.chicago).tag(AcademicCitationStyle.chicago)
+        Text(AtlasL10n.Exploration.bibtex).tag(AcademicCitationStyle.bibtex)
+      }.pickerStyle(.segmented).labelsHidden().accessibilityIdentifier("share.citations.style")
+        .onChange(of: citationStyle) { _, _ in status = ""; exportedURL = nil }
+      if let sources {
+        Text(sources.isEmpty ? AtlasL10n.Exploration.noSources : formatted)
+          .font(citationStyle == .bibtex ? .system(.callout, design: .monospaced) : .body)
+          .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+          .padding(12).background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 10))
+          .accessibilityIdentifier("share.citations.preview")
+      } else { ProgressView().controlSize(.small) }
+    }
+    .task {
+      guard sources == nil else { return }
+      do {
+        let result = try await Task.detached(priority: .utility) { [store] in try store.academicCitationSources() }.value
+        if !Task.isCancelled { sources = result }
+      } catch {
+        if !Task.isCancelled { failed = true; status = error.localizedDescription; sources = [] }
+      }
+    }
+  }
+
   private var shareOptions: some View {
     VStack(alignment: .leading, spacing: 16) {
       VStack(alignment: .leading, spacing: 8) {
@@ -142,7 +205,9 @@ struct BoardShareSheet: View {
           modeButton(.markdown, badge: AtlasL10n.Share.markdownBadge)
           modeButton(.html, badge: nil)
           modeButton(.all, badge: nil)
+          modeButton(.citations, badge: nil)
         }
+        if mode == .citations { citationPreview }
         LazyVGrid(columns: [.init(.flexible(), spacing: 9), .init(.flexible())], spacing: 9) {
           quickTool(AtlasL10n.Share.vault, detail: AtlasL10n.Share.vaultDetail,
                     icon: "folder.badge.plus", tint: AtlasPalette.blueInk, action: exportVault)
@@ -202,7 +267,7 @@ struct BoardShareSheet: View {
           .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(AtlasPalette.line.opacity(0.65)) }
           .onChange(of: actionItemsOnly) { _, _ in status = ""; exportedURL = nil }
       }
-      if let exporter, mode != .single {
+      if let exporter, mode != .single, mode != .citations {
         HStack {
           Text(AtlasL10n.Share.directory).font(.headline)
           Spacer()
@@ -307,6 +372,7 @@ struct BoardShareSheet: View {
         .background(active ? AtlasPalette.blueInk.opacity(0.08) : AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 9))
         .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(active ? AtlasPalette.blueInk.opacity(0.7) : AtlasPalette.line.opacity(0.7), lineWidth: active ? 1.5 : 1) }
     }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+      .accessibilityIdentifier("share.mode." + option.rawValue)
   }
 
   private func run(copiedMessage: String? = nil, url: URL? = nil, _ action: @escaping @MainActor () async throws -> Void) {
@@ -397,7 +463,7 @@ struct BoardShareSheet: View {
         case .pdf: try await exporter.pdf(to: url, selected: selected)
         case .html: try await exporter.html(to: url, selected: selected)
         case .single: try await exporter.single(selected: selectedRegions, viewport: viewport, zoom: zoom).write(to: url, options: .atomic)
-        case .album, .markdown, .all: break
+        case .album, .markdown, .all, .citations: break
         }
       }
     }

@@ -133,11 +133,11 @@ struct AppUpdateNoticeTests {
   }
 
   @Test func catalogHasCurrentAndRecentReleasesInOrder() {
-    #expect(ReleaseNotesCatalog.entries.map(\.version) == ["0.34.0", "0.33.0", "0.32.0", "0.31.1", "0.31.0", "0.30.0", "0.29.0", "0.28.0", "0.27.0", "0.26.6", "0.26.5", "0.26.4", "0.26.3", "0.26.2", "0.26.1", "0.26.0"])
-    #expect(ReleaseNotesCatalog.entries.map(\.date) == ["2026-12-26", "2026-12-26", "2026-12-26", "2026-12-26", "2026-12-26", "2026-12-02", "2026-12-02", "2026-12-02", "2026-12-02", "2026-12-02", "2026-12-02", "2026-12-01", "2026-12-01", "2026-12-01", "2026-12-01", "2026-11-30"])
-    #expect(ReleaseNotesCatalog.entries.map { $0.highlights.count } == [3, 3, 3, 2, 4, 2, 2, 3, 6, 3, 3, 1, 6, 4, 2, 2])
-    #expect(ReleaseNotesCatalog.entry(for: "v0.34.0") == ReleaseNotesCatalog.entries.first)
-    #expect(ReleaseNotesCatalog.entry(for: "0.34.1") == nil)
+    #expect(ReleaseNotesCatalog.entries.map(\.version) == ["0.35.0", "0.34.0", "0.33.0", "0.32.0", "0.31.1", "0.31.0", "0.30.0", "0.29.0", "0.28.0", "0.27.0", "0.26.6", "0.26.5", "0.26.4", "0.26.3", "0.26.2", "0.26.1", "0.26.0"])
+    #expect(ReleaseNotesCatalog.entries.map(\.date) == ["2026-12-26", "2026-12-26", "2026-12-26", "2026-12-26", "2026-12-26", "2026-12-26", "2026-12-02", "2026-12-02", "2026-12-02", "2026-12-02", "2026-12-02", "2026-12-02", "2026-12-01", "2026-12-01", "2026-12-01", "2026-12-01", "2026-11-30"])
+    #expect(ReleaseNotesCatalog.entries.map { $0.highlights.count } == [3, 3, 3, 3, 2, 4, 2, 2, 3, 6, 3, 3, 1, 6, 4, 2, 2])
+    #expect(ReleaseNotesCatalog.entry(for: "v0.35.0") == ReleaseNotesCatalog.entries.first)
+    #expect(ReleaseNotesCatalog.entry(for: "0.35.1") == nil)
   }
 
   private func makeArchive(in directory: URL) throws -> Data {

@@ -1061,3 +1061,9 @@
 "synthesis.lens" = "哪些角色、约束和反馈共同塑造了结果？";
 "synthesis.transfer" = "锁与钥匙：知识迁移";
 "synthesis.unlock" = "%@ 中的哪个机制能解开 %@ 的难题？在什么条件下会失效？";
+
+"journal.focus" = "今日重点";
+"journal.captures" = "今日收录";
+"journal.reflections" = "联系与思考";
+"journal.tag" = "日志";
+"journal.batch" = "今日日志";

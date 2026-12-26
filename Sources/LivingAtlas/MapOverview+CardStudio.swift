@@ -49,7 +49,8 @@ extension MapOverview {
             cardRelationsEntry = nil
             focusStudioCard(id)
           },
-          jump: openGraphCard, close: { cardRelationsEntry = nil })
+          jump: openGraphCard, close: { cardRelationsEntry = nil },
+          onFocusNeighborhood: { focusNeighborhood(card.id) })
           .accessibilityIdentifier("card.links.panel." + card.id)
           .onDisappear(perform: focusLayout)
       }
@@ -111,7 +112,7 @@ extension MapOverview {
     focusLayout()
   }
 
-  private func focusStudioCard(_ id: String) {
+  func focusStudioCard(_ id: String) {
     guard let entry = entries.first(where: { $0.id == id }) else { return }
     if spotlightActive && !spotlightMatches.contains(id) { resetSpotlight() }
     if regionTree.collapsedOwner(of: entry.regionID) != nil { revealAncestors(of: entry.regionID) }

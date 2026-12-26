@@ -1,3 +1,7 @@
+"changelog.0.35.0.headline" = "Interactive Local Mini-Graph, 1-Hop/2-Hop Neighborhood Spotlight, Daily Journal Timeline, Academic Citations & Slide Grid";
+"changelog.0.35.0.localGraph" = "Moved cross-board graph indexing off @MainActor into a cancellable background task; embedded an interactive radial Local Mini-Graph inside the connections inspector and added ⌥⌘H 1-Hop / 2-Hop Neighborhood Spotlight on the canvas with 1-click Analogy Spark on the focused web.";
+"changelog.0.35.0.dailyJournal" = "Added a clickable 30-day capture activity strip to Global Inbox for day-level filtering, plus ⇧⌘D Today's Journal to open or create today's dated journal card on the active board and idempotently pull today's captures without duplication.";
+"changelog.0.35.0.citationsGrid" = "Added Academic Citations mode in Share & Export supporting APA, MLA, Chicago, and BibTeX (with deterministic deduplicated cite keys, LaTeX escaping, and references.bib export); added the G-key Slide Overview Grid in Presentation Mode with Escape-first dismissal.";
 "changelog.0.34.0.headline" = "Inline AI Writing Partner, Analogy Spark Synthesis, Split PDF + Notes Studio, Unlinked Mentions & Zen Focus";
 "changelog.0.34.0.inlineAI" = "Added an archival Inline AI Writing Partner across every Markdown editor (✨ AI pill or ⌘J, 6 one-click actions + custom instruction, explicit Local/Cloud destination badge, live streaming, word/CJK inline diff preview, and single-undo Replace/Insert Below); fixed local Ollama/loopback endpoints to stream cleanly without requiring an API key.";
 "changelog.0.34.0.analogyUnlinked" = "Added Cross-Domain Analogy Spark synthesis to uncover structural isomorphisms and Lock-and-Key knowledge transfers across selected cards; added 1-click Unlinked Mentions linking in the connections inspector, Spotlight #tag filter chips, keyboard-first Atlas Search, and teleprompter ⌘+/⌘−/⌘0 font zoom.";
@@ -2562,3 +2566,29 @@
 "studio.page" = "p. %ld / %ld";
 "studio.writing" = "Reading & Writing";
 "studio.inline" = "Inline AI Writing Partner";
+
+"exploration.focus" = "Focus Neighborhood";
+"exploration.neighborhood" = "Neighborhood Spotlight";
+"exploration.one" = "1-Hop";
+"exploration.two" = "2-Hop";
+"exploration.analogy" = "Analogy Spark";
+"exploration.exit" = "Exit";
+"exploration.journal" = "Today's Journal";
+"exploration.pull" = "Pull to Today's Journal";
+"exploration.added" = "Journal updated · %ld new captures";
+"exploration.current" = "Today's journal is up to date";
+"exploration.timeline" = "Last 30 days";
+"exploration.grid" = "Grid";
+"exploration.gridHelp" = "Slide Grid (G)";
+"exploration.slides" = "Slide Overview Grid";
+"exploration.citations" = "Academic Citations";
+"exploration.citationDetail" = "References from this board";
+"exploration.noSources" = "No PDFs, web pages or notes on this board.";
+"exploration.copy" = "Copy Citations";
+"exploration.copied" = "Citations copied";
+"exploration.exportBib" = "Export references.bib";
+"exploration.exportText" = "Export references.txt";
+"exploration.apa" = "APA";
+"exploration.mla" = "MLA";
+"exploration.chicago" = "Chicago";
+"exploration.bibtex" = "BibTeX";

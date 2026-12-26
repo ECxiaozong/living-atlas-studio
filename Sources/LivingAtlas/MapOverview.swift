@@ -71,6 +71,10 @@ struct MapOverview: View {
   @ViewState var reviewMessage: String?
   @ViewState var stickyDraft: StickyDraft?
   @ViewState var presentation: PresentationState?
+  @ViewState private var tourGridOpen = false
+  var showsTourGrid: Bool { tourGridOpen && boardTour != nil && !blackboard.enabled }
+  func toggleTourGrid() { tourGridOpen.toggle() }
+
   @ViewState var boardTour: BoardTourPlayback?
   @ViewState var teachingBackStack: [(stopID: String, pose: MapCamera)] = []
   @ViewState var prompterFrame: CGRect?
@@ -220,6 +224,11 @@ struct MapOverview: View {
   @ViewState var documentVisits: [String] = []
   @ViewState var versionChoice: VersionChoice?
   @ViewState var synthesis: BoardSynthesisController?
+  @ViewState private var connectionIndexTask: Task<Void, Never>?
+  @ViewState private var connectionIndexRevision = 0
+  @ViewState var neighborhoodRootID: String?
+  @ViewState var neighborhoodDepth = 1
+  @ViewState var neighborhood: BoardNeighborhoodResult?
   @ViewState var connections: BoardConnectionIndex?
   @ViewState var synthesisPrompt: BoardSynthesisPrompt?
   @ViewState var cardLinkCounts: [String: Int] = [:]
@@ -317,6 +326,7 @@ struct MapOverview: View {
   }
 
   func update(_ action: () throws -> Void = {}) {
+    connectionIndexTask?.cancel()
     s.perform {
       try action()
       if let movedBatch, try store.latestCanvasEditID() != movedBatch { self.movedBatch = nil }
@@ -414,10 +424,7 @@ struct MapOverview: View {
       }
       threads = CanvasThreads(map: snapshot, endpoints: endpoint)
       refreshThreads()
-      let index = try store.boardConnectionIndex()
-      connections = index
-      cardLinkCounts = linkCounts.merging(index.backlinks, uniquingKeysWith: +)
-        .merging(index.otherBoards, uniquingKeysWith: +)
+      cardLinkCounts = linkCounts
       connectedEntrances = neighbours
       externalEdgeCounts = counts
       drafts = try store.canvasDrafts()
@@ -433,7 +440,7 @@ struct MapOverview: View {
         && !pdfIDs.contains(e.target) && writings[e.target] == nil {
         if let page = try store.frozenWeb(document: e.target) { webPages[e.target] = page }
       }
-      for e in entries where e.kind == "content" && writings[e.target] == nil && projections[e.target] == nil {
+      for e in entries where e.kind == "content" && boardCards[e.target] == nil && writings[e.target] == nil && projections[e.target] == nil {
         if let projection = try store.chatProjection(nodeID: e.target) {
           projections[e.target] = projection
         }
@@ -448,6 +455,27 @@ struct MapOverview: View {
       let hasContent = !snapshot.entries.isEmpty || !regions.isEmpty
       if s.currentCanvasHasContent != hasContent { s.currentCanvasHasContent = hasContent }
       invalidateReviewHub()
+      refreshNeighborhood()
+      refreshConnectionIndex(linkCounts)
+    }
+  }
+
+  private func refreshConnectionIndex(_ explicitLinkCounts: [String: Int]) {
+    connectionIndexRevision += 1
+    let revision = connectionIndexRevision
+    let store = self.store
+    // Start immediately so the scan overlaps SwiftUI's initial layout.
+    connectionIndexTask = Task.detached(priority: .utility) {
+      guard !Task.isCancelled, let index = try? store.boardConnectionIndex() else { return }
+      let counts = explicitLinkCounts.merging(index.backlinks, uniquingKeysWith: +)
+        .merging(index.otherBoards, uniquingKeysWith: +)
+      await MainActor.run {
+        guard !Task.isCancelled, revision == connectionIndexRevision,
+              store === self.store, store === s.store else { return }
+        connections = index
+        cardLinkCounts = counts
+        refreshNeighborhood()
+      }
     }
   }
 
@@ -931,7 +959,7 @@ struct MapOverview: View {
   private var mapViewport: some View {
     GeometryReader { proxy in
       let matches = spotlightMatches
-      scene(proxy.size, spotlight: spotlightActive ? Set(matches) : nil)
+      scene(proxy.size, spotlight: neighborhood?.includedIDs ?? (spotlightActive ? Set(matches) : nil))
         .overlay(alignment: .bottom) {
       if canvasDiffPreview != nil {
         CanvasOrganizationControlBar(
@@ -971,7 +999,9 @@ struct MapOverview: View {
           }
         }
         .overlay(alignment: .top) {
-          if showsSpotlight {
+          if let neighborhood {
+            neighborhoodPill(neighborhood).padding(.top, 46)
+          } else if showsSpotlight {
             BoardSpotlightBar(filter: $spotlightFilter, keywordFocused: $spotlightKeywordFocused,
               count: matches.count, tags: BoardSpotlightFilter.customTags(in: entries), step: stepSpotlight)
               .padding(.horizontal, 12).padding(.top, (canOpenOutline && (!entries.isEmpty || !regions.isEmpty)) || focusedThread != nil || hasReturn ? 46 : 8)
@@ -1023,7 +1053,7 @@ struct MapOverview: View {
               toggleFullScreen: {
                 coordinates.surface?.window?.toggleFullScreen(nil)
               },
-              close: finishBoardTour)
+              close: finishBoardTour, toggleGrid: toggleTourGrid)
               .offset(x: usableWritingRect.midX - canvasSize.width / 2)
               .transition(AtlasMotion.surfaceTransition(reduceMotion))
           }
@@ -1100,7 +1130,23 @@ struct MapOverview: View {
   }
 
   private var mapScenePanels: some View {
-    mapViewport.onAppear {
+    mapViewport.overlay {
+      if showsTourGrid, let tour = boardTour {
+        BoardPresentationGridOverlay(tour: tour, close: toggleTourGrid) { id in
+          selectTourStop(id)
+          tourGridOpen = false
+        }
+      }
+    }
+    .onChange(of: boardTour == nil) { _, ended in
+      if ended { tourGridOpen = false } else { clearNeighborhood() }
+    }
+    .onChange(of: store.canvasID) { _, _ in
+      clearNeighborhood()
+      connections = nil
+      update()
+    }
+    .onAppear {
       refreshWidgetPlugins()
       s.perform {
         foldedThreads = Set(try store.readViewState([String].self, key: "map.folded-follow-ups") ?? [])
@@ -1137,6 +1183,7 @@ struct MapOverview: View {
       consumeAssistantDestination()
       consumeBoardAssistantRequest()
       consumeCanvasJump()
+      consumeDailyJournal()
     }
     .sheet(item: $endSummary) { summary in
       EndOfClassSheet(summary: summary, store: store,
@@ -1232,7 +1279,7 @@ struct MapOverview: View {
     }
   }
 
-  private var mapSceneState: some View {
+  private var mapSceneVisibility: some View {
     mapScenePanels
     .onChange(of: action.wrappedValue, initial: true) { _, next in
       guard next != nil else { return }
@@ -1258,6 +1305,7 @@ struct MapOverview: View {
         update()
         consumeWorkbenchHighlight()
         consumeCanvasJump()
+        consumeDailyJournal()
       } else {
         s.boardReviewHubOpen = false
         inlineWidgetCard = nil
@@ -1267,14 +1315,23 @@ struct MapOverview: View {
         persist()
       }
     }
-    .onReceive(s.studentStage.$isOpen.dropFirst()) { open in
-      if !open, s.store === store { classroomStats.record(.closeStage, stageCloseSource) }
-    }
+  }
+
+  private func stageVisibilityChanged(_ open: Bool) {
+    if !open, s.store === store { classroomStats.record(.closeStage, stageCloseSource) }
+  }
+
+  private var mapSceneState: some View {
+    mapSceneVisibility
+    .onReceive(s.studentStage.$isOpen.dropFirst(), perform: stageVisibilityChanged)
     .onChange(of: s.oneClickClassRequest) { _, _ in
       guard isVisible, s.store === store else { return }
       if blackboard.enabled { endOneClickClass() } else { startOneClickClass() }
     }
     .onChange(of: s.presentationRequest) { _, _ in if isVisible { togglePresentation() } }
+    .onChange(of: s.dailyJournalRequest) { _, _ in consumeDailyJournal() }
+    .onChange(of: s.neighborhoodRequest) { _, _ in if isVisible { toggleNeighborhood() } }
+    .onChange(of: showsSpotlight) { _, shown in if shown { clearNeighborhood() } }
     .onChange(of: s.boardTourRequest) { _, _ in if isVisible { toggleBoardTour() } }
     .onChange(of: s.assistantArrival?.id) { _, _ in arriveAtAssistantEdit() }
     .onChange(of: s.assistantDestination) { _, _ in consumeAssistantDestination() }
@@ -1386,7 +1443,7 @@ struct MapOverview: View {
       if id != nil { inlineWidgetCard = nil }
     }
     .onChange(of: presentationMode.wrappedValue) { _, showing in
-      if showing { closeSpotlight() } else { restorePresentation() }
+      if showing { clearNeighborhood(); closeSpotlight() } else { restorePresentation() }
     }
     .onChange(of: spotlightOpen.wrappedValue) { _, open in if !open { resetSpotlight() } }
     .onChange(of: spotlightFilter) { _, _ in spotlightCursor = nil }
@@ -1432,6 +1489,9 @@ struct MapOverview: View {
       if store.sharesWorkspace(with: note.object as? AtlasStore) { update { try reloadReviewMarks() } }
     }
     .onDisappear {
+      connectionIndexTask?.cancel()
+      connectionIndexTask = nil
+      clearNeighborhood()
       clearSnap()
       finishLessonSession()
       countdown.close()

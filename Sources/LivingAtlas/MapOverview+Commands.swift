@@ -87,6 +87,16 @@ extension MapOverview {
         run: { canvasSearch.wrappedValue = true }
       ),
     ]
+    if allowsCardStudio {
+      items.append(.init(id: "cmd.daily-journal", group: .command, title: AtlasL10n.Exploration.journal,
+        subtitle: nil, icon: "calendar", shortcut: "⇧⌘D", keywords: "日志 每日 今天 journal daily today inbox",
+        run: s.requestDailyJournal))
+      if selection.count == 1 || neighborhoodRootID != nil {
+        items.append(.init(id: "cmd.neighborhood-spotlight", group: .command, title: AtlasL10n.Exploration.neighborhood,
+          subtitle: nil, icon: "point.3.connected.trianglepath.dotted", shortcut: "⌥⌘H",
+          keywords: "邻域 图谱 关系 跳 neighborhood graph hops focus", run: toggleNeighborhood))
+      }
+    }
     if canOpenOutline {
       items.append(.init(id: "cmd.board-outline", group: .command, title: AtlasL10n.Outline.title,
         subtitle: nil, icon: "list.bullet.indent", shortcut: "⇧⌘O", keywords: "画板大纲 board outline",
@@ -529,7 +539,21 @@ extension MapOverview {
       v.meetingShortcut = handleMeetingShortcut
       v.eraserKeyUp = { eraserKeyUp($0) }
       v.cancelEraserHold = { _ = eraserKeyUp(nil) }
-      v.spotlightShortcut = handleSpotlightShortcut
+      v.spotlightShortcut = { event in
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        // Handle the board equivalent before AppKit's Hide Others menu command.
+        if modifiers == [.option, .command], event.canvasShortcut == "h", allowsCardStudio,
+           !CanvasHistoryRoute.isEditingText(in: event.window), selection.count == 1 || neighborhoodRootID != nil {
+          if !event.isARepeat { toggleNeighborhood() }
+          return true
+        }
+        if event.keyCode == 53, neighborhoodRootID != nil, modifiers.isEmpty,
+           !CanvasHistoryRoute.isEditingText(in: event.window) {
+          clearNeighborhood()
+          return true
+        }
+        return handleSpotlightShortcut(event)
+      }
       v.tourShortcut = (lecturing || blackboard.enabled) ? classroomShortcut : nil
       v.boardCanvasMenu = { [weak v] point in
         let menu = NSMenu()
@@ -1629,5 +1653,76 @@ extension MapOverview {
     } message: { _ in
       Text(AtlasL10n.Feedback.放弃后将清空当前问题和引用)
     }
+  }
+}
+
+extension MapOverview {
+  func consumeDailyJournal() {
+    guard isVisible, s.dailyJournalRequest != nil, s.store === store else { return }
+    s.dailyJournalRequest = nil
+    s.perform {
+      let now = Date.now
+      let notes = try GlobalInboxTimeline.notes(in: s.inbox.store.list(), onDayKey: DailyJournalBuilder.title(for: now))
+      let center = worldPoint(CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2))
+      let journal = try store.openOrCreateDailyJournal(date: now, captures: notes,
+        isChinese: !AtlasL10n.language.hasPrefix("en"), at: center)
+      clearNeighborhood()
+      update()
+      focusStudioCard(journal.entry.id)
+    }
+  }
+
+  func clearNeighborhood() {
+    neighborhoodRootID = nil
+    neighborhood = nil
+  }
+
+  func toggleNeighborhood() {
+    if neighborhoodRootID != nil { clearNeighborhood() }
+    else if selection.count == 1, let id = selection.first { focusNeighborhood(id) }
+  }
+
+  func focusNeighborhood(_ id: String) {
+    guard allowsCardStudio, canUseSpotlight else { return }
+    closeSpotlight()
+    if gestureCamera.usingBoardTiles { settleGestureCamera() }
+    neighborhoodRootID = id
+    neighborhoodDepth = 1
+    refreshNeighborhood()
+    focusLayout()
+  }
+
+  func refreshNeighborhood() {
+    guard let root = neighborhoodRootID else { return }
+    guard let map, entries.contains(where: { $0.id == root }) else { clearNeighborhood(); return }
+    neighborhood = BoardNeighborhood.compute(rootID: root, depth: neighborhoodDepth, entries: entries,
+      edges: map.edges.filter { $0.relationKind != nil }, endpoints: endpoint, titles: title,
+      wikiLinksByCard: connections?.wikiLinksByCard ?? [:], canvasID: store.canvasID)
+  }
+
+  func neighborhoodPill(_ result: BoardNeighborhoodResult) -> some View {
+    HStack(spacing: 10) {
+      Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(AtlasPalette.gold)
+      Text(result.nodes.first?.title ?? "").lineLimit(1).frame(maxWidth: 180, alignment: .leading)
+      Text("\(result.includedIDs.count - 1)").monospacedDigit().foregroundStyle(AtlasPalette.umber)
+      Button(neighborhoodDepth == 1 ? AtlasL10n.Exploration.one : AtlasL10n.Exploration.two) {
+        neighborhoodDepth = neighborhoodDepth == 1 ? 2 : 1
+        refreshNeighborhood()
+      }
+      .buttonStyle(AtlasChipButtonStyle(emphasized: true))
+      .accessibilityIdentifier("canvas.neighborhood.depth")
+      if result.includedIDs.count >= 2 {
+        Button {
+          clearNeighborhood()
+          synthesize(.analogy, sourceIDs: result.nodes.map(\.id))
+        } label: { Label(AtlasL10n.Exploration.analogy, systemImage: "sparkles") }
+        .accessibilityIdentifier("canvas.neighborhood.analogy")
+      }
+      Button(AtlasL10n.Exploration.exit, action: clearNeighborhood)
+        .help("Esc").accessibilityIdentifier("canvas.neighborhood.close")
+    }
+    .font(.callout.weight(.medium)).buttonStyle(AtlasChipButtonStyle())
+    .foregroundStyle(AtlasPalette.ink).padding(7).paperSheet(cornerRadius: 14, elevated: true)
+    .accessibilityElement(children: .contain).accessibilityIdentifier("canvas.neighborhood.pill")
   }
 }

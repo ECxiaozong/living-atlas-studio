@@ -3,6 +3,34 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Exploration {
+    static let focus = tr("exploration.focus")
+    static let neighborhood = tr("exploration.neighborhood")
+    static let one = tr("exploration.one")
+    static let two = tr("exploration.two")
+    static let analogy = tr("exploration.analogy")
+    static let exit = tr("exploration.exit")
+    static let journal = tr("exploration.journal")
+    static let pull = tr("exploration.pull")
+    static func added(_ count: Int) -> String { tr("exploration.added", count) }
+    static let current = tr("exploration.current")
+    static let timeline = tr("exploration.timeline")
+    static let grid = tr("exploration.grid")
+    static let gridHelp = tr("exploration.gridHelp")
+    static let slides = tr("exploration.slides")
+    static let citations = tr("exploration.citations")
+    static let citationDetail = tr("exploration.citationDetail")
+    static let noSources = tr("exploration.noSources")
+    static let copy = tr("exploration.copy")
+    static let copied = tr("exploration.copied")
+    static let exportBib = tr("exploration.exportBib")
+    static let exportText = tr("exploration.exportText")
+    static let apa = tr("exploration.apa")
+    static let mla = tr("exploration.mla")
+    static let chicago = tr("exploration.chicago")
+    static let bibtex = tr("exploration.bibtex")
+  }
+
   enum Studio {
     static let analogy = tr("studio.analogy")
     static let zen = tr("studio.zen")
@@ -947,6 +975,10 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0350Headline = tr("changelog.0.35.0.headline")
+    static let v0350LocalGraph = tr("changelog.0.35.0.localGraph")
+    static let v0350DailyJournal = tr("changelog.0.35.0.dailyJournal")
+    static let v0350CitationsGrid = tr("changelog.0.35.0.citationsGrid")
     static let v0340Headline = tr("changelog.0.34.0.headline")
     static let v0340InlineAI = tr("changelog.0.34.0.inlineAI")
     static let v0340AnalogyUnlinked = tr("changelog.0.34.0.analogyUnlinked")

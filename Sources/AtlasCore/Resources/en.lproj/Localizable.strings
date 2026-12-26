@@ -1055,3 +1055,9 @@
 "synthesis.lens" = "Which roles, constraints and feedback shape the outcome?";
 "synthesis.transfer" = "Lock ↔ Key Transfers";
 "synthesis.unlock" = "Which mechanism in %@ could unlock a problem in %@? When would it fail?";
+
+"journal.focus" = "Focus";
+"journal.captures" = "Today's Captures";
+"journal.reflections" = "Connections & Reflections";
+"journal.tag" = "journal";
+"journal.batch" = "Today's Journal";

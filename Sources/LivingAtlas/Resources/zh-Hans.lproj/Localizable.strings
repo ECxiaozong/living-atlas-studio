@@ -1,3 +1,7 @@
+"changelog.0.35.0.headline" = "局部关系迷你图、1-Hop/2-Hop 邻域聚焦、每日日志时间线、学术引用导出与演示总览网格";
+"changelog.0.35.0.localGraph" = "跨画板图谱索引迁移至可取消后台任务，彻底消除多画板图谱主线程刷新卡顿；关系面板内嵌可点击的放射状「局部关系迷你图」，画板新增 ⌥⌘H「1 跳 / 2 跳邻域聚焦」，支持直接在邻域浮栏一键触发「跨界类比」。";
+"changelog.0.35.0.dailyJournal" = "随手记新增 30 天捕获密度时间线条（点击按日筛选）；全应用支持 ⇧⌘D「今日日志」，一键在当前画板打开或创建当日日志卡并幂等汇入今日随手记（单步撤销、重复拉取不重插）。";
+"changelog.0.35.0.citationsGrid" = "分享与导出新增「学术引用」模式，自动抽取 PDF 元数据、冻结网页与画板笔记生成 APA / MLA / Chicago / BibTeX 引用并支持一键复制或导出 references.bib；演示模式新增 G 键「总览网格」，一眼直达任意站点并支持 Esc 优先收起网格。";
 "changelog.0.34.0.headline" = "行内 AI 写作伙伴、跨界类比综合、PDF 笔记分屏深读、未链接提及与专注模式";
 "changelog.0.34.0.inlineAI" = "全编辑器新增行内 AI 写作伙伴（选字条 ✨ AI 或 ⌘J 呼出，支持润色/精简/扩写/互译/通俗解释/修正语法及自定义指令，内置本机/云端透明隐私标签、实时流式生成、词与汉字级差异对比与单步 ⌘Z 撤回替换/插入下方）；修复本机 Ollama 等回环地址无需 API 密钥直连流式生成。";
 "changelog.0.34.0.analogyUnlinked" = "多卡综合新增「跨界类比」意图，专门提炼不同领域卡片之间的结构同构映射表与“锁与钥匙”式知识迁移洞见；关系面板新增「未链接提及」一键补链，画板聚焦栏支持 #标签 过滤胶囊，搜索面板升级键盘直达，提词器新增 ⌘+/⌘−/⌘0 快速字号缩放。";
@@ -2571,3 +2575,29 @@
 "studio.page" = "第 %ld / %ld 页";
 "studio.writing" = "阅读与写作";
 "studio.inline" = "行内 AI 写作助手";
+
+"exploration.focus" = "聚焦邻域";
+"exploration.neighborhood" = "邻域聚焦";
+"exploration.one" = "1 跳";
+"exploration.two" = "2 跳";
+"exploration.analogy" = "跨界类比";
+"exploration.exit" = "退出";
+"exploration.journal" = "今日日志";
+"exploration.pull" = "汇入今日日志";
+"exploration.added" = "已更新今日日志 · 新增 %ld 条";
+"exploration.current" = "今日日志已是最新";
+"exploration.timeline" = "近 30 天";
+"exploration.grid" = "网格";
+"exploration.gridHelp" = "总览网格 (G)";
+"exploration.slides" = "演示总览网格";
+"exploration.citations" = "学术引用";
+"exploration.citationDetail" = "本看板的参考文献";
+"exploration.noSources" = "本看板暂无 PDF、网页或笔记。";
+"exploration.copy" = "复制引用";
+"exploration.copied" = "已复制引用";
+"exploration.exportBib" = "导出 references.bib";
+"exploration.exportText" = "导出 references.txt";
+"exploration.apa" = "APA";
+"exploration.mla" = "MLA";
+"exploration.chicago" = "Chicago";
+"exploration.bibtex" = "BibTeX";

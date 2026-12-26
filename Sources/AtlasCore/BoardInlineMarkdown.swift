@@ -152,7 +152,12 @@ public enum BoardInlineMarkdown {
       let rest = s[idx...]
       if rest.hasPrefix("- ") || rest.hasPrefix("* ") {
         changed = true
-        return String(indent) + "• " + String(rest.dropFirst(2))
+        var content = String(rest.dropFirst(2))
+        // Keep capture identity in the editable Markdown, out of the rendered list.
+        if content.hasSuffix(" -->"), let marker = content.range(of: " <!-- inbox:", options: .backwards) {
+          content.removeSubrange(marker.lowerBound...)
+        }
+        return String(indent) + "• " + content
       }
       return s
     }

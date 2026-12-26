@@ -22,6 +22,8 @@ struct BoardShortcutsSheet: View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
           alignment: .leading, spacing: 12) {
           group(Copy.navigation, icon: "map") {
+            row(AtlasL10n.Exploration.journal, keys: "⇧⌘D")
+            row(AtlasL10n.Exploration.neighborhood, keys: "⌥⌘H")
             row(AtlasL10n.Outline.title, keys: "⇧⌘O")
             row(Copy.palette, keys: "⌘K", detail: Copy.paletteDetail)
             row(Copy.title, keys: "⌘/")
@@ -36,6 +38,7 @@ struct BoardShortcutsSheet: View {
           }
           group(Copy.review, icon: "play.rectangle") {
             row(AtlasL10n.Tour.start, keys: "⇧⌘P")
+            row(AtlasL10n.Exploration.slides, keys: "G")
             row(AtlasL10n.Tour.startHere, keys: "⌘↵", detail: Copy.regionDetail)
             row(AtlasL10n.ReviewHub.open(), keys: BoardReviewHub.shortcutLabel, detail: Copy.marksDetail)
           }

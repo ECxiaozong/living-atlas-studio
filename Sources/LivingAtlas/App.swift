@@ -84,6 +84,12 @@ struct LivingAtlasApp: App {
         DuplicateCanvasButton().disabled(session.store == nil || session.area != .overview)
         Button(AtlasL10n.BoardTemplates.newBoard()) { session.openBoardTemplatePicker() }
           .keyboardShortcut("n", modifiers: [.command, .option]).disabled(session.store == nil)
+        Button(AtlasL10n.Exploration.journal, action: session.requestDailyJournal)
+          .keyboardShortcut("d", modifiers: [.shift, .command])
+          .disabled(session.store == nil || session.assistantPresentation || session.boardTourActive)
+        Button(AtlasL10n.Exploration.neighborhood) { session.neighborhoodRequest = UUID() }
+          .keyboardShortcut("h", modifiers: [.option, .command])
+          .disabled(session.store == nil || session.area != .overview || session.assistantPresentation || session.boardTourActive)
         Button(AtlasL10n.CardLinks.capture()) { session.quickCaptureRequest = UUID() }
           .keyboardShortcut(QuickCaptureCardSheet.shortcut, modifiers: QuickCaptureCardSheet.modifiers)
           .disabled(session.store == nil || session.area != .overview || session.assistantPresentation || session.boardTourActive)

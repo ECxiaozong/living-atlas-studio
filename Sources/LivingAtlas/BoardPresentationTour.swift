@@ -221,6 +221,12 @@ extension MapOverview {
       !PluginWidgetFocusableWebView.hasFocus(in: window) else { return false }
     let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
     let key = event.charactersIgnoringModifiers?.lowercased()
+    if boardTour != nil, !blackboard.enabled, modifiers.isEmpty {
+      if key == "g" || (event.keyCode == 53 && showsTourGrid) {
+        if !event.isARepeat { toggleTourGrid() }
+        return true
+      }
+    }
     // The floating panel normally leaves keyboard focus with the drawing surface.
     if let presenter, presenter.isVisible, presenter.handleFontShortcut(event) { return true }
     if blackboard.enabled, modifiers == [.option, .command], event.canvasShortcut == "g" {

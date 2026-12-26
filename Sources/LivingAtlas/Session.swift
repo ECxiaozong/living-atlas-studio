@@ -153,6 +153,16 @@ final class Session: ObservableObject {
   @Published var assistantGroup: String?
   @Published var assistantUnpinned = false
   @Published var presentationRequest: UUID?
+  @Published var dailyJournalRequest: UUID?
+  @Published var neighborhoodRequest: UUID?
+
+  func requestDailyJournal() {
+    guard store != nil else { return }
+    commandPalette = false
+    area = .overview
+    dailyJournalRequest = UUID()
+  }
+
   @Published var quickCaptureRequest: UUID?
   @Published var boardTourRequest: UUID?
   @Published var boardTourActive = false

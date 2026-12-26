@@ -125,7 +125,7 @@ extension MapOverview {
       camera = next
       return
     }
-    if !spotlightActive, inlineWidgetCard == nil, highlightedWidgetCardID == nil,
+    if !spotlightActive, neighborhood == nil, inlineWidgetCard == nil, highlightedWidgetCardID == nil,
        navigationTiles.covers(next, viewport: canvasSize), selection.isEmpty, selectedRegions.isEmpty,
        sketches.isEmpty, reviewByTarget.isEmpty, boardReview == nil, foldedThreads.isEmpty,
        focusedScope == nil, editingRegion == nil, boardRevealOrder.isEmpty, !sketchBarOpen,

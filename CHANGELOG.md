@@ -1,5 +1,15 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.35.0（2026-12-26）
+
+### 局部关系迷你图、邻域聚焦、每日日志时间线、学术引用导出与演示总览网格 / Interactive Local Mini-Graph, Neighborhood Spotlight, Daily Journal, Academic Citations & Slide Grid
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 异步图谱索引、局部迷你图与邻域聚焦 / Async Graph, Mini-Graph & Neighborhood Spotlight | 将跨画板 `boardConnectionIndex()` 移出 `@MainActor` 改为可取消后台任务，彻底消除大工作区主线程刷新卡顿；关系面板内嵌可点击的放射状「局部关系迷你图」，画板新增 `⌥⌘H`「1 跳 / 2 跳邻域聚焦」，并在邻域浮栏支持一键对邻域发起「跨界类比」。 | Moved cross-board `boardConnectionIndex()` off `@MainActor` into a cancellable background task; embedded an interactive radial **Local Mini-Graph** in the connections popover and added `⌥⌘H` **1-Hop / 2-Hop Neighborhood Spotlight** on canvas with 1-click **Analogy Spark** on the focused web. |
+| 每日日志与 30 天随手记时间线 / Daily Journal & 30-Day Activity Strip | 随手记新增 30 天捕获密度时间线条（点击任意日期按日筛选）；全应用新增 `⇧⌘D`「今日日志」，一键在当前画板打开或创建当日日志卡并幂等汇入今日随手记（重复拉取不重插，单步撤销）。 | Added a clickable **30-Day Activity Strip** in Global Inbox for day-level filtering, plus `⇧⌘D` **Today's Journal** to open or create a dated journal card on the active board and idempotently pull today's captures without duplication. |
+| 学术引用导出与演示总览网格 / Academic Citations & Presentation Slide Grid | 分享与导出新增「学术引用」模式，自动读取 PDF 元数据、冻结网页与画板卡片生成 APA / MLA / Chicago / BibTeX 引用，支持一键复制或导出 `references.bib`；演示模式新增 `G` 键「总览网格」，支持全览跳转与 `Esc` 优先收起网格。 | Added **Academic Citations** mode in Share & Export supporting APA, MLA, Chicago, and BibTeX (deduplicated cite keys, LaTeX escaping, `references.bib` export); added the `G`-key **Slide Overview Grid** in Presentation Mode with Escape-first dismissal. |
+
 ## v0.34.0（2026-12-26）
 
 ### 行内 AI 写作伙伴、跨界类比综合、PDF 笔记分屏深读、未链接提及与专注模式 / Inline AI Writing Partner, Analogy Spark, Split PDF + Notes Studio, Unlinked Mentions & Zen Focus

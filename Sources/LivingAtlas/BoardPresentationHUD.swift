@@ -99,6 +99,7 @@ struct BoardPresentationHUD: View {
   let reset: () -> Void
   let toggleFullScreen: () -> Void
   let close: () -> Void
+  var toggleGrid: () -> Void = {}
 
   @ViewState private var showsRoute = false
   @ViewState private var showsNoteOptions = false
@@ -166,6 +167,9 @@ struct BoardPresentationHUD: View {
         tourButton(AtlasL10n.Tour.next, icon: "arrow.right") { step(.next) }
           .disabled(!tour.canStep(.next))
         if !blackboardMode {
+          tourButton(AtlasL10n.Exploration.grid, icon: "square.grid.2x2", help: AtlasL10n.Exploration.gridHelp,
+                     action: toggleGrid)
+            .accessibilityIdentifier("canvas.tour.gridToggle")
           tourButton(AtlasL10n.Tour.speakerNote, icon: "text.bubble", emphasized: tour.visibleNote != nil) {
             showsNoteOptions.toggle()
           }
@@ -459,5 +463,62 @@ struct LectureToolbar: View {
       tourButton(AtlasL10n.Lecture.prompter, icon: "macwindow", emphasized: detached,
         help: AtlasL10n.Lecture.prompter + " (⌥⌘T)", action: togglePanel)
     }.atlasFloatingBar().accessibilityIdentifier("canvas.lecture.tools")
+  }
+}
+
+struct BoardPresentationGridOverlay: View {
+  let tour: BoardTourPlayback
+  let close: () -> Void
+  let select: (String) -> Void
+
+  private func icon(_ stop: BoardTourStop) -> String {
+    switch stop.targetKind {
+    case .region: "rectangle.3.group"
+    case .card: "rectangle.portrait"
+    case .viewport: "viewfinder"
+    }
+  }
+
+  var body: some View {
+    VStack(spacing: 18) {
+      HStack {
+        Label(AtlasL10n.Exploration.slides, systemImage: "square.grid.2x2").font(.title3.weight(.medium))
+        Spacer()
+        Button(action: close) { Image(systemName: "xmark.circle.fill").font(.title2) }
+          .buttonStyle(.plain).accessibilityLabel(AtlasL10n.Canvas.关闭)
+      }
+      ScrollViewReader { reader in
+        ScrollView {
+          LazyVGrid(columns: [.init(.adaptive(minimum: 200, maximum: 320), spacing: 14)], spacing: 14) {
+            ForEach(Array(tour.route.stops.enumerated()), id: \.element.id) { index, stop in
+              let current = index == tour.index
+              Button { select(stop.id) } label: {
+                VStack(alignment: .leading, spacing: 9) {
+                  HStack {
+                    Text(String(format: "%02d", index + 1)).monospacedDigit().fontWeight(.semibold)
+                    Spacer()
+                    Image(systemName: icon(stop))
+                  }.foregroundStyle(current ? AtlasPalette.gold : Color.white.opacity(0.72))
+                  Text(stop.title).font(.headline).lineLimit(2)
+                  Text(stop.speakerNote).font(.callout).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
+                  Spacer(minLength: 0)
+                }
+                .padding(16).frame(maxWidth: .infinity).frame(height: 154)
+                .background(.white.opacity(current ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14)
+                  .strokeBorder(current ? AtlasPalette.gold : Color.white.opacity(0.16), lineWidth: current ? 2 : 1))
+                .contentShape(Rectangle())
+              }.buttonStyle(.plain).id(stop.id)
+                .accessibilityAddTraits(current ? .isSelected : [])
+                .accessibilityIdentifier("canvas.tour.grid.stop." + stop.id)
+            }
+          }
+        }.onAppear { if let id = tour.current?.id { reader.scrollTo(id, anchor: .center) } }
+      }
+    }
+    .padding(30).foregroundStyle(.white)
+    .background(.black.opacity(0.68)).background(.ultraThinMaterial)
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .contain).accessibilityIdentifier("canvas.tour.grid")
   }
 }

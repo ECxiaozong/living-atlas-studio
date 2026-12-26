@@ -2,6 +2,16 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  struct Journal {
+    let isChinese: Bool
+    private func tr(_ key: String) -> String { catalog.text(key, language: isChinese ? "zh-Hans" : "en") }
+    var focus: String { tr("journal.focus") }
+    var captures: String { tr("journal.captures") }
+    var reflections: String { tr("journal.reflections") }
+    var tag: String { tr("journal.tag") }
+    var batch: String { tr("journal.batch") }
+  }
+
   struct InlineAI {
     let language: String
     private func tr(_ key: String) -> String { catalog.text(key, language: language) }
