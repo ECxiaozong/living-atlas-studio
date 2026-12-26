@@ -4,6 +4,7 @@ extension CanvasCommandPalette {
   static let cliCommandMap: [String: String] = [
     "cmd.arrange-grid": "ui.command",
     "cmd.arrange-tree": "ui.command",
+    "cmd.synthesize-custom": "ui.command",
     "cmd.synthesize": "ui.command",
     "cmd.ask": "inquiry.ask",
     "cmd.assistant": "ui.command",

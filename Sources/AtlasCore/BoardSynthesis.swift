@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 import PDFKit
 
-public enum BoardSynthesisIntent: String, CaseIterable, Identifiable, Sendable {
+public enum BoardSynthesisIntent: String, Codable, CaseIterable, Identifiable, Sendable {
   case consensus, brief, actions
   public var id: String { rawValue }
   public var relation: MapRelation { self == .consensus ? .compares : .supports }
@@ -14,6 +14,19 @@ public enum BoardSynthesisIntent: String, CaseIterable, Identifiable, Sendable {
     case .brief: text.brief
     case .actions: text.actions
     }
+  }
+}
+
+public struct BoardSynthesisMeta: Codable, Equatable, Sendable {
+  public let sourceIDs: [String]
+  public let intent: BoardSynthesisIntent
+  public let customInstruction: String?
+
+  public init(sourceIDs: [String], intent: BoardSynthesisIntent, customInstruction: String? = nil) {
+    var seen = Set<String>()
+    self.sourceIDs = sourceIDs.filter { seen.insert($0).inserted }
+    self.intent = intent
+    self.customInstruction = BoardSynthesisBuilder.question(customInstruction)
   }
 }
 
@@ -29,8 +42,19 @@ public struct BoardSynthesisSource: Equatable, Sendable {
 }
 
 public enum BoardSynthesisBuilder {
+  static func question(_ raw: String?) -> String? {
+    guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+    return value
+  }
+
+  public static func title(intent: BoardSynthesisIntent, customInstruction: String?) -> String {
+    guard let question = question(customInstruction) else { return intent.label }
+    return excerpt(question, limit: 80)
+  }
+
   public static func prepare(profile: ProviderProfile, sources: [BoardSynthesisSource],
-                             intent: BoardSynthesisIntent, isChinese: Bool) throws -> PreparedProviderRequest {
+                             intent: BoardSynthesisIntent, customInstruction: String? = nil,
+                             isChinese: Bool) throws -> PreparedProviderRequest {
     let text = CoreL10n.Synthesis(language: isChinese ? "zh-Hans" : "en")
     let instruction = switch intent {
     case .consensus: text.comparePrompt
@@ -40,7 +64,9 @@ public enum BoardSynthesisBuilder {
     let packet = sources.prefix(10).map {
       ProviderMaterial.quotation("\($0.citation) · \($0.kindLabel)\n\($0.excerpt.prefix(1600))")
     }
-    return try PreparedProviderRequest(profile: profile, question: intent.title(text) + "\n" + instruction,
+    let prompt = question(customInstruction).map { text.customPrompt + "\n" + $0 }
+      ?? (intent.title(text) + "\n" + instruction)
+    return try PreparedProviderRequest(profile: profile, question: prompt,
       materials: packet, maxOutputTokens: 4000, task: .source, synthesisPolicy: text.policy)
   }
 
@@ -53,8 +79,33 @@ public enum BoardSynthesisBuilder {
   }
 
   public static func offlineMarkdown(sources: [BoardSynthesisSource], intent: BoardSynthesisIntent,
-                                     isChinese: Bool) -> String {
+                                     customInstruction: String? = nil, isChinese: Bool) -> String {
     let text = CoreL10n.Synthesis(language: isChinese ? "zh-Hans" : "en")
+    if let question = question(customInstruction) {
+      // Rank passages by shared words and adjacent characters (including unsegmented CJK).
+      func terms(_ value: String) -> Set<String> {
+        let words = value.lowercased().split { !$0.isLetter && !$0.isNumber }
+        var result = Set(words.map(String.init))
+        for word in words where word.count > 2 {
+          for (a, b) in zip(word, word.dropFirst()) { result.insert(String([a, b])) }
+        }
+        return result
+      }
+      let query = terms(question)
+      var lines = ["## " + BoardInlineMarkdown.oneLine(question), "", "### " + text.evidence, ""]
+      for source in sources {
+        var best = "", score = 0
+        // A period inside a measurement (e.g. 8.5 m) must stay with its value.
+        for match in source.excerpt.matches(of: #/.*?(?:[。！？!?\n]|\.(?=\s|$)|$)/#) {
+          let part = String(match.0)
+          let overlap = query.intersection(terms(part)).count
+          if overlap > score { score = overlap; best = part }
+        }
+        let quote = best.isEmpty ? source.excerpt : best
+        lines.append("- \(source.citation) — " + excerpt(quote.isEmpty ? text.missing : quote, limit: 240))
+      }
+      return (lines + ["", "> " + text.archive]).joined(separator: "\n")
+    }
     var lines = ["## " + intent.title(text), ""]
     if intent == .consensus {
       // Group exact passages only. Repeated wording alone cannot establish agreement.
@@ -165,7 +216,7 @@ extension AtlasStore {
 
   @discardableResult
   public func createSynthesisCard(sourceIDs: [String], intent: BoardSynthesisIntent, title: String,
-                                  body: String, at point: CGPoint? = nil,
+                                  body: String, customInstruction: String? = nil, at point: CGPoint? = nil,
                                   measuredHeights: [String: Double] = [:]) throws -> MapEntry {
     let ids = Set(sourceIDs)
     let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -188,6 +239,7 @@ extension AtlasStore {
       let frame = CanvasFootprint.belowObstacles(CGRect(origin: start, size: CGSize(width: 460, height: 340)),
                                                   obstacles: obstacles)
       var meta = BoardPlacement(presentation: .standard)
+      meta.synthesisMeta = .init(sourceIDs: sourceIDs, intent: intent, customInstruction: customInstruction)
       meta.role = .note
       meta.pinnedByUser = true
       let batch = writingID()
@@ -243,9 +295,43 @@ extension AtlasStore {
     return version
   }
 
-  /// Stream previews are transient. Append one immutable final version to the creation
+  /// Preserve placement, layout and user-edited links. The stream appends to this revision only.
+  @discardableResult
+  public func resynthesizeCard(cardID: String, intent: BoardSynthesisIntent, body: String,
+                               customInstruction: String? = nil) throws -> MapEntry {
+    try canvasDatabase.write { db in
+      let entries = try Self.mapEntries(db)
+      guard var entry = entries.first(where: { $0.id == cardID }), var meta = entry.board,
+        let previous = meta.synthesisMeta, previous.sourceIDs.count >= 2,
+        !previous.sourceIDs.contains(cardID), Set(previous.sourceIDs).isSubset(of: Set(entries.map(\.id))),
+        body.utf8.count <= 1_048_576 else { throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard) }
+      let title = BoardSynthesisBuilder.title(intent: intent, customInstruction: customInstruction)
+      meta.synthesisMeta = .init(sourceIDs: previous.sourceIDs, intent: intent, customInstruction: customInstruction)
+      entry.board = meta
+      let raw = try Self.placementState(db, cardID)["reader_state_json"] as? String ?? "{}"
+      let placement = try RegionEdit.patch(db, .placement, cardID,
+        ["reader_state_json": try Self.mergedBoardState(raw, meta)])
+      let content = try Self.boardContentEdit(db, id: entry.target, title: title, body: body, preserveOrigins: true)
+      let batch = writingID()
+      let marker = try BoardSpatialLayout.setting(db, key: "board.synthesis." + cardID, value: writingJSON(batch))
+      try saveRegionBatch(db, [content, placement] + marker, title: title, id: batch)
+      return entry
+    }
+  }
+
+  package func synthesisBatchID(cardID: String) throws -> String? {
+    try canvasDatabase.read { db in
+      try String.fetchOne(db, sql: """
+        SELECT json_extract(w.value_json,'$') FROM placement p
+        JOIN workspace_settings w ON w.key='board.synthesis.'||p.id
+        WHERE p.view_id=atlas_canvas_id() AND p.id=?
+        """, arguments: [cardID])
+    }
+  }
+
+  /// Stream previews are transient. Append one immutable final version to the active
   /// batch, provided the user has neither removed the card nor edited its text.
-  public func updateSynthesisCardBody(cardID: String, body: String) throws {
+  public func updateSynthesisCardBody(cardID: String, body: String, expectedBatchID: String? = nil) throws {
     try canvasDatabase.write { db in
       guard body.utf8.count <= 1_048_576, let row = try Row.fetchOne(db, sql: """
         SELECT n.id,n.title,o.batch_id FROM placement p JOIN content_node n ON n.id=p.content_id
@@ -254,7 +340,10 @@ extension AtlasStore {
           AND o.target_kind='content_node' AND o.target_id=n.id
         WHERE p.view_id=atlas_canvas_id() AND p.id=? AND n.deleted_at IS NULL
           AND json_extract(o.after_json,'$.current_version_id')=n.current_version_id
-        """, arguments: [cardID]) else { throw AtlasStoreError.invalid(CoreL10n.Errors.相关内容已变更) }
+        """, arguments: [cardID]),
+        expectedBatchID == nil || expectedBatchID == (row["batch_id"] as String?) else {
+        throw AtlasStoreError.invalid(CoreL10n.Errors.相关内容已变更)
+      }
       let edit = try Self.boardContentEdit(db, id: row["id"], title: row["title"], body: body, actor: "ai")
       try appendCanvasOperations(db, [edit], to: row["batch_id"])
     }

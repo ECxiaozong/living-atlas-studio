@@ -416,6 +416,29 @@ public enum BoardInlineMarkdown {
     return nil
   }
 
+  /// Use the same escapes, code spans and alias grammar as the rendered card.
+  static func wikiMentions(in text: String) -> [(query: String, offset: Int)] {
+    let chars = Array(text)
+    var mentions: [(String, Int)] = []
+    var i = 0
+    while i + 1 < chars.count {
+      if chars[i] == "\\", isEscapable(chars[i + 1]) { i += 2; continue }
+      if chars[i] == "`" {
+        var end = i + 1
+        while end < chars.count, chars[end] == "`" { end += 1 }
+        let count = end - i
+        i = findCodeClosing(chars, from: end, tickCount: count).map { $0 + count } ?? end
+        continue
+      }
+      if chars[i] == "[", let (_, link, next) = matchWikiLink(chars, from: i),
+        let query = atlasTarget(from: link) {
+        mentions.append((query, i))
+        i = next
+      } else { i += 1 }
+    }
+    return mentions
+  }
+
   private static func matchWikiLink(_ chars: [Character], from start: Int) -> (ArraySlice<Character>, String, Int)? {
     guard start + 1 < chars.count, chars[start + 1] == "[" else { return nil }
     let content = start + 2

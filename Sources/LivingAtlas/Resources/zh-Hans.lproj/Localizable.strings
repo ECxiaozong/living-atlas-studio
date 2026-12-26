@@ -2512,3 +2512,16 @@
 "slash.toggle" = "折叠块";
 "slash.date" = "今日日期";
 "slash.summary" = "标题";
+
+"synthesis.customPrompt" = "请仅根据所选卡片直接回答以下问题，用 [[卡片标题]] 引用依据，并说明缺少哪些证据。";
+"synthesis.evidence" = "与问题相关的证据";
+"synthesis.custom" = "自定义问题综合…";
+"synthesis.placeholder" = "你想从这些卡片中了解什么？";
+"synthesis.again" = "重新综合";
+"synthesis.rerun" = "再次综合";
+"synthesis.submit" = "综合";
+"synthesis.sources" = "综合 %ld 张卡片";
+"graph.explicit" = "显式连线";
+"graph.backlinks" = "反向链接";
+"graph.presence" = "同时出现在";
+"graph.breakdown" = "连线 %ld · 反向链接 %ld · 其他画板 %ld";

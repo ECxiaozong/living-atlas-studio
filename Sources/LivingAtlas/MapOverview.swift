@@ -219,6 +219,8 @@ struct MapOverview: View {
   @ViewState var documentVisits: [String] = []
   @ViewState var versionChoice: VersionChoice?
   @ViewState var synthesis: BoardSynthesisController?
+  @ViewState var connections: BoardConnectionIndex?
+  @ViewState var synthesisPrompt: BoardSynthesisPrompt?
   @ViewState var cardLinkCounts: [String: Int] = [:]
   @ViewState var cardRelationsEntry: MapEntry?
   @ViewState var outlineOpen = false
@@ -410,7 +412,10 @@ struct MapOverview: View {
       }
       threads = CanvasThreads(map: snapshot, endpoints: endpoint)
       refreshThreads()
-      cardLinkCounts = linkCounts
+      let index = try store.boardConnectionIndex()
+      connections = index
+      cardLinkCounts = linkCounts.merging(index.backlinks, uniquingKeysWith: +)
+        .merging(index.otherBoards, uniquingKeysWith: +)
       connectedEntrances = neighbours
       externalEdgeCounts = counts
       drafts = try store.canvasDrafts()
@@ -1132,6 +1137,12 @@ struct MapOverview: View {
         })
         .interactiveDismissDisabled()
     }
+    .sheet(item: $synthesisPrompt, onDismiss: focusLayout) { prompt in
+      BoardSynthesisPromptSheet(prompt: prompt, cancel: { synthesisPrompt = nil }) { question in
+        synthesisPrompt = nil
+        synthesize(.brief, sourceIDs: prompt.sourceIDs, question: question, replacing: prompt.cardID)
+      }
+    }
     .sheet(item: $plotRequest, onDismiss: focusLayout) { request in
       BlackboardFunctionPlotSheet { insertFunctionPlot($0, request: request) }
     }
@@ -1583,7 +1594,8 @@ struct MapOverview: View {
         }
       }
       .environment(\.boardWikiLinkTargets, {
-        .init(regions: regions, cards: entries, titles: boardCards)
+        .init(regions: regions, cards: entries, titles: boardCards,
+              workspace: connections?.targets ?? [], currentCanvasID: store.canvasID)
       })
   }
 }

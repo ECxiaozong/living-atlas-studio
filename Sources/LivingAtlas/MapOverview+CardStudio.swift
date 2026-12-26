@@ -32,7 +32,7 @@ extension MapOverview {
           candidates: entries.filter { $0.target != card.target }.map {
             .init(id: $0.id, title: title($0), region: $0.regionID.flatMap { regionTree.regions[$0]?.title })
           },
-          load: { try store.listCardLinks(cardID: card.id) },
+          load: { try store.cardGraphSummary(cardID: card.id) },
           connect: { target, relation in
             try store.connectCards(fromCardID: card.id, toCardID: target, relation: relation)
             update()
@@ -45,10 +45,16 @@ extension MapOverview {
             cardRelationsEntry = nil
             focusStudioCard(id)
           },
-          close: { cardRelationsEntry = nil })
+          jump: openGraphCard, close: { cardRelationsEntry = nil })
           .accessibilityIdentifier("card.links.panel." + card.id)
           .onDisappear(perform: focusLayout)
       }
+  }
+
+  func openGraphCard(_ canvasID: String, _ cardID: String) {
+    cardRelationsEntry = nil
+    if canvasID == store.canvasID { focusStudioCard(cardID) }
+    else { s.perform { try s.switchCanvas(canvasID, jump: .entry(cardID)) } }
   }
 
   func openQuickCapture() {

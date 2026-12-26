@@ -289,6 +289,7 @@ struct BoardPaperCard: View {
   var copyEnabled = true
   var links: CardLinkPill? = nil
   var citation: PDFCitationPill? = nil
+  var resynthesis: BoardResynthesisMenu? = nil
   var onCopyCard: ((String) -> Void)? = nil
   @AppStorage(AtlasTypeface.readingStyleKey) private var readingFontStyleRaw = AtlasReadingFontStyle.wenkai.rawValue
 
@@ -656,6 +657,7 @@ struct BoardPaperCard: View {
           boldColor: titleInk
         ).lineLimit(1)
         Spacer()
+        resynthesis
         links
         ForEach(inlineTags, id: \.name) { stamp($0) }
       }

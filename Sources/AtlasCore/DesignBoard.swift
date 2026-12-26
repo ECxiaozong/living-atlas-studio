@@ -130,6 +130,7 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
   public var documentID: String?
   public var versionID: String?
   public var anchor: BoardAnchor?
+  public var synthesisMeta: BoardSynthesisMeta?
   public var pdfExcerptSource: PDFExcerptSource?
   public var bookmarkURL: URL?
   public var imageAsset: String?
@@ -150,7 +151,7 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
 
   enum CodingKeys: String, CodingKey {
     case materialRole = "material_role", problemGroupID = "problem_group_id"
-    case pdfExcerptSource
+    case synthesisMeta, pdfExcerptSource
     case inkHex, lectureSize, presentation, tags, anchor, role, aspect, bookmarkURL, media
     case parent = "board_parent", sourceKey = "source_key", documentID = "source_doc_id"
     case versionID = "source_version_id", imageAsset = "image_asset", pinnedByUser = "pinned_by_user"
@@ -171,6 +172,7 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
     sourceKey = try c.decodeIfPresent(String.self, forKey: .sourceKey)
     documentID = try c.decodeIfPresent(String.self, forKey: .documentID)
     versionID = try c.decodeIfPresent(String.self, forKey: .versionID)
+    synthesisMeta = try c.decodeIfPresent(BoardSynthesisMeta.self, forKey: .synthesisMeta)
     pdfExcerptSource = try c.decodeIfPresent(PDFExcerptSource.self, forKey: .pdfExcerptSource)
     anchor = try c.decodeIfPresent(BoardAnchor.self, forKey: .anchor)
     imageAsset = try c.decodeIfPresent(String.self, forKey: .imageAsset)
@@ -196,6 +198,7 @@ public struct BoardPlacement: Codable, Equatable, Sendable {
     try c.encodeIfPresent(sourceKey, forKey: .sourceKey)
     try c.encodeIfPresent(documentID, forKey: .documentID)
     try c.encodeIfPresent(versionID, forKey: .versionID)
+    try c.encodeIfPresent(synthesisMeta, forKey: .synthesisMeta)
     try c.encodeIfPresent(pdfExcerptSource, forKey: .pdfExcerptSource)
     try c.encodeIfPresent(anchor, forKey: .anchor)
     try c.encodeIfPresent(anchor?.heading, forKey: .heading)

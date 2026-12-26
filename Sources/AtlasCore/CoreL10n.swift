@@ -22,12 +22,29 @@ public enum CoreL10n {
     static let step = tr("plot.step")
   }
 
+  enum SynthesisActions {
+    static let custom = tr("synthesis.custom")
+    static let placeholder = tr("synthesis.placeholder")
+    static let again = tr("synthesis.again")
+    static let rerun = tr("synthesis.rerun")
+    static let submit = tr("synthesis.submit")
+    static func sources(_ count: Int) -> String { tr("synthesis.sources", count) }
+    static let explicit = tr("graph.explicit")
+    static let backlinks = tr("graph.backlinks")
+    static let presence = tr("graph.presence")
+    static func breakdown(_ links: Int, _ backlinks: Int, _ boards: Int) -> String {
+      tr("graph.breakdown", links, backlinks, boards)
+    }
+  }
+
   struct Synthesis {
     let language: String?
     private func tr(_ key: String) -> String { catalog.text(key, language: language) }
     var consensus: String { tr("synthesis.consensus") }
     var brief: String { tr("synthesis.brief") }
     var actions: String { tr("synthesis.actions") }
+    var customPrompt: String { tr("synthesis.customPrompt") }
+    var evidence: String { tr("synthesis.evidence") }
     var comparePrompt: String { tr("synthesis.comparePrompt") }
     var briefPrompt: String { tr("synthesis.briefPrompt") }
     var actionsPrompt: String { tr("synthesis.actionsPrompt") }

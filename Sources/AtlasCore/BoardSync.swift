@@ -66,7 +66,7 @@ extension AtlasStore {
 
   static func mergedBoardState(_ raw: String, _ state: BoardPlacement) throws -> String {
     var value = try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] ?? [:]
-    let keys = ["presentation", "tags", "board_parent", "source_key", "source_doc_id", "source_version_id",
+    let keys = ["synthesisMeta", "presentation", "tags", "board_parent", "source_key", "source_doc_id", "source_version_id",
       "source_heading", "anchor", "image_asset", "pinned_by_user", "layout_pin_only", "board_id", "role", "board_module", "aspect", "media"]
     for key in keys { value[key] = nil }
     let board = try JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any] ?? [:]

@@ -6,6 +6,7 @@ struct BoardBatchToolbar: View {
   let setStatus: (String) -> Void
   let align: (CanvasAlignment) -> Void
   let synthesize: (BoardSynthesisIntent) -> Void
+  let ask: () -> Void
   let clear: () -> Void
 
   private static let statuses = ["已定稿", "待定", "风险", "砍项"].compactMap(BoardTag.statusPill)
@@ -71,11 +72,18 @@ struct BoardBatchToolbar: View {
     }
   }
 
+  @ViewBuilder var synthesisActions: some View {
+    ForEach(BoardSynthesisIntent.allCases) { intent in
+      Button(intent.label) { synthesize(intent) }
+    }
+    Divider()
+    Button(action: ask) { Label(AtlasL10n.Synthesis.custom, systemImage: "text.bubble") }
+      .accessibilityIdentifier("board.batch.synthesize.custom")
+  }
+
   private var synthesisMenu: some View {
     Menu {
-      ForEach(BoardSynthesisIntent.allCases) { intent in
-        Button(intent.label) { synthesize(intent) }
-      }
+      synthesisActions
     } label: {
       Label(AtlasL10n.Synthesis.menu, systemImage: "sparkles").foregroundStyle(AtlasPalette.umber)
     }
@@ -128,13 +136,13 @@ extension MapOverview {
     focusLayout()
   }
 
-  func boardBatchToolbar() -> some View {
+  func boardBatchToolbar() -> BoardBatchToolbar {
     let ids = Set(selection)
     let selected = entries.filter { ids.contains($0.id) }
     return BoardBatchToolbar(cards: selected, setStatus: { status in
       update { try store.replaceBoardStatusTag(placementIDs: selected.map(\.id), status: status) }
       focusLayout()
-    }, align: alignSelectedCards, synthesize: synthesizeSelection, clear: clearBoardBatchSelection)
+    }, align: alignSelectedCards, synthesize: synthesizeSelection, ask: askSelection, clear: clearBoardBatchSelection)
   }
 
   func alignSelectedCards(_ action: CanvasAlignment) {

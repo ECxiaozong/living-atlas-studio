@@ -94,6 +94,8 @@ extension MapOverview {
       items.append(.init(id: "cmd.synthesize", group: .command, title: AtlasL10n.Synthesis.command, subtitle: nil,
         icon: "sparkles", shortcut: nil, keywords: "综合 对比 综述 synthesize compare merge",
         run: { synthesizeSelection(.consensus) }))
+      items.append(.init(id: "cmd.synthesize-custom", group: .command, title: AtlasL10n.Synthesis.custom,
+        subtitle: nil, icon: "text.bubble", shortcut: nil, keywords: "自定义问题 提问 ask custom question", run: askSelection))
       for action in [CanvasAlignment.arrangeGrid, .arrangeFlowTree] {
         let grid = action == .arrangeGrid
         items.append(.init(id: grid ? "cmd.arrange-grid" : "cmd.arrange-tree", group: .command,

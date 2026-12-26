@@ -7,8 +7,14 @@ struct BoardWikiLinkSuggestion: Equatable {
   let title: String
   let kind: Kind
 
-  var subtitle: String { kind == .region ? AtlasL10n.BoardJump.region : AtlasL10n.Board.卡片 }
-  var insertion: String { "[[" + title + "]]" }
+  var canvasTitle: String? = nil
+  var useCardID = false
+  var subtitle: String { canvasTitle ?? (kind == .region ? AtlasL10n.BoardJump.region : AtlasL10n.Board.卡片) }
+  var insertion: String {
+    guard let canvasTitle else { return "[[" + title + "]]" }
+    let target = useCardID ? id : "\(canvasTitle)/\(title)"
+    return "[[\(target)|\(title)]]"
+  }
 }
 
 enum BoardWikiLinkAutocomplete {
@@ -34,17 +40,27 @@ enum BoardWikiLinkAutocomplete {
     private struct Candidate {
       let name: String
       let item: BoardWikiLinkSuggestion
+      var boardName: String? = nil
     }
     private let candidates: [Candidate]
 
-    init(regions: [CanvasRegion], cards: [MapEntry], titles: [String: BoardCard]) {
-      self.init(regions: regions, cards: cards) { entry in
-        guard let card = titles[entry.target] else { return nil }
+    init(regions: [CanvasRegion], cards: [MapEntry], titles: [String: BoardCard],
+         workspace: [BoardWikiTarget] = [], currentCanvasID: String = "atlas") {
+      let local = Dictionary(uniqueKeysWithValues: workspace.filter { $0.canvasID == currentCanvasID }
+        .map { ($0.cardID, $0.title) })
+      var boards: [String: Set<String>] = [:]
+      for target in workspace {
+        boards[BoardAtlasJumpResolver.normalized(target.canvasTitle), default: []].insert(target.canvasID)
+      }
+      self.init(regions: regions, cards: cards, otherBoards: workspace.filter { $0.canvasID != currentCanvasID },
+                ambiguous: Set(boards.filter { $0.value.count > 1 }.keys)) { entry in
+        guard let card = titles[entry.target] else { return local[entry.id] }
         return BoardInlineMarkdown.plainText(BoardReadingText(title: card.title, body: card.body).title)
       }
     }
 
-    fileprivate init(regions: [CanvasRegion], cards: [MapEntry], title: (MapEntry) -> String?) {
+    fileprivate init(regions: [CanvasRegion], cards: [MapEntry], otherBoards: [BoardWikiTarget] = [],
+                     ambiguous: Set<String> = [], title: (MapEntry) -> String?) {
       var rows: [Candidate] = []
       func add(_ id: String, _ title: String, _ kind: BoardWikiLinkSuggestion.Kind) {
         let name = BoardAtlasJumpResolver.normalized(title)
@@ -61,24 +77,36 @@ enum BoardWikiLinkAutocomplete {
       }
       // Title-only links cannot distinguish targets sharing a normalized title.
       var seen = Set<String>()
-      candidates = rows.filter { seen.insert($0.name).inserted }
+      rows = rows.filter { seen.insert($0.name).inserted }
+      for target in otherBoards {
+        let name = BoardAtlasJumpResolver.normalized(target.title)
+        guard !name.isEmpty, target.title.rangeOfCharacter(from: delimiters) == nil,
+          seen.insert(target.canvasID + "/" + name).inserted else { continue }
+        let board = BoardAtlasJumpResolver.normalized(target.canvasTitle)
+        let useID = board.isEmpty || ambiguous.contains(board) || target.canvasTitle.contains("/")
+          || target.canvasTitle.rangeOfCharacter(from: delimiters) != nil
+        rows.append(.init(name: name, item: .init(id: target.cardID, title: target.title,
+          kind: .card, canvasTitle: target.canvasTitle, useCardID: useID), boardName: board))
+      }
+      candidates = rows
     }
 
     func suggestions(_ query: String) -> [BoardWikiLinkSuggestion] {
       let key = BoardAtlasJumpResolver.normalized(query)
       if key.isEmpty { return candidates.prefix(8).map(\.item) }
-      var exact: [BoardWikiLinkSuggestion] = []
-      var prefix: [BoardWikiLinkSuggestion] = []
-      var substring: [BoardWikiLinkSuggestion] = []
+      var ranked = Array(repeating: [BoardWikiLinkSuggestion](), count: 6)
       for row in candidates {
-        if row.name == key { exact.append(row.item) }
-        else if row.name.hasPrefix(key) {
-          if prefix.count < 8 { prefix.append(row.item) }
-        } else if substring.count < 8, row.name.contains(key) {
-          substring.append(row.item)
-        }
+        let board = row.boardName
+        let base = board == nil ? 0 : 3
+        let rank: Int
+        if row.name == key { rank = base }
+        else if row.name.hasPrefix(key) { rank = base + 1 }
+        else if row.name.contains(key) || (board.map { ($0 + row.name).contains(key) } ?? false) {
+          rank = base + 2
+        } else { continue }
+        if ranked[rank].count < 8 { ranked[rank].append(row.item) }
       }
-      return Array((exact + prefix + substring).prefix(8))
+      return Array(ranked.joined().prefix(8))
     }
   }
 

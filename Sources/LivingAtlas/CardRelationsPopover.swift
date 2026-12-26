@@ -5,10 +5,11 @@ struct CardRelationsPopover: View {
   let card: MapEntry
   let title: String
   let candidates: [Candidate]
-  let load: () throws -> [BoardCardLink]
+  let load: () throws -> BoardCardGraphSummary
   let connect: (String, MapRelation) throws -> Void
   let remove: (String) throws -> Void
   let open: (String) -> Void
+  let jump: (String, String) -> Void
   let close: () -> Void
 
   struct Candidate: Identifiable {
@@ -16,12 +17,12 @@ struct CardRelationsPopover: View {
     let region: String?
   }
 
-  @ViewState private var links: [BoardCardLink] = []
+  @ViewState private var summary: BoardCardGraphSummary?
+  private var links: [BoardCardLink] { summary?.links ?? [] }
   @ViewState private var query = ""
   @ViewState private var target: String?
   @ViewState private var relation: MapRelation = .related_to
   @ViewState private var error: String?
-  @ViewState private var loaded = false
 
   private var matches: [Candidate] {
     let terms = query.split(whereSeparator: \.isWhitespace)
@@ -47,15 +48,17 @@ struct CardRelationsPopover: View {
         .foregroundStyle(AtlasPalette.umber)
         .accessibilityLabel(AtlasL10n.Canvas.关闭)
       }
-      if !links.isEmpty {
+      if let summary, !links.isEmpty || !summary.backlinks.isEmpty || !summary.otherBoards.isEmpty {
         ScrollView {
           VStack(alignment: .leading, spacing: 12) {
+            if !links.isEmpty { heading(AtlasL10n.Synthesis.explicit, links.count) }
             linkSection(AtlasL10n.CardLinks.outgoing, links: links.filter { $0.fromCardID == card.id }, outgoing: true)
             linkSection(AtlasL10n.CardLinks.incoming, links: links.filter { $0.toCardID == card.id }, outgoing: false)
+            graphSections(summary)
           }
         }
-        .frame(maxHeight: 230)
-      } else if loaded {
+        .frame(maxHeight: 290)
+      } else if summary != nil {
         Text(AtlasL10n.CardLinks.empty).font(.subheadline).foregroundStyle(AtlasPalette.umber)
       }
       Rectangle().fill(AtlasPalette.line.opacity(0.55)).frame(height: 0.8)
@@ -121,6 +124,47 @@ struct CardRelationsPopover: View {
     .onReceive(NotificationCenter.default.publisher(for: .atlasAgentCommitted)) { _ in reload() }
   }
 
+  private func heading(_ title: String, _ count: Int) -> some View {
+    HStack(spacing: 6) {
+      Text(title).font(.subheadline.weight(.semibold))
+      Text(String(count)).font(.caption.monospacedDigit()).padding(.horizontal, 6)
+        .background(AtlasPalette.paperInset, in: Capsule())
+    }.accessibilityElement(children: .combine)
+  }
+
+  @ViewBuilder private func graphSections(_ graph: BoardCardGraphSummary) -> some View {
+    if !graph.backlinks.isEmpty {
+      heading(AtlasL10n.Synthesis.backlinks, graph.backlinks.count)
+      ForEach(graph.backlinks) { source in
+        Button { jump(source.sourceCanvasID, source.sourceCardID) } label: {
+          VStack(alignment: .leading, spacing: 3) {
+            HStack {
+              Text(source.sourceCardTitle).foregroundStyle(AtlasPalette.blueInk)
+              if !source.isCurrentCanvas {
+                Text(source.sourceCanvasTitle).font(.caption).foregroundStyle(AtlasPalette.umber)
+                  .padding(.horizontal, 6).background(AtlasPalette.paperInset, in: Capsule())
+              }
+            }
+            Text(source.snippet).font(.caption).foregroundStyle(AtlasPalette.umber)
+          }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+          .accessibilityLabel([source.sourceCardTitle, source.sourceCanvasTitle, source.snippet].joined(separator: " · "))
+          .accessibilityIdentifier("card.backlink." + source.sourceCardID)
+      }
+    }
+    if !graph.otherBoards.isEmpty {
+      heading(AtlasL10n.Synthesis.presence, graph.otherBoards.count)
+      ForEach(graph.otherBoards) { board in
+        Button { jump(board.canvasID, board.placementID) } label: {
+          Label(board.canvasTitle, systemImage: "rectangle.on.rectangle").lineLimit(1)
+            .foregroundStyle(AtlasPalette.umber).padding(.horizontal, 10).padding(.vertical, 5)
+            .background(AtlasPalette.gold.opacity(0.12), in: Capsule())
+            .overlay(Capsule().strokeBorder(AtlasPalette.gold.opacity(0.4)))
+        }.buttonStyle(.plain).accessibilityIdentifier("card.presence." + board.placementID)
+      }
+    }
+  }
+
   private func candidateLabel(_ candidate: Candidate) -> some View {
     HStack {
       Text(candidate.title, highlighting: query).lineLimit(1)
@@ -176,8 +220,7 @@ struct CardRelationsPopover: View {
 
   private func reload() {
     do {
-      links = try load()
-      loaded = true
+      summary = try load()
       error = nil
     } catch {
       self.error = AtlasL10n.CardLinks.loadFailed

@@ -622,6 +622,9 @@ extension MapOverview {
         }
         askAssistantAction(e)
         inspectCardLinksAction(e)
+        if let meta = e.board?.synthesisMeta, synthesis?.cardID != e.id {
+          Menu(AtlasL10n.Synthesis.again) { resynthesisMenu(e, meta: meta).actions }
+        }
         Button(AtlasL10n.Canvas.记疑问M) { openReviewBubble(e.id, mode: .add) }
         selectionActions(selection.contains(e.id) ? chosen : [e])
       }
@@ -1650,7 +1653,8 @@ extension MapOverview {
             }
           }
         } : nil, copyEnabled: interactive, links: interactive ? linkPill(e) : nil,
-        citation: interactive ? citationPill(e) : nil)
+        citation: interactive ? citationPill(e) : nil,
+        resynthesis: interactive ? meta.synthesisMeta.map { resynthesisMenu(e, meta: $0) } : nil)
     }
     return Group {
       if (blackboard.enabled && meta.media == nil) || meta.presentation == .blackboardImage || meta.presentation == .blackboardText {
@@ -1715,12 +1719,18 @@ extension MapOverview {
   func openAtlasJump(_ query: String, from source: String?) {
     let canvases = s.canvasViews.filter { $0.id != store.canvasID }
     guard let target = BoardAtlasJumpResolver.resolve(query, regions: regions, entries: entries,
-      cards: boardCards, canvases: canvases) else {
+      cards: boardCards, canvases: canvases, workspace: connections?.targets ?? [], currentCanvasID: store.canvasID) else {
       atlasJumpNotice = AtlasL10n.BoardJump.missing(query)
       focusLayout()
       return
     }
     atlasJumpNotice = nil
+    if case .card(let id) = target, let destination = connections?.targets.first(where: { $0.cardID == id }),
+      destination.canvasID != store.canvasID {
+      if presentationMode.wrappedValue { togglePresentation() }
+      openGraphCard(destination.canvasID, id)
+      return
+    }
     let label = source.map(BoardInlineMarkdown.plainText).flatMap { $0.isEmpty ? nil : $0 }
     jumpToAtlasTarget(target, returnLabel: label.map(AtlasL10n.BoardJump.backTo) ?? AtlasL10n.BoardJump.back)
   }
@@ -1858,10 +1868,13 @@ private extension View {
 struct CardLinkPill: View {
   let cardID: String
   let count: Int
+  let backlinks, boards: Int
   let inspect: () -> Void
 
   var body: some View {
-    let label = AtlasL10n.Synthesis.links(count)
+    let total = AtlasL10n.Synthesis.links(count)
+    let detail = AtlasL10n.Synthesis.breakdown(count - backlinks - boards, backlinks, boards)
+    let label = backlinks + boards == 0 ? total : total + " · " + detail
     Button(action: inspect) {
       HStack(spacing: 3) {
         Image(systemName: "link").font(.system(size: 10))
@@ -1873,7 +1886,7 @@ struct CardLinkPill: View {
       .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.65) }
       .contentShape(Capsule())
     }
-    .buttonStyle(.plain).fixedSize().help(label).accessibilityLabel(label)
+    .buttonStyle(.plain).fixedSize().help(detail).accessibilityLabel(label)
     .accessibilityIdentifier("card.links.pill.\(cardID)")
   }
 }
@@ -1881,6 +1894,7 @@ struct CardLinkPill: View {
 extension MapOverview {
   func linkPill(_ e: MapEntry) -> CardLinkPill? {
     guard let count = cardLinkCounts[e.id], count > 0 else { return nil }
-    return CardLinkPill(cardID: e.id, count: count) { openCardLinks(e) }
+    return CardLinkPill(cardID: e.id, count: count, backlinks: connections?.backlinks[e.id] ?? 0,
+      boards: connections?.otherBoards[e.id] ?? 0) { openCardLinks(e) }
   }
 }

@@ -9,11 +9,17 @@ enum BoardAtlasJumpTarget: Equatable, Hashable {
 
 enum BoardAtlasJumpResolver {
   static func resolve(_ query: String, regions: [CanvasRegion], entries: [MapEntry],
-                      cards: [String: BoardCard], canvases: [AtlasCanvasView] = []) -> BoardAtlasJumpTarget? {
+                      cards: [String: BoardCard], canvases: [AtlasCanvasView] = [],
+                      workspace: [BoardWikiTarget] = [], currentCanvasID: String = "atlas") -> BoardAtlasJumpTarget? {
     let key = normalized(query)
     guard !key.isEmpty else { return nil }
     func matches(_ name: String) -> Bool { normalized(name) == key }
     func titleKey(_ title: String) -> String { normalized(BoardInlineMarkdown.plainText(title)) }
+
+    let path = query.split(separator: "/", maxSplits: 1)
+    if path.count == 2, let target = workspace.first(where: {
+      normalized($0.canvasTitle) == normalized(String(path[0])) && normalized($0.title) == normalized(String(path[1]))
+    }) { return .card(id: target.cardID) }
 
     if let region = regions.first(where: { matches($0.id) }) ?? regions.first(where: { matches($0.title) }) {
       return .region(id: region.id)
@@ -31,6 +37,11 @@ enum BoardAtlasJumpResolver {
       return .card(id: entry.id)
     }
 
+    let exact = workspace.filter { matches($0.title) || matches($0.cardID) }
+    if let target = exact.first(where: { $0.canvasID == currentCanvasID }) ?? exact.first {
+      return .card(id: target.cardID)
+    }
+
     func closest(_ candidates: [(id: String, title: String)]) -> String? {
       candidates.filter { $0.title.contains(key) }
         .min { ($0.title.count, $0.id) < ($1.title.count, $1.id) }?.id
@@ -44,7 +55,6 @@ enum BoardAtlasJumpResolver {
   }
 
   static func normalized(_ value: String) -> String {
-    let folded = value.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
-    return String(String.UnicodeScalarView(folded.unicodeScalars.filter(CharacterSet.alphanumerics.contains)))
+    BoardConnectionIndex.normalized(value)
   }
 }

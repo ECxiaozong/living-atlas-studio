@@ -51,6 +51,20 @@ enum AtlasL10n {
   }
 
   enum Synthesis {
+    static let customPrompt = tr("synthesis.customPrompt")
+    static let evidence = tr("synthesis.evidence")
+    static let custom = tr("synthesis.custom")
+    static let placeholder = tr("synthesis.placeholder")
+    static let again = tr("synthesis.again")
+    static let rerun = tr("synthesis.rerun")
+    static let submit = tr("synthesis.submit")
+    static func sources(_ count: Int) -> String { tr("synthesis.sources", count) }
+    static let explicit = tr("graph.explicit")
+    static let backlinks = tr("graph.backlinks")
+    static let presence = tr("graph.presence")
+    static func breakdown(_ links: Int, _ backlinks: Int, _ boards: Int) -> String {
+      tr("graph.breakdown", links, backlinks, boards)
+    }
     static let menu = tr("synthesis.menu")
     static let command = tr("synthesis.command")
     static let grid = tr("synthesis.grid")

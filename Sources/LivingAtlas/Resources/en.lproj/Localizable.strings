@@ -1855,7 +1855,7 @@
 "cardLinks.inspect" = "Inspect Card Links";
 "cardLinks.panel" = "Card Links";
 "cardLinks.outgoing" = "Outgoing";
-"cardLinks.incoming" = "Incoming / Backlinks";
+"cardLinks.incoming" = "Incoming";
 "cardLinks.search" = "Connect to a card…";
 "cardLinks.relation" = "Relation Type";
 "cardLinks.connect" = "Connect";
@@ -2503,3 +2503,16 @@
 "slash.toggle" = "Toggle Details";
 "slash.date" = "Today's Date";
 "slash.summary" = "Title";
+
+"synthesis.customPrompt" = "Answer this question directly using only the selected cards. Cite supporting evidence with [[Card Title]] and flag missing evidence.";
+"synthesis.evidence" = "Evidence for this question";
+"synthesis.custom" = "Ask Selected Cards…";
+"synthesis.placeholder" = "What would you like to know about these cards?";
+"synthesis.again" = "Re-synthesize";
+"synthesis.rerun" = "Run Again";
+"synthesis.submit" = "Synthesize";
+"synthesis.sources" = "Synthesize %ld cards";
+"graph.explicit" = "Explicit Links";
+"graph.backlinks" = "Backlinks";
+"graph.presence" = "Also on Other Boards";
+"graph.breakdown" = "Links %ld · Backlinks %ld · Other boards %ld";
