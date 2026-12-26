@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.39.0（2026-12-27）
+
+### 音频卡一键记时间戳与导出、大纲、快捷键面板典藏级视觉统一 / Inline Audio Timestamp Pinning & Utility Sheet Archival Unification
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 音频卡内嵌一键记时间戳 / Inline Audio Card Timestamp Pinning (`⏱`) | 画板音频卡播放栏新增一键「记时间戳」按钮，试听课程录音或语音备忘时即刻生成关联原音频的 `[mm:ss]` 时间戳笔记卡（自动复制 `[mm:ss]` 到剪贴板并建立有向语义边），无缝接入知识锁与路径成文。 | Added a 1-click **Pin Timestamp** button right on inline canvas audio cards to spawn linked `[mm:ss]` timestamp notes beside the recording (and copy `[mm:ss]`), multiplying seamlessly with Knowledge Locks and Trail-to-Essay. |
+| 实用面板典藏设计系统统一 / Utility Sheet Archival Design Unification | 全面统一分享与学术引用（对称 2×2 出版网格、零截断标签与精装引用预览）、画板大纲（罗盘衬线标头）、快捷键铭牌（黄铜顶线与最新功能速查）及卡片关系迷你星图双环黄铜焦点胶囊，在暖羊皮纸与暖黑曜石双主题下达到一致的典藏级视觉体验。 | Unified Share & Academic Citations (symmetrical 2×2 publishing grid, zero-truncation badges & framed bibliography preview), Board Outline, Keyboard Shortcuts plate, and Card Relations Mini-Graph focal double-ring across Warm Parchment and Warm Obsidian. |
+
 ## v0.38.0（2026-12-27）
 
 ### 交互式音视频时间戳锚点与日常核心界面典藏级视觉精修 / Interactive Media Timestamp Anchors & Everyday Archival Craft Pass

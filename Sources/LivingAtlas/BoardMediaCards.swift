@@ -43,6 +43,7 @@ struct BoardLiveMediaCard: View {
   let coverRevision: Int
   let activate: () -> Void
   let titleDrag: AnyGesture<Void>?
+  var onPinTimestamp: ((Double) -> Void)? = nil
   let showError: () -> Void
   @ViewState private var preview: BoardMediaPreview?
   private var audioTrack: BoardAudioPlayerHub.Track? {
@@ -56,7 +57,8 @@ struct BoardLiveMediaCard: View {
   var body: some View {
     let data = preview ?? BoardMediaPreviewCache.shared.cached(key)
     BoardMediaCardFace(descriptor: descriptor, title: title, preview: data, selected: selected,
-      action: descriptor.kind == .audio ? playAudio : activate, audioTrack: audioTrack, titleDrag: titleDrag)
+      action: descriptor.kind == .audio ? playAudio : activate, audioTrack: audioTrack,
+      titleDrag: titleDrag, onPinTimestamp: onPinTimestamp)
       .task(id: LoadKey(media: key, revision: descriptor.kind == .web ? coverRevision : 0)) {
         preview = BoardMediaPreviewCache.shared.cached(key)
         let next = await BoardMediaPreviewCache.shared.preview(key, store: store)
@@ -86,6 +88,7 @@ struct BoardMediaCardFace: View {
   var action: (() -> Void)?
   var audioTrack: BoardAudioPlayerHub.Track?
   var titleDrag: AnyGesture<Void>?
+  var onPinTimestamp: ((Double) -> Void)? = nil
 
   private var duration: Double? { preview?.duration ?? descriptor.durationSeconds }
   private let corner = RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -190,6 +193,25 @@ struct BoardMediaCardFace: View {
             .font(.system(size: 10.5, weight: .medium, design: .monospaced))
             .foregroundStyle(AtlasPalette.umber)
             .fixedSize()
+          if let onPinTimestamp {
+            Button {
+              let seconds = active ? hub.elapsed : 0
+              let stamp = BoardInlineMarkdown.formatMediaTimestamp(seconds)
+              NSPasteboard.general.clearContents()
+              NSPasteboard.general.setString("[\(stamp)]", forType: .string)
+              onPinTimestamp(seconds)
+            } label: {
+              Image(systemName: "clock.badge.checkmark")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(AtlasPalette.linkGold)
+                .frame(width: 22, height: 22)
+                .background(AtlasPalette.gold.opacity(0.14), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .help(AtlasL10n.Media.pinTimestamp)
+            .accessibilityLabel(AtlasL10n.Media.pinTimestamp)
+            .accessibilityIdentifier("media.audio.pinTimestamp")
+          }
         }
         wave(bars, progress: progress, active: active) { ratio in
           guard let total, total > 0 else { return }

@@ -1668,6 +1668,9 @@ extension MapOverview {
           BoardLiveMediaCard(store: store, entry: e, descriptor: media, title: content.title, selected: active,
             coverRevision: mediaCoverRevision, activate: { openBoardMedia(media, title: content.title) },
             titleDrag: media.kind == .audio ? AnyGesture(titleDrag(e).map { _ in () }) : nil,
+            onPinTimestamp: media.kind == .audio ? { seconds in
+              pinMediaTimestampNote(mediaTitle: content.title, seconds: seconds, mediaEntryID: e.id)
+            } : nil,
             showError: { s.error = AtlasL10n.Media.unavailable })
         } else {
           BoardMediaCardFace(descriptor: media, title: content.title,

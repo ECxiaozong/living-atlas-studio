@@ -9,9 +9,9 @@
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
 [![Swift](https://img.shields.io/badge/Swift-6%20%7C%20101k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#architecture)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#local-first-open-ecosystem--cli--mcp)
-[![Tests](https://img.shields.io/badge/Tests-169%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
+[![Tests](https://img.shields.io/badge/Tests-170%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
 
-[简体中文](README.md) · [Latest Release (v0.38.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
+[简体中文](README.md) · [Latest Release (v0.39.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
 
 <br/>
 
@@ -123,7 +123,7 @@ All figures below were measured directly in automated test suites on Apple Silic
 | **300-Card Canvas Pan Frame Gap (p95)** | **16.73 ms** (CPU draw median 14.07 ms) | Locked to 60 Hz VSync; pan input cost p95 `0.32 ms` |
 | **360-Node Atlas-Wide Graph Layout** | **1.54 ms** | Off-`@MainActor` adaptive collision-free layout with zero UI hitch |
 | **Offline Chinese Hybrid Search (Holdout)** | **83.3% Top-1 · 0.8981 MRR · 34.3 ms** | FTS5 + CoreML multi-window max-pool RRF; 100% Top-5 |
-| **Native Codebase & Test Scale** | **321 source files (101,900+ LOC) · 169 test files (42,900+ LOC)** | 3,655 bilingual keys 100% aligned; WCAG AA/AAA verified |
+| **Native Codebase & Test Scale** | **321 source files (102,000+ LOC) · 170 test files (43,000+ LOC)** | 3,658 bilingual keys 100% aligned; WCAG AA/AAA verified |
 
 ---
 

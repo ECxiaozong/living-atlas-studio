@@ -325,21 +325,15 @@ private extension CardRelationsPopover {
                            style: StrokeStyle(lineWidth: isCross ? 1.25 : 1.0, dash: isCross ? [4, 3] : []))
           }
         }.allowsHitTesting(false)
-        ZStack {
-          Capsule()
-            .fill(AtlasPalette.gold.opacity(0.16))
-            .frame(width: 124, height: 38)
-            .blur(radius: 6)
-            .allowsHitTesting(false)
-          Text(title)
-            .font(AtlasTypeface.reading.font(12.5).weight(.semibold))
-            .lineLimit(1)
-            .padding(.horizontal, 13).padding(.vertical, 6)
-            .frame(maxWidth: 136)
-            .background(AtlasPalette.paper, in: Capsule())
-            .overlay(Capsule().strokeBorder(AtlasPalette.gold.opacity(0.88), lineWidth: 1.4))
-        }
-        .position(center)
+        Text(title)
+          .font(AtlasTypeface.reading.font(12.5).weight(.semibold))
+          .lineLimit(1)
+          .padding(.horizontal, 14).padding(.vertical, 6.5)
+          .frame(maxWidth: 140)
+          .background(AtlasPalette.paper, in: Capsule())
+          .overlay(Capsule().strokeBorder(AtlasPalette.gold.opacity(0.92), lineWidth: 1.5))
+          .overlay(Capsule().inset(by: 2.5).strokeBorder(AtlasPalette.gold.opacity(0.32), lineWidth: 0.7))
+          .position(center)
         ForEach(Array(neighbors.enumerated()), id: \.element.id) { index, node in
           let isCross = node.boardID != nil
           Button {

@@ -9,9 +9,9 @@
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
 [![Swift](https://img.shields.io/badge/Swift-6%20%7C%20101k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#架构与技术栈)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#本地优先开放生态与-cli--mcp)
-[![Tests](https://img.shields.io/badge/Tests-169%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
+[![Tests](https://img.shields.io/badge/Tests-170%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
 
-[English](README.en.md) · [下载最新版 (v0.38.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
+[English](README.en.md) · [下载最新版 (v0.39.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
 
 <br/>
 
@@ -123,7 +123,7 @@ flowchart LR
 | **300 卡片画布平移帧间隔 (p95)** | **16.73 ms**（CPU 绘制中位数 14.07 ms） | 贴合 60 Hz 垂直同步，平移输入处理 p95 `0.32 ms` |
 | **全图谱 360 节点后台布局** | **1.54 ms** | 脱离 `@MainActor` 计算，自适应防标签重叠，主线程零卡顿 |
 | **离线中文混合语义检索（留出集）** | **Top-1 83.3% · MRR 0.8981 · 34.3 ms** | FTS5 + CoreML 多窗口最大池化 RRF，Top-5 命中率 100% |
-| **代码与自动化验证规模** | **321 源文件（101,900+ 行）· 169 测试文件（42,900+ 行）** | 中英双语 3,655 词条 100% 键对齐，深浅主题 WCAG AA/AAA 校验通过 |
+| **代码与自动化验证规模** | **321 源文件（102,000+ 行）· 170 测试文件（43,000+ 行）** | 中英双语 3,658 词条 100% 键对齐，深浅主题 WCAG AA/AAA 校验通过 |
 
 ---
 

@@ -96,10 +96,12 @@ struct BoardOutlineSheet: View {
     let filtered = outline.filtered(by: filter.query, onlyWithOpenReviews: filter.onlyWithOpenReviews)
     let collapsed = disclosure.effectiveCollapsed(for: filter)
     VStack(alignment: .leading, spacing: 0) {
-      HStack {
-        VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 10) {
+        AtlasCompassEmblem(size: 30, icon: "list.bullet.indent")
+        VStack(alignment: .leading, spacing: 2.5) {
           Text(AtlasL10n.Outline.title)
-            .font(AtlasTypeface.reading.font(20, weight: .semibold)).foregroundStyle(AtlasPalette.ink)
+            .font(.system(size: 19, weight: .medium, design: .serif)).foregroundStyle(AtlasPalette.ink)
+            .accessibilityAddTraits(.isHeader)
           Text(reviews > 0
             ? AtlasL10n.Outline.totalsWithReviews(outline.totalRegionCount, outline.totalCardCount, reviews)
             : AtlasL10n.Outline.totals(outline.totalRegionCount, outline.totalCardCount))

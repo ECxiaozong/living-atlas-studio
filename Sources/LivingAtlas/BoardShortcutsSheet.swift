@@ -6,17 +6,19 @@ struct BoardShortcutsSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack {
-        VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 11) {
+        AtlasCompassEmblem(size: 32, icon: "command")
+        VStack(alignment: .leading, spacing: 2.5) {
           Text(Copy.title)
-            .font(AtlasTypeface.reading.font(20, weight: .semibold)).foregroundStyle(AtlasPalette.ink)
+            .font(.system(size: 19.5, weight: .medium, design: .serif)).foregroundStyle(AtlasPalette.ink)
+            .accessibilityAddTraits(.isHeader)
           Text(Copy.subtitle).font(.caption).foregroundStyle(AtlasPalette.umber)
         }
         Spacer()
         Button(AtlasL10n.Canvas.关闭) { dismiss() }
           .buttonStyle(AtlasChipButtonStyle()).keyboardShortcut(.cancelAction)
       }
-      .padding(16)
+      .padding(18)
       hairline
       ScrollView {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
@@ -35,6 +37,8 @@ struct BoardShortcutsSheet: View {
           }
           group(Copy.capture, icon: "pencil.and.outline") {
             row(Copy.wikiLink, keys: "[[", detail: Copy.wikiDetail)
+            row(AtlasL10n.Media.pinTimestamp, keys: "[04:12]")
+            row(AtlasL10n.Lens.composeEssay, detail: Copy.palette)
             row(Copy.back, keys: "⌘[")
             row(Copy.pen, detail: Copy.penDetail)
             row(Copy.trackpad, detail: Copy.trackpadDetail)
@@ -81,9 +85,12 @@ struct BoardShortcutsSheet: View {
       hairline
       rows()
     }
-    .padding(12)
+    .padding(13)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .background(AtlasPalette.paperInset, in: shape)
+    .overlay(alignment: .top) {
+      shape.fill(AtlasPalette.gold.opacity(0.45)).frame(height: 2).padding(.horizontal, 12)
+    }
     .overlay { shape.strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
   }
 

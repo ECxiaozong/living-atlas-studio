@@ -62,13 +62,15 @@ struct BoardShareSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      HStack(alignment: .top) {
-        VStack(alignment: .leading, spacing: 6) {
-          Text(AtlasL10n.Share.title).font(AtlasTypeface.reading.font(24).weight(.semibold))
-          Text(preview).foregroundStyle(AtlasPalette.umber)
+      HStack(alignment: .center, spacing: 12) {
+        AtlasCompassEmblem(size: 36, icon: "square.and.arrow.up")
+        VStack(alignment: .leading, spacing: 3) {
+          Text(AtlasL10n.Share.title)
+            .font(.system(size: 21, weight: .medium, design: .serif))
+            .accessibilityAddTraits(.isHeader)
+          Text(preview).font(.system(size: 12.5)).foregroundStyle(AtlasPalette.umber)
         }
         Spacer()
-        AtlasArt.compass.resizable().scaledToFit().frame(width: 40, height: 40)
       }
       PaperRule()
       ScrollView {
@@ -187,9 +189,16 @@ struct BoardShareSheet: View {
         .onChange(of: boardOnly) { _, _ in sources = nil; status = ""; failed = false; exportedURL = nil }
       if let sources {
         Text(sources.isEmpty ? AtlasL10n.Exploration.noSources : formatted)
-          .font(citationStyle == .bibtex ? .system(.callout, design: .monospaced) : .body)
+          .font(citationStyle == .bibtex ? .system(.callout, design: .monospaced) : AtlasTypeface.reading.font(13.5))
+          .lineSpacing(4)
           .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-          .padding(12).background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 10))
+          .padding(14)
+          .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+              .strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.75)
+              .allowsHitTesting(false)
+          }
           .accessibilityIdentifier("share.citations.preview")
       } else { ProgressView().controlSize(.small) }
     }
@@ -207,7 +216,7 @@ struct BoardShareSheet: View {
     VStack(alignment: .leading, spacing: 16) {
       VStack(alignment: .leading, spacing: 8) {
         Text(AtlasL10n.Share.documents).font(.headline)
-        LazyVGrid(columns: [.init(.flexible()), .init(.flexible()), .init(.flexible())], spacing: 9) {
+        LazyVGrid(columns: [.init(.flexible(), spacing: 9), .init(.flexible())], spacing: 9) {
           modeButton(.markdown, badge: AtlasL10n.Share.markdownBadge)
           modeButton(.html, badge: nil)
           modeButton(.all, badge: nil)
