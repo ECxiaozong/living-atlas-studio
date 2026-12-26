@@ -35,17 +35,17 @@ Linear AI chat feeds collapse under real research: follow-up threads bury earlie
 
 ## Core Capabilities
 
-### 1. Spatial Canvas & Reading Workbench
-- **Rich Multi-Format Cards** — Mix PDFs, Markdown notes, Q&A threads, sticky notes, images, video/audio, and read-only web/local HTML preview cards on one board. Double-click any image or Mermaid diagram to inspect it in a full-resolution lightbox.
-- **Frictionless Reading & Annotation** — Switch across PDFs and notes via persistent sidebars with drag-and-drop import. Switching a Markdown draft to Preview automatically publishes a version so highlights, annotations, and quote-to-ask work immediately.
-- **60 Hz Dense Board Navigation** — GPU-batched `DenseOverview` rendering, interactive minimap (`⇧⌘M`), collapsible Board Outline (`⇧⌘O`), and Overview ↔ Reading Position round-trips keep 300-card boards fluid at 60 Hz.
-- **Global Quick Capture** — Jot notes or images from anywhere via the menu bar or global hotkey and send them straight onto the active board.
+### 1. Spatial Canvas, Everyday Writing & Knowledge Graph
+- **Multi-Format Cards & 1-Click PDF Excerpts** — Mix PDFs, Markdown notes, Q&A threads, sticky notes, images, video/audio, and read-only web/local HTML cards on one board. Select any sentence in a PDF and press `⌥⌘E` (**Excerpt to Card**) to atomically create a linked quote card with a frozen version anchor and a clickable `p.N` jump pill.
+- **Craft-Grade Markdown Editing** — Every editor shares a 120 Hz damped smooth caret, 15 `/` slash blocks (callouts, math, Mermaid, tables, toggles, dates), `⌘B/I/E/⇧⌘X/⇧⌘T` shortcuts, smart list continuation/indentation, a non-activating floating selection formatting pill, and native image paste/drop into content-addressed storage.
+- **Cross-Board Backlinks & Unlinked Mentions** — Click any card's link pill to inspect explicit semantic edges, incoming `[[WikiLink]]` backlinks with context snippets across boards, **Also on Other Boards** presence chips, and **Unlinked Mentions** with 1-click conversion to real `[[WikiLinks]]`.
+- **Figma-Grade Snapping & 60 Hz Dense Boards** — Dragging or resizing cards and groups displays crisp golden magnetic alignment guides, equal-spacing badges, and `W × H` dimension pills (hold `⌘` to bypass); organize clusters in one click with **Tidy Grid** or **Flow Tree**, slice boards by `#tag` in Spotlight, and pan 300-card boards at 60 Hz via GPU-batched `DenseOverview`.
 
-### 2. Multi-Provider AI & Safe Organization
-- **Zero-Friction Start** — Explore an offline-ready **Starter Atlas** before adding any API key. **Settings → Models and AI** includes one-click presets for **DeepSeek, OpenAI, Anthropic, Gemini, and Ollama (local)** with **Test & Save**, plus ChatGPT account and local Codex CLI connections. Credentials live strictly in the macOS Keychain.
-- **Intent-Based AI Organize** — Pick from *Organize Layout*, *Group & Link*, or *Deep Synthesis* presets to preview diffs before applying, with one-click rollback in History.
-- **Chat Archive Migration** — Drag in ChatGPT exports (`.zip` / `.json`) or paste raw threads to convert prior conversations into traceable board cards.
-- **On-Device Semantic Search** — Local CoreML multi-window embeddings combined with hybrid RRF find passages by meaning while preserving exact phrase and code search.
+### 2. Multi-Provider AI, Spatial Synthesis & Safe Organization
+- **Zero-Friction Start** — Explore an offline-ready **Starter Atlas** before adding any API key. **Settings → Models and AI** includes one-click presets for **DeepSeek, OpenAI, Anthropic, Gemini, and Ollama (local)** with **Test & Save**, plus ChatGPT account and local Codex CLI connections stored strictly in macOS Keychain.
+- **Multi-Card Spatial Synthesis** — Select 2+ cards to launch **Consensus & Tensions**, **Structured Synthesis**, **Action Checklist**, or **Ask Selected Cards** custom prompts — streaming live formatted Markdown with `[[WikiLinks]]` and automatic typed edges (with structured offline fallback, Re-synthesize, and single-step `⌘Z` undo).
+- **Intent-Based AI Organize & Chat Migration** — Pick from 3 one-click organize presets to review semantic and spatial ghost diffs before applying, with atomic History rollback; drag in ChatGPT exports (`.zip` / `.json`) or paste threads with full message provenance.
+- **On-Device Semantic Search** — Local CoreML multi-window embeddings fused with FTS5 via weighted RRF; navigate results with `↑↓` live previews, jump directly on `Return` / `⌘O`, or ask AI with `⌘↩`.
 
 <div align="center">
 <img src="docs/screenshots/settings-models.png" alt="Model provider presets and safe save" width="470" />
@@ -55,9 +55,9 @@ Linear AI chat feeds collapse under real research: follow-up threads bury earlie
 ### 3. Online Teaching Studio (Opt-In `atlas-lecture-studio` Plugin)
 Everyday boards stay completely uncluttered. Enabling **`atlas-lecture-studio`** in **Settings → Plugins** unlocks a full online STEM teaching studio:
 
-- **Worksheet Layout & Pressure Ink** — Drag PDFs or problem screenshots directly onto the blackboard to lay out problems with generous writing space; draw with 4 customizable pressure-sensitive pens, highlighter, laser pointer, undo, and lasso duplication.
-- **Floating Presenter Teleprompter (`⌥⌘T`)** — Dark-glass non-activating HUD with split *Teach / Solution* tabs, pacing counter, multi-line LaTeX rendering, one-click AI lesson briefs on empty notes, Circle & Ask, handwriting checks, and AI-assisted diagrams.
-- **Clean Dual-Screen Student Stage & Handouts** — Open a dedicated audience window with zero teacher chrome (with Live / Freeze controls) and export student-ready PDF or HTML handouts with ink at the end of class.
+- **Worksheet Layout, Adaptive Ink & Multi-Curve Plotter** — Drag PDFs/images onto the blackboard or launch a 1-click offline **Sample Worksheet**; draw with WCAG AA dark/light-adaptive pressure pens, laser pointer, and `⌥⌘G` interactive vector **Function Plotter** (up to 3 simultaneous curves, auto-detected intersections/roots/extrema, asymptote breaks).
+- **Floating Presenter Teleprompter (`⌥⌘T`)** — Dark-glass HUD with split *Teach / Solution* views, `⌘+`/`⌘-`/`⌘0` instant font zoom, multimodal vision (*Circle & Ask*, handwriting checks/hints across GPT-4o/Gemini/Claude/Qwen-VL), and one-click AI lesson briefs.
+- **Dual-Screen Student Stage & Replayable Handouts** — Open a zero-chrome Student Stage (Live / Freeze) and export vector PDFs or self-contained offline HTML handouts featuring a sticky Problem TOC, `Space`/`←`/`→` chronological ink replay (`0.5×–4×`), dark mode, and print-clean CSS.
 
 <div align="center">
 <img src="docs/screenshots/lecture-studio.png" alt="Online teaching blackboard and live student stage" width="880" />

@@ -851,6 +851,7 @@
 "cardLinks.restoreConflict" = "卡片已移除或已有同类连线，无法恢复这条连线。";
 "cardLinks.untitled" = "未命名卡片";
 "cardLinks.invalidPosition" = "卡片位置无效。";
+"cardLinks.convertMention" = "转为双链";
 "cardLinks.capture" = "快速新建卡片";
 "cardLinks.help" = "默认预览连线修改。使用 --apply 提交，并用返回的 batch_id 撤回。";
 "cardLinks.listHelp" = "列出当前画板的卡片连线。提供卡片 ID 可查看它的出向和入向连线。";

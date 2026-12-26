@@ -51,7 +51,8 @@ import SwiftUI
   let offsets = LectureMath.Offsets()
   @Published var progress: [String:[String:Bool]] = [:]
   @Published var drafts: [String:String] = [:]
-  @Published var fontSize: CGFloat = 16.5
+  static let defaultFontSize: CGFloat = 16.5
+  @Published var fontSize = defaultFontSize
   @Published var started: Date?
   @Published var elapsed: TimeInterval = 0
 
@@ -105,6 +106,27 @@ import SwiftUI
   override var sharingType: NSWindow.SharingType {
     get { .none }
     set { super.sharingType = .none }
+  }
+
+  func handleFontShortcut(_ event: NSEvent) -> Bool {
+    let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+    guard flags == .command || flags == [.command, .shift] else { return false }
+    switch event.canvasShortcut {
+    case "+", "=": controls.resize(2)
+    case "-" where flags == .command: controls.resize(-2)
+    case "0" where flags == .command: controls.fontSize = PresenterControls.defaultFontSize
+    default: return false
+    }
+    return true
+  }
+
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .keyDown, handleFontShortcut(event) { return }
+    super.sendEvent(event)
+  }
+
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    handleFontShortcut(event) || super.performKeyEquivalent(with: event)
   }
 
   func beginTyping() {
@@ -350,6 +372,7 @@ private struct PresenterView: View {
   let playback: BoardTourPlayback
   let remote: LectureRemote
   @ObservedObject var controls: PresenterControls
+  @ViewState private var showFontSize = false
   let closePanel, wide: () -> Void
   let placeDiagram: ((LectureInlineDiagram, Int, BoardTourStop) -> Bool)?
   let compact, dim: (Bool) -> Void
@@ -513,6 +536,19 @@ private struct PresenterView: View {
       .tint(.mint)
       .environment(\.colorScheme, .dark)
       .ignoresSafeArea()
+      .overlay(alignment: .bottomTrailing) {
+        if showFontSize {
+          Text(AtlasL10n.Lecture.fontPoints(controls.fontSize.formatted()))
+            .font(.callout.monospacedDigit()).padding(.horizontal, 9).padding(.vertical, 4)
+            .foregroundStyle(.white).background(.black.opacity(0.78), in: Capsule())
+            .padding(12).allowsHitTesting(false).accessibilityIdentifier("presenter.fontSize")
+            .task(id: controls.fontSize) {
+              do { try await Task.sleep(for: .seconds(1)) } catch { return }
+              showFontSize = false
+            }
+        }
+      }
+      .onChange(of: controls.fontSize) { _, _ in showFontSize = true }
       .onHover(perform: dim)
       .onChange(of: controls.tools) { _, _ in resume() }
       .onChange(of: playback.current?.id) { _, _ in resume() }

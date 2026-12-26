@@ -17,6 +17,8 @@ struct AtlasSearchPanel: View {
   @ViewState private var sendCandidates = false
   @ViewState private var items: [AtlasSearchHit] = []
   @ViewState private var local: [AtlasSearchHit] = []
+  @ViewState private var resultQuery = ""
+  @ViewState private var resultScope = AtlasSearchScope()
   @ViewState private var selected: String?
   @ViewState private var status = ""
   @ViewState private var busy = false
@@ -52,7 +54,10 @@ struct AtlasSearchPanel: View {
           .font(AtlasTypeface.reading.font(14))
           .focused($focused)
           .accessibilityIdentifier("atlas.search.query").accessibilityLabel(AtlasL10n.Organize.搜索文字)
-          .onSubmit { run(semantic: false) }
+          .onSubmit {
+            if currentHit != nil { openSelected() }
+            else { run(semantic: false) }
+          }
         if busy { ProgressView().controlSize(.small) }
         Button(AtlasL10n.Organize.用模型查找) { run(semantic: true) }
           .buttonStyle(PaperButton(primary: true, compact: true))
@@ -148,7 +153,7 @@ struct AtlasSearchPanel: View {
         results
         .frame(minWidth: 270)
         VStack(alignment: .leading, spacing: 8) {
-          if let source {
+          if let source, source.hit == currentHit {
             Text(source.hit.title).font(AtlasTypeface.reading.font(16).weight(.medium))
             Text(AtlasL10n.Organize.版本3(String(source.hit.ordinal), source.hit.kind.label))
               .font(.system(size: 11.5))
@@ -167,26 +172,15 @@ struct AtlasSearchPanel: View {
                 .strokeBorder(AtlasPalette.line.opacity(0.36), lineWidth: 0.7)
             }
             HStack(spacing: 8) {
-              Button(AtlasL10n.Organize.打开来源) {
-                do {
-                  let read = try store.searchSource(source.hit, scope: scope)
-                  dismiss()
-                  onOpen(read)
-                } catch { status = error.localizedDescription }
-              }
-              .buttonStyle(PaperButton(compact: true))
-              .accessibilityIdentifier("atlas.search.open")
+              Button(AtlasL10n.Organize.打开来源, action: openSelected)
+                .buttonStyle(PaperButton(compact: true))
+                .keyboardShortcut("o", modifiers: .command)
+                .accessibilityIdentifier("atlas.search.open")
               if source.hit.kind != .topic {
-                Button(AtlasL10n.Organize.引用此段追问) {
-                  do {
-                    let id = try store.searchReference(source.hit, scope: scope)
-                    dismiss()
-                    onAsk(id)
-                  } catch { status = error.localizedDescription }
-                }
-                .buttonStyle(PaperButton(primary: true, compact: true))
-                .keyboardShortcut(.return, modifiers: .command).accessibilityIdentifier(
-                  "atlas.search.ask")
+                Button(AtlasL10n.Organize.引用此段追问, action: askSelected)
+                  .buttonStyle(PaperButton(primary: true, compact: true))
+                  .keyboardShortcut(.return, modifiers: .command)
+                  .accessibilityIdentifier("atlas.search.ask")
               }
               Menu {
                 Button(AtlasL10n.Organize.在此图谱的搜索中排除此内容) {
@@ -223,7 +217,10 @@ struct AtlasSearchPanel: View {
       HStack {
         Text(status).font(.caption).lineLimit(2)
         Spacer()
-        if items != local {
+        Text(AtlasL10n.Organize.searchKeys)
+          .font(.caption.monospacedDigit()).foregroundStyle(AtlasPalette.umber).fixedSize()
+          .accessibilityIdentifier("atlas.search.hints")
+        if items != local && resultQuery == query && resultScope == scope {
           Button(AtlasL10n.Organize.查看本地结果) {
             replace(local)
             status = AtlasL10n.Organize.本地词法结果
@@ -243,6 +240,19 @@ struct AtlasSearchPanel: View {
         status = error.localizedDescription
       }
     }
+    // Intercept before the application menu can route ⌘O to Open Atlas.
+    .background(OutlineFilterKeys { event in
+      let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+      if flags == .command, event.canvasShortcut == "o" {
+        openSelected()
+        return true
+      }
+      guard event.keyCode == 36 || event.keyCode == 76 else { return false }
+      if flags == .command { askSelected(); return true }
+      guard flags.isEmpty, currentHit != nil else { return false }
+      openSelected()
+      return true
+    })
     .onKeyPress(.upArrow) { step(-1) }
     .onKeyPress(.downArrow) { step(1) }
     .onDisappear { work?.cancel() }
@@ -259,6 +269,29 @@ struct AtlasSearchPanel: View {
       run(semantic: false)
     }
     .onChange(of: selected) { _, _ in selectSource() }
+  }
+
+  private var currentHit: AtlasSearchHit? {
+    guard query == resultQuery, scope == resultScope, let selected else { return nil }
+    return items.first { $0.id == selected }
+  }
+
+  private func openSelected() {
+    guard let hit = currentHit else { return }
+    do {
+      let read = try store.searchSource(hit, scope: scope)
+      dismiss()
+      onOpen(read)
+    } catch { status = error.localizedDescription }
+  }
+
+  private func askSelected() {
+    guard let hit = currentHit, hit.kind != .topic else { return }
+    do {
+      let id = try store.searchReference(hit, scope: scope)
+      dismiss()
+      onAsk(id)
+    } catch { status = error.localizedDescription }
   }
 
   private var results: some View {
@@ -389,6 +422,8 @@ struct AtlasSearchPanel: View {
           scan.cancel()
         }
         try Task.checkCancellation()
+        resultQuery = q
+        resultScope = sc
         local = initial
         replace(initial)
         status = initial.isEmpty ? AtlasL10n.Organize.当前范围没有匹配结果 : AtlasL10n.Organize.本地匹配项(String(initial.count))

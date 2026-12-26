@@ -33,6 +33,10 @@ extension MapOverview {
             .init(id: $0.id, title: title($0), region: $0.regionID.flatMap { regionTree.regions[$0]?.title })
           },
           load: { try store.cardGraphSummary(cardID: card.id) },
+          convert: { mention in
+            try store.linkUnlinkedMention(mention: mention, targetTitle: mention.targetTitle)
+            update()
+          },
           connect: { target, relation in
             try store.connectCards(fromCardID: card.id, toCardID: target, relation: relation)
             update()

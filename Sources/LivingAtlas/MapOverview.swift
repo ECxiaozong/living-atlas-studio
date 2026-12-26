@@ -972,7 +972,7 @@ struct MapOverview: View {
         .overlay(alignment: .top) {
           if showsSpotlight {
             BoardSpotlightBar(filter: $spotlightFilter, keywordFocused: $spotlightKeywordFocused,
-              count: matches.count, step: stepSpotlight)
+              count: matches.count, tags: BoardSpotlightFilter.customTags(in: entries), step: stepSpotlight)
               .padding(.horizontal, 12).padding(.top, (canOpenOutline && (!entries.isEmpty || !regions.isEmpty)) || focusedThread != nil || hasReturn ? 46 : 8)
           }
         }

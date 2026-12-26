@@ -845,6 +845,7 @@
 "cardLinks.restoreConflict" = "This link cannot be restored because a card is missing or an equivalent link exists.";
 "cardLinks.untitled" = "Untitled Card";
 "cardLinks.invalidPosition" = "The card position is invalid.";
+"cardLinks.convertMention" = "Link Mention";
 "cardLinks.capture" = "Quick Capture Card";
 "cardLinks.help" = "Link changes are previews by default. Use --apply to commit and the returned batch_id to roll back.";
 "cardLinks.listHelp" = "List card links on the active board. Supply a card ID to see its outgoing and incoming links.";

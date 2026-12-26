@@ -1740,6 +1740,7 @@
 "collaborator.deleteThread" = "Delete conversation “%@”";
 
 /* Board Spotlight and palette destinations */
+"spotlight.tags" = "Tags";
 "spotlight.title" = "Board Spotlight";
 "spotlight.show" = "Show Board Spotlight";
 "spotlight.hide" = "Hide Board Spotlight";
@@ -1857,6 +1858,8 @@
 
 "cardLinks.capture" = "Quick Capture Card";
 "cardLinks.inspect" = "Inspect Card Links";
+"cardLinks.unlinked" = "Unlinked Mentions";
+"cardLinks.linkMention" = "Link";
 "cardLinks.panel" = "Card Links";
 "cardLinks.outgoing" = "Outgoing";
 "cardLinks.incoming" = "Incoming";
@@ -2114,6 +2117,7 @@
 "inbox.globalDestination" = "Global Inbox";
 "lecture.clear" = "Clear scratchpad";
 "lecture.save" = "Save scratchpad to board";
+"lecture.fontPoints" = "%@ pt";
 "lecture.prompter" = "Teleprompter";
 "lecture.caution" = "Share only the main window. Sharing your screen can expose the prompter. Check the audience preview.";
 "lecture.next" = "Up next";
@@ -2456,6 +2460,7 @@
 "plugins.install" = "Install";
 "classroom.continueClass" = "Resume Class";
 "blackboard.noObservations" = "No notes for this question yet.";
+"organize.searchKeys" = "↑↓ Preview · ↩ Jump · ⌘↩ Ask · Esc";
 "organize.searchGuide" = "Select a result to preview its source. Use ↑ and ↓ to move between results.";
 "cardLinks.clearTarget" = "Choose another target card";
 

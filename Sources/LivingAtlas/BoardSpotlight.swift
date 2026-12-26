@@ -40,6 +40,22 @@ struct BoardSpotlightFilter: Equatable {
     }
   }
 
+  struct TagCount: Identifiable, Equatable {
+    let id, label: String
+    let count: Int
+  }
+
+  static func customTags(in entries: [MapEntry]) -> [TagCount] {
+    var counts: [String: Int] = [:]
+    for entry in entries {
+      for name in Set(entry.placementTags.lazy.filter { !$0.isStatus && !$0.name.isEmpty }.map(\.name)) {
+        counts[name, default: 0] += 1
+      }
+    }
+    return counts.map { TagCount(id: $0.key, label: BoardTag($0.key, .ochre).displayName, count: $0.value) }
+      .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+  }
+
   var preset: Preset = .all
   var query = ""
   var tag = ""
@@ -83,6 +99,7 @@ struct BoardSpotlightBar: View {
   @Binding var filter: BoardSpotlightFilter
   let keywordFocused: FocusState<Bool>.Binding
   let count: Int
+  var tags: [BoardSpotlightFilter.TagCount] = []
   let step: (BoardSpotlightFilter.Step) -> Void
 
   var body: some View {
@@ -109,6 +126,29 @@ struct BoardSpotlightBar: View {
           .buttonStyle(AtlasChipButtonStyle(emphasized: selected))
           .accessibilityAddTraits(selected ? .isSelected : [])
       }
+      if !tags.isEmpty {
+        Menu { tagActions } label: {
+          AtlasMenuPillLabel(title: AtlasL10n.Spotlight.tags, icon: "tag", compact: true)
+        }
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AtlasMenuButtonStyle(compact: true))
+        .accessibilityIdentifier("board.spotlight.tags")
+      }
+      if !filter.tag.isEmpty {
+        Button { filter.tag = "" } label: {
+          HStack(spacing: 4) {
+            Text("#" + (tags.first { $0.id == filter.tag }?.label ?? filter.tag)).lineLimit(1).frame(maxWidth: 126)
+            Image(systemName: "xmark").font(.caption2)
+          }
+        }.buttonStyle(AtlasChipButtonStyle(emphasized: true))
+          .accessibilityIdentifier("board.spotlight.removeTag")
+      }
+    }
+  }
+
+  var tagActions: some View {
+    ForEach(tags) { tag in
+      Button("#\(tag.label)  ·  \(tag.count)") { filter.tag = tag.id }
+        .accessibilityIdentifier("board.spotlight.tag." + tag.id)
     }
   }
 
@@ -135,6 +175,11 @@ struct BoardSpotlightBar: View {
         .foregroundStyle(AtlasPalette.umber)
         .fixedSize()
         .padding(.trailing, 4)
+      if filter.isActive {
+        Button { filter = .init() } label: { Image(systemName: "xmark.circle") }
+          .buttonStyle(AtlasChipButtonStyle()).accessibilityLabel(AtlasL10n.Spotlight.clear)
+          .help(AtlasL10n.Spotlight.clear).accessibilityIdentifier("board.spotlight.clear")
+      }
       stepButton(.previous, title: AtlasL10n.Spotlight.previous, icon: "arrow.up", compact: compact)
       stepButton(.next, title: AtlasL10n.Spotlight.next, icon: "arrow.down", compact: compact)
     }

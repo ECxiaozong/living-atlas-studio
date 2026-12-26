@@ -479,6 +479,8 @@ enum AtlasL10n {
       let tr: (String) -> String = { catalog.text($0, language: language) }
       return tr("cardLinks.inspect")
     }
+    static let unlinked = tr("cardLinks.unlinked")
+    static let linkMention = tr("cardLinks.linkMention")
     static let panel = tr("cardLinks.panel")
     static let outgoing = tr("cardLinks.outgoing")
     static let incoming = tr("cardLinks.incoming")
@@ -606,6 +608,7 @@ enum AtlasL10n {
   enum Lecture {
     static let clear = tr("lecture.clear")
     static let save = tr("lecture.save")
+    static func fontPoints(_ size: String) -> String { tr("lecture.fontPoints", size) }
     static let prompter = tr("lecture.prompter")
     static let caution = tr("lecture.caution")
     static let next = tr("lecture.next")
@@ -670,6 +673,7 @@ enum AtlasL10n {
   }
 
   enum Spotlight {
+    static let tags = tr("spotlight.tags")
     static let title = tr("spotlight.title")
     static let show = tr("spotlight.show")
     static let hide = tr("spotlight.hide")
@@ -2304,6 +2308,7 @@ enum AtlasL10n {
   }
 
   enum Organize {
+    static let searchKeys = tr("organize.searchKeys")
     static let searchGuide = tr("organize.searchGuide")
     static let layoutIntent = tr("organize.layoutIntent")
     static let groupIntent = tr("organize.groupIntent")

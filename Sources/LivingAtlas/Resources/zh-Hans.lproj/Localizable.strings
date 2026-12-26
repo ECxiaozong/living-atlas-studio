@@ -1749,6 +1749,7 @@
 "collaborator.deleteThread" = "删除对话“%@”";
 
 /* Board Spotlight and palette destinations */
+"spotlight.tags" = "#标签";
 "spotlight.title" = "会议聚焦";
 "spotlight.show" = "展开会议聚焦";
 "spotlight.hide" = "收起会议聚焦";
@@ -1866,6 +1867,8 @@
 
 "cardLinks.capture" = "快速新建卡片";
 "cardLinks.inspect" = "查看选中卡片连线";
+"cardLinks.unlinked" = "未链接提及";
+"cardLinks.linkMention" = "链接";
 "cardLinks.panel" = "卡片连线";
 "cardLinks.outgoing" = "指向其他卡片";
 "cardLinks.incoming" = "被谁引用";
@@ -2123,6 +2126,7 @@
 "inbox.globalDestination" = "随手记";
 "lecture.clear" = "清空临时笔迹";
 "lecture.save" = "将临时笔迹保存到画板";
+"lecture.fontPoints" = "%@ 磅";
 "lecture.prompter" = "提词器";
 "lecture.caution" = "请只共享主窗口。共享整个屏幕会让学生看到提词器，请检查学生端预览。";
 "lecture.next" = "下一站预览";
@@ -2465,6 +2469,7 @@
 "plugins.install" = "安装";
 "classroom.continueClass" = "继续上课";
 "blackboard.noObservations" = "这道题还没有学情记录。";
+"organize.searchKeys" = "↑↓ 预览 · ↩ 直达 · ⌘↩ 追问 · Esc";
 "organize.searchGuide" = "选择一条搜索结果，在这里查看原文。用 ↑ ↓ 切换结果。";
 "cardLinks.clearTarget" = "重新选择目标卡片";
 

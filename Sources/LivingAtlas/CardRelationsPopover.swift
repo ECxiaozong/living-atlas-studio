@@ -6,6 +6,7 @@ struct CardRelationsPopover: View {
   let title: String
   let candidates: [Candidate]
   let load: () throws -> BoardCardGraphSummary
+  var convert: ((BoardUnlinkedMention) throws -> Void)? = nil
   let connect: (String, MapRelation) throws -> Void
   let remove: (String) throws -> Void
   let open: (String) -> Void
@@ -19,6 +20,7 @@ struct CardRelationsPopover: View {
 
   @ViewState private var summary: BoardCardGraphSummary?
   private var links: [BoardCardLink] { summary?.links ?? [] }
+  @ViewState private var expandedMentions: Bool?
   @ViewState private var query = ""
   @ViewState private var target: String?
   @ViewState private var relation: MapRelation = .related_to
@@ -48,7 +50,7 @@ struct CardRelationsPopover: View {
         .foregroundStyle(AtlasPalette.umber)
         .accessibilityLabel(AtlasL10n.Canvas.关闭)
       }
-      if let summary, !links.isEmpty || !summary.backlinks.isEmpty || !summary.otherBoards.isEmpty {
+      if let summary, !links.isEmpty || !summary.backlinks.isEmpty || !summary.otherBoards.isEmpty || !summary.unlinkedMentions.isEmpty {
         ScrollView {
           VStack(alignment: .leading, spacing: 12) {
             if !links.isEmpty { heading(AtlasL10n.Synthesis.explicit, links.count) }
@@ -150,6 +152,35 @@ struct CardRelationsPopover: View {
         }.buttonStyle(.plain)
           .accessibilityLabel([source.sourceCardTitle, source.sourceCanvasTitle, source.snippet].joined(separator: " · "))
           .accessibilityIdentifier("card.backlink." + source.sourceCardID)
+      }
+    }
+    if !graph.unlinkedMentions.isEmpty {
+      DisclosureGroup(isExpanded: Binding(get: { expandedMentions ?? (graph.unlinkedMentions.count <= 3) },
+        set: { expandedMentions = $0 })) {
+        ForEach(graph.unlinkedMentions) { mention in
+          HStack(spacing: 8) {
+            Button { jump(mention.sourceCanvasID, mention.sourceCardID) } label: {
+              VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                  Text(mention.sourceCardTitle).foregroundStyle(AtlasPalette.blueInk)
+                  if !mention.isCurrentCanvas {
+                    Text(mention.sourceCanvasTitle).font(.caption).foregroundStyle(AtlasPalette.umber)
+                  }
+                }.lineLimit(1)
+                Text(mention.snippet, highlighting: mention.matchedText)
+                  .font(.caption).foregroundStyle(AtlasPalette.umber).lineLimit(2)
+              }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if let convert {
+              Button(AtlasL10n.CardLinks.linkMention) { change { try convert(mention) } }
+                .buttonStyle(AtlasChipButtonStyle(emphasized: true)).fixedSize()
+                .accessibilityIdentifier("card.links.convertUnlinked." + mention.sourceCardID)
+            }
+          }.padding(.vertical, 3)
+        }
+      } label: {
+        heading(AtlasL10n.CardLinks.unlinked, graph.unlinkedMentions.count)
+          .accessibilityIdentifier("card.links.unlinked")
       }
     }
     if !graph.otherBoards.isEmpty {

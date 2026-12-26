@@ -6,6 +6,16 @@ public struct BoardBacklink: Equatable, Identifiable, Sendable {
   public let isCurrentCanvas: Bool
 }
 
+public struct BoardUnlinkedMention: Equatable, Identifiable, Sendable {
+  public var id: String { "\(sourceCanvasID):\(sourceCardID):\(range.location)" }
+  public let sourceCanvasID, sourceCanvasTitle, sourceCardID, sourceCardTitle: String
+  public let matchedText, snippet: String
+  public let isCurrentCanvas: Bool
+  package let targetTitle: String
+  fileprivate let targetCardID, sourceTarget, fingerprint: String
+  fileprivate let range: NSRange
+}
+
 public struct BoardCardPresence: Equatable, Identifiable, Sendable {
   public var id: String { "\(canvasID):\(placementID)" }
   public let canvasID, canvasTitle, placementID: String
@@ -15,6 +25,15 @@ public struct BoardCardGraphSummary: Equatable, Sendable {
   public let links: [BoardCardLink]
   public let backlinks: [BoardBacklink]
   public let otherBoards: [BoardCardPresence]
+  public let unlinkedMentions: [BoardUnlinkedMention]
+
+  public init(links: [BoardCardLink], backlinks: [BoardBacklink], otherBoards: [BoardCardPresence],
+              unlinkedMentions: [BoardUnlinkedMention] = []) {
+    self.links = links
+    self.backlinks = backlinks
+    self.otherBoards = otherBoards
+    self.unlinkedMentions = unlinkedMentions
+  }
 }
 
 public typealias BoardWikiTarget = (canvasID: String, canvasTitle: String, cardID: String, title: String)
@@ -35,13 +54,53 @@ private struct GraphCard {
   let target, body, rawTitle: String
 }
 
+private struct MentionMatcher {
+  let title: String
+  let pattern: NSRegularExpression
+
+  init?(_ raw: String) {
+    title = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !["笔记", "便签", "未命名", "未命名卡片", "未命名笔记", "note", "untitled",
+            "untitled card", "untitled note", "sticky note"].contains(title.lowercased()),
+      !title.contains(where: { $0.isNewline || "[]|".contains($0) }) else { return nil }
+    let cjk = title.matches(of: #/[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]/#).count
+    guard cjk >= 2 || title.matches(of: #/[\p{Latin}\p{Nd}]/#).count >= 4 else { return nil }
+    let literal = NSRegularExpression.escapedPattern(for: title)
+    let word = #"[\p{Latin}\p{M}\p{Nd}_]"#
+    let term = cjk == 0 ? "(?<!\(word))\(literal)(?!\(word))" : literal
+    // Consume protected spans before considering a title. Fences may run to EOF.
+    let fence = #"(?m:^[ \t]*(`{3,}|~{3,})[^\r\n]*(?s:.*?)(?:^[ \t]*\1[`~]*[ \t]*$|\z))"#
+    let code = #"(?<!`)(`+)(?!`)(?s:.*?)(?<!`)\2(?!`)"#
+    let links = #"\[\[[^\r\n]*?\]\]|\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)|https?://[^\s<>，。；！？]+"#
+    guard let pattern = try? NSRegularExpression(pattern: "\(fence)|\(code)|\(links)|(?<mention>\(term))",
+      options: .caseInsensitive) else { return nil }
+    self.pattern = pattern
+  }
+
+  func first(in body: String) -> NSRange? {
+    guard body.range(of: title, options: .caseInsensitive) != nil else { return nil }
+    var found: NSRange?
+    pattern.enumerateMatches(in: body, range: NSRange(body.startIndex..., in: body)) { result, _, stop in
+      guard let range = result?.range(withName: "mention"), range.location != NSNotFound,
+        let indices = Range(range, in: body),
+        body[..<indices.lowerBound].reversed().prefix(while: { $0 == "\\" }).count.isMultiple(of: 2)
+      else { return }
+      found = range
+      stop.pointee = true
+    }
+    return found
+  }
+}
+
 private struct BoardGraph {
   var index = BoardConnectionIndex()
   var mentions: [BoardBacklink] = []
   var presences: [BoardCardPresence] = []
+  var unlinked: [BoardUnlinkedMention] = []
+  var replacement: String?
 
   // Read text once per refresh. Keep only titles and counts for the canvas view.
-  init(_ db: Database, detail: String? = nil, targetsOnly: Bool = false) throws {
+  init(_ db: Database, detail: String? = nil, targetsOnly: Bool = false, converting: BoardUnlinkedMention? = nil) throws {
     let current = CanvasScope.id
     let rows = try Row.fetchCursor(db, sql: """
       WITH cards AS (
@@ -103,9 +162,20 @@ private struct BoardGraph {
       cards.append(.init(wiki: wiki, target: target, body: row["mentions"], rawTitle: raw))
     }
     if targetsOnly { return }
-    if let detail, !cards.contains(where: { $0.wiki.cardID == detail && $0.wiki.canvasID == current }) {
-      throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard)
+    if let detail {
+      guard let i = cards.firstIndex(where: { $0.wiki.cardID == detail && $0.wiki.canvasID == current }) else {
+        throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard)
+      }
+      let target = cards[i].wiki
+      if let matcher = MentionMatcher(target.title) {
+        try discover(db, matcher: matcher, target: target, owner: cards[i].target,
+          resolvesLocally: names[current]?[key(matcher.title)] == i,
+          resolvesQualified: qualified[key(target.canvasTitle) + "/" + key(matcher.title)] == i,
+          converting: converting)
+      }
     }
+
+    if converting != nil { return }
     var placed = Set<String>()
     for card in cards {
       let source = card.wiki
@@ -142,6 +212,53 @@ private struct BoardGraph {
       }
     }
   }
+
+  private mutating func discover(_ db: Database, matcher: MentionMatcher, target: BoardWikiTarget,
+                                 owner: String, resolvesLocally: Bool, resolvesQualified: Bool,
+                                 converting: BoardUnlinkedMention?) throws {
+    let useTitle = resolvesLocally && !matcher.title.contains("/")
+    let usePath = resolvesQualified &&
+      !target.canvasTitle.contains(where: { $0.isNewline || "[]|/".contains($0) })
+    let fallback = "[[\(target.cardID)|\(matcher.title)]]"
+    let localLink = useTitle ? "[[\(matcher.title)]]" : fallback
+    let remoteLink = usePath ? "[[\(target.canvasTitle)/\(matcher.title)|\(matcher.title)]]" : fallback
+    let byID = Dictionary(uniqueKeysWithValues: index.targets.map { ($0.cardID, $0) })
+    // Only the inspector reads unlinked prose. Stream editable placements, local first.
+    let candidates = try Row.fetchCursor(db, sql: """
+      SELECT p.id,coalesce(n.id,d.id) AS owner,
+        coalesce(draft.body_text,v.body_markdown,dv.markdown_text,'') AS body
+      FROM placement p
+      LEFT JOIN content_node n ON n.id=p.content_id AND n.kind='idea' AND n.deleted_at IS NULL
+      LEFT JOIN content_version v ON v.id=n.current_version_id
+      LEFT JOIN document d ON d.id=p.document_id AND d.kind='markdown' AND d.deleted_at IS NULL
+      LEFT JOIN document_version dv ON dv.id=d.current_version_id
+      LEFT JOIN workspace_settings md ON md.key='view.map.writing.'||p.id
+      LEFT JOIN draft ON draft.content_id=n.id OR draft.document_id=d.id
+      WHERE coalesce(n.id,d.id)<>? AND p.view_id<>'reading'
+        AND json_extract(md.value_json,'$.pinnedVersion') IS NULL
+        AND json_extract(p.reader_state_json,'$.image_asset') IS NULL
+        AND json_extract(p.reader_state_json,'$.media') IS NULL
+        AND (? IS NULL OR p.id=?)
+      ORDER BY p.view_id=atlas_canvas_id() DESC,p.rowid
+      """, arguments: [owner, converting?.sourceCardID, converting?.sourceCardID])
+    while unlinked.count < 20, let row = try candidates.next() {
+      let body: String = row["body"]
+      guard let source = byID[row["id"]], let range = matcher.first(in: body),
+        let match = Range(range, in: body) else { continue }
+      let before = body[..<match.lowerBound].suffix(40)
+      let excerpt = body[before.startIndex...].prefix(max(90, before.count + body[match].count))
+      let local = source.canvasID == CanvasScope.id
+      let mention = BoardUnlinkedMention(sourceCanvasID: source.canvasID, sourceCanvasTitle: source.canvasTitle,
+        sourceCardID: source.cardID, sourceCardTitle: source.title, matchedText: String(body[match]),
+        snippet: excerpt.split(whereSeparator: \.isWhitespace).joined(separator: " "), isCurrentCanvas: local,
+        targetTitle: matcher.title, targetCardID: target.cardID, sourceTarget: row["owner"],
+        fingerprint: atlasHash(Data(body.utf8)), range: range)
+      unlinked.append(mention)
+      if mention == converting {
+        replacement = body.replacingCharacters(in: match, with: local ? localLink : remoteLink)
+      }
+    }
+  }
 }
 
 extension AtlasStore {
@@ -149,8 +266,40 @@ extension AtlasStore {
     try canvasDatabase.read { db in
       let graph = try BoardGraph(db, detail: cardID)
       return .init(links: try Self.listCardLinks(db, cardID: cardID),
-                   backlinks: graph.mentions, otherBoards: graph.presences)
+                   backlinks: graph.mentions, otherBoards: graph.presences, unlinkedMentions: graph.unlinked)
     }
+  }
+
+  public func linkUnlinkedMention(mention: BoardUnlinkedMention, targetTitle: String) throws {
+    try canvasDatabase.write { db in
+      // Revalidate the exact source, body and target in the same transaction as the edit.
+      guard targetTitle == mention.targetTitle ||
+        BoardInlineMarkdown.plainText(targetTitle).trimmingCharacters(in: .whitespacesAndNewlines) == mention.targetTitle,
+        let body = try BoardGraph(db, detail: mention.targetCardID, converting: mention).replacement
+      else { throw AtlasStoreError.invalid(CoreL10n.Errors.相关内容已变更) }
+      let owner = mention.sourceTarget
+      let edits: [RegionEdit] = try CanvasScope.$id.withValue(mention.sourceCanvasID) {
+        let item = try Self.writing(owner, db: db)
+        if let draft = try String.fetchOne(db, sql: "SELECT id FROM draft WHERE document_id=? OR content_id=?",
+          arguments: [owner, owner]) {
+          return [try .patch(db, .draft, draft, ["body_text": body, "saved_at": writingDate()])]
+        }
+        if item.kind == .markdown {
+          let id = writingID()
+          return [.init(.draft, id, nil, ["id": id, "owner_kind": "document", "document_id": owner,
+            "base_document_version_id": item.currentVersionID as Any? ?? NSNull(),
+            "body_text": body, "saved_at": writingDate()])]
+        }
+        if let entry = try Self.mapEntries(db).first(where: { $0.id == mention.sourceCardID }), entry.board != nil {
+          return try Self.boardCardEdits(db, entry: entry, title: item.title, body: body, tags: nil).0
+        }
+        return [try Self.boardContentEdit(db, id: owner, title: item.title, body: body, preserveOrigins: true)]
+      }
+      // Undo belongs to the board where the inspector action was invoked.
+      try saveRegionBatch(db, edits, title: CoreL10n.CardLinks.convertMention)
+    }
+    NotificationCenter.default.post(name: .atlasWritingChanged, object: workspaceID,
+      userInfo: ["itemID": mention.sourceTarget])
   }
 
   public func boardConnectionIndex() throws -> BoardConnectionIndex {

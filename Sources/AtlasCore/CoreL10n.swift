@@ -202,6 +202,7 @@ public enum CoreL10n {
     static let restoreConflict = tr("cardLinks.restoreConflict")
     static let untitled = tr("cardLinks.untitled")
     static let invalidPosition = tr("cardLinks.invalidPosition")
+    static let convertMention = tr("cardLinks.convertMention")
     static let capture = tr("cardLinks.capture")
     public static let help = tr("cardLinks.help")
     public static let listHelp = tr("cardLinks.listHelp")

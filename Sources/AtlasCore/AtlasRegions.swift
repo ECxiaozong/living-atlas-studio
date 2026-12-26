@@ -24,7 +24,7 @@ private func json(_ value: Any) throws -> String {
 }
 
 enum RegionTable: String {
-  case region, placement, topic, topic_membership, workspace_settings, semantic_relation, content_node, canvas_view
+  case region, placement, topic, topic_membership, workspace_settings, semantic_relation, content_node, canvas_view, draft
 
   var idKey: String { self == .workspace_settings ? "key" : "id" }
   var revision: String {
@@ -32,6 +32,7 @@ enum RegionTable: String {
     case .canvas_view: "state_revision"
     case .placement: "layout_revision"
     case .content_node: "content_revision"
+    case .draft: "edit_serial"
     default: "revision"
     }
   }
@@ -39,6 +40,7 @@ enum RegionTable: String {
     switch self {
     case .canvas_view: ["id", "title", "camera_x", "camera_y", "zoom", "ui_state_json"]
     case .semantic_relation: ["current_version_id", "deleted_at"]
+    case .draft: ["id", "owner_kind", "document_id", "base_document_version_id", "body_text", "saved_at"]
     case .content_node: ["title", "current_version_id", "deleted_at"]
     case .region:
       ["id", "view_id", "topic_id", "parent_region_id", "x", "y", "width", "height", "collapsed"]
@@ -57,7 +59,7 @@ enum RegionTable: String {
   var facet: String {
     switch self {
     case .semantic_relation: "relation"
-    case .content_node: "content"
+    case .content_node, .draft: "content"
     case .region, .placement, .canvas_view: "layout"
     case .topic_membership: "membership"
     case .workspace_settings, .topic: "metadata"
