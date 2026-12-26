@@ -17,6 +17,7 @@ enum BoardInlineLink {
     case external(URL)
     case theater(BoardMediaDescriptor)
     case atlasJump(String)
+    case mediaTimestamp(Double)
     case unavailable
   }
 
@@ -29,7 +30,10 @@ enum BoardInlineLink {
        match.0.lowercased() != "file:" { return nil }
     var components = URLComponents()
     components.scheme = scheme
-    if let target = BoardInlineMarkdown.atlasTarget(from: raw) {
+    if let seconds = BoardInlineMarkdown.mediaTimestamp(from: raw) {
+      components.host = "time"
+      components.queryItems = [.init(name: "seconds", value: String(Int(seconds.rounded(.down))))]
+    } else if let target = BoardInlineMarkdown.atlasTarget(from: raw) {
       components.host = "jump"
       components.queryItems = [.init(name: "target", value: target)]
     } else {
@@ -37,6 +41,12 @@ enum BoardInlineLink {
       components.queryItems = [.init(name: "path", value: raw)]
     }
     return components.url
+  }
+
+  static func timestamp(in url: URL) -> Double? {
+    guard let raw = argument(in: url, host: "time", name: "seconds"),
+          let seconds = Double(raw), seconds.isFinite, seconds >= 0 else { return nil }
+    return seconds
   }
 
   static func localPath(in url: URL) -> String? {
@@ -57,6 +67,7 @@ enum BoardInlineLink {
   }
 
   static func destination(for url: URL, workspaceRoot: URL) -> Destination {
+    if let seconds = timestamp(in: url) { return .mediaTimestamp(seconds) }
     if let target = jumpTarget(in: url) { return .atlasJump(target) }
     if let remote = externalURL(url.absoluteString) { return .external(remote) }
     guard let path = localPath(in: url),
@@ -143,7 +154,15 @@ enum BoardInlineLink {
     for run in runs {
       let link = run.link.flatMap(BoardInlineLink.encoded)
       let isJump = run.link.flatMap(BoardInlineMarkdown.atlasTarget(from:)) != nil
-      if run.code {
+      let isTime = run.link.flatMap(BoardInlineMarkdown.mediaTimestamp(from:)) != nil
+      if isTime {
+        var piece = AttributedString(run.text)
+        piece.font = AtlasTypeface.code.font(max(10.5, size - 1.5))
+        piece.foregroundColor = AtlasPalette.blueInk
+        piece.backgroundColor = AtlasPalette.gold.opacity(0.22)
+        if let link { piece.link = link }
+        output.append(piece)
+      } else if run.code {
         var piece = AttributedString(run.text)
         piece.font = AtlasTypeface.code.font(max(10, size - 1))
         piece.foregroundColor = AtlasPalette.blueInk

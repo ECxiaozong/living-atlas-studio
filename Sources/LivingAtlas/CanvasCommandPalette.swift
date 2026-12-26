@@ -226,6 +226,14 @@ struct CanvasCommandPalette: View {
                     active ? AtlasPalette.blueInk.opacity(0.08) : .clear,
                     in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                   )
+                  .overlay(alignment: .leading) {
+                    if active {
+                      Capsule()
+                        .fill(AtlasPalette.gold.opacity(0.9))
+                        .frame(width: 2.5, height: 18)
+                        .padding(.leading, 2)
+                    }
+                  }
                   .overlay {
                     if active {
                       RoundedRectangle(cornerRadius: 8, style: .continuous)

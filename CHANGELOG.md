@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.38.0（2026-12-27）
+
+### 交互式音视频时间戳锚点与日常核心界面典藏级视觉精修 / Interactive Media Timestamp Anchors & Everyday Archival Craft Pass
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 交互式音视频时间戳锚点 / Interactive Media Timestamp Anchors (`[04:12]`) | 在任意空间卡片、笔记与知识锁中书写 `[04:12]` 或 `[1:02:15]` 自动渲染为暖金交互芯片（严格跳过代码块、公式与标准 Markdown 链接），点击即刻定位播放当前画板音频或视频对应秒点；视频剧场顶栏新增「记时间戳」，一键生成关联原视频的时间戳笔记卡。 | Bare `[04:12]` and `[1:02:15]` spans in spatial cards, notes, and Knowledge Locks render as clickable warm-gold timestamp chips (skipping code, math, and standard Markdown links) that seek local audio/video cards to the exact second; Video Theater gains a 1-click **Pin Timestamp** button spawning a linked timestamp note. |
+| 日常核心界面典藏级精修 / Archival Craft Pass (Light & Warm Obsidian) | 以暖羊皮纸与暖黑曜石双主题典藏工艺全面打磨四大高频日常界面：随手记（衬线标头、罗盘徽章与 30 天精装热力卡）、快速建卡（黄铜顶线、`⌥⌘C`/`⌘↩` 键帽与矿物状态胶囊）、卡片关系迷你星图（星盘轨道环、流金弧形连线与柔光焦点胶囊）及命令面板（左侧黄铜激活指示条）。 | Elevated four high-frequency everyday surfaces in both Warm Parchment and Warm Obsidian: Global Inbox (serif header, compass emblem & framed 30-day activity folio), Quick Capture (brass top hairline, `⌥⌘C`/`⌘↩` keycaps & mineral status pills), Card Relations Mini-Graph (astrolabe ring & curved Bezier spokes), and Command Palette leading brass focus accent. |
+
 ## v0.37.0（2026-12-27）
 
 ### 离线 CoreML 语义桥接雷达、拓扑路径成文、全链路 `{{填空}}` 高亮与典藏级视觉精修 / On-Device CoreML Semantic Bridges, Topological Trail-to-Essay, Native `{{Cloze}}` Highlighting & Archival Craft Pass

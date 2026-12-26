@@ -9,9 +9,9 @@
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
 [![Swift](https://img.shields.io/badge/Swift-6%20%7C%20101k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#architecture)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#local-first-open-ecosystem--cli--mcp)
-[![Tests](https://img.shields.io/badge/Tests-167%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
+[![Tests](https://img.shields.io/badge/Tests-169%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
 
-[简体中文](README.md) · [Latest Release (v0.37.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
+[简体中文](README.md) · [Latest Release (v0.38.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
 
 <br/>
 
@@ -58,7 +58,7 @@ flowchart LR
 - **Semantic Bridge Radar × Analogy Spark (`⇧⌘G` → Analogy Spark)** — Combines lexical/tag signals with on-device **CoreML embedding cosine similarity** to detect distant cross-board **Bridge Pairs** even with zero keyword overlap (`Semantic XX%`), then launches **1-click Analogy Spark** to synthesize structural isomorphisms and write typed links back onto the board.
 - **Topological Trail-to-Essay × Split Reading Studio (`Compose Essay` → `⌥⌘S` / `⌘J`)** — Turn any multi-card selection, Neighborhood Spotlight web, or Table/Kanban batch into an untruncated long-form Markdown draft ordered topologically along directed links (preserving `[[WikiLinks]]`, `{{cloze}}`, and deduplicated APA References) straight inside WritingDesk for `⌘J` Inline AI refinement.
 - **Table & Kanban × Live Spatial Canvas (`⌥⌘B`)** — Zero separate database to maintain: drag a Kanban card across Status or Region columns to update the live board atomically (with single-step `⌘Z` undo), or multi-select rows straight into Analogy Spark or Compose Essay.
-- **Global Inbox × Daily Journal × Due Knowledge Locks (`⇧⌘D`)** — Track capture momentum on a 30-day activity strip, press `⇧⌘D` to open today's dated journal card, idempotently pull today's captures, and surface cross-board due Knowledge Locks as clickable `[[WikiLinks]]`.
+- **Global Inbox × Daily Journal × Knowledge Locks × Media Timestamps (`⇧⌘D` / `[04:12]`)** — Track capture momentum on a framed 30-day activity folio, press `⇧⌘D` to pull captures and cross-board due Knowledge Locks, and click `[04:12]` timestamp chips anywhere on cards or notes to seek local audio/video playback to the exact second.
 
 <div align="center">
 <img src="docs/screenshots/atlas-graph-radar.png" alt="Atlas-Wide Semantic Bridge Radar with luminous golden cross-board bridge arc" width="960" />
@@ -123,7 +123,7 @@ All figures below were measured directly in automated test suites on Apple Silic
 | **300-Card Canvas Pan Frame Gap (p95)** | **16.73 ms** (CPU draw median 14.07 ms) | Locked to 60 Hz VSync; pan input cost p95 `0.32 ms` |
 | **360-Node Atlas-Wide Graph Layout** | **1.54 ms** | Off-`@MainActor` adaptive collision-free layout with zero UI hitch |
 | **Offline Chinese Hybrid Search (Holdout)** | **83.3% Top-1 · 0.8981 MRR · 34.3 ms** | FTS5 + CoreML multi-window max-pool RRF; 100% Top-5 |
-| **Native Codebase & Test Scale** | **321 source files (101,643 LOC) · 167 test files (42,767 LOC)** | 3,649 bilingual keys 100% aligned; WCAG AA/AAA verified |
+| **Native Codebase & Test Scale** | **321 source files (101,900+ LOC) · 169 test files (42,900+ LOC)** | 3,655 bilingual keys 100% aligned; WCAG AA/AAA verified |
 
 ---
 

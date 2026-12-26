@@ -36,14 +36,27 @@ struct GlobalInboxView: View {
     GeometryReader { geometry in
       ScrollView {
         VStack(alignment: .leading, spacing: 17) {
-          HStack {
-            Text(AtlasL10n.Inbox.title)
-              .font(AtlasTypeface.reading.font(32).weight(.medium))
-              .accessibilityAddTraits(.isHeader)
+          HStack(spacing: 12) {
+            AtlasCompassEmblem(size: 36, icon: "tray.full.fill")
+            HStack(spacing: 9) {
+              Text(AtlasL10n.Inbox.title)
+                .font(.system(size: 28, weight: .medium, design: .serif))
+                .accessibilityAddTraits(.isHeader)
+              if !controller.notes.isEmpty {
+                Text(verbatim: "\(controller.notes.count)")
+                  .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                  .foregroundStyle(AtlasPalette.umber)
+                  .padding(.horizontal, 8).padding(.vertical, 3)
+                  .background(AtlasPalette.paperInset, in: Capsule())
+                  .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.7) }
+              }
+            }
             Spacer()
             if let board {
-              Button(AtlasL10n.Exploration.pull) { pullJournal(board, viewport: geometry.size) }
-                .buttonStyle(PaperButton(compact: true)).accessibilityIdentifier("inbox.pullToJournal")
+              Button { pullJournal(board, viewport: geometry.size) } label: {
+                Label(AtlasL10n.Exploration.pull, systemImage: "calendar.badge.plus")
+              }
+              .buttonStyle(PaperButton(compact: true)).accessibilityIdentifier("inbox.pullToJournal")
             }
           }
           timeline
@@ -102,31 +115,48 @@ struct GlobalInboxView: View {
   }
 
   private var timeline: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack {
-        Text(AtlasL10n.Exploration.timeline).font(.caption).foregroundStyle(AtlasPalette.umber)
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 8) {
+        Image(systemName: "calendar")
+          .font(.system(size: 11, weight: .medium))
+          .foregroundStyle(AtlasPalette.linkGold)
+        Text(AtlasL10n.Exploration.timeline)
+          .font(.system(size: 11.5, weight: .semibold))
+          .foregroundStyle(AtlasPalette.umber)
         if let selectedDayKey {
           Button { self.selectedDayKey = nil } label: {
-            Label(selectedDayKey, systemImage: "xmark.circle").font(.caption)
-          }.buttonStyle(AtlasChipButtonStyle()).accessibilityIdentifier("inbox.timeline.clear")
+            Label(selectedDayKey, systemImage: "xmark.circle.fill")
+              .font(.system(size: 11, weight: .medium, design: .monospaced))
+          }.buttonStyle(AtlasChipButtonStyle(emphasized: true)).accessibilityIdentifier("inbox.timeline.clear")
+        }
+        Spacer()
+        if let first = activity.first?.id, let last = activity.last?.id {
+          Text(verbatim: "\(first.dropFirst(5)) — \(last.dropFirst(5))")
+            .font(.system(size: 10.5, design: .monospaced))
+            .foregroundStyle(AtlasPalette.umber.opacity(0.72))
         }
       }
-      HStack(alignment: .bottom, spacing: 3) {
+      HStack(alignment: .bottom, spacing: 3.5) {
         ForEach(activity) { day in
           let selected = selectedDayKey == day.id
           let label = day.id + " · " + String(day.count)
           Button { selectedDayKey = selected ? nil : day.id } label: {
-            RoundedRectangle(cornerRadius: 3)
-              .fill(day.intensity == 3 ? AtlasPalette.gold : AtlasPalette.sage.opacity([0.2, 0.55, 0.94, 1][day.intensity]))
-              .frame(height: 6 + CGFloat(day.intensity) * 6)
-              .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(selected ? AtlasPalette.ink : .clear, lineWidth: 2))
-              .frame(maxWidth: .infinity, minHeight: 26, alignment: .bottom).contentShape(Rectangle())
+            RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+              .fill(day.intensity == 3 ? AtlasPalette.gold : AtlasPalette.sage.opacity([0.16, 0.52, 0.88, 1][day.intensity]))
+              .frame(height: 6 + CGFloat(day.intensity) * 6.5)
+              .overlay {
+                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                  .strokeBorder(selected ? AtlasPalette.ink : .clear, lineWidth: 1.75)
+              }
+              .frame(maxWidth: .infinity, minHeight: 28, alignment: .bottom).contentShape(Rectangle())
           }.buttonStyle(.plain).help(label).accessibilityLabel(label)
             .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityIdentifier("inbox.timeline." + day.id)
         }
       }.accessibilityElement(children: .contain).accessibilityIdentifier("inbox.timeline.strip")
     }
+    .padding(.horizontal, 14).padding(.vertical, 11)
+    .paperSheet(cornerRadius: 12, elevated: false)
   }
 
   private func pullJournal(_ board: AtlasStore, viewport: CGSize) {

@@ -39,8 +39,22 @@ struct QuickCaptureCardSheet: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text(AtlasL10n.CardLinks.capture()).font(.title3.weight(.semibold))
+    VStack(alignment: .leading, spacing: 13) {
+      HStack(spacing: 10) {
+        AtlasCompassEmblem(size: 28, icon: "square.and.pencil")
+        Text(AtlasL10n.CardLinks.capture())
+          .font(.system(size: 18, weight: .medium, design: .serif))
+        Spacer()
+        Text(verbatim: Self.shortcutLabel)
+          .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+          .foregroundStyle(AtlasPalette.umber)
+          .padding(.horizontal, 6.5).padding(.vertical, 2.5)
+          .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+              .strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7)
+          }
+      }
       HStack(spacing: 5) {
         destinationButton(.board, title: AtlasL10n.Inbox.currentBoard)
         destinationButton(.inbox, title: AtlasL10n.Inbox.globalDestination)
@@ -77,23 +91,41 @@ struct QuickCaptureCardSheet: View {
       }
 
       if let error { Text(error).font(.subheadline).foregroundStyle(AtlasPalette.terracotta) }
-      HStack {
+      HStack(spacing: 10) {
         Spacer()
         Button(AtlasL10n.Board.取消, action: close)
           .buttonStyle(PaperButton())
           .keyboardShortcut(.cancelAction)
-        Button(AtlasL10n.Inbox.save, action: submit)
+        Button(action: submit) {
+          HStack(spacing: 7) {
+            Text(AtlasL10n.Inbox.save)
+            Text(verbatim: "⌘↩")
+              .font(.system(size: 10, weight: .medium, design: .monospaced))
+              .padding(.horizontal, 5).padding(.vertical, 1.5)
+              .background(AtlasPalette.cream.opacity(0.18), in: RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+          }
+        }
           .buttonStyle(PaperButton(primary: true))
           .keyboardShortcut(.return, modifiers: .command)
           .disabled(!canSave)
       }
     }
     .padding(22)
-    .frame(idealWidth: 488, maxWidth: 488)
+    .frame(idealWidth: 500, maxWidth: 500)
     .foregroundStyle(AtlasPalette.ink)
     .tint(AtlasPalette.blueInk)
-    .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 12))
-    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(AtlasPalette.line, lineWidth: 0.75).allowsHitTesting(false) }
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.5), AtlasPalette.gold.opacity(0.85), AtlasPalette.gold.opacity(0.45)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 2.5)
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .paperSheet(cornerRadius: 14, elevated: true)
     .dropDestination(for: URL.self) { urls, _ in addFiles(urls) }
     .onExitCommand(perform: close)
     .defaultFocus($titleFocused, true)
@@ -132,9 +164,11 @@ struct QuickCaptureCardSheet: View {
           .frame(width: 10).foregroundStyle(tint)
         Text(tag.displayName).font(.caption.weight(.medium)).foregroundStyle(AtlasPalette.ink)
       }
-      .padding(.horizontal, 8).padding(.vertical, 5)
-      .background(selected ? tint.opacity(0.16) : AtlasPalette.paperInset, in: Capsule())
-      .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+      .padding(.horizontal, 9).padding(.vertical, 5)
+      .background(selected ? tint.opacity(0.15) : AtlasPalette.paperInset, in: Capsule())
+      .overlay {
+        Capsule().strokeBorder(selected ? tint.opacity(0.55) : AtlasPalette.line.opacity(0.5), lineWidth: selected ? 1.1 : 0.75)
+      }
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)

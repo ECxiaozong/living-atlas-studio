@@ -9,9 +9,9 @@
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
 [![Swift](https://img.shields.io/badge/Swift-6%20%7C%20101k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#架构与技术栈)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#本地优先开放生态与-cli--mcp)
-[![Tests](https://img.shields.io/badge/Tests-167%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
+[![Tests](https://img.shields.io/badge/Tests-169%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
 
-[English](README.en.md) · [下载最新版 (v0.37.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
+[English](README.en.md) · [下载最新版 (v0.38.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
 
 <br/>
 
@@ -58,7 +58,7 @@ flowchart LR
 - **全图谱语义桥接雷达 × 跨界类比（`⇧⌘G` → Analogy Spark）**：结合词法标签与本机 **CoreML 句向量余弦相似度**，即便零关键词重叠也能在跨画板、跨分组间自动发现隐含结构同构的远距离「桥接对」，一键激发**跨界类比**并写回可追溯连线。
 - **拓扑路径成文 × 分屏精写（`路径成文` → `⌥⌘S` / `⌘J`）**：框选画板卡片、邻域聚焦或表格多选，按有向因果边与父子拓扑序自动组装为完整 Markdown 长文草稿（保留 `[[双链]]`、`{{填空}}` 与去重 APA 参考文献），一键进入 PDF + 笔记分屏工作台配合行内 AI 精修。
 - **表格/看板 × 实时空间画板（`⌥⌘B`）**：无需维护第二份数据库——拖拽看板卡片改状态或换分组，实时原子更新空间画板（单步 `⌘Z` 撤回）；表格内多选卡片可直接发起跨界类比或路径成文。
-- **随手记 × 每日日志 × 到期知识锁（`⇧⌘D`）**：30 天捕获热力条记录灵感节奏，`⇧⌘D` 一键打开当日日志卡，幂等汇入今日随手记并自动列出跨画板到期知识锁 `[[双链]]`。
+- **随手记 × 每日日志 × 到期知识锁 × 媒体时间戳（`⇧⌘D` / `[04:12]`）**：30 天捕获热力卡记录灵感节奏，`⇧⌘D` 一键打开当日日志卡并列出跨画板到期知识锁 `[[双链]]`；在卡片或视频剧场记录 `[04:12]` 时间戳芯片，点击直跳本板音视频原秒点。
 
 <div align="center">
 <img src="docs/screenshots/atlas-graph-radar.png" alt="全图谱语义桥接雷达与跨画板流金桥接弧" width="960" />
@@ -123,7 +123,7 @@ flowchart LR
 | **300 卡片画布平移帧间隔 (p95)** | **16.73 ms**（CPU 绘制中位数 14.07 ms） | 贴合 60 Hz 垂直同步，平移输入处理 p95 `0.32 ms` |
 | **全图谱 360 节点后台布局** | **1.54 ms** | 脱离 `@MainActor` 计算，自适应防标签重叠，主线程零卡顿 |
 | **离线中文混合语义检索（留出集）** | **Top-1 83.3% · MRR 0.8981 · 34.3 ms** | FTS5 + CoreML 多窗口最大池化 RRF，Top-5 命中率 100% |
-| **代码与自动化验证规模** | **321 源文件（101,643 行）· 167 测试文件（42,767 行）** | 中英双语 3,649 词条 100% 键对齐，深浅主题 WCAG AA/AAA 校验通过 |
+| **代码与自动化验证规模** | **321 源文件（101,900+ 行）· 169 测试文件（42,900+ 行）** | 中英双语 3,655 词条 100% 键对齐，深浅主题 WCAG AA/AAA 校验通过 |
 
 ---
 

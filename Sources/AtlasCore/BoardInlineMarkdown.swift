@@ -83,6 +83,23 @@ public enum BoardInlineMarkdown {
     return target.isEmpty ? nil : target
   }
 
+  public static func mediaTimestamp(from link: String) -> Double? {
+    let prefix = "#atlas-time:"
+    let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.prefix(prefix.count).lowercased() == prefix else { return nil }
+    guard let value = Double(trimmed.dropFirst(prefix.count)), value.isFinite, value >= 0 else { return nil }
+    return value
+  }
+
+  public static func formatMediaTimestamp(_ seconds: Double) -> String {
+    guard seconds.isFinite, seconds >= 0 else { return "00:00" }
+    let total = Int(seconds.rounded(.down))
+    let h = total / 3600
+    let m = (total % 3600) / 60
+    let s = total % 60
+    return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
+  }
+
   static func firstSeparator<S: StringProtocol>(in text: S, matching separators: String, limit: Int? = nil) -> String.Index? {
     let prefix = limit.map { text.prefix($0) } ?? text[...]
     guard let first = prefix.firstIndex(where: { separators.contains($0) }) else { return nil }
@@ -119,7 +136,9 @@ public enum BoardInlineMarkdown {
         if run.bold { chunk = "<strong>\(chunk)</strong>" }
         if run.cloze { chunk = "<mark class=\"atlas-cloze\">\(chunk)</mark>" }
         if let href = run.link {
-          if let target = atlasTarget(from: href) {
+          if let seconds = mediaTimestamp(from: href) {
+            chunk = "<span class=\"atlas-time\" data-seconds=\"\(Int(seconds.rounded(.down)))\">\(chunk)</span>"
+          } else if let target = atlasTarget(from: href) {
             let fragment = atlasHref == nil ? "#atlas:" + target : atlasHref?(target)
             if let fragment, fragment.hasPrefix("#") {
               chunk = "<a class=\"atlas-jump\" href=\"\(escapeHTML(fragment))\">\(chunk)</a>"
@@ -250,6 +269,14 @@ public enum BoardInlineMarkdown {
         continue
       }
 
+      if c == "[", style.link == nil, let (label, seconds, next) = matchMediaTimestamp(chars, from: i) {
+        flushPlain()
+        runs.append(.init(text: label, bold: style.bold, italic: style.italic,
+          strikethrough: style.strikethrough, cloze: style.cloze, link: "#atlas-time:\(Int(seconds))"))
+        i = next
+        continue
+      }
+
       // Archival cloze span: {{term}} (non-nested, no newlines or braces inside)
       if c == "{", !style.cloze, let (inner, next) = matchCloze(chars, from: i) {
         flushPlain()
@@ -328,6 +355,37 @@ public enum BoardInlineMarkdown {
     }
 
     flushPlain()
+  }
+
+  private static func matchMediaTimestamp(_ chars: [Character], from start: Int) -> (String, Double, Int)? {
+    guard start + 5 < chars.count, chars[start] == "[" else { return nil }
+    var j = start + 1
+    let limit = min(chars.count, start + 11)
+    while j < limit && chars[j] != "]" {
+      guard chars[j].isASCII && (chars[j].isNumber || chars[j] == ":") else { return nil }
+      j += 1
+    }
+    guard j < limit, chars[j] == "]" else { return nil }
+    let next = j + 1
+    // Never hijack standard Markdown links `[04:12](url)` or reference links `[04:12][id]`.
+    if next < chars.count, chars[next] == "(" || chars[next] == "[" { return nil }
+    let raw = String(chars[(start + 1)..<j])
+    let parts = raw.split(separator: ":", omittingEmptySubsequences: false)
+    guard parts.count == 2 || parts.count == 3 else { return nil }
+    guard let secPart = parts.last, secPart.count == 2, let seconds = Int(secPart), (0..<60).contains(seconds) else {
+      return nil
+    }
+    let total: Int
+    if parts.count == 2 {
+      guard (1...3).contains(parts[0].count), let minutes = Int(parts[0]), minutes >= 0 else { return nil }
+      total = minutes * 60 + seconds
+    } else {
+      guard (1...2).contains(parts[0].count), parts[1].count == 2,
+            let hours = Int(parts[0]), let minutes = Int(parts[1]),
+            hours >= 0, (0..<60).contains(minutes) else { return nil }
+      total = hours * 3600 + minutes * 60 + seconds
+    }
+    return ("[\(raw)]", Double(total), next)
   }
 
   private static func isEscapable(_ c: Character) -> Bool {

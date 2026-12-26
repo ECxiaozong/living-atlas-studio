@@ -1683,7 +1683,7 @@ extension MapOverview {
     }
   }
 
-  func openBoardMedia(_ media: BoardMediaDescriptor, title: String, fromDetail: Bool = false) {
+  func openBoardMedia(_ media: BoardMediaDescriptor, title: String, fromDetail: Bool = false, startSeconds: Double? = nil) {
     guard let url = availableMediaURL(for: media, workspaceRoot: store.directory) else {
       showUnavailableBoardLink(fromDetail: fromDetail)
       return
@@ -1694,11 +1694,64 @@ extension MapOverview {
     }
     guard let surface = coordinates.surface else { return }
     BoardAudioPlayerHub.shared.stop()
-    let request = BoardMediaRequest(key: .init(workspace: store.directory, descriptor: media), title: title, url: url)
+    let pinHandler: ((Double) -> Void)? = media.kind == .video || media.kind == .audio ? { [self] seconds in
+      pinMediaTimestampNote(mediaTitle: title, seconds: seconds, mediaEntryID: entries.first { $0.board?.media == media }?.id)
+    } : nil
+    let request = BoardMediaRequest(
+      key: .init(workspace: store.directory, descriptor: media),
+      title: title, url: url, startSeconds: startSeconds, onPinTimestamp: pinHandler
+    )
     boardMediaTheater.show(request, store: store, over: surface, fromDetail: fromDetail, saveCover: { image in
       BoardMediaPreviewCache.shared.saveWebCover(image, for: request.key)
       mediaCoverRevision += 1
     }, onDismiss: { if !fromDetail { focusLayout() } })
+  }
+
+  func pinMediaTimestampNote(mediaTitle: String, seconds: Double, mediaEntryID: String?) {
+    let stamp = BoardInlineMarkdown.formatMediaTimestamp(seconds)
+    let center: CGPoint
+    if let mediaEntryID, let host = entries.first(where: { $0.id == mediaEntryID }) {
+      center = CGPoint(x: host.x + size(host).width + 48, y: host.y)
+    } else {
+      center = worldPoint(CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2))
+    }
+    s.perform {
+      let note = try store.quickCaptureCard(
+        title: "⏱ \(stamp) · \(mediaTitle)",
+        body: "[\(stamp)] ",
+        at: center
+      )
+      if let mediaEntryID {
+        _ = try? store.connectCards(fromCardID: note.id, toCardID: mediaEntryID, relation: .depends_on)
+      }
+      update()
+      actionNotice = AtlasL10n.Media.timestampPinned(stamp)
+    }
+  }
+
+  func seekBoardMediaTimestamp(_ seconds: Double, fromDetail: Bool = false) {
+    let hub = BoardAudioPlayerHub.shared
+    if let active = hub.track, active.workspace == store.workspaceID, active.canvas == store.canvasID {
+      hub.playAt(active, seconds: seconds)
+      return
+    }
+    let mediaEntries = entries.filter {
+      let kind = $0.board?.media?.kind
+      return kind == .audio || kind == .video
+    }
+    let preferred = mediaEntries.first { selection.contains($0.id) } ?? mediaEntries.first
+    guard let entry = preferred, let media = entry.board?.media else {
+      atlasJumpNotice = AtlasL10n.Media.noMediaOnBoard
+      return
+    }
+    if media.kind == .audio, let url = resolveMediaURL(for: media, workspaceRoot: store.directory) {
+      let track = BoardAudioPlayerHub.Track(
+        workspace: store.workspaceID, canvas: store.canvasID, card: entry.id, url: url, source: media.source
+      )
+      hub.playAt(track, seconds: seconds, duration: media.durationSeconds)
+    } else {
+      openBoardMedia(media, title: boardCards[entry.target]?.title ?? media.displayTitle, fromDetail: fromDetail, startSeconds: seconds)
+    }
   }
 
   func openBoardInlineLink(_ url: URL, fromDetail: Bool = false) {
@@ -1707,6 +1760,8 @@ extension MapOverview {
       if !NSWorkspace.shared.open(target) { showUnavailableBoardLink(fromDetail: fromDetail) }
     case .theater(let media):
       openBoardMedia(media, title: media.displayTitle, fromDetail: fromDetail)
+    case .mediaTimestamp(let seconds):
+      seekBoardMediaTimestamp(seconds, fromDetail: fromDetail)
     case .atlasJump(let query):
       let source = fromDetail ? boardDetail.map { title($0.entry) } : nil
       if fromDetail, boardDetail != nil {

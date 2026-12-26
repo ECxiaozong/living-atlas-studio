@@ -1,3 +1,6 @@
+"changelog.0.38.0.headline" = "Interactive Media Timestamp Anchors & Archival Craft Elevation Across Everyday Surfaces";
+"changelog.0.38.0.timestamps" = "Added interactive [04:12] / [1:02:15] timestamp chips across canvas cards, notes, and Knowledge Locks that seek local audio and video cards directly to the exact second, plus a 1-click Pin Timestamp button in the Video Theater to create linked timestamp notes.";
+"changelog.0.38.0.archivalCraft" = "Elevated Global Inbox (framed 30-day activity folio & serif header), Quick Capture (brass hairline & mineral status chips), Card Relations Mini-Graph (astrolabe orbit ring & curved Bezier spokes), and Command Palette active-row indicator in both Warm Parchment and Warm Obsidian.";
 "changelog.0.37.0.headline" = "On-Device CoreML Semantic Bridges, Topological Trail-to-Essay, Native {{Cloze}} Highlighting & Archival Craft Pass";
 "changelog.0.37.0.semanticBridge" = "Upgraded Atlas Bridge Radar with on-device CoreML embeddings and Accelerate cosine scoring to surface cross-board bridges even with zero keyword overlap (Semantic XX% badge), NLTokenizer pure-word signal extraction, and collision-free constellation layout (360 nodes in 1.54 ms).";
 "changelog.0.37.0.trailEssay" = "Added Compose Essay (Trail-to-Essay) from canvas batch selection, Neighborhood Spotlight, Command Palette, and Table/Kanban: topologically orders cards along directed edges into an untruncated WritingDesk draft preserving [[WikiLinks]], {{cloze}} spans, deduplicated PDF citations, and APA References.";
@@ -1940,6 +1943,9 @@
 "media.preview" = "Preview";
 "media.previewBookmark" = "Preview webpage";
 "media.close" = "Close";
+"media.pinTimestamp" = "Pin Timestamp";
+"media.timestampPinned" = "Pinned timestamp note [%@]";
+"media.noMediaOnBoard" = "No audio or video card on this board to seek";
 "media.back" = "Back";
 "media.forward" = "Forward";
 "media.reload" = "Reload";

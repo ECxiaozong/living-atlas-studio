@@ -301,40 +301,78 @@ private extension CardRelationsPopover {
   func miniGraph(_ neighbors: [Neighbor]) -> some View {
     GeometryReader { proxy in
       let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
+      let rx = max(68, center.x - 52)
+      let ry: CGFloat = 80
       let points = neighbors.indices.map { index in
-        let angle = 2 * Double.pi * Double(index) / Double(neighbors.count)
-        return CGPoint(x: center.x + (center.x - 42) * cos(angle), y: center.y + 83 * sin(angle))
+        let angle = -Double.pi / 2 + 2 * Double.pi * Double(index) / Double(neighbors.count)
+        return CGPoint(x: center.x + rx * cos(angle), y: center.y + ry * sin(angle))
       }
       ZStack {
         Canvas { context, _ in
-          var path = Path()
-          for point in points { path.move(to: center); path.addLine(to: point) }
-          context.stroke(path, with: .color(AtlasPalette.umber.opacity(0.36)), lineWidth: 1)
+          // Subtle astrolabe orbit ring
+          let ringRect = CGRect(x: center.x - rx * 0.72, y: center.y - ry * 0.72, width: rx * 1.44, height: ry * 1.44)
+          context.stroke(Path(ellipseIn: ringRect), with: .color(AtlasPalette.gold.opacity(0.18)),
+                         style: StrokeStyle(lineWidth: 0.75, dash: [3, 5]))
+          // Gentle quadratic Bezier spokes
+          for (idx, point) in points.enumerated() {
+            var spoke = Path()
+            spoke.move(to: center)
+            let dx = point.x - center.x, dy = point.y - center.y
+            let ctrl = CGPoint(x: (center.x + point.x) / 2 - dy * 0.08, y: (center.y + point.y) / 2 + dx * 0.08)
+            spoke.addQuadCurve(to: point, control: ctrl)
+            let isCross = neighbors[idx].boardID != nil
+            context.stroke(spoke, with: .color(isCross ? AtlasPalette.linkGold.opacity(0.55) : AtlasPalette.umber.opacity(0.32)),
+                           style: StrokeStyle(lineWidth: isCross ? 1.25 : 1.0, dash: isCross ? [4, 3] : []))
+          }
         }.allowsHitTesting(false)
-        Text(title).font(.callout.bold()).lineLimit(1).frame(width: 96).padding(8)
-          .background(AtlasPalette.paper, in: Capsule())
-          .overlay(Capsule().strokeBorder(AtlasPalette.gold, lineWidth: 1.5))
-          .shadow(color: AtlasPalette.gold.opacity(0.5), radius: 8).position(center)
+        ZStack {
+          Capsule()
+            .fill(AtlasPalette.gold.opacity(0.16))
+            .frame(width: 124, height: 38)
+            .blur(radius: 6)
+            .allowsHitTesting(false)
+          Text(title)
+            .font(AtlasTypeface.reading.font(12.5).weight(.semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 13).padding(.vertical, 6)
+            .frame(maxWidth: 136)
+            .background(AtlasPalette.paper, in: Capsule())
+            .overlay(Capsule().strokeBorder(AtlasPalette.gold.opacity(0.88), lineWidth: 1.4))
+        }
+        .position(center)
         ForEach(Array(neighbors.enumerated()), id: \.element.id) { index, node in
+          let isCross = node.boardID != nil
           Button {
             if let board = node.boardID { jump(board, node.id) } else { open(node.id) }
           } label: {
-            VStack(spacing: 1) {
-              Text(node.title).font(.caption.weight(.medium))
+            VStack(spacing: 1.5) {
+              Text(node.title).font(.system(size: 11, weight: .medium))
               if let badge = node.boardTitle {
-                Text(badge).font(.caption2).foregroundStyle(AtlasPalette.umber)
-                  .padding(.horizontal, 4).background(AtlasPalette.gold.opacity(0.18), in: Capsule())
+                Text(badge).font(.system(size: 9.5, weight: .medium)).foregroundStyle(AtlasPalette.linkGold)
+                  .padding(.horizontal, 5).padding(.vertical, 1)
+                  .background(AtlasPalette.gold.opacity(0.16), in: Capsule())
               }
-            }.lineLimit(1).frame(width: 60).padding(4)
-              .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 9))
-              .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(AtlasPalette.sage,
-                style: StrokeStyle(lineWidth: 1, dash: node.boardID == nil ? [] : [3, 2])))
+            }.lineLimit(1).frame(maxWidth: 84).padding(.horizontal, 7).padding(.vertical, 4.5)
+              .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+              .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                  .strokeBorder(isCross ? AtlasPalette.linkGold.opacity(0.65) : AtlasPalette.sage.opacity(0.75),
+                    style: StrokeStyle(lineWidth: 0.9, dash: isCross ? [3, 2] : []))
+              }
+              .shadow(color: AtlasPalette.shadowInk.opacity(0.06), radius: 2.5, y: 1)
           }
           .buttonStyle(.plain).help([node.title, node.boardTitle].compactMap { $0 }.joined(separator: " · "))
           .accessibilityIdentifier("card.relations.node." + node.id).position(points[index])
         }
       }
-    }.frame(height: 210).background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 14))
-      .accessibilityElement(children: .contain).accessibilityIdentifier("card.relations.miniGraph")
+    }
+    .frame(height: 214)
+    .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 13, style: .continuous)
+        .strokeBorder(AtlasPalette.line.opacity(0.5), lineWidth: 0.75)
+        .allowsHitTesting(false)
+    }
+    .accessibilityElement(children: .contain).accessibilityIdentifier("card.relations.miniGraph")
   }
 }

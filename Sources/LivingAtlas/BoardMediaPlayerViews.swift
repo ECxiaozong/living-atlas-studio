@@ -101,9 +101,24 @@ import WebKit
     }
   }
 
+  func playAt(_ next: Track, seconds: Double, duration hint: Double? = nil) {
+    let target = max(0, seconds)
+    if track == next, !failed {
+      if duration <= 0, let hint, hint > 0 { duration = hint }
+      seek(target)
+      if !playing {
+        playing = true
+        if let player { player.play() } else { webAudio?.setAudioPlaying(true) }
+      }
+      return
+    }
+    toggle(next, duration: max(hint ?? 0, target + 1))
+    seek(target)
+  }
+
   func seek(_ seconds: Double) {
-    guard seconds.isFinite, duration > 0 else { return }
-    elapsed = min(duration, max(0, seconds))
+    guard seconds.isFinite else { return }
+    elapsed = duration > 0 ? min(duration, max(0, seconds)) : max(0, seconds)
     if let player {
       player.seek(to: CMTime(seconds: elapsed, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     } else {
@@ -146,6 +161,8 @@ struct BoardMediaRequest: Identifiable {
   let key: BoardMediaPreviewCache.Key
   let title: String
   let url: URL
+  var startSeconds: Double? = nil
+  var onPinTimestamp: ((Double) -> Void)? = nil
 }
 
 struct BoardVideoPlayerSheet: View {
@@ -156,6 +173,7 @@ struct BoardVideoPlayerSheet: View {
   @ViewState private var web = BoardWebPreviewController()
   @ViewState private var nativeFailed = false
   @ViewState private var playback = BoardNativeVideoPlayback()
+  @ViewState private var pinnedStamp: String?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -164,6 +182,28 @@ struct BoardVideoPlayerSheet: View {
         Text(request.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.white)
           .lineLimit(1).truncationMode(.middle)
         Spacer(minLength: 8)
+        if let onPin = request.onPinTimestamp {
+          Button {
+            let seconds = playback.currentSeconds
+            let label = BoardInlineMarkdown.formatMediaTimestamp(seconds)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString("[\(label)]", forType: .string)
+            pinnedStamp = label
+            onPin(seconds)
+          } label: {
+            HStack(spacing: 5) {
+              Image(systemName: pinnedStamp == nil ? "clock.badge.checkmark" : "checkmark")
+                .font(.system(size: 11.5, weight: .semibold))
+              Text(pinnedStamp.map { "[\($0)]" } ?? AtlasL10n.Media.pinTimestamp)
+                .font(.system(size: 11.5, weight: .medium))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 9).padding(.vertical, 4.5)
+            .background(.white.opacity(0.14), in: Capsule())
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("media.video.pinTimestamp")
+        }
         Button {
           NSWorkspace.shared.open(request.url)
         } label: {
@@ -189,7 +229,7 @@ struct BoardVideoPlayerSheet: View {
       ZStack {
         Color.black.opacity(0.32)
         if native == true && !nativeFailed {
-          BoardNativeVideoView(url: request.url, playback: playback) { nativeFailed = true }
+          BoardNativeVideoView(url: request.url, startSeconds: request.startSeconds, playback: playback) { nativeFailed = true }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if native == false || nativeFailed {
           if web.error != nil {
@@ -234,6 +274,10 @@ struct BoardVideoPlayerSheet: View {
 
 @MainActor private final class BoardNativeVideoPlayback {
   weak var view: AVPlayerView?
+  var currentSeconds: Double {
+    let t = view?.player?.currentTime().seconds ?? 0
+    return t.isFinite && t >= 0 ? t : 0
+  }
   func stop() {
     view?.player?.pause()
     view?.player?.replaceCurrentItem(with: nil)
@@ -243,6 +287,7 @@ struct BoardVideoPlayerSheet: View {
 
 private struct BoardNativeVideoView: NSViewRepresentable {
   let url: URL
+  var startSeconds: Double? = nil
   let playback: BoardNativeVideoPlayback
   let failed: () -> Void
 
@@ -262,6 +307,9 @@ private struct BoardNativeVideoView: NSViewRepresentable {
     view.player = player
     context.coordinator.status = item.observe(\.status, options: [.initial, .new]) { _, change in
       if change.newValue == .failed { Task { @MainActor in failed() } }
+    }
+    if let startSeconds, startSeconds > 0 {
+      player.seek(to: CMTime(seconds: startSeconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
     player.play()
     return view

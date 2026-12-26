@@ -1039,6 +1039,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0380Headline = tr("changelog.0.38.0.headline")
+    static let v0380Timestamps = tr("changelog.0.38.0.timestamps")
+    static let v0380ArchivalCraft = tr("changelog.0.38.0.archivalCraft")
     static let v0370Headline = tr("changelog.0.37.0.headline")
     static let v0370SemanticBridge = tr("changelog.0.37.0.semanticBridge")
     static let v0370TrailEssay = tr("changelog.0.37.0.trailEssay")
@@ -1468,6 +1471,9 @@ enum AtlasL10n {
     static let preview = tr("media.preview")
     static let previewBookmark = tr("media.previewBookmark")
     static let close = tr("media.close")
+    static let pinTimestamp = tr("media.pinTimestamp")
+    static func timestampPinned(_ stamp: String) -> String { tr("media.timestampPinned", stamp) }
+    static let noMediaOnBoard = tr("media.noMediaOnBoard")
     static let back = tr("media.back")
     static let forward = tr("media.forward")
     static let reload = tr("media.reload")

@@ -1,3 +1,6 @@
+"changelog.0.38.0.headline" = "交互式音视频时间戳锚点与日常核心界面典藏级视觉精修";
+"changelog.0.38.0.timestamps" = "支持在任意卡片、笔记与知识锁中书写 [04:12] 或 [1:02:15] 交互式时间戳芯片，点击直跳当前画板音视频对应秒点；视频剧场顶栏新增「记时间戳」，一键生成关联原视频的时间戳笔记卡。";
+"changelog.0.38.0.archivalCraft" = "以暖羊皮纸 / 暖黑曜石典藏设计语言全面升级随手记（30 天热力卡与衬线标头）、快速建卡弹层（黄铜顶线与矿物状态胶囊）、卡片关系迷你星图（星盘轨道环与贝塞尔连线）及命令面板焦点指示条。";
 "changelog.0.37.0.headline" = "离线 CoreML 语义桥接雷达、拓扑路径成文、全链路 {{填空}} 高亮与典藏级视觉精修";
 "changelog.0.37.0.semanticBridge" = "全图谱桥接雷达接入本机 CoreML 句向量与 Accelerate 余弦计算，零关键词重叠也能跨画板发现深层语义桥接（展示「语义 XX%」徽标），并升级 NLTokenizer 纯词信号提取与无重叠星图自适应排布（360 节点 1.54 ms）。";
 "changelog.0.37.0.trailEssay" = "新增「路径成文（Compose Essay）」：从多选卡片、表格/看板或邻域聚焦按有向因果边与父子拓扑序自动组装完整长文草稿，保留 [[双链]] 与 {{填空}}、去重生成 PDF 页码引文与 APA 参考文献并一键进入笔记编辑器精修。";
@@ -1949,6 +1952,9 @@
 "media.preview" = "预览";
 "media.previewBookmark" = "预览网页";
 "media.close" = "关闭";
+"media.pinTimestamp" = "记时间戳";
+"media.timestampPinned" = "已记录时间戳卡 [%@]";
+"media.noMediaOnBoard" = "当前画板暂无可跳转的音频或视频卡片";
 "media.back" = "后退";
 "media.forward" = "前进";
 "media.reload" = "刷新";
