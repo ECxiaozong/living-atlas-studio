@@ -281,15 +281,35 @@ public enum CodexCLI {
 }
 
 extension ProviderProfile {
+  static func multimodalChatBody(from body: Data, png: [Data]) throws -> Data {
+    guard var chat = try JSONSerialization.jsonObject(with: body) as? [String: Any],
+      var messages = chat["messages"] as? [[String: Any]],
+      var user = messages.popLast(), user["role"] as? String == "user",
+      let text = user["content"] as? String
+    else { throw ServiceError.preparedProfile }
+    var parts: [[String: Any]] = [["type": "text", "text": text]]
+    for image in png {
+      let url = "data:image/png;base64," + image.base64EncodedString()
+      parts.append(["type": "image_url", "image_url": ["url": url]])
+    }
+    user["content"] = parts
+    messages.append(user)
+    chat["messages"] = messages
+    return try JSONSerialization.data(withJSONObject: chat, options: .withoutEscapingSlashes)
+  }
+
   /// Ephemeral presentation input only. Never add attachments to a frozen text request.
   public func streamPresentation(_ request: PreparedProviderRequest, png: [Data], key: String?,
     onText: (String) async throws -> Void) async throws {
-    if !isCodexCLI && png.isEmpty {
-      return try await stream(prepared: request, key: key, onText: onText)
-    }
-    guard isCodexCLI, request.profile == self, png.count <= 2,
+    guard request.profile == self, png.count <= 2,
       png.allSatisfy({ $0.count <= 6_000_000 && $0.starts(with: [137,80,78,71,13,10,26,10]) })
     else { throw ServiceError.preparedProfile }
+    if !isCodexCLI {
+      if png.isEmpty { return try await stream(prepared: request, key: key, onText: onText) }
+      guard usesAPIKey && supportsVision else { throw ServiceError.preparedProfile }
+      let body = try Self.multimodalChatBody(from: request.body, png: png)
+      return try await send(body: body, key: key, onText: onText)
+    }
     // The prompter has one application-authored task and untrusted teaching
     // material. Nested JSON chat messages can make the CLI answer the worksheet.
     let input = CodexCLI.Input(

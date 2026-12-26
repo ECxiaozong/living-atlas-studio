@@ -43,6 +43,20 @@ public struct ProviderProfile: Codable, Equatable, Sendable {
   private static let cliEndpoint = URL(string: "codex-cli://local")!
   public var isCodexCLI: Bool { endpoint == Self.cliEndpoint }
   public var usesAPIKey: Bool { !isCodexCLI && subscriptionAccount == nil }
+  /// Model-name hint for OpenAI-compatible gateways, including namespaced model IDs.
+  public var supportsVision: Bool {
+    if isCodexCLI { return true }
+    guard usesAPIKey else { return false }
+    let name = model.lowercased()
+    if name.contains("-vision") || name.contains("-vl") { return true }
+    let families = [
+      "gpt-4o", "gpt-4.1", "gpt-4.5", "gpt-5", "gemini-", "claude-3", "claude-4",
+      "claude-sonnet", "claude-opus", "claude-haiku-4", "qwen2.5vl", "qvq", "glm-4v",
+      "glm-4.1v", "pixtral", "llava", "minicpm-v", "internvl"
+    ]
+    return families.contains(where: name.contains) || name.contains(#/\bo[134]\b/#)
+  }
+
   public init(codexModel: String) throws {
     guard !codexModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ServiceError.model }
     endpoint = Self.cliEndpoint

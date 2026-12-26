@@ -1611,7 +1611,7 @@ extension MapOverview {
     if blackboard.enabled && pinQuestion && !result.veil {
       result.questions = pinnedItems.compactMap { item in
         if let boardTour, boardTour.current?.id != item.stop.id { return nil }
-        return .init(title: item.stop.title, hash: item.hash, bounds: item.frame)
+        return .init(title: item.stop.title, material: item.material, bounds: item.frame)
       }
     }
     return result

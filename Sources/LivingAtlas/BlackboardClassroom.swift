@@ -34,12 +34,12 @@ enum BlackboardClassroom {
 
   enum Action {
     case openStage, closeStage, toggleFreeze
-    case load, axes, numberLine, table, space, prompter, guide, write, timer(Int), pdf, completePDF, inkPDF, html
+    case load, sample, axes, numberLine, table, space, prompter, guide, write, timer(Int), pdf, completePDF, inkPDF, html
 
     var detail: ClassroomTelemetry.Detail? {
       switch self {
       case .openStage: return .openStage
-      case .closeStage, .toggleFreeze: return nil
+      case .closeStage, .toggleFreeze, .sample: return nil
       case .load: return .load
       case .axes: return .axes
       case .numberLine: return .numberLine
@@ -203,6 +203,7 @@ struct BlackboardWelcomeCard: View {
       .dropDestination(for: URL.self) { urls, _ in
         importProblems(urls)
       } isTargeted: { dropTarget = $0 }
+      .accessibilityElement(children: .contain)
       .accessibilityIdentifier("blackboard.welcome")
   }
 
@@ -217,6 +218,8 @@ struct BlackboardWelcomeCard: View {
 
   @ViewBuilder private var actions: some View {
     Button(C.load) { perform(.load) }.buttonStyle(PaperButton(primary: true))
+    Button(C.sample) { perform(.sample) }.buttonStyle(AtlasChipButtonStyle())
+      .accessibilityIdentifier("blackboard.welcome.sample")
     Button(C.seeGuide) { perform(.guide) }.buttonStyle(PaperButton())
     Button(C.startWriting) { perform(.write) }.buttonStyle(AtlasChipButtonStyle())
   }
@@ -722,6 +725,13 @@ extension MapOverview {
         if !blackboard.enabled { try changeBlackboard(.init(true)) }
         focusLayout()
         switch action {
+        case .sample:
+          guard !classroomBusy, canStartBoardTour, entries.isEmpty else { return }
+          try StarterWorksheet.load(into: store)
+          update()
+          startBoardTour(byRegion: false)
+          selectPen(1, source: source)
+          actionNotice = C.sampleLoaded
         case .write:
           dismissedBlackboardWelcome = true
           selectPen(1, source: source)

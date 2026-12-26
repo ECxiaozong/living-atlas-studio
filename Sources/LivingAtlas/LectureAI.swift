@@ -229,13 +229,13 @@ enum LectureAction: String, CaseIterable {
     var details: [String] = []
     var scope = action == .calculate ? "" : action == .diagram ? L.problemOnly : L.question
     if action == .circle {
-      guard profile.isCodexCLI else { throw AtlasStoreError.invalid(L.vision) }
+      guard profile.supportsVision else { throw AtlasStoreError.invalid(L.vision) }
       guard circleImages.count == 2 else { throw AtlasStoreError.invalid(L.circleAgain) }
       images = circleImages
       scope = L.circleScope
       details.append("本题原图与圈内细节见附件。")
     }
-    if action.readsProblemImage, profile.isCodexCLI, case .card(let id) = stop.targetKind,
+    if action.readsProblemImage, profile.supportsVision, case .card(let id) = stop.targetKind,
        let original = try? store.readBoardImage(placement: id),
        let picture = try? LectureBoardInput.problemPNG(original) {
       images.append(picture)
@@ -249,7 +249,7 @@ enum LectureAction: String, CaseIterable {
         throw AtlasStoreError.invalid(L.selectFirst)
       }
       if !ink.marks.isEmpty {
-        if profile.isCodexCLI {
+        if profile.supportsVision {
           images.append(try ink.png())
           details.append("第 \(images.count) 张图片是老师的板书。")
           let label = ink.selected ? L.selection : L.visible

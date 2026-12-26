@@ -44,7 +44,8 @@ struct StudentStageSnapshot: Equatable {
   }
 
   struct Question: Equatable {
-    let title, hash: String
+    let title: String
+    let material: PinnedMaterial
     let bounds: CGRect
   }
 
@@ -76,6 +77,12 @@ struct StudentStageSnapshot: Equatable {
     guard blackboard.enabled, pinQuestion, !veil else { return nil }
     return questions.filter { teacherPose.y + $0.bounds.minY * teacherPose.zoom < pinTop }
       .max { $0.bounds.minY < $1.bounds.minY }
+  }
+}
+
+extension StudentStageSnapshot.Question {
+  init(title: String, hash: String, bounds: CGRect) {
+    self.init(title: title, material: .image(hash), bounds: bounds)
   }
 }
 
@@ -339,12 +346,8 @@ private struct StudentStageBoard: View {
     let height = min(size.height * 0.32, width * question.bounds.height / max(1, question.bounds.width))
     return VStack(alignment: .leading, spacing: 5) {
       Text(question.title).font(.callout.weight(.medium)).lineLimit(1).foregroundStyle(AtlasPalette.ink)
-      BoardImageCard(hash: question.hash, store: frame.store, cache: frame.images, native: true) { image in
-        Group {
-          if let image { Image(nsImage: image).resizable().interpolation(.high).scaledToFit() }
-          else { Color.clear }
-        }.frame(width: width, height: height, alignment: .topLeading)
-      }
+      question.material.view(width: width, height: height, originalWidth: question.bounds.width,
+        store: frame.store, cache: frame.images)
     }.padding(10).paperSheet(cornerRadius: 12, elevated: true)
   }
 }

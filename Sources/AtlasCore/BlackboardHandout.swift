@@ -49,6 +49,10 @@ private struct HandoutLabel {
         .replacing(#/\^(?:\{([0-9]+)\}|([0-9]))/#) { power in
           String((power.1 ?? power.2 ?? "").compactMap { $0.wholeNumberValue.map { digits[$0] } })
         }
+        .replacing(#/\\text\{([^{}]+)\}/#) { String($0.1) }
+        .replacingOccurrences(of: #"\triangle"#, with: "△")
+        .replacingOccurrences(of: #"\angle"#, with: "∠")
+        .replacingOccurrences(of: #"^\circ"#, with: "°")
       append(formula, math: true)
       start = match.range.upperBound
     }

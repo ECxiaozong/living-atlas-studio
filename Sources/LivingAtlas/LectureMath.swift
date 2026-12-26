@@ -86,7 +86,7 @@ struct LectureMath: NSViewRepresentable {
           fence = String(item.prefix(3))
         } else {
           if let heading = LectureMath.heading(line) {
-            let newSide = ["答案解析", "详细解析", "解析"].contains(heading) ? 1 : 0
+            let newSide = LectureMath.solutionHeadings.contains(heading) ? 1 : 0
             if newSide != side { lines[newSide].append("") }
             side = newSide
           }
@@ -110,11 +110,13 @@ struct LectureMath: NSViewRepresentable {
     }
   }
 
+  private static let solutionHeadings = ["答案解析", "详细解析", "解析", "Solution"]
+
   private static func heading(_ line: String) -> String? {
     let item = line.trimmingCharacters(in: .whitespaces)
     guard item.hasPrefix("【") || item.hasPrefix("**") || item.hasPrefix("#") else { return nil }
     let name = item.drop(while: { $0 == "#" || $0 == "*" || $0.isWhitespace })
-    let labels = ["答案解析", "详细解析", "解析", "讲授", "讲稿", "标准得数", "解题思路", "板书设计", "破题提问", "讲课话术", "易错坑点"]
+    let labels = solutionHeadings + ["Teach", "讲授", "讲稿", "标准得数", "解题思路", "板书设计", "破题提问", "讲课话术", "易错坑点"]
     return labels.first { name.hasPrefix("【\($0)】") || name == $0 || name == $0 + "**" }
   }
 

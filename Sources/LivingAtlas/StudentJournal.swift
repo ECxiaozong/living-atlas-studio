@@ -35,6 +35,22 @@ struct ObservationBar: View {
   let beginTyping, resume: () -> Void
   @ViewState private var showHistory = false
 
+  // Keep the drawer non-activating until the teacher requests a field editor.
+  @ViewBuilder private var observation: some View {
+    if controls.typing {
+      ObservationField(text: Binding(get: { controls.drafts[stop.id] ?? "" },
+        set: { controls.drafts[stop.id] = $0 }), submit: save, resume: resume)
+    } else {
+      let draft = controls.drafts[stop.id] ?? ""
+      Button(action: beginTyping) {
+        Text(draft.isEmpty ? AtlasL10n.Blackboard.observation : draft)
+          .font(.system(size: 12.5)).foregroundStyle(.white.opacity(draft.isEmpty ? 0.6 : 0.94))
+          .lineLimit(1).frame(maxWidth: .infinity, minHeight: 17, alignment: .leading)
+          .contentShape(Rectangle())
+      }.buttonStyle(.plain).accessibilityIdentifier("presenter.observation")
+    }
+  }
+
   private func save() {
     do {
       try journal.record(controls.drafts[stop.id] ?? "", at: stop)
@@ -45,8 +61,7 @@ struct ObservationBar: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      ObservationField(text: Binding(get: { controls.drafts[stop.id] ?? "" },
-        set: { controls.drafts[stop.id] = $0 }), beginTyping: beginTyping, submit: save, resume: resume)
+      observation
         .padding(.horizontal, 9).padding(.vertical, 5)
         .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay {
@@ -84,12 +99,12 @@ struct ObservationBar: View {
 /// Give only the one editable field keyboard focus, before AppKit installs its field editor.
 struct ObservationField: NSViewRepresentable {
   @Binding var text: String
-  let beginTyping, submit, resume: () -> Void
+  let submit, resume: () -> Void
   final class Field: NSTextField, NSTextFieldDelegate {
     var owner: ObservationField?
-    override func mouseDown(with event: NSEvent) {
-      owner?.beginTyping()
-      super.mouseDown(with: event)
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      window?.makeFirstResponder(self)
     }
     func controlTextDidChange(_ obj: Notification) { owner?.text = stringValue }
     func controlTextDidEndEditing(_ obj: Notification) {

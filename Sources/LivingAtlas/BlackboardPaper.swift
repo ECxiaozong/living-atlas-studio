@@ -280,17 +280,48 @@ extension BoardTourStop {
   }
 }
 
+enum PinnedMaterial: Equatable {
+  case image(String)
+  case text(String, size: CGFloat, ink: String)
+
+  @MainActor @ViewBuilder
+  func view(width: CGFloat, height: CGFloat, originalWidth: CGFloat, store: AtlasStore, cache: BoardImageCache) -> some View {
+    switch self {
+    case .image(let hash):
+      BoardImageCard(hash: hash, store: store, cache: cache, native: true) { image in
+        Group {
+          if let image {
+            Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+              .anchorPreference(key: LecturePinAnchor.self, value: .bounds) { $0 }
+          } else { ProgressView().controlSize(.small) }
+        }.frame(width: width, height: height, alignment: .topLeading)
+      }
+    case .text(let prompt, let size, let ink):
+      BlackboardTextMaterial(text: prompt, size: max(14, size * min(1, width / max(1, originalWidth))), hex: ink)
+        .frame(width: width, height: height, alignment: .topLeading)
+    }
+  }
+}
+
 struct PinnedProblem {
   let stop: BoardTourStop
-  let hash: String
+  let material: PinnedMaterial
   let frame: CGRect
 
-  static func items(_ stops: [BoardTourStop], entries: [MapEntry]) -> [Self] {
+  static func items(_ stops: [BoardTourStop], entries: [MapEntry], cards: [String: BoardCard]) -> [Self] {
     let map = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
     return stops.compactMap { stop in
       guard case .card(let id) = stop.targetKind, let entry = map[id],
-        entry.board?.presentation == .blackboardImage, let hash = entry.board?.imageAsset else { return nil }
-      return Self(stop: stop, hash: hash, frame: CanvasFootprint.displayed(entry))
+        let meta = entry.board else { return nil }
+      let material: PinnedMaterial
+      if meta.presentation == .blackboardImage, let hash = meta.imageAsset {
+        material = .image(hash)
+      } else if meta.presentation == .blackboardText, let card = cards[entry.target] {
+        let prompt = BoardWidgetDescriptor.extract(from: card.body).displayMarkdown
+        material = .text(prompt.isEmpty ? card.title : prompt,
+          size: meta.lectureSize ?? 24, ink: meta.inkHex ?? BlackboardSettings.inks[0])
+      } else { return nil }
+      return Self(stop: stop, material: material, frame: CanvasFootprint.displayed(entry))
     }
   }
 
@@ -310,7 +341,7 @@ struct PinnedProblem {
 
 extension MapOverview {
   var pinInset: CGFloat { 58 }
-  var pinnedItems: [PinnedProblem] { PinnedProblem.items(problems, entries: entries) }
+  var pinnedItems: [PinnedProblem] { PinnedProblem.items(problems, entries: entries, cards: boardCards) }
   @ViewBuilder var pinnedQuestion: some View {
     if !problems.isEmpty {
       PinnedQuestionView(items: pinnedItems, tour: boardTour, flight: gestureCamera, camera: camera,
@@ -325,7 +356,7 @@ extension MapOverview {
 }
 
 /// Only the small overlay observes the presentation camera. The source is
-/// the original image, never the teacher's notes or the answer curtain.
+/// the original question, never the teacher's notes or the answer curtain.
 private struct PinnedQuestionView: View {
   let items: [PinnedProblem]
   let tour: BoardTourPlayback?
@@ -357,16 +388,8 @@ private struct PinnedQuestionView: View {
           Button(action: close) { Image(systemName: "xmark").frame(width: 24, height: 24) }
             .help(AtlasL10n.Blackboard.unpinQuestion)
         }.font(.callout.weight(.medium)).buttonStyle(.plain).foregroundStyle(AtlasPalette.ink)
-        BoardImageCard(hash: problem.hash, store: store, cache: cache, native: true) { image in
-          Group {
-            if let image {
-              Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
-                .anchorPreference(key: LecturePinAnchor.self, value: .bounds) { $0 }
-            }
-            else { ProgressView().controlSize(.small) }
-          }.frame(width: width, height: height, alignment: .topLeading)
-        }
-        .allowsHitTesting(false)
+        problem.material.view(width: width, height: height, originalWidth: problem.frame.width, store: store, cache: cache)
+          .allowsHitTesting(false)
       }
       .frame(width: width).padding(10).paperSheet(cornerRadius: 12, elevated: true)
       .accessibilityElement(children: .contain).accessibilityIdentifier("blackboard.pinned-question")

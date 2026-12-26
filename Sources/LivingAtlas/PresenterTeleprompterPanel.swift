@@ -8,6 +8,7 @@ import SwiftUI
     didSet { if !autoDim && hovering { hovering = false } }
   }
   @Published var tools = false
+  @Published fileprivate(set) var typing = false
   @Published var opacity = 0.68
   @Published var hovering = false
   var backdropOpacity: Double { autoDim && !hovering ? max(0.35, opacity * 0.68) : opacity }
@@ -99,8 +100,7 @@ import SwiftUI
   var dismissed: (() -> Void)?
   private var expandedFrame: NSRect?
   private weak var drawingWindow: NSWindow?
-  private var typing = false
-  override var canBecomeKey: Bool { typing }
+  override var canBecomeKey: Bool { controls.typing }
   override var canBecomeMain: Bool { false }
   override var sharingType: NSWindow.SharingType {
     get { .none }
@@ -108,16 +108,23 @@ import SwiftUI
   }
 
   func beginTyping() {
-    guard !typing else { return }
+    guard !controls.typing else { return }
     drawingWindow = NSApp.keyWindow
-    typing = true
+    controls.typing = true
     makeKey()
   }
 
   func resumeDrawing() {
-    guard typing else { return }
-    typing = false
+    guard controls.typing else { return }
+    controls.typing = false
     drawingWindow?.makeKey()
+    drawingWindow = nil
+  }
+
+  func windowDidResignKey(_ notification: Notification) {
+    // A click in another window can leave AppKit's field editor installed.
+    guard controls.typing else { return }
+    controls.typing = false
     drawingWindow = nil
   }
 
@@ -195,6 +202,7 @@ import SwiftUI
       closePanel: { [weak self] in self?.close() }, wide: { [weak self] in self?.toggleWideSolution() },
       placeDiagram: placeDiagram,
       compact: { [weak self] in self?.setCompact($0) }, dim: { [weak self] in self?.dim(hover: $0) },
+      beginTyping: { [weak self] in self?.beginTyping() },
       resume: { [weak self] in self?.resumeDrawing() })
     if let host { host.rootView = view }
     else {
@@ -345,7 +353,7 @@ private struct PresenterView: View {
   let closePanel, wide: () -> Void
   let placeDiagram: ((LectureInlineDiagram, Int, BoardTourStop) -> Bool)?
   let compact, dim: (Bool) -> Void
-  let resume: () -> Void
+  let beginTyping, resume: () -> Void
 
   @ViewBuilder private func notes(_ stop: BoardTourStop) -> some View {
     let solution = Binding(get: { controls.showsSolution(stop: stop.id, pages: pages) }, set: { value in
@@ -554,6 +562,17 @@ private struct PresenterView: View {
           .toggleStyle(.switch).controlSize(.small).fixedSize()
       }.font(.caption)
       timer
+      if let journal = remote.journal, let stop = playback.current {
+        ObservationBar(controls: controls, journal: journal, stop: stop, beginTyping: beginTyping, resume: resume)
+          .id(stop.id)
+      }
+      if playback.covered {
+        Button(AtlasL10n.Classroom.reveal, systemImage: "eye") {
+          remote.reveal()
+          resume()
+        }.buttonStyle(PresenterPillButtonStyle())
+          .accessibilityIdentifier("presenter.revealAnswer")
+      }
     }
     .padding(.horizontal, 10).padding(.vertical, 6)
     .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
