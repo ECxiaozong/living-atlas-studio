@@ -640,6 +640,36 @@ extension MapOverview {
 
   }
 
+  private func excerptButton(_ entry: MapEntry, anchor: PDFAnchor, wide: Bool = false) -> some View {
+    PDFExcerptButton(shortcutEnabled: focusedReader == entry.id || mapPDFSelection.count == 1) {
+      s.perform {
+        let result = try store.createPDFExcerptCard(documentID: entry.target, anchor: anchor,
+          near: entry.id, at: worldPoint(CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)))
+        if wide { closeReader() }
+        mapPDFSelection[entry.id] = nil
+        update()
+        focusEntry(result.entry)
+        focusLayout()
+        showUndoNotice(AtlasL10n.Excerpt.done)
+      }
+    }
+  }
+
+  private func citationPill(_ entry: MapEntry) -> PDFCitationPill? {
+    guard let source = entry.board?.pdfExcerptSource else { return nil }
+    return PDFCitationPill(entryID: entry.id, source: source) {
+      s.perform {
+        guard let anchor = try store.canvasPDFAnchor(reference: source.referenceID),
+          anchor.versionID == source.documentVersionID, anchor.segments.first?.pageIndex == source.pageIndex else {
+          throw AtlasStoreError.invalid(AtlasL10n.Media.unavailable)
+        }
+        let pdf = CanvasPDFSource.resolve(anchor: anchor, store: store, from: entry,
+          entries: entries, regions: regions, visits: documentVisits, displayed: file)
+        openReader(.pdf(pdf))
+      }
+    }
+  }
+
   @ViewBuilder func pagePaper(_ e: MapEntry, _ meta: CanvasPDFPage, live: Bool, spotlight: Bool? = nil) -> some View {
     let rect = frame(e)
     let paper = size(e)
@@ -753,7 +783,7 @@ extension MapOverview {
             markRevision: markRevision, select: { anchor in
               if mapPDFSelection[e.id] != anchor {
                 mapPDFSelection[e.id] = anchor
-                if anchor != nil { trial.action("select-text"); offer(.quotation) }
+                if anchor != nil { focusedReader = e.id; trial.action("select-text"); offer(.quotation) }
               }
             }, selectRegion: { regionSelections[e.id] = $0 }, zoomCanvas: { factor, location in
               guard let surface = coordinates.surface else { return }
@@ -811,6 +841,7 @@ extension MapOverview {
     .overlay(alignment: .bottom) {
       if live, !temporary, let anchor = mapPDFSelection[e.id] {
         HStack(spacing: 6) {
+          excerptButton(e, anchor: anchor)
           Button { compose(from: e, anchor: anchor) } label: {
             Label(AtlasL10n.Canvas.追问这句, systemImage: "sparkles")
           }
@@ -1259,6 +1290,7 @@ extension MapOverview {
             .buttonStyle(AtlasChipButtonStyle())
             Spacer(minLength: 0)
             if let anchor = mapPDFSelection[e.id], anchor.versionID == file.versionID {
+              excerptButton(e, anchor: anchor, wide: wide)
               Button(collecting ? AtlasL10n.Canvas.把PDF选句加入本题 : AtlasL10n.Canvas.用选句追问) { if wide { closeReader() }; compose(from: e, anchor: anchor) }
                 .buttonStyle(PaperButton(primary: true, compact: true))
             }
@@ -1617,7 +1649,8 @@ extension MapOverview {
               showUndoNotice(AtlasL10n.Board.statusTagChanged)
             }
           }
-        } : nil, copyEnabled: interactive, links: interactive ? linkPill(e) : nil)
+        } : nil, copyEnabled: interactive, links: interactive ? linkPill(e) : nil,
+        citation: interactive ? citationPill(e) : nil)
     }
     return Group {
       if (blackboard.enabled && meta.media == nil) || meta.presentation == .blackboardImage || meta.presentation == .blackboardText {
@@ -1723,7 +1756,7 @@ extension MapOverview {
     return boardFace(e, meta: meta, content: content)
     .overlay(alignment: .topTrailing) {
       if meta.media != nil || blackboard.enabled || meta.presentation == .blackboardText || meta.presentation == .blackboardImage {
-        linkPill(e)?.padding(5)
+        HStack(spacing: 4) { citationPill(e); linkPill(e) }.padding(5)
       }
     }
     .onTapGesture(count: 2) {

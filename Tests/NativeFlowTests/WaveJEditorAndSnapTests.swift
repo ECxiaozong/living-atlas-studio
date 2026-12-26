@@ -33,7 +33,7 @@ struct WaveJEditorAndSnapTests {
 
   @Test func bilingualRankingAndTemplates() {
     let commands = MarkdownSlashMenu.matching("")
-    #expect(commands == [.h2, .h3, .todo, .tip, .warning, .math, .mermaid, .table, .code, .wikilink, .divider])
+    #expect(commands == [.h2, .h3, .todo, .tip, .warning, .math, .mermaid, .table, .code, .wikilink, .divider, .quote, .note, .toggle, .date])
     for command in commands {
       #expect(MarkdownSlashMenu.matching(command.alias).first == command)
       #expect(!command.title.isEmpty)
@@ -88,7 +88,7 @@ struct WaveJEditorAndSnapTests {
     try #require(visible && window.firstResponder === editor)
     let popup = try #require(window.childWindows?.first)
     #expect(popup.frame.height > 280 && popup.frame.height < 360)
-    try key(126, "\u{f700}") // Wrap to the divider, then back through the first item.
+    try key(126, "\u{f700}") // Wrap to the date, then back through the first item.
     for _ in 0..<6 { try key(125, "\u{f701}") }
     try key(36, "\r")
     #expect(editor.string == prefix + "$$\n\n$$")

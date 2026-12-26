@@ -474,7 +474,8 @@ extension AtlasStore {
       """, arguments: [entry.target])
     var edits: [RegionEdit] = []
     if row?["title"] as String? != name || row?["body_markdown"] as String? != body {
-      edits.append(try Self.boardContentEdit(db, id: entry.target, title: name, body: body, imageAsset: meta.imageAsset, actor: actor))
+      edits.append(try Self.boardContentEdit(db, id: entry.target, title: name, body: body, imageAsset: meta.imageAsset, actor: actor,
+        preserveOrigins: meta.pdfExcerptSource != nil))
     }
     let previousTags = meta.tags
     if let tags { meta.tags = BoardTag.normalized(tags) }

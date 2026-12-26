@@ -426,6 +426,11 @@ extension AtlasStore {
       try original?.register(db)
       var images = incoming.mapValues(\.hash)
       let refs = Set(blocks.flatMap(\.images))
+      if refs.contains(where: { $0.hasPrefix("atlas-asset://") }) {
+        for (ref, digest) in try stagedWritingLinks(db, ownerID: item.id) where refs.contains(ref) {
+          images[ref] = digest
+        }
+      }
       if let oldVersion = actual.currentVersionID {
         let raw = try String.fetchOne(
           db,

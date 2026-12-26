@@ -3,6 +3,20 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Excerpt {
+    static let create = tr("excerpt.create")
+    static let done = tr("excerpt.done")
+    static func page(_ page: Int) -> String { tr("excerpt.page", page) }
+  }
+
+  enum Format {
+    static let bold = tr("format.bold")
+    static let italic = tr("format.italic")
+    static let code = tr("format.code")
+    static let strike = tr("format.strike")
+    static let link = tr("format.link")
+  }
+
   enum Plot {
     static let menu = tr("plot.menu")
     static let title = tr("plot.title")
@@ -16,6 +30,11 @@ enum AtlasL10n {
   }
 
   enum Slash {
+    static let quote = tr("slash.quote")
+    static let note = tr("slash.note")
+    static let toggle = tr("slash.toggle")
+    static let date = tr("slash.date")
+    static let summary = tr("slash.summary")
     static let h2 = tr("slash.h2")
     static let h3 = tr("slash.h3")
     static let todo = tr("slash.todo")

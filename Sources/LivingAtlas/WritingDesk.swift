@@ -200,11 +200,11 @@ struct WritingDesk: View {
                   if unsaved { run { try flush() } }
                   return !unsaved
                 }, onEdit: saveDraft, onFocus: { editorActive = $0 },
-                onComposition: { composing = $0 })
+                onComposition: { composing = $0 }, onInsertImageData: insertImage)
             } else {
               AtlasPlainTextEditor(text: source, accessibilityLabel: AtlasL10n.Library.Markdown源码, wikiLinkTargets: {
                 try? .init(regions: store.canvasRegions(), cards: store.atlasMap().entries, titles: store.boardCards())
-              }, onEdit: saveDraft)
+              }, onInsertImageData: insertImage, onEdit: saveDraft)
             }
           } else if let questionPrompt, let promptText {
             Button {
@@ -667,17 +667,25 @@ struct WritingDesk: View {
     try reloadMarks()
     if saveChoice { try remember() }
   }
+  private func insertImage(_ data: Data, _ type: String) -> String? {
+    guard let current, history == nil else { return nil }
+    do { return try store.stageWritingImage(data, ownerID: current.id) }
+    catch { problem = error.localizedDescription; return nil }
+  }
+
   private func reloadMarks() throws {
-    guard let current, current.kind == .markdown else {
+    guard let current else { return }
+    let usesDraftImages = history == nil && (current.draft != nil || current.kind != .markdown)
+      && source.contains("atlas-asset://")
+    imageVersion = usesDraftImages ? "draft:" + current.id
+      : current.kind == .markdown ? history?.id ?? current.currentVersionID : nil
+    imageLinks = try imageVersion.map { try store.writingImageLinks(version: $0) } ?? [:]
+    guard current.kind == .markdown else {
       allMarks = []
       visibleMarks = []
       surfaces = []
-      imageLinks = [:]
-      imageVersion = nil
       return
     }
-    imageVersion = history?.id ?? current.currentVersionID
-    imageLinks = try imageVersion.map { try store.writingImageLinks(version: $0) } ?? [:]
     surfaces = try store.inkSurfaces(document: current.id)
     allMarks = try store.textMarks(documentID: current.id)
     if let version {

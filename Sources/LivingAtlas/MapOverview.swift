@@ -1170,7 +1170,7 @@ struct MapOverview: View {
     }) { request in
       if let card = boardCards[request.entry.target] {
         let detail = { (image: NSImage?) in
-          BoardCardDetail(entry: request.entry, card: card, image: image,
+          BoardCardDetail(store: store, entry: request.entry, card: card, image: image,
             startsEditing: request.editing, close: { boardDetail = nil; focusLayout() },
             openImage: { image, edit in
               openBoardImage(request.entry, title: card.title, preview: image, editInDetail: edit)

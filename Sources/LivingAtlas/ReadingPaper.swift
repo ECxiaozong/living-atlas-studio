@@ -18,6 +18,8 @@ struct ReadingPaper: View {
   @ViewState private var unlockChange: UUID?
   @ViewState private var markChange: UUID?
   @ViewState private var zoomRequest: PDFZoomRequest?
+  @ViewState private var viewport = CGSize(width: 1200, height: 800)
+  @ViewState private var excerpt: (canvas: String, entry: String, batch: String)?
   @ViewState private var dropTarget = false
 
   var body: some View {
@@ -30,6 +32,7 @@ struct ReadingPaper: View {
       .frame(maxWidth: s.docs.isEmpty ? 1040 : 1040 + 196 + 14)
       .padding(16)
       .frame(maxWidth: .infinity)
+      .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
     } else {
       readerCanvas
     }
@@ -145,6 +148,34 @@ struct ReadingPaper: View {
           }, failure: { s.error = $0 }
         )
         .id(unlockChange)
+        .overlay(alignment: .bottom) {
+          if let excerpt, excerpt.canvas == store.canvasID {
+            HStack {
+              Button {
+                s.perform {
+                  try s.switchCanvas(excerpt.canvas, jump: .entry(excerpt.entry))
+                  self.excerpt = nil
+                }
+              } label: {
+                Label(AtlasL10n.Excerpt.done, systemImage: "arrow.up.right")
+              }
+              .buttonStyle(AtlasChipButtonStyle(emphasized: true))
+              .accessibilityIdentifier("pdf.excerpt.show")
+              Button(AtlasL10n.Canvas.撤销Z) {
+                s.perform {
+                  _ = try store.replayMapEdit(redo: false, expectedBatchID: excerpt.batch)
+                  self.excerpt = nil
+                }
+              }
+              .buttonStyle(AtlasChipButtonStyle()).keyboardShortcut("z", modifiers: .command)
+            }
+            .padding(6).paperSheet(cornerRadius: 10, elevated: true).padding(12)
+            .task(id: excerpt.batch) {
+              try? await Task.sleep(for: .seconds(10))
+              if !Task.isCancelled { self.excerpt = nil }
+            }
+          }
+        }
         .overlay {
           if lockedVersion == file.versionID {
             Button(AtlasL10n.Library.解锁PDF) {
@@ -156,9 +187,16 @@ struct ReadingPaper: View {
         .padding(.horizontal, 10).padding(.top, 8)
         PaperRule().padding(.horizontal, 16)
         HStack {
-          if selection?.versionID == file.versionID {
-            Image(systemName: "text.quote").foregroundStyle(AtlasPalette.umber)
-            Text(AtlasL10n.Library.已选择原文).font(.caption)
+          if let selection, selection.versionID == file.versionID {
+            PDFExcerptButton {
+              s.perform {
+                let camera = try store.readViewState(MapCamera.self, key: "map.camera") ?? MapCamera()
+                let center = CGPoint(x: (viewport.width / 2 - camera.x) / camera.zoom,
+                  y: (viewport.height / 2 - camera.y) / camera.zoom)
+                let result = try store.createPDFExcerptCard(documentID: file.id, anchor: selection, at: center)
+                excerpt = (store.canvasID, result.entry.id, result.batchID)
+              }
+            }
           } else {
             Text(AtlasL10n.Library.选择原文中的一段文字).font(.caption)
           }

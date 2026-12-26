@@ -2,6 +2,11 @@ import AtlasIPC
 import Foundation
 
 public enum CoreL10n {
+  enum Excerpt {
+    static let create = tr("excerpt.create")
+    static func source(_ title: String, _ page: Int) -> String { tr("excerpt.source", title, page) }
+  }
+
   enum Plot {
     static let empty = tr("plot.empty")
     static let syntax = tr("plot.syntax")

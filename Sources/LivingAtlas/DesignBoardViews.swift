@@ -288,6 +288,7 @@ struct BoardPaperCard: View {
   var changeStatus: ((BoardTag, BoardTag?) -> Void)? = nil
   var copyEnabled = true
   var links: CardLinkPill? = nil
+  var citation: PDFCitationPill? = nil
   var onCopyCard: ((String) -> Void)? = nil
   @AppStorage(AtlasTypeface.readingStyleKey) private var readingFontStyleRaw = AtlasReadingFontStyle.wenkai.rawValue
 
@@ -579,6 +580,7 @@ struct BoardPaperCard: View {
             boldColor: titleInk
           ).fixedSize(horizontal: false, vertical: true)
           Spacer()
+          citation
           links
           ForEach(inlineTags, id: \.name) { stamp($0) }
         }
@@ -732,6 +734,7 @@ private struct BoardTablePreview: View, Equatable {
 }
 
 struct BoardCardDetail: View {
+  var store: AtlasStore? = nil
   let entry: MapEntry
   let card: BoardCard
   let image: NSImage?
@@ -788,7 +791,11 @@ struct BoardCardDetail: View {
             AtlasTextField(AtlasL10n.Board.标题, text: $title, focus: $titleFocused)
               .font(AtlasTypeface.reading.font(17).weight(.medium))
             let placeholder = entry.board?.presentation == .imageCard ? AtlasL10n.Board.图注 : AtlasL10n.Board.正文
-            BoardTextEditor(text: $text, placeholder: placeholder, focus: entry.board?.presentation == .stickyNote)
+            BoardTextEditor(text: $text, placeholder: placeholder, focus: entry.board?.presentation == .stickyNote,
+              onInsertImageData: { data, _ in
+                do { return try store?.stageWritingImage(data, ownerID: entry.target) }
+                catch { self.error = error.localizedDescription; return nil }
+              })
               .frame(height: entry.board?.presentation == .imageCard ? 64 : 102)
               .overlay(alignment: .topLeading) {
                 if text.isEmpty {
@@ -825,7 +832,14 @@ struct BoardCardDetail: View {
             .font(.caption).foregroundStyle(AtlasPalette.umber).textSelection(.enabled)
             .help(media.displayPath)
         } else {
-          AnswerReader(text: displayMarkdown, onLink: linkHandler).frame(minHeight: 230)
+          if let store, displayMarkdown.contains("atlas-asset://"),
+            let page = try? WrittenMarkdown.parse(displayMarkdown),
+            let links = try? store.writingImageLinks(version: "draft:" + entry.target) {
+            WritingPreview(imageStore: store, imageVersion: "draft:" + entry.target,
+              imageLinks: links, page: page, marks: [], focus: nil, onSelect: { _ in }).frame(minHeight: 230)
+          } else {
+            AnswerReader(text: displayMarkdown, onLink: linkHandler).frame(minHeight: 230)
+          }
         }
         if !tags.isEmpty {
           AtlasFlowLayout {
@@ -955,6 +969,7 @@ struct BoardTextEditor: NSViewRepresentable {
   @Binding var text: String
   let placeholder: String
   let focus: Bool
+  var onInsertImageData: ((Data, String) -> String?)? = nil
   var onPasteImage: (() -> Bool)? = nil
   var onDropImages: (([URL]) -> Bool)? = nil
   var onSave: (() -> Void)? = nil
@@ -1063,6 +1078,7 @@ struct BoardTextEditor: NSViewRepresentable {
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     context.coordinator.text = $text
     guard let field = scroll.documentView as? CaptureTextView else { return }
+    field.onInsertImageData = onInsertImageData
     field.pasteImage = onPasteImage
     field.dropImages = onDropImages
     field.submit = onSave

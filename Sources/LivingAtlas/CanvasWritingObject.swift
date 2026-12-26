@@ -151,6 +151,7 @@ struct CanvasSourceEditor: NSViewRepresentable {
   let onEdit: (String) -> Void
   let onFocus: (Bool) -> Void
   let onComposition: (Bool) -> Void
+  var onInsertImageData: ((Data, String) -> String?)? = nil
   final class Coordinator: NSObject, NSTextViewDelegate {
     var store: AtlasStore?
     var failure: ((String) -> Void)?
@@ -248,6 +249,7 @@ struct CanvasSourceEditor: NSViewRepresentable {
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     guard let field = scroll.documentView as? CanvasTextView else { return }
     field.wikiLinkTargets = wikiLinkTargets
+    field.onInsertImageData = onInsertImageData
     field.smoothTyping = smoothCaret && !reduceMotion
     field.focusChanged = { active in
       if active { focus?.returningTo = nil }

@@ -1021,3 +1021,6 @@
 "plot.forward" = "Next step";
 "plot.speed" = "Playback speed";
 "plot.step" = "Replay step";
+
+"excerpt.create" = "Excerpt to Card";
+"excerpt.source" = "— “%@” p.%ld";

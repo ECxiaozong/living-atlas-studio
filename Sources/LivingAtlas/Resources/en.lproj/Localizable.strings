@@ -2489,3 +2489,17 @@
 "plot.lower" = "Minimum";
 "plot.upper" = "Maximum";
 "plot.outside" = "No curve in view. Check the formula or adjust the ranges.";
+
+"excerpt.create" = "Excerpt to Card";
+"excerpt.done" = "Excerpted to board";
+"excerpt.page" = "p.%ld";
+"format.bold" = "Bold";
+"format.italic" = "Italic";
+"format.code" = "Inline code";
+"format.strike" = "Strikethrough";
+"format.link" = "Insert link";
+"slash.quote" = "Blockquote";
+"slash.note" = "Note Callout";
+"slash.toggle" = "Toggle Details";
+"slash.date" = "Today's Date";
+"slash.summary" = "Title";

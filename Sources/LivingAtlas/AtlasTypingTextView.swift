@@ -308,6 +308,7 @@ struct AtlasPlainTextEditor: NSViewRepresentable {
   let text: String
   var accessibilityLabel: String = AtlasL10n.Canvas.Markdown源码
   var wikiLinkTargets: (() -> BoardWikiLinkAutocomplete.Targets?)? = nil
+  var onInsertImageData: ((Data, String) -> String?)? = nil
   let onEdit: (String) -> Void
 
   final class Coordinator: NSObject, NSTextViewDelegate {
@@ -356,6 +357,7 @@ struct AtlasPlainTextEditor: NSViewRepresentable {
   func updateNSView(_ scroll: NSScrollView, context: Context) {
     guard let field = scroll.documentView as? BoardWikiLinkTextView else { return }
     field.wikiLinkTargets = wikiLinkTargets
+    field.onInsertImageData = onInsertImageData
     context.coordinator.onEdit = onEdit
     field.smoothTyping = smoothCaret && !reduceMotion
     if !field.hasMarkedText(), field.string != text {

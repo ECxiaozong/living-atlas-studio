@@ -2498,3 +2498,17 @@
 "plot.lower" = "下限";
 "plot.upper" = "上限";
 "plot.outside" = "当前范围内没有可见曲线，请检查函数式或调整范围。";
+
+"excerpt.create" = "摘录为卡片";
+"excerpt.done" = "已摘录到画板";
+"excerpt.page" = "p.%ld";
+"format.bold" = "加粗";
+"format.italic" = "斜体";
+"format.code" = "行内代码";
+"format.strike" = "删除线";
+"format.link" = "插入链接";
+"slash.quote" = "引用块";
+"slash.note" = "备注卡片";
+"slash.toggle" = "折叠块";
+"slash.date" = "今日日期";
+"slash.summary" = "标题";

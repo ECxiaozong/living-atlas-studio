@@ -1,7 +1,7 @@
 import Foundation
 
 enum MarkdownSlashCommand: String, CaseIterable {
-  case h2, h3, todo, tip, warning, math, mermaid, table, code, wikilink, divider
+  case h2, h3, todo, tip, warning, math, mermaid, table, code, wikilink, divider, quote, note, toggle, date
 
   var alias: String { rawValue }
 
@@ -18,6 +18,10 @@ enum MarkdownSlashCommand: String, CaseIterable {
     case .table: return L.table
     case .code: return L.code
     case .wikilink: return L.wikilink
+    case .quote: return L.quote
+    case .note: return L.note
+    case .toggle: return L.toggle
+    case .date: return L.date
     case .divider: return L.divider
     }
   }
@@ -34,6 +38,10 @@ enum MarkdownSlashCommand: String, CaseIterable {
     case .table: "tablecells"
     case .code: "chevron.left.forwardslash.chevron.right"
     case .wikilink: "link"
+    case .quote: "text.quote"
+    case .note: "note.text"
+    case .toggle: "chevron.down.square"
+    case .date: "calendar"
     case .divider: "minus"
     }
   }
@@ -51,12 +59,22 @@ enum MarkdownSlashCommand: String, CaseIterable {
     case .table: ["table", "grid", "表格"]
     case .code: ["code block", "snippet", "代码块", "编程"]
     case .wikilink: ["link", "双向链接", "链接", "卡片链接"]
+    case .quote: ["blockquote", "引用块"]
+    case .note: ["note callout", "备注卡片"]
+    case .toggle: ["toggle details", "折叠块"]
+    case .date: ["today", "今日日期"]
     case .divider: ["rule", "hr", "分隔线", "分割线"]
     }
   }
 
-  var template: String {
+  var template: String { template(now: Date.init) }
+
+  func template(now: () -> Date, timeZone: TimeZone = .current) -> String {
     switch self {
+    case .quote: "> "
+    case .note: "> [!note]\n> "
+    case .toggle: "<details>\n<summary>" + AtlasL10n.Slash.summary + "</summary>\n\n</details>"
+    case .date: Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day().format(now())
     case .h2: "## "
     case .h3: "### "
     case .todo: "- [ ] "
@@ -73,6 +91,7 @@ enum MarkdownSlashCommand: String, CaseIterable {
 
   var cursorOffsetUTF16: Int {
     switch self {
+    case .toggle: return "<details>\n<summary>".utf16.count
     case .math: return 3
     case .code: return 4
     case .mermaid: return (template as NSString).range(of: "Start").location

@@ -194,3 +194,37 @@ extension DocumentReader.Coordinator {
     } catch { failure?(error.localizedDescription) }
   }
 }
+
+struct PDFExcerptButton: View {
+  var shortcutEnabled = true
+  let action: () -> Void
+  var body: some View {
+    Button(action: action) {
+      Label(AtlasL10n.Excerpt.create, systemImage: "quote.bubble").lineLimit(1)
+    }
+    .buttonStyle(PaperButton(primary: true, compact: true))
+    .keyboardShortcut(shortcutEnabled ? KeyboardShortcut("e", modifiers: [.option, .command]) : nil)
+    .accessibilityIdentifier("pdf.excerpt.toCard")
+  }
+}
+
+struct PDFCitationPill: View {
+  let entryID: String
+  let source: PDFExcerptSource
+  let open: () -> Void
+  var body: some View {
+    Button(action: open) {
+      HStack(spacing: 3) {
+        Image(systemName: "doc.text")
+        Text(verbatim: AtlasL10n.Excerpt.page(source.pageIndex + 1)).monospacedDigit()
+      }
+      .font(.system(size: 11, weight: .semibold)).foregroundStyle(AtlasPalette.umber)
+      .padding(.horizontal, 7).padding(.vertical, 3)
+      .background(AtlasPalette.gold.opacity(0.13), in: Capsule())
+      .overlay { Capsule().strokeBorder(AtlasPalette.line) }
+      .fixedSize()
+    }
+    .buttonStyle(.plain).help(AtlasL10n.Library.返回原句)
+    .accessibilityIdentifier("card.pdf.citation." + entryID)
+  }
+}

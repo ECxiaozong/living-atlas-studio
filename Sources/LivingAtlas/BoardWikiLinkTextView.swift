@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 private enum BoardWikiLinkTargetsKey: EnvironmentKey {
   static let defaultValue: (() -> BoardWikiLinkAutocomplete.Targets?)? = nil
@@ -20,6 +21,13 @@ private final class WikiLinkPanel: NSPanel {
 /// The child panel leaves the text view as first responder for typing, undo and IME.
 class BoardWikiLinkTextView: AtlasTypingTextView {
   var wikiLinkTargets: (() -> BoardWikiLinkAutocomplete.Targets?)?
+  var onInsertImageData: ((Data, String) -> String?)? {
+    didSet {
+      if oldValue == nil, onInsertImageData != nil {
+        registerForDraggedTypes(registeredDraggedTypes + Self.imageTypes + [.fileURL, Self.filenames])
+      }
+    }
+  }
   private var targets: BoardWikiLinkAutocomplete.Targets?
   private enum Option: Equatable {
     case link(BoardWikiLinkSuggestion)
@@ -42,12 +50,14 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
 
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
-    closePicker()
+    endEditingSession()
     for token in observers { NotificationCenter.default.removeObserver(token) }
     observers.removeAll()
     guard let window else { return }
     let center = NotificationCenter.default
     observers.append(center.addObserver(forName: NSTextView.didChangeSelectionNotification, object: self,
+      queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.updatePicker() } })
+    observers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window,
       queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.updatePicker() } })
     observers.append(center.addObserver(forName: NSWindow.didResignKeyNotification, object: window,
       queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.closePicker() } })
@@ -60,13 +70,22 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
 
   override func becomeFirstResponder() -> Bool {
     let accepted = super.becomeFirstResponder()
-    if accepted { DispatchQueue.main.async { [weak self] in self?.updatePicker() } }
+    if accepted {
+      if keyMonitor == nil {
+        // Claim editor commands before menus and a sheet's default button, even after Escape.
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+          guard let self, event.window === self.window else { return event }
+          return self.handlePickerKey(event) || self.handleMarkdownKey(event) ? nil : event
+        }
+      }
+      DispatchQueue.main.async { [weak self] in self?.updatePicker() }
+    }
     return accepted
   }
 
   override func resignFirstResponder() -> Bool {
     let accepted = super.resignFirstResponder()
-    if accepted { closePicker() }
+    if accepted { endEditingSession() }
     return accepted
   }
 
@@ -88,8 +107,15 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
 
   private func updatePicker() {
     let caret = selectedRange()
-    guard let window, window.isKeyWindow, window.firstResponder === self, isEditable, !hasMarkedText(),
-      caret.length == 0 else { closePicker(); return }
+    guard let window, window.isKeyWindow, window.firstResponder === self, isEditable, !hasMarkedText()
+      else { closePicker(); return }
+    if caret.length > 0 {
+      options = []
+      queryRange = nil
+      targets = nil
+      showFormatBar(in: window)
+      return
+    }
 
     let next: [Option]
     let range: NSRange
@@ -116,7 +142,7 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
     showPicker(in: window)
   }
 
-  private func showPicker(in window: NSWindow) {
+  private func childPanel(in window: NSWindow) -> NSPanel {
     let popup = panel ?? WikiLinkPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
       backing: .buffered, defer: false)
     if panel == nil {
@@ -127,11 +153,12 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
       popup.becomesKeyOnlyIfNeeded = true
       popup.isReleasedWhenClosed = false
       window.addChildWindow(popup, ordered: .above)
-      // Handle these before a sheet's default or cancel button can claim the event.
-      keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-        self?.handlePickerKey(event) == true ? nil : event
-      }
     }
+    return popup
+  }
+
+  private func showPicker(in window: NSWindow) {
+    let popup = childPanel(in: window)
     let choose: (Int) -> Void = { [weak self] in self?.accept($0) }
     let rows = PickerRows(options: options, selection: selection, choose: choose)
     let host = (popup.contentView as? NSHostingView<PickerRows>) ?? NSHostingView(rootView: rows)
@@ -183,17 +210,23 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
       closePicker()
       // Separate the expansion from both the typed filter and subsequent typing.
       breakUndoCoalescing()
-      insertText(command.template, replacementRange: active.range)
+      let template = command.template
+      insertText(template, replacementRange: active.range)
       breakUndoCoalescing()
-      let inserted = NSRange(location: active.range.location, length: command.template.utf16.count)
-      guard let range = Range(inserted, in: string), string[range] == command.template else { return }
-      setSelectedRange(NSRange(location: active.range.location + command.cursorOffsetUTF16, length: 0))
+      let inserted = NSRange(location: active.range.location, length: template.utf16.count)
+      guard let range = Range(inserted, in: string), string[range] == template else { return }
+      setSelectedRange(NSRange(location: active.range.location + command.cursorOffsetUTF16,
+        length: command == .toggle ? AtlasL10n.Slash.summary.utf16.count : 0))
       if command == .wikilink { updatePicker() }
     }
   }
 
-  private func hidePanel() {
+  private func endEditingSession() {
     if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
+    closePicker()
+  }
+
+  private func hidePanel() {
     if let panel {
       panel.parent?.removeChildWindow(panel)
       panel.orderOut(nil)
@@ -208,6 +241,135 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
     options = []
   }
 
+  private func apply(_ edit: MarkdownFormatting.Transform) {
+    guard isEditable, !hasMarkedText() else { return }
+    breakUndoCoalescing()
+    insertText(edit.replacement, replacementRange: edit.range)
+    breakUndoCoalescing()
+    if NSMaxRange(edit.selection) <= string.utf16.count { setSelectedRange(edit.selection) }
+  }
+
+  private func format(_ action: InlineFormat) {
+    guard window?.firstResponder === self, !hasMarkedText() else { return }
+    apply(MarkdownFormatting.toggleWrap(action, in: string, range: selectedRange()))
+  }
+
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    handleMarkdownKey(event) || super.performKeyEquivalent(with: event)
+  }
+
+  override func keyDown(with event: NSEvent) {
+    if !handlePickerKey(event) && !handleMarkdownKey(event) { super.keyDown(with: event) }
+  }
+
+  private func handleMarkdownKey(_ event: NSEvent) -> Bool {
+    guard window?.firstResponder === self, isEditable, !hasMarkedText() else { return false }
+    let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+    let range = selectedRange()
+    let key = flags.contains(.command) ? event.charactersIgnoringModifiers?.lowercased() : nil
+    if flags == .command {
+      switch key {
+      case "b": format(.bold)
+      case "i": format(.italic)
+      case "e": format(.code)
+      // A collapsed caret leaves Command-K to the application command palette.
+      case "k" where range.length > 0: format(.link)
+      case "v" where onInsertImageData != nil: paste(nil)
+      default: return false
+      }
+    } else if flags == [.command, .shift] && key == "x" {
+      format(.strikethrough)
+    } else if flags == [.command, .shift] && key == "t" {
+      apply(MarkdownFormatting.toggleChecklist(in: string, range: range))
+    } else if !options.isEmpty {
+      return false
+    } else if flags.isEmpty && event.keyCode == 53 && panel != nil {
+      closePicker()
+    } else if flags.isEmpty && (event.keyCode == 36 || event.keyCode == 76), range.length == 0,
+      let edit = MarkdownFormatting.smartNewline(in: string, cursorUTF16: range.location) {
+      apply(edit)
+    } else if event.keyCode == 48 && (flags.isEmpty || flags == .shift),
+      let edit = MarkdownFormatting.indentListLines(in: string, range: range, outdent: flags == .shift) {
+      apply(edit)
+    } else { return false }
+    return true
+  }
+
+  private func showFormatBar(in window: NSWindow) {
+    let popup = childPanel(in: window)
+    if !(popup.contentView is NSHostingView<SelectionFormatBar>) {
+      popup.contentView = NSHostingView(rootView: SelectionFormatBar { [weak self] in self?.format($0) })
+    }
+    guard let size = popup.contentView?.fittingSize else { return }
+    let rect = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
+    let screen = window.screen?.visibleFrame ?? window.frame
+    let x = max(screen.minX, min(rect.midX - size.width / 2, screen.maxX - size.width))
+    let above = rect.maxY - 6
+    let y = above + size.height <= screen.maxY ? above : rect.minY - size.height + 6
+    popup.setFrame(.init(origin: .init(x: x, y: max(screen.minY, y)), size: size), display: true)
+    if !popup.isVisible { popup.orderFront(nil) }
+  }
+
+  private static let filenames = NSPasteboard.PasteboardType("NSFilenamesPboardType")
+  private static let imageTypes: [NSPasteboard.PasteboardType] = [
+    .png, .init(UTType.jpeg.identifier), .init(UTType.webP.identifier), .tiff
+  ]
+
+  private func imageURL(_ board: NSPasteboard) -> URL? {
+    let file = board.string(forType: .fileURL).flatMap(URL.init(string:))
+      ?? (board.propertyList(forType: Self.filenames) as? [String])?.first.map { URL(fileURLWithPath: $0) }
+    guard let file, file.isFileURL,
+      UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) == true else { return nil }
+    return file
+  }
+
+  private func canInsertImage(_ board: NSPasteboard) -> Bool {
+    isEditable && !hasMarkedText() && onInsertImageData != nil &&
+      (imageURL(board) != nil || (board.availableType(from: [.string]) == nil &&
+        board.availableType(from: Self.imageTypes) != nil))
+  }
+
+  @discardableResult
+  func insertImage(from board: NSPasteboard, at range: NSRange) -> Bool {
+    guard canInsertImage(board), let onInsertImageData else { return false }
+    let data: Data, type: String
+    if let url = imageURL(board) {
+      guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+        info.isRegularFile == true, let size = info.fileSize, size <= 100_000_000,
+        let bytes = try? Data(contentsOf: url, options: .mappedIfSafe) else { return false }
+      data = bytes
+      type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? url.pathExtension
+    } else {
+      guard let flavor = board.availableType(from: Self.imageTypes), let bytes = board.data(forType: flavor) else { return false }
+      data = bytes
+      type = UTType(flavor.rawValue)?.preferredMIMEType ?? flavor.rawValue
+    }
+    guard let ref = onInsertImageData(data, type) else { return false }
+    apply(.init(range, "![](" + ref + ")\n"))
+    return true
+  }
+
+  override func paste(_ sender: Any?) {
+    if !insertImage(from: sender as? NSPasteboard ?? .general, at: selectedRange()) { super.paste(sender) }
+  }
+
+  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    canInsertImage(sender.draggingPasteboard) ? .copy : super.draggingEntered(sender)
+  }
+
+  override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    canInsertImage(sender.draggingPasteboard) ? .copy : super.draggingUpdated(sender)
+  }
+
+  override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    canInsertImage(sender.draggingPasteboard) || super.prepareForDragOperation(sender)
+  }
+
+  override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    guard canInsertImage(sender.draggingPasteboard) else { return super.performDragOperation(sender) }
+    let index = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+    return insertImage(from: sender.draggingPasteboard, at: NSRange(location: min(index, string.utf16.count), length: 0))
+  }
   private struct PickerRows: View {
     static let shadowInset: CGFloat = 24
     let options: [Option]
@@ -292,5 +454,36 @@ private struct SlashMenuRows<Row: View>: View {
       .frame(height: CGFloat(min(count, 8) * 32 - 2))
       .onChange(of: selection) { _, index in proxy.scrollTo(index) }
     }
+  }
+}
+
+private struct SelectionFormatBar: View {
+  let choose: (InlineFormat) -> Void
+
+  var body: some View {
+    HStack(spacing: 2) {
+      button(.bold, AtlasL10n.Format.bold, "bold")
+      button(.italic, AtlasL10n.Format.italic, "italic")
+      button(.code, AtlasL10n.Format.code, "chevron.left.forwardslash.chevron.right")
+      button(.strikethrough, AtlasL10n.Format.strike, "strikethrough")
+      Divider().frame(height: 15)
+      button(.link, AtlasL10n.Format.link, "link")
+      button(.wikilink, AtlasL10n.Slash.wikilink, nil)
+    }
+    .font(.system(size: 13, weight: .medium)).foregroundStyle(AtlasPalette.ink)
+    .padding(4).background(AtlasPalette.paper, in: Capsule())
+    .overlay { Capsule().strokeBorder(AtlasPalette.line).allowsHitTesting(false) }
+    .shadow(color: .black.opacity(0.15), radius: 6, y: 2).padding(12).fixedSize()
+  }
+
+  private func button(_ action: InlineFormat, _ label: String, _ symbol: String?) -> some View {
+    Button { choose(action) } label: {
+      Group {
+        if let symbol { Image(systemName: symbol) }
+        else { Text(verbatim: "[[").monospaced().bold() }
+      }.frame(width: 27, height: 24).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).focusable(false).help(label).accessibilityLabel(label)
+    .accessibilityIdentifier("markdown.format." + action.rawValue)
   }
 }

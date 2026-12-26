@@ -535,7 +535,7 @@ extension AtlasStore {
 
   static func newCanvasRelation(_ db: Database, fromReference a: String, toReference b: String,
                                 kind: MapRelation, directed: Bool, reason: String, actor: String,
-                                entrances: (from: String, to: String)?) throws -> (String, RegionEdit) {
+                                directSource: Bool = false, entrances: (from: String, to: String)?) throws -> (String, RegionEdit) {
     let id = UUID().uuidString
     let v = UUID().uuidString
     let stamp = Date.now.ISO8601Format()
@@ -547,7 +547,7 @@ extension AtlasStore {
         "INSERT INTO relation_version(id,relation_id,ordinal,from_reference_id,to_reference_id,relation_type,direction,epistemic_kind,explanation,actor_kind,created_at) VALUES (?,?,1,?,?,?,?,?,?,?,?)",
       arguments: [
         v, id, a, b, kind.storedType, directed ? "directed" : "undirected",
-        kind == .related_to ? "exploratory" : "synthesis", reason, actor, stamp,
+        directSource ? "direct_source" : kind == .related_to ? "exploratory" : "synthesis", reason, actor, stamp,
       ])
     try kind.saveQualifier(db, version: v, stamp: stamp)
     if let entrances {

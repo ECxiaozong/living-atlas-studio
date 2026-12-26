@@ -49,11 +49,41 @@ extension AtlasStore {
     }
     return StagedAsset(hash: hash, path: rel, size: data.count, mime: mime)
   }
+  /// Keep paste permissions local to the editing object, including before its first publication.
+  /// A pasted hash alone must never give another document access to workspace bytes.
+  public func stageWritingImage(_ data: Data, ownerID: String) throws -> String {
+    let image = try BoardImage.decode(data)
+    let asset = try stageAsset(image.bytes, mime: image.mime)
+    let ref = "atlas-asset://" + asset.hash
+    try database.write { db in
+      try asset.register(db)
+      var links = try Self.stagedWritingLinks(db, ownerID: ownerID)
+      links[ref] = asset.hash
+      try Self.writeViewState(db, key: "writing.images." + ownerID, json: writingJSON(links))
+    }
+    return ref
+  }
+
+  static func stagedWritingLinks(_ db: Database, ownerID: String) throws -> [String: String] {
+    guard let json = try String.fetchOne(db, sql: "SELECT value_json FROM workspace_settings WHERE key=?",
+      arguments: ["view.writing.images." + ownerID]) else { return [:] }
+    return try JSONDecoder().decode([String: String].self, from: Data(json.utf8))
+  }
+
   public func writingImageLinks(version: String) throws -> [String: String] {
     try database.read { try Self.writingImageLinks($0, version: version) }
   }
 
   static func writingImageLinks(_ db: Database, version: String) throws -> [String: String] {
+    if version.hasPrefix("draft:") {
+      let id = String(version.dropFirst(6))
+      var links = try stagedWritingLinks(db, ownerID: id)
+      if let current = try String.fetchOne(db, sql: "SELECT current_version_id FROM document WHERE id=?", arguments: [id]),
+        !current.hasPrefix("draft:") {
+        links.merge(try writingImageLinks(db, version: current)) { first, _ in first }
+      }
+      return links
+    }
     var result = [String: String]()
     for row in try Row.fetchAll(
       db,
@@ -81,8 +111,12 @@ extension AtlasStore {
     guard hash.utf8.count == 64,
       hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
     else { throw AtlasStoreError.invalid(CoreL10n.Errors.图像地址无效) }
-    let mime = try database.read { db in
-      try String.fetchOne(
+    let mime = try database.read { db -> String? in
+      if version.hasPrefix("draft:") {
+        guard try Self.writingImageLinks(db, version: version).values.contains(hash) else { return nil }
+        return try String.fetchOne(db, sql: "SELECT media_type FROM asset WHERE sha256=?", arguments: [hash])
+      }
+      return try String.fetchOne(
         db,
         sql: """
           SELECT a.media_type FROM document_asset d JOIN asset a ON d.asset_sha256=a.sha256 WHERE d.document_version_id=? AND a.sha256=? AND d.role='image'

@@ -1027,3 +1027,6 @@
 "plot.forward" = "下一步";
 "plot.speed" = "播放速度";
 "plot.step" = "回放进度";
+
+"excerpt.create" = "摘录为卡片";
+"excerpt.source" = "— 《%@》 p.%ld";
