@@ -39,6 +39,13 @@ struct BoardShortcutsSheet: View {
             row(AtlasL10n.Tour.startHere, keys: "⌘↵", detail: Copy.regionDetail)
             row(AtlasL10n.ReviewHub.open(), keys: BoardReviewHub.shortcutLabel, detail: Copy.marksDetail)
           }
+          group(AtlasL10n.Studio.writing, icon: "books.vertical") {
+            row(AtlasL10n.Studio.inline, keys: "⌘J")
+            row(AtlasL10n.Studio.split, keys: "⌥⌘S")
+            row(AtlasL10n.Studio.insert, keys: "⌥⌘I")
+            row(AtlasL10n.Studio.find, keys: "⌘F")
+            row(AtlasL10n.Studio.zen, keys: "⇧⌘\\")
+          }
           group(Copy.sharing, icon: "square.and.arrow.up") {
             row(AtlasL10n.Share.copyObsidianNote, detail: Copy.cardMenu)
             row(AtlasL10n.GitHubSync.command, detail: Copy.syncDetail)

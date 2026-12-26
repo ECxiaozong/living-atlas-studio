@@ -281,6 +281,7 @@ struct DocumentReader: NSViewRepresentable {
   let file: AtlasPDF
   var store: AtlasStore? = nil
   var placementID: String? = nil
+  var controller: PDFReaderController? = nil
   var remembersPlace = true
   var focus: PDFAnchor?
   var focusRequest: UUID? = nil
@@ -292,6 +293,8 @@ struct DocumentReader: NSViewRepresentable {
   let failure: (String) -> Void
 
   final class Coordinator: NSObject {
+    weak var controller: PDFReaderController?
+    var citationChanged: ((PDFView) -> Void)?
     weak var marksDocument: PDFDocument?
     var installedMarks: [PDFAnnotation] = []
     var locked: ((String) -> Void)?
@@ -502,6 +505,7 @@ struct DocumentReader: NSViewRepresentable {
       } else {
         view.highlightedSelections = []
       }
+      citationChanged?(view)
       if let active = view.currentSelection {
         active.color = matchesCitation(selection) ? Self.citationInk : nil
         view.documentView?.needsDisplay = true
@@ -592,6 +596,7 @@ struct DocumentReader: NSViewRepresentable {
         guard let self, let view, self.view === view, self.version == expected, self.placementID == placementID else { return }
         view.layoutSubtreeIfNeeded()
         defer {
+          self.controller?.attach(view: view, document: doc)
           self.observeScroll(view)
           self.restoring = false
           self.selected?(self.selection)
@@ -665,6 +670,10 @@ struct DocumentReader: NSViewRepresentable {
   func updateNSView(_ view: PDFView, context: Context) {
     view.backgroundColor = NSColor(AtlasPalette.cream)
     let c = context.coordinator
+    if placementID == nil, let controller {
+      c.controller = controller
+      c.citationChanged = { [weak controller] in controller?.citationChanged(in: $0) }
+    }
     c.selected = { [weak c, weak view] anchor in
       DispatchQueue.main.async { [weak c, weak view] in
         guard let c, let view, c.view === view, c.version == file.versionID,
@@ -681,6 +690,11 @@ struct DocumentReader: NSViewRepresentable {
     c.zoomCommand = zoomRequest
     if c.version != file.versionID || c.placementID != placementID {
       c.open(file, store: store, placementID:placementID, view: view)
+      if view.document == nil, let controller = c.controller {
+        DispatchQueue.main.async { [weak view] in
+          if controller.view === view, view?.document == nil { controller.detach() }
+        }
+      }
     } else if !c.restoring, let doc = view.document {
       c.paint(in: view, document: doc)
       c.zoom(in: view)
@@ -699,6 +713,11 @@ struct DocumentReader: NSViewRepresentable {
     coordinator.pending?.cancel()
     coordinator.save()
     coordinator.detachObservers()
+    if let controller = coordinator.controller {
+      DispatchQueue.main.async { [weak view] in
+        if controller.view === view { controller.detach() }
+      }
+    }
     NotificationCenter.default.removeObserver(coordinator)
     coordinator.selected = nil
     coordinator.failure = nil

@@ -26,6 +26,7 @@ struct Workspace: View {
   @EnvironmentObject var s: Session
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var railNamespace
+  @ViewState private var noteExcerpt: PendingPDFNoteExcerpt?
   @ViewState private var sourceSelection: PDFAnchor?
   enum Panel:String,Identifiable {case research, chat; var id:String{rawValue}}
   @ViewState private var panel:Panel?
@@ -73,7 +74,8 @@ struct Workspace: View {
   }
 
   private var desktop: some View {
-    let borderless = canvasPresentation || s.blackboardActive
+    let zen = s.zenFocusMode && s.canFocusWorkspace
+    let borderless = canvasPresentation || s.blackboardActive || zen
     return VStack(spacing: 0) {
       if !borderless { windowBar.transition(.opacity) }
       HStack(spacing: 0) {
@@ -104,27 +106,27 @@ struct Workspace: View {
               history(store).id(store.workspaceID)
             } else if s.area != .overview && s.area != .workbench && s.area != .inbox {
               VStack(spacing: 0) {
-                Group {
+                if !zen {
                   if s.area == .graph {
                     HStack {
                       Button { s.closeFocusedReading() } label: { Label(AtlasL10n.Navigation.返回, systemImage: "arrow.left") }
                         .keyboardShortcut("[", modifiers: .command)
                       Spacer()
                       readingLayoutOptions(store)
-                    }.buttonStyle(AtlasChipButtonStyle()).padding(.horizontal, 16)
+                    }.buttonStyle(AtlasChipButtonStyle()).padding(.horizontal, 16).frame(height: 45)
                   } else {
-                    libraryBar(store)
+                    libraryBar(store).frame(height: 45)
                   }
-                }.frame(height: 45)
+                }
 
-                if s.area == .notes {
-                  WritingDesk(store: store, initialReferenceID: s.writingReference,
-                    onQuestion: { s.ask(reference: $0) }, placeInCanvas: { try s.placeFromLibrary($0.id, kind: $0.kind == .markdown ? "document" : "content") }, onVisibleVersion: { s.assistantNote = ($0, $1) })
-                    .id(store.workspaceID)
+                if s.readingSplitNotes && (s.area == .library || s.area == .notes) {
+                  splitStudio(store)
+                } else if s.area == .notes {
+                  writingDesk(store)
                 } else {
                   worktable(store).id(store.workspaceID)
                 }
-              }
+              }.padding(.top, zen ? 34 : 0)
             }
             PluginWorkbenchHost(session: s)
           } else if s.area != .inbox {
@@ -219,13 +221,27 @@ struct Workspace: View {
             }
           }
         }.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
-        if let store = s.store, s.assistantShown && !canvasPresentation && s.area != .workbench && s.area != .inbox {
+        if let store = s.store, s.assistantShown && !zen && !canvasPresentation && s.area != .workbench && s.area != .inbox {
           AtlasAssistant(session: s, store: store)
             .transition(.move(edge: .trailing).combined(with: .opacity))
         }
       }.animation(AtlasMotion.surface(reduceMotion), value: s.assistantShown)
     }
     .background(AtlasPalette.cream)
+    .overlay(alignment: .topTrailing) {
+      if zen {
+        Button(action: s.toggleZenFocusMode) {
+          Text(AtlasL10n.Studio.exit + "  ⇧⌘\\")
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .background(.thinMaterial, in: Capsule())
+            .background(AtlasPalette.paper.opacity(0.72), in: Capsule())
+            .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.48)) }
+        }
+        .buttonStyle(.plain).padding(.top, 6).padding(.trailing, 12)
+        .accessibilityIdentifier("workspace.zen.exit")
+      }
+    }
     .ignoresSafeArea(.all, edges: borderless ? .top : [])
     .foregroundStyle(AtlasPalette.ink)
   }
@@ -574,6 +590,31 @@ struct Workspace: View {
     }.menuStyle(.borderlessButton).fixedSize()
   }
 
+  private func writingDesk(_ store: AtlasStore) -> some View {
+    WritingDesk(store: store, initialReferenceID: s.writingReference,
+      onQuestion: { s.ask(reference: $0) },
+      placeInCanvas: { try s.placeFromLibrary($0.id, kind: $0.kind == .markdown ? "document" : "content") },
+      onVisibleVersion: { s.assistantNote = ($0, $1) },
+      hideSidebar: s.readingSplitNotes || s.zenFocusMode, pendingExcerpt: s.readingSplitNotes ? noteExcerpt : nil)
+      .id(store.workspaceID)
+  }
+
+  private func splitStudio(_ store: AtlasStore) -> some View {
+    GeometryReader { proxy in
+      let available = max(0, proxy.size.width - 1)
+      HStack(spacing: 0) {
+        ReadingPaper(s: s, store: store, selection: $sourceSelection, insertToNote: { noteExcerpt = $0 })
+          .frame(width: available * 0.52)
+        Rectangle().fill(AtlasPalette.line.opacity(0.6)).frame(width: 1)
+        writingDesk(store).frame(width: available * 0.48)
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("library.splitStudio")
+    }
+    .id(store.workspaceID)
+    .onDisappear { noteExcerpt = nil }
+  }
+
   private func libraryBar(_ store: AtlasStore) -> some View {
     HStack(spacing: 10) {
       Picker(AtlasL10n.Navigation.资料库, selection: Binding(get: { s.area == .notes }, set: { notes in
@@ -583,10 +624,16 @@ struct Workspace: View {
         Text(AtlasL10n.Navigation.原文).tag(false)
         Text(AtlasL10n.Navigation.笔记).tag(true)
       }.pickerStyle(.segmented).labelsHidden().frame(width: 142)
+      Button(action: s.toggleReadingSplitNotes) {
+        Label(AtlasL10n.Studio.split, systemImage: "rectangle.split.2x1")
+      }
+      .buttonStyle(AtlasChipButtonStyle(emphasized: s.readingSplitNotes))
+      .accessibilityAddTraits(s.readingSplitNotes ? .isSelected : [])
+      .accessibilityIdentifier("library.splitNotes.toggle")
       Spacer(minLength: 0)
       if s.area == .library, let pdf = s.shownPDF {
         Button(AtlasL10n.Boards.current) { s.perform { try s.placeFromLibrary(pdf.id, kind: "document") } }
-        readingLayoutOptions(store)
+        if !s.readingSplitNotes { readingLayoutOptions(store) }
       }
       Divider().frame(height: 18)
       ViewThatFits(in: .horizontal) {

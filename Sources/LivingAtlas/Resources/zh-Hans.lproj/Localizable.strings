@@ -1,3 +1,7 @@
+"changelog.0.34.0.headline" = "行内 AI 写作伙伴、跨界类比综合、PDF 笔记分屏深读、未链接提及与专注模式";
+"changelog.0.34.0.inlineAI" = "全编辑器新增行内 AI 写作伙伴（选字条 ✨ AI 或 ⌘J 呼出，支持润色/精简/扩写/互译/通俗解释/修正语法及自定义指令，内置本机/云端透明隐私标签、实时流式生成、词与汉字级差异对比与单步 ⌘Z 撤回替换/插入下方）；修复本机 Ollama 等回环地址无需 API 密钥直连流式生成。";
+"changelog.0.34.0.analogyUnlinked" = "多卡综合新增「跨界类比」意图，专门提炼不同领域卡片之间的结构同构映射表与“锁与钥匙”式知识迁移洞见；关系面板新增「未链接提及」一键补链，画板聚焦栏支持 #标签 过滤胶囊，搜索面板升级键盘直达，提词器新增 ⌘+/⌘−/⌘0 快速字号缩放。";
+"changelog.0.34.0.readingStudio" = "资料库新增「PDF + 笔记分屏工作台」（⌥⌘S）与 ⌥⌘I 一键引文入笔，PDF 阅读器升级原生大纲目录侧栏、PDF 内 ⌘F 搜索与页码直跳胶囊；全工作台支持 ⇧⌘\\ 沉浸专注模式，收起顶栏与侧栏专注读写与思考。";
 "changelog.0.33.0.headline" = "日常 Markdown 精写、PDF 一键摘录、跨画板反链图谱、自定义多卡综合与多曲线交点作图";
 "changelog.0.33.0.writingExcerpt" = "全编辑器支持 ⌘B/I/E/⇧⌘X/⇧⌘T 格式化、智能列表续行与缩进、选字悬浮格式条、粘贴/拖拽图片直入内容寻址资产库以及 /quote /note /toggle /date 新斜杠块；PDF 选句新增 ⌥⌘E 一键「摘录为卡片」，自动冻结历史页锚点、建边并附带可点击回源的 p.N 胶囊。";
 "changelog.0.33.0.backlinksSynthesis" = "关系面板升级为统一「连接与反链」视图，展示 [[WikiLink]] 反向链接（含上下文与跨画板提及）及「同时出现在其他画板」胶囊，[[ 补全与点击正式支持跨画板跳转；多卡综合新增自定义提问、实时格式化 Markdown 流式渲染与一键重新综合。";
@@ -2552,3 +2556,18 @@
 "inlineAI.retry" = "重试";
 "inlineAI.failed" = "生成未完成，请重试。";
 "inlineAI.scope" = "仅发送选区和编辑要求";
+"studio.analogy" = "跨界类比";
+"studio.zen" = "专注模式";
+"studio.exit" = "退出专注";
+"studio.split" = "分栏笔记";
+"studio.insert" = "插入到笔记";
+"studio.inserted" = "引文已存入笔记";
+"studio.toc" = "目录";
+"studio.empty" = "这份 PDF 没有目录";
+"studio.find" = "在 PDF 中查找";
+"studio.previous" = "上一个匹配项";
+"studio.next" = "下一个匹配项";
+"studio.jump" = "跳转到页码";
+"studio.page" = "第 %ld / %ld 页";
+"studio.writing" = "阅读与写作";
+"studio.inline" = "行内 AI 写作助手";

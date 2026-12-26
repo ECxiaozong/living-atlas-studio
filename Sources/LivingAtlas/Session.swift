@@ -279,8 +279,30 @@ final class Session: ObservableObject {
   @Published var workbenches: [PluginWorkbench] = []
   @Published var activeWorkbenchID: UUID?
   @Published var workbenchHighlight: String?
+  @Published var readingSplitNotes = false
+  @Published var zenFocusMode = false
+
+  var canFocusWorkspace: Bool { store != nil && area != .inbox && area != .workbench }
+
+  func toggleZenFocusMode() {
+    zenFocusMode = canFocusWorkspace && !zenFocusMode
+  }
+
+  func toggleReadingSplitNotes() {
+    guard store != nil else { return }
+    if area == .library || area == .notes {
+      readingSplitNotes.toggle()
+    } else {
+      area = .library
+      readingSplitNotes = true
+    }
+    if readingSplitNotes, shownPDF == nil { shownPDF = docs.first }
+  }
+
   @Published var area: Area = .graph {
     didSet {
+      if area == .inbox || area == .workbench { zenFocusMode = false }
+      if area != .library && area != .notes { readingSplitNotes = false }
       if oldValue == .workbench && area != .workbench {
         workbenches.removeAll { !$0.card.plugin.sidebarKeepAlive }
         activeWorkbenchID = nil
@@ -307,6 +329,8 @@ final class Session: ObservableObject {
       problemRecognition.attach(store)
       if oldValue !== store { phoneSharing.stop() }
       if oldValue?.sharesWorkspace(with: store) != true {
+        readingSplitNotes = false
+        zenFocusMode = false
         studentStage.close()
         githubSync.load(store: store)
         restartGitHubAutoSync()

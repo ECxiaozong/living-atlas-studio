@@ -14,6 +14,9 @@ struct ReadingPaper: View {
   @ObservedObject var s: Session
   let store: AtlasStore
   @Binding var selection: PDFAnchor?
+  var insertToNote: ((PendingPDFNoteExcerpt) -> Void)? = nil
+  @StateObject private var controller = PDFReaderController()
+  @ViewState private var findFocus = UUID()
   @ViewState private var lockedVersion: String?
   @ViewState private var unlockChange: UUID?
   @ViewState private var markChange: UUID?
@@ -23,9 +26,26 @@ struct ReadingPaper: View {
   @ViewState private var dropTarget = false
 
   var body: some View {
-    if s.area == .library {
+    paper.background {
+      if s.shownPDF != nil, s.area == .library || s.area == .graph {
+        Button(AtlasL10n.Studio.find) {
+          controller.findBarVisible = true
+          findFocus = UUID()
+        }
+        .keyboardShortcut("f", modifiers: .command)
+        .frame(width: 0, height: 0).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+      }
+    }
+  }
+
+  @ViewBuilder private var paper: some View {
+    if insertToNote != nil {
+      reader(move: { _, _ in }, reset: {})
+        .padding(10)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+    } else if s.area == .library {
       HStack(spacing: 14) {
-        if !s.docs.isEmpty { documentList }
+        if !s.zenFocusMode && !s.docs.isEmpty { documentList }
         // Offset SheetCanvas's default paper inset so the two sheets align at 100% zoom.
         readerCanvas.padding(EdgeInsets(top: -10, leading: -12, bottom: -12, trailing: -14))
       }
@@ -92,21 +112,34 @@ struct ReadingPaper: View {
 
   private func reader(move: @escaping (NSPoint, Bool) -> Void, reset: @escaping () -> Void) -> some View {
     VStack(spacing: 0) {
-      HStack(spacing: 12) {
-        AtlasKindBadge(kind: .pdf)
-        SheetTitle(text: s.shownPDF?.title ?? AtlasL10n.Library.阅读资料, move: move, reset: reset)
-        if let file = s.shownPDF {
+      HStack(spacing: 7) {
+        let title = s.shownPDF?.title ?? AtlasL10n.Library.阅读资料
+        if insertToNote != nil {
+          Text(title).font(AtlasTypeface.reading.font(16).weight(.medium)).lineLimit(1)
+            .truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading).help(title)
+        } else {
+          AtlasKindBadge(kind: .pdf)
+          SheetTitle(text: title, move: move, reset: reset)
+        }
+        if let file = s.shownPDF, insertToNote == nil, viewport.width > 900, s.area == .library {
           Text(AtlasL10n.Library.版本4(String(file.ordinal))).font(.system(size: 12)).foregroundStyle(
             AtlasPalette.umber)
-        }
-        if let file = s.shownPDF {
           Button(AtlasL10n.Library.将PDF放到画布) {
             s.pageToPlace = Session.PDFPageRequest(file: file, index: nil)
             s.area = .overview
           }.buttonStyle(PaperButton(compact: true))
         }
+        if s.shownPDF != nil {
+          PDFReaderTools(controller: controller)
+        }
         Menu {
           if let file = s.shownPDF {
+            if insertToNote != nil || viewport.width <= 900 || s.area != .library {
+              Button(AtlasL10n.Library.将PDF放到画布) {
+                s.pageToPlace = Session.PDFPageRequest(file: file, index: nil)
+                s.area = .overview
+              }
+            }
             Button(AtlasL10n.Library.拆出此页到画布) {
               NotificationCenter.default.post(name: .atlasSavePDFPlace, object: store)
               let index = (try? store.readViewState(PDFReadingPlace.self, key: "pdf."+file.versionID))?.page ?? 0
@@ -136,59 +169,31 @@ struct ReadingPaper: View {
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(AtlasL10n.Library.阅读选项与资料管理).help(
           AtlasL10n.Library.调整原文大小)
       }
-      .padding(.horizontal, 19).frame(height: 44).background(AtlasPalette.paperHeader.opacity(0.62))
+      .padding(.horizontal, 12).frame(height: 44).background(AtlasPalette.paperHeader.opacity(0.62))
       PaperRule()
       if let file = s.shownPDF {
-        DocumentReader(
-          file: file, store: store, focus: s.highlight, focusRequest: s.sourceFocusRequest,
-          citation: s.displayedCitation, zoomRequest: zoomRequest, markChange: markChange, locked: { lockedVersion=$0 },
-          selected: { anchor in
-            guard s.shownPDF?.versionID == file.versionID else { return }
-            selection = anchor
-          }, failure: { s.error = $0 }
-        )
-        .id(unlockChange)
-        .overlay(alignment: .bottom) {
-          if let excerpt, excerpt.canvas == store.canvasID {
-            HStack {
-              Button {
-                s.perform {
-                  try s.switchCanvas(excerpt.canvas, jump: .entry(excerpt.entry))
-                  self.excerpt = nil
-                }
-              } label: {
-                Label(AtlasL10n.Excerpt.done, systemImage: "arrow.up.right")
+        if controller.findBarVisible {
+          PDFReaderFindBar(controller: controller, focusRequest: findFocus)
+          PaperRule()
+        }
+        HStack(spacing: 0) {
+          if controller.tocVisible { PDFReaderOutline(controller: controller) }
+          document(file)
+        }
+        PaperRule().padding(.horizontal, 16)
+        HStack(spacing: 5) {
+          if let selection, selection.versionID == file.versionID {
+            if let insertToNote, let page = selection.segments.first?.pageIndex {
+              Button(AtlasL10n.Studio.insert) {
+                let markdown = PDFNoteExcerptFormatter.markdown(quote: selection.quote,
+                  documentTitle: file.title, pageNumber: page + 1)
+                if !markdown.isEmpty { insertToNote(.init(title: file.title, markdown: markdown)) }
               }
               .buttonStyle(AtlasChipButtonStyle(emphasized: true))
-              .accessibilityIdentifier("pdf.excerpt.show")
-              Button(AtlasL10n.Canvas.撤销Z) {
-                s.perform {
-                  _ = try store.replayMapEdit(redo: false, expectedBatchID: excerpt.batch)
-                  self.excerpt = nil
-                }
-              }
-              .buttonStyle(AtlasChipButtonStyle()).keyboardShortcut("z", modifiers: .command)
+              .accessibilityIdentifier("pdf.excerpt.toNote")
+              .keyboardShortcut("i", modifiers: [.option, .command])
             }
-            .padding(6).paperSheet(cornerRadius: 10, elevated: true).padding(12)
-            .task(id: excerpt.batch) {
-              try? await Task.sleep(for: .seconds(10))
-              if !Task.isCancelled { self.excerpt = nil }
-            }
-          }
-        }
-        .overlay {
-          if lockedVersion == file.versionID {
-            Button(AtlasL10n.Library.解锁PDF) {
-              guard let password = promptPDFPassword(file.title) else{return}
-              do {_ = try store.readablePDF(file,password:password);lockedVersion=nil;unlockChange=UUID()}catch{s.error=error.localizedDescription}
-            }.buttonStyle(PaperButton(primary:true))
-          }
-        }
-        .padding(.horizontal, 10).padding(.top, 8)
-        PaperRule().padding(.horizontal, 16)
-        HStack {
-          if let selection, selection.versionID == file.versionID {
-            PDFExcerptButton {
+            let card = PDFExcerptButton {
               s.perform {
                 let camera = try store.readViewState(MapCamera.self, key: "map.camera") ?? MapCamera()
                 let center = CGPoint(x: (viewport.width / 2 - camera.x) / camera.zoom,
@@ -197,10 +202,11 @@ struct ReadingPaper: View {
                 excerpt = (store.canvasID, result.entry.id, result.batchID)
               }
             }
+            if insertToNote == nil { card } else { card.labelStyle(.iconOnly).help(AtlasL10n.Excerpt.create) }
           } else {
             Text(AtlasL10n.Library.选择原文中的一段文字).font(.caption)
           }
-          Spacer()
+          Spacer(minLength: 0)
           PDFMarkMenu(store:store,file:file,selection:selection,changed:{markChange=UUID()},focus:{s.follow($0)},failure:{s.error=$0},askPage:{s.ask(reference:$0)})
           if s.returnToQuestion {
             Button(AtlasL10n.Library.返回问题) { s.backToQuestion() }.buttonStyle(PaperButton())
@@ -208,8 +214,8 @@ struct ReadingPaper: View {
           Button(AtlasL10n.Library.选句追问) {
             guard let anchor = selection, anchor.versionID == file.versionID else { return }
             s.beginQuestion(from: anchor)
-          }.buttonStyle(PaperButton()).disabled(selection?.versionID != file.versionID)
-        }.foregroundStyle(AtlasPalette.blueInk).padding(.horizontal, 18).frame(height: 43)
+          }.buttonStyle(PaperButton(compact: true)).disabled(selection?.versionID != file.versionID)
+        }.foregroundStyle(AtlasPalette.blueInk).padding(.horizontal, 10).frame(height: 43)
       } else {
         VStack(spacing: 14) {
           Image(systemName: "book.pages").font(.system(size: 32, weight: .light))
@@ -235,5 +241,184 @@ struct ReadingPaper: View {
         } isTargeted: { dropTarget = $0 }
       }
     }.frame(maxWidth: .infinity, maxHeight: .infinity).paperSheet()
+  }
+
+  private func document(_ file: AtlasPDF) -> some View {
+    DocumentReader(
+      file: file, store: store, controller: controller, focus: s.highlight, focusRequest: s.sourceFocusRequest,
+      citation: s.displayedCitation, zoomRequest: zoomRequest, markChange: markChange, locked: { lockedVersion=$0 },
+      selected: { anchor in
+        guard s.shownPDF?.versionID == file.versionID else { return }
+        selection = anchor
+      }, failure: { s.error = $0 }
+    )
+    .id(unlockChange)
+    .overlay(alignment: .bottom) {
+      if let excerpt, excerpt.canvas == store.canvasID {
+        HStack {
+          Button {
+            s.perform {
+              try s.switchCanvas(excerpt.canvas, jump: .entry(excerpt.entry))
+              self.excerpt = nil
+            }
+          } label: {
+            Label(AtlasL10n.Excerpt.done, systemImage: "arrow.up.right")
+          }
+          .buttonStyle(AtlasChipButtonStyle(emphasized: true))
+          .accessibilityIdentifier("pdf.excerpt.show")
+          Button(AtlasL10n.Canvas.撤销Z) {
+            s.perform {
+              _ = try store.replayMapEdit(redo: false, expectedBatchID: excerpt.batch)
+              self.excerpt = nil
+            }
+          }
+          .buttonStyle(AtlasChipButtonStyle()).keyboardShortcut("z", modifiers: .command)
+        }
+        .padding(6).paperSheet(cornerRadius: 10, elevated: true).padding(12)
+        .task(id: excerpt.batch) {
+          try? await Task.sleep(for: .seconds(10))
+          if !Task.isCancelled { self.excerpt = nil }
+        }
+      }
+    }
+    .overlay {
+      if lockedVersion == file.versionID {
+        Button(AtlasL10n.Library.解锁PDF) {
+          guard let password = promptPDFPassword(file.title) else{return}
+          do {_ = try store.readablePDF(file,password:password);lockedVersion=nil;unlockChange=UUID()}catch{s.error=error.localizedDescription}
+        }.buttonStyle(PaperButton(primary:true))
+      }
+    }
+    .padding(.horizontal, 10).padding(.top, 8)
+  }
+}
+
+private struct PDFReaderTools: View {
+  @ObservedObject var controller: PDFReaderController
+  @ViewState private var jumping = false
+  @ViewState private var page = ""
+  @FocusState private var enteringPage: Bool
+
+  var body: some View {
+    HStack(spacing: 3) {
+      Button { controller.tocVisible.toggle() } label: {
+        HStack(spacing: 4) {
+          Image(systemName: "list.bullet.indent")
+          if !controller.outlineItems.isEmpty {
+            Text(verbatim: "\(controller.outlineItems.count)").font(.caption2.monospacedDigit())
+              .padding(.horizontal, 4).background(AtlasPalette.paperInset, in: Capsule())
+          }
+        }
+      }
+      .buttonStyle(AtlasChipButtonStyle(emphasized: controller.tocVisible))
+      .accessibilityLabel(AtlasL10n.Studio.toc).help(AtlasL10n.Studio.toc)
+      .accessibilityIdentifier("pdf.toc.toggle")
+
+      Button {
+        page = String(controller.currentPageIndex + 1)
+        jumping = true
+      } label: {
+        Text(AtlasL10n.Studio.page(min(controller.pageCount, controller.currentPageIndex + 1), controller.pageCount))
+          .font(.caption.monospacedDigit()).foregroundStyle(AtlasPalette.blueInk)
+          .padding(.horizontal, 9).padding(.vertical, 4).background(AtlasPalette.paperInset, in: Capsule())
+      }
+      .buttonStyle(.plain).disabled(controller.pageCount == 0)
+      .help(AtlasL10n.Studio.jump).accessibilityIdentifier("pdf.page.pill")
+      .popover(isPresented: $jumping) {
+        TextField(AtlasL10n.Studio.jump, text: $page)
+          .focused($enteringPage).onAppear { enteringPage = true }
+          .accessibilityIdentifier("pdf.page.input")
+          .onSubmit {
+            if let number = Int(page.trimmingCharacters(in: .whitespaces)) {
+              controller.goToPage(number)
+              jumping = false
+            }
+          }
+          .frame(width: 120).padding(12)
+      }
+
+      Button {
+        controller.findBarVisible.toggle()
+        if !controller.findBarVisible { controller.clearSearch() }
+      } label: { Image(systemName: "magnifyingglass") }
+      .buttonStyle(AtlasChipButtonStyle(emphasized: controller.findBarVisible))
+      .accessibilityLabel(AtlasL10n.Studio.find).help(AtlasL10n.Studio.find)
+      .accessibilityIdentifier("pdf.find.toggle")
+    }.fixedSize()
+  }
+}
+
+private struct PDFReaderFindBar: View {
+  @ObservedObject var controller: PDFReaderController
+  let focusRequest: UUID
+  @FocusState private var focused: Bool
+
+  private func close() {
+    controller.clearSearch()
+    controller.findBarVisible = false
+  }
+
+  var body: some View {
+    HStack(spacing: 4) {
+      TextField(AtlasL10n.Studio.find, text: $controller.findQuery)
+        .textFieldStyle(.plain).focused($focused)
+        .accessibilityIdentifier("pdf.find.input")
+        .onChange(of: focusRequest, initial: true) { _, _ in focused = true }
+        .onSubmit {
+          if NSApp.currentEvent?.modifierFlags.contains(.shift) == true { controller.previousMatch() }
+          else { controller.nextMatch() }
+        }
+        .onExitCommand(perform: close)
+        .task(id: controller.findQuery) {
+          let query = controller.findQuery
+          if !query.isEmpty { try? await Task.sleep(for: .milliseconds(175)) }
+          if !Task.isCancelled { controller.search(query) }
+        }
+      let count = controller.findMatches.count
+      Text(verbatim: "\(count == 0 ? 0 : controller.activeMatchIndex + 1) / \(count)")
+        .font(.caption.monospacedDigit()).foregroundStyle(AtlasPalette.umber)
+        .accessibilityIdentifier("pdf.find.count")
+      Button(action: controller.previousMatch) { Image(systemName: "chevron.up") }
+        .keyboardShortcut(.return, modifiers: .shift)
+        .accessibilityLabel(AtlasL10n.Studio.previous).disabled(count == 0)
+      Button(action: controller.nextMatch) { Image(systemName: "chevron.down") }
+        .accessibilityLabel(AtlasL10n.Studio.next).disabled(count == 0)
+      Button(action: close) { Image(systemName: "xmark") }
+        .accessibilityLabel(AtlasL10n.Navigation.关闭)
+    }
+    .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 6))
+    .padding(.horizontal, 12).padding(.vertical, 5).background(AtlasPalette.paperInset.opacity(0.55))
+    .accessibilityElement(children: .contain).accessibilityIdentifier("pdf.find.bar")
+  }
+}
+
+private struct PDFReaderOutline: View {
+  @ObservedObject var controller: PDFReaderController
+
+  var body: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 4) {
+        if controller.outlineItems.isEmpty {
+          Text(AtlasL10n.Studio.empty).font(.callout).foregroundStyle(AtlasPalette.umber).padding(8)
+        }
+        ForEach(controller.outlineItems) { node in
+          Button { controller.goToOutline(node) } label: {
+            HStack {
+              Text(node.title).font(AtlasTypeface.reading.font(13)).lineLimit(2).multilineTextAlignment(.leading)
+              Spacer(minLength: 4)
+              if let index = node.pageIndex {
+                Text(verbatim: "\(index + 1)").font(.caption.monospacedDigit()).foregroundStyle(AtlasPalette.umber)
+              }
+            }
+            .padding(.leading, CGFloat(node.depth) * 12).padding(6)
+            .background(node.pageIndex == controller.currentPageIndex ? AtlasPalette.blueInk.opacity(0.09) : .clear,
+              in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+          }.buttonStyle(.plain).disabled(node.pageIndex == nil).help(node.title)
+        }
+      }.padding(8)
+    }
+    .frame(width: 220).background(AtlasPalette.paperInset.opacity(0.56))
+    .accessibilityElement(children: .contain).accessibilityIdentifier("pdf.toc.panel")
   }
 }

@@ -1,5 +1,15 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.34.0（2026-12-26）
+
+### 行内 AI 写作伙伴、跨界类比综合、PDF 笔记分屏深读、未链接提及与专注模式 / Inline AI Writing Partner, Analogy Spark, Split PDF + Notes Studio, Unlinked Mentions & Zen Focus
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 行内 AI 写作伙伴与本机 Ollama 免密修复 / Inline AI Writing Partner & Local Ollama Fix | 全应用 Markdown 编辑器新增行内 AI 写作伙伴（选字条 `✨ AI` 或 `⌘J` 呼出，支持润色/精简/扩写/中英互译/通俗解释/修正语法及自定义指令，内置本机/云端透明隐私标签、实时流式生成、词与汉字级差异对比预览及单步 `⌘Z` 撤回替换/插入下方）；修复本机 Ollama（`127.0.0.1` / `localhost` / `[::1]`）无需 API 密钥直连流式生成。 | Added an archival **Inline AI Writing Partner** across every Markdown editor (`✨ AI` pill or `⌘J`, 6 one-click verbs + custom instruction, explicit Local/Cloud destination badge, live streaming, word/CJK inline diff preview, and single-undo Replace/Insert Below); fixed local Ollama/loopback endpoints to stream cleanly without requiring an API key. |
+| 跨界类比综合与未链接提及 / Analogy Spark & Unlinked Mentions | 多卡空间综合新增「跨界类比（Analogy Spark）」一等意图，专门提炼不同领域卡片之间的结构同构映射表与“锁与钥匙”式知识迁移洞见（同步接入多选浮栏、重跑菜单与 `⌘K` 命令面板）；关系面板新增「未链接提及」一键转 `[[双链]]`，聚光灯聚焦栏支持 `#标签` 组合过滤，搜索面板升级键盘直达，提词器新增 `⌘+`/`⌘-`/`⌘0` 快速缩放。 | Added **Cross-Domain Analogy Spark** synthesis to uncover structural isomorphisms and Lock-and-Key knowledge transfers across selected cards (wired into the batch bar, re-synthesis menu, and `⌘K` palette); added 1-click **Unlinked Mentions** linking, Spotlight `#tag` filter chips, keyboard-first Atlas Search, and teleprompter `⌘+`/`⌘-`/`⌘0` font zoom. |
+| PDF + 笔记分屏深读工作台与专注模式 / Split PDF + Notes Studio, PDF Power-Reader & Zen Focus | 资料库新增「PDF + 笔记分屏工作台」（`⌥⌘S`）与 `⌥⌘I` 一键引文入笔（自动生成 Markdown 块引用与页码标注，无笔记时自动新建）；PDF 阅读器新增原生大纲目录侧栏（`PDFDocument.outlineRoot`）、PDF 内 `⌘F` 搜索栏（含命中计数与上下跳转）及页码直跳胶囊；全工作台支持 `⇧⌘\` 沉浸专注模式，一键收起顶栏与侧栏专注读写。 | Added **Split-View PDF + Notes Reading Studio** (`⌥⌘S`) with 1-click **Insert Excerpt to Note** (`⌥⌘I`, auto-creating a note if needed); upgraded the PDF reader with a native outline TOC sidebar, in-PDF `⌘F` Find bar with match counts, and a clickable page-jump pill; added distraction-free **Zen Focus Mode** (`⇧⌘\`) hiding chrome with a minimal floating exit pill. |
+
 ## v0.33.0（2026-12-26）
 
 ### 日常写作精修、PDF 一键摘录、跨画板反链图谱、自定义多卡综合与多曲线作图 / Markdown Craft, PDF Excerpt Cards, Cross-Board Backlinks, Synthesis v2 & Multi-Curve Plotter

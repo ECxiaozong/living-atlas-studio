@@ -3,16 +3,17 @@ import GRDB
 import PDFKit
 
 public enum BoardSynthesisIntent: String, Codable, CaseIterable, Identifiable, Sendable {
-  case consensus, brief, actions
+  case consensus, brief, actions, analogy
   public var id: String { rawValue }
-  public var relation: MapRelation { self == .consensus ? .compares : .supports }
+  public var relation: MapRelation { self == .consensus || self == .analogy ? .compares : .supports }
   public var label: String { title(.init(language: nil)) }
 
-  fileprivate func title(_ text: CoreL10n.Synthesis) -> String {
+  func title(_ text: CoreL10n.Synthesis) -> String {
     switch self {
     case .consensus: text.consensus
     case .brief: text.brief
     case .actions: text.actions
+    case .analogy: text.analogy
     }
   }
 }
@@ -60,9 +61,15 @@ public enum BoardSynthesisBuilder {
     case .consensus: text.comparePrompt
     case .brief: text.briefPrompt
     case .actions: text.actionsPrompt
+    case .analogy: text.analogyPrompt
     }
     let packet = sources.prefix(10).map {
-      ProviderMaterial.quotation("\($0.citation) · \($0.kindLabel)\n\($0.excerpt.prefix(1600))")
+      let material = "\($0.citation) · \($0.kindLabel)\n\($0.excerpt.prefix(1600))"
+      guard intent == .analogy else { return ProviderMaterial.quotation(material) }
+      // Use a longer fence than any embedded code block, including in card titles.
+      let longest = material.split(whereSeparator: { $0 != "`" }).map(\.count).max() ?? 0
+      let fence = String(repeating: "`", count: max(3, longest + 1))
+      return .quotation("\(fence)text\n\(material)\n\(fence)")
     }
     let prompt = question(customInstruction).map { text.customPrompt + "\n" + $0 }
       ?? (intent.title(text) + "\n" + instruction)
@@ -132,12 +139,14 @@ public enum BoardSynthesisBuilder {
       }
       lines += [text.table, "| --- | --- | --- |"]
     }
+    if intent == .analogy { lines += [text.mapping, "| --- | --- | --- |"] }
     for source in sources {
       let quote = excerpt(source.excerpt.isEmpty ? text.missing : source.excerpt, limit: 240)
       switch intent {
-      case .consensus:
+      case .consensus, .analogy:
         let evidence = quote.replacingOccurrences(of: "|", with: "\\|")
-        lines.append("| \(source.citation) | \(source.kindLabel) | \(evidence) |")
+        let kind = BoardInlineMarkdown.oneLine(source.kindLabel).replacingOccurrences(of: "|", with: "\\|")
+        lines.append("| \(source.citation) | \(kind) | \(evidence) |")
       case .brief:
         lines += ["### \(source.citation) · \(source.kindLabel)", "", "> " + quote, ""]
       case .actions:
@@ -151,7 +160,16 @@ public enum BoardSynthesisBuilder {
         }
       }
     }
-    if intent == .actions {
+    if intent == .analogy {
+      for source in sources {
+        lines += ["", "### \(source.citation)", "", text.lens]
+      }
+      lines += ["", "### " + text.transfer, ""]
+      for (index, source) in sources.enumerated() where sources.count > 1 {
+        let lock = sources[(index + 1) % sources.count]
+        lines.append("- " + CoreL10n.Synthesis.unlock(source.citation, lock.citation, language: text.language))
+      }
+    } else if intent == .actions {
       lines += ["", "- [ ] " + text.next]
     } else {
       lines += ["", "### " + text.gaps, ""]

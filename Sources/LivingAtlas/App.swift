@@ -76,6 +76,11 @@ struct LivingAtlasApp: App {
           .keyboardShortcut("/", modifiers: .command)
       }
       CommandMenu(AtlasL10n.Navigation.画布) {
+        Button(AtlasL10n.Studio.split, action: session.toggleReadingSplitNotes)
+          .keyboardShortcut("s", modifiers: [.command, .option]).disabled(session.store == nil)
+        Button(AtlasL10n.Studio.zen, action: session.toggleZenFocusMode)
+          .keyboardShortcut("\\", modifiers: [.command, .shift]).disabled(!session.canFocusWorkspace)
+        Divider()
         DuplicateCanvasButton().disabled(session.store == nil || session.area != .overview)
         Button(AtlasL10n.BoardTemplates.newBoard()) { session.openBoardTemplatePicker() }
           .keyboardShortcut("n", modifiers: [.command, .option]).disabled(session.store == nil)

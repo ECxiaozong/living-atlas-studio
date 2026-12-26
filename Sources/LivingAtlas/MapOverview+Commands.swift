@@ -48,6 +48,8 @@ extension MapOverview {
         icon: "sparkles", shortcut: nil, keywords: "提问 ask question 新建",
         run: { if entries.isEmpty && regions.isEmpty { questionFocus = UUID() } else { compose() } }
       ),
+      .init(id: "cmd.zen-focus", group: .command, title: AtlasL10n.Studio.zen, subtitle: nil,
+        icon: "viewfinder", shortcut: "⇧⌘\\", keywords: "专注 zen focus", run: s.toggleZenFocusMode),
       .init(id: "cmd.assistant", group: .command, title: s.assistantShown ? AtlasL10n.Collaborator.close : AtlasL10n.Collaborator.open, subtitle: nil,
         icon: "sparkles", shortcut: "⌘L", keywords: "AI 助手 自然语言 噗噗 画板", run: { s.toggleAssistant() }),
       .init(
@@ -94,6 +96,10 @@ extension MapOverview {
       items.append(.init(id: "cmd.synthesize", group: .command, title: AtlasL10n.Synthesis.command, subtitle: nil,
         icon: "sparkles", shortcut: nil, keywords: "综合 对比 综述 synthesize compare merge",
         run: { synthesizeSelection(.consensus) }))
+      items.append(.init(id: "cmd.synthesize-analogy", group: .command, title: AtlasL10n.Studio.analogy,
+        subtitle: nil, icon: "arrow.triangle.branch", shortcut: nil,
+        keywords: "类比 跨界 迁移 同构 发现 analogy transfer isomorphism bridge spark",
+        run: { synthesizeSelection(.analogy) }))
       items.append(.init(id: "cmd.synthesize-custom", group: .command, title: AtlasL10n.Synthesis.custom,
         subtitle: nil, icon: "text.bubble", shortcut: nil, keywords: "自定义问题 提问 ask custom question", run: askSelection))
       for action in [CanvasAlignment.arrangeGrid, .arrangeFlowTree] {

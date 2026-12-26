@@ -1,3 +1,7 @@
+"changelog.0.34.0.headline" = "Inline AI Writing Partner, Analogy Spark Synthesis, Split PDF + Notes Studio, Unlinked Mentions & Zen Focus";
+"changelog.0.34.0.inlineAI" = "Added an archival Inline AI Writing Partner across every Markdown editor (✨ AI pill or ⌘J, 6 one-click actions + custom instruction, explicit Local/Cloud destination badge, live streaming, word/CJK inline diff preview, and single-undo Replace/Insert Below); fixed local Ollama/loopback endpoints to stream cleanly without requiring an API key.";
+"changelog.0.34.0.analogyUnlinked" = "Added Cross-Domain Analogy Spark synthesis to uncover structural isomorphisms and Lock-and-Key knowledge transfers across selected cards; added 1-click Unlinked Mentions linking in the connections inspector, Spotlight #tag filter chips, keyboard-first Atlas Search, and teleprompter ⌘+/⌘−/⌘0 font zoom.";
+"changelog.0.34.0.readingStudio" = "Added Split-View PDF + Notes Reading Studio (⌥⌘S) with 1-click Insert Excerpt to Note (⌥⌘I), native PDF outline TOC sidebar, in-PDF ⌘F Find bar with match counts, clickable page-jump pill, and distraction-free Zen Focus Mode (⇧⌘\\).";
 "changelog.0.33.0.headline" = "Everyday Markdown Craft, 1-Click PDF Excerpt Cards, Cross-Board Backlinks, Synthesis v2 & Multi-Curve Plotter";
 "changelog.0.33.0.writingExcerpt" = "Added ⌘B/I/E/⇧⌘X/⇧⌘T formatting shortcuts, smart list continuation & indentation, a floating selection formatting pill, native image paste/drop into Markdown, and /quote /note /toggle /date slash blocks; added ⌥⌘E one-click Excerpt to Card on PDF selections with frozen anchors, direct_source links, and clickable p.N jump pills.";
 "changelog.0.33.0.backlinksSynthesis" = "Upgraded the connections inspector with incoming [[WikiLink]] Backlinks (including context snippets and cross-board mentions) plus Also on Other Boards presence pills and cross-board [[ autocomplete; upgraded multi-card synthesis with Ask Selected Cards custom prompts, live formatted Markdown streaming, and Re-synthesize.";
@@ -2543,3 +2547,18 @@
 "inlineAI.retry" = "Retry";
 "inlineAI.failed" = "Generation stopped early. Try again.";
 "inlineAI.scope" = "Only the selection and instruction are sent";
+"studio.analogy" = "Analogy Spark";
+"studio.zen" = "Zen Focus Mode";
+"studio.exit" = "Exit Focus";
+"studio.split" = "Split Notes";
+"studio.insert" = "Insert to Note";
+"studio.inserted" = "Quote saved to note";
+"studio.toc" = "Table of Contents";
+"studio.empty" = "No table of contents";
+"studio.find" = "Find in PDF";
+"studio.previous" = "Previous match";
+"studio.next" = "Next match";
+"studio.jump" = "Go to page";
+"studio.page" = "p. %ld / %ld";
+"studio.writing" = "Reading & Writing";
+"studio.inline" = "Inline AI Writing Partner";

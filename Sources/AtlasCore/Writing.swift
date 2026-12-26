@@ -221,16 +221,17 @@ extension AtlasStore {
     return writingItem(row)
   }
 
-  public func createWriting(_ kind: WritingKind, canvasOrigin: CGPoint? = nil, initialText: String = "") throws -> WritingItem {
+  public func createWriting(_ kind: WritingKind, canvasOrigin: CGPoint? = nil, initialText: String = "",
+                            title: String = "") throws -> WritingItem {
     try canvasDatabase.write { db in
       let id = writingID()
       let stamp = writingDate()
       let isDoc = kind == .markdown
       try db.execute(
         sql: isDoc
-          ? "INSERT INTO document(id,kind,created_at) VALUES (?,'markdown',?)"
-          : "INSERT INTO content_node(id,kind,created_at) VALUES (?,?,?)",
-        arguments: isDoc ? [id, stamp] : [id, kind.rawValue, stamp])
+          ? "INSERT INTO document(id,kind,title,created_at) VALUES (?,'markdown',?,?)"
+          : "INSERT INTO content_node(id,kind,title,created_at) VALUES (?,?,?,?)",
+        arguments: isDoc ? [id, title, stamp] : [id, kind.rawValue, title, stamp])
       try db.execute(
         sql: isDoc
           ? "INSERT INTO draft(id,owner_kind,document_id,edit_serial,body_text,saved_at) VALUES (?,'document',?,0,?,?)"

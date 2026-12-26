@@ -3,6 +3,24 @@ import AtlasIPC
 import Foundation
 
 enum AtlasL10n {
+  enum Studio {
+    static let analogy = tr("studio.analogy")
+    static let zen = tr("studio.zen")
+    static let exit = tr("studio.exit")
+    static let split = tr("studio.split")
+    static let insert = tr("studio.insert")
+    static let inserted = tr("studio.inserted")
+    static let toc = tr("studio.toc")
+    static let empty = tr("studio.empty")
+    static let find = tr("studio.find")
+    static let previous = tr("studio.previous")
+    static let next = tr("studio.next")
+    static let jump = tr("studio.jump")
+    static let writing = tr("studio.writing")
+    static let inline = tr("studio.inline")
+    static func page(_ index: Int, _ count: Int) -> String { tr("studio.page", index, count) }
+  }
+
   enum InlineAI {
     static let optionalKey = tr("inlineAI.optionalKey")
     static let optional = tr("inlineAI.optional")
@@ -929,6 +947,10 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0340Headline = tr("changelog.0.34.0.headline")
+    static let v0340InlineAI = tr("changelog.0.34.0.inlineAI")
+    static let v0340AnalogyUnlinked = tr("changelog.0.34.0.analogyUnlinked")
+    static let v0340ReadingStudio = tr("changelog.0.34.0.readingStudio")
     static let v0330Headline = tr("changelog.0.33.0.headline")
     static let v0330WritingExcerpt = tr("changelog.0.33.0.writingExcerpt")
     static let v0330BacklinksSynthesis = tr("changelog.0.33.0.backlinksSynthesis")

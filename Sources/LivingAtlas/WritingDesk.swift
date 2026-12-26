@@ -3,6 +3,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
+struct PendingPDFNoteExcerpt: Identifiable {
+  let id = UUID()
+  let title: String
+  let markdown: String
+}
+
 struct WritingDesk: View {
   let store: AtlasStore
   var initialReferenceID: String? = nil
@@ -17,6 +23,9 @@ struct WritingDesk: View {
   var onInteraction: ((Bool) -> Void)? = nil
   var questionPrompt: CanvasQuestionPrompt? = nil
   var onVisibleVersion: ((String?, String?) -> Void)? = nil
+  var hideSidebar = false
+  var pendingExcerpt: PendingPDFNoteExcerpt? = nil
+  @ViewState private var confirmation: UUID?
   @ViewState private var composing = false
   @ViewState private var selecting = false
   @ViewState private var editorActive = false
@@ -65,7 +74,7 @@ struct WritingDesk: View {
 
   var body: some View {
     HStack(spacing: 14) {
-      if canvasItemID == nil {
+      if canvasItemID == nil && !hideSidebar {
         VStack(alignment: .leading, spacing: 10) {
           HStack {
             Text(AtlasL10n.Library.笔记).font(AtlasTypeface.reading.font(17).weight(.medium)).foregroundStyle(AtlasPalette.ink)
@@ -114,10 +123,25 @@ struct WritingDesk: View {
         if let current {
           if placementID == nil {
             HStack {
+              if hideSidebar {
+                Menu {
+                  ForEach(items) { item in
+                    Button(item.displayTitle) { run { try open(item) } }
+                  }
+                  Divider()
+                  Button(AtlasL10n.Library.导入Markdown) { importDocument() }
+                } label: { Image(systemName: "book.closed") }
+                .menuStyle(.borderlessButton).fixedSize().accessibilityLabel(AtlasL10n.Library.笔记)
+                Button { create(.markdown) } label: { Image(systemName: "plus") }
+                  .buttonStyle(AtlasChipButtonStyle()).accessibilityLabel(AtlasL10n.Library.新建笔记)
+              }
               Text(current.displayTitle).font(AtlasTypeface.reading.font(18).weight(.medium)).lineLimit(1)
               Spacer()
               if let placeInCanvas {
-                Button(AtlasL10n.Boards.current) { run { try flush(); try placeInCanvas(current) } }
+                Button { run { try flush(); try placeInCanvas(current) } } label: {
+                  if hideSidebar { Image(systemName: "map") } else { Text(AtlasL10n.Boards.current) }
+                }
+                  .accessibilityLabel(AtlasL10n.Boards.current).help(AtlasL10n.Boards.current)
                   .buttonStyle(AtlasChipButtonStyle())
               }
               versionMenu(current)
@@ -162,7 +186,7 @@ struct WritingDesk: View {
                     || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             if current.kind == .markdown {
-              if placementID != nil {
+              if placementID != nil || hideSidebar {
                 Menu {
                   Button(AtlasL10n.Library.文字批注2("\(allMarks.count)")) { listingMarks.toggle() }
                   Divider()
@@ -301,7 +325,7 @@ struct WritingDesk: View {
           }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         if let problem { Text(problem).foregroundStyle(AtlasPalette.terracotta).textSelection(.enabled) }
-      }.padding(placementID == nil ? 18 : 0).frame(
+      }.padding(placementID == nil ? (hideSidebar ? 12 : 18) : 0).frame(
         maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading
       )
       .modifier(WritingPaper(standalone: placementID == nil))
@@ -313,7 +337,24 @@ struct WritingDesk: View {
             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(AtlasPalette.gold.opacity(0.4)) }
         }
       }
-    }.padding(placementID == nil ? 16 : 0).onAppear {
+    }.padding(placementID == nil ? (hideSidebar ? 10 : 16) : 0)
+    .overlay(alignment: .bottom) {
+      if let confirmation {
+        Label(AtlasL10n.Studio.inserted, systemImage: "checkmark.circle")
+          .font(.callout).foregroundStyle(AtlasPalette.blueInk)
+          .padding(9).paperSheet(cornerRadius: 12, elevated: true).padding(20)
+          .allowsHitTesting(false)
+          .task(id: confirmation) {
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { self.confirmation = nil }
+          }
+      }
+    }
+    .onChange(of: pendingExcerpt?.id) { _, _ in
+      guard let pendingExcerpt, canvasItemID == nil else { return }
+      run { try insert(pendingExcerpt) }
+    }
+    .onAppear {
       run {
         if let canvasItemID, let placementID {
           noteStyle = try store.readViewState(Bool.self, key: "map.writing.style." + placementID) ?? false
@@ -535,6 +576,21 @@ struct WritingDesk: View {
         store.importMarkdown(from: url, original: bytes, blocks: parsed.blocks.map(\.content)))
     }
   }
+  private func insert(_ excerpt: PendingPDFNoteExcerpt) throws {
+    try flush()
+    if let current {
+      // A preview may show an old version. Always append to the live draft or current head.
+      let item = try store.writing(id: current.id)
+      let body = try item.draft ?? store.writingVersions(item).first?.body ?? ""
+      let separator = body.isEmpty || body.hasSuffix("\n\n") ? "" : (body.hasSuffix("\n") ? "\n" : "\n\n")
+      try open(store.saveWritingDraft(item, body: body + separator + excerpt.markdown + "\n"))
+    } else {
+      try open(store.createWriting(.markdown, initialText: "# " + excerpt.title + "\n\n" + excerpt.markdown + "\n",
+        title: excerpt.title))
+    }
+    confirmation = excerpt.id
+  }
+
   private func create(_ kind: WritingKind) {
     run {
       try flush()

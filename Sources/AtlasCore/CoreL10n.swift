@@ -55,6 +55,15 @@ public enum CoreL10n {
   struct Synthesis {
     let language: String?
     private func tr(_ key: String) -> String { catalog.text(key, language: language) }
+    var analogy: String { tr("synthesis.analogy") }
+    var analogyPrompt: String { tr("synthesis.analogyPrompt") }
+    var mapping: String { tr("synthesis.mapping") }
+    var lens: String { tr("synthesis.lens") }
+    var transfer: String { tr("synthesis.transfer") }
+    static func unlock(_ key: String, _ lock: String, language: String?) -> String {
+      let tr: (String, String, String) -> String = { catalog.text($0, arguments: [$1, $2], language: language) }
+      return tr("synthesis.unlock", key, lock)
+    }
     var consensus: String { tr("synthesis.consensus") }
     var brief: String { tr("synthesis.brief") }
     var actions: String { tr("synthesis.actions") }
