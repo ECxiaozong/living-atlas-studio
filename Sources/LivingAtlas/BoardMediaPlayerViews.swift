@@ -177,9 +177,11 @@ struct BoardVideoPlayerSheet: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 12) {
-        Image(systemName: "film").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.76))
-        Text(request.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.white)
+      HStack(spacing: 11) {
+        AtlasCompassEmblem(size: 26, icon: "film")
+        Text(request.title)
+          .font(.system(size: 14.5, weight: .semibold, design: .serif))
+          .foregroundStyle(.white)
           .lineLimit(1).truncationMode(.middle)
         Spacer(minLength: 8)
         if let onPin = request.onPinTimestamp {
@@ -194,14 +196,23 @@ struct BoardVideoPlayerSheet: View {
             HStack(spacing: 5) {
               Image(systemName: pinnedStamp == nil ? "clock.badge.checkmark" : "checkmark")
                 .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(AtlasPalette.gold)
               Text(pinnedStamp.map { "[\($0)]" } ?? AtlasL10n.Media.pinTimestamp)
                 .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.white)
+              Text("⌘T")
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.62))
             }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 9).padding(.vertical, 4.5)
-            .background(.white.opacity(0.14), in: Capsule())
+            .padding(.horizontal, 10).padding(.vertical, 4.5)
+            .background(AtlasPalette.gold.opacity(0.16), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+            .overlay {
+              RoundedRectangle(cornerRadius: 99, style: .continuous)
+                .strokeBorder(AtlasPalette.gold.opacity(0.45), lineWidth: 0.8)
+            }
           }
           .buttonStyle(.plain)
+          .keyboardShortcut("t", modifiers: .command)
           .accessibilityIdentifier("media.video.pinTimestamp")
         }
         Button {
@@ -223,8 +234,17 @@ struct BoardVideoPlayerSheet: View {
         .help(AtlasL10n.Media.close).accessibilityLabel(AtlasL10n.Media.close)
       }
       .padding(.horizontal, 18).padding(.vertical, 9)
-      .background(.white.opacity(0.055))
-      .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.12)).frame(height: 1) }
+      .background(Color(red: 18 / 255, green: 21 / 255, blue: 26 / 255).opacity(0.92))
+      .overlay(alignment: .bottom) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.48), AtlasPalette.gold.opacity(0.08)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1)
+      }
 
       ZStack {
         Color.black.opacity(0.32)

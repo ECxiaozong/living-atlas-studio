@@ -387,8 +387,17 @@ struct BoardImageLightboxOverlay: View {
       }
     }
     .padding(.horizontal, 18).padding(.vertical, 10)
-    .background(.white.opacity(0.055))
-    .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.13)).frame(height: 1) }
+    .background(Color(red: 18 / 255, green: 21 / 255, blue: 26 / 255).opacity(0.92))
+    .overlay(alignment: .bottom) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.48), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1)
+    }
     .buttonStyle(.borderless)
   }
 
@@ -398,25 +407,34 @@ struct BoardImageLightboxOverlay: View {
   }
 
   private func caption(_ item: BoardLightboxItem, index: Int) -> some View {
-    HStack(spacing: 8) {
-      Text(title(item)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+    HStack(spacing: 9) {
+      AtlasCompassEmblem(size: 24, icon: "photo")
+      Text(title(item))
+        .font(.system(size: 14.5, weight: .semibold, design: .serif))
+        .lineLimit(1)
         .truncationMode(.middle).layoutPriority(-1)
       if lightbox.original?.isAnimated == true {
-        badge("GIF")
+        badge("GIF", accent: true)
       }
       if let size = lightbox.original?.pixelSize {
         badge(AtlasL10n.Lightbox.dimensions(String(Int(size.width)), String(Int(size.height))))
       }
       if lightbox.items.count > 1 {
-        badge(AtlasL10n.Lightbox.page(index + 1, lightbox.items.count))
+        badge(AtlasL10n.Lightbox.page(index + 1, lightbox.items.count), accent: true)
       }
     }
   }
 
-  private func badge(_ label: String) -> some View {
-    Text(label).monospacedDigit().font(.system(size: 11)).foregroundStyle(.white.opacity(0.82))
-      .padding(.horizontal, 7).padding(.vertical, 4)
-      .background(.white.opacity(0.09), in: Capsule()).fixedSize()
+  private func badge(_ label: String, accent: Bool = false) -> some View {
+    Text(label).monospacedDigit().font(.system(size: 11, weight: accent ? .semibold : .regular))
+      .foregroundStyle(accent ? AtlasPalette.gold : .white.opacity(0.82))
+      .padding(.horizontal, 8).padding(.vertical, 3.5)
+      .background(accent ? AtlasPalette.gold.opacity(0.14) : .white.opacity(0.09), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 99, style: .continuous)
+          .strokeBorder(accent ? AtlasPalette.gold.opacity(0.42) : .white.opacity(0.16), lineWidth: 0.7)
+      }
+      .fixedSize()
   }
 
   private func controls(compact: Bool) -> some View {
@@ -457,8 +475,12 @@ struct BoardImageLightboxOverlay: View {
     let available = lightbox.canStep(direction)
     return Button { lightbox.step(direction) } label: {
       Image(systemName: icon).font(.system(size: 15, weight: .medium))
-        .frame(width: 34, height: 46)
-        .background(.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 9))
+        .frame(width: 36, height: 48)
+        .background(Color(red: 18 / 255, green: 21 / 255, blue: 26 / 255).opacity(0.72), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+          RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(available ? AtlasPalette.gold.opacity(0.35) : .white.opacity(0.12), lineWidth: 0.8)
+        }
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain).accessibilityLabel(label).help(label)

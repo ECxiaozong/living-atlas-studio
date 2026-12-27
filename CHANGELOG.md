@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.44.0（2026-12-27）
+
+### 视频剧场 `⌘T` 快捷记时间戳，及灯箱、媒体、PDF 预览与协作者侧栏典藏收官 / Video Theater `⌘T` Timestamp Pinning & Gallery Lightbox, PDF & Sidebar Craft
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 视频剧场 `⌘T` 一键记时间戳 / Video Theater `⌘T` Timestamp Shortcut | 视频剧场顶栏「记时间戳」升级为古铜微标样式并绑定 `⌘T` 快捷键，观摩讲座或录屏时无需移动光标即可生成带 `.depends_on` 语义边的时间戳笔记卡。 | Upgraded Video Theater's **Pin Timestamp** pill with antique-brass styling and bound `⌘T` so learners can spawn linked `[mm:ss]` timestamp notes without leaving the keyboard. |
+| 全屏灯箱、媒体、PDF 预览与侧栏典藏统一 / Full-Screen Lightbox, Media, PDF & Collaborator Sidebar Craft | 以暖羊皮纸与暖黑曜石双主题典藏罗盘设计系统收官全屏图片灯箱（古铜底线、罗盘衬线标头与鎏金翻页键）、视频剧场、PDF 快速预览与 AI 协作者侧栏，全应用 100% 视觉统一。 | Unified the full-screen Image Lightbox (brass hairline, compass serif title & gold-trimmed paging controls), Video Theater, Quick PDF Preview, and Collaborator Sidebar under our Warm Parchment / Warm Obsidian archival craft system. |
+
 ## v0.43.0（2026-12-27）
 
 ### 行内 AI 一键「生成填空」与「提炼要点」，及制图罗盘小地图精修 / Inline AI Make Cloze & Key Points, Plus Cartographic Compass Minimap

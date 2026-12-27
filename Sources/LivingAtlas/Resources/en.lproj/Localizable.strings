@@ -1,3 +1,6 @@
+"changelog.0.44.0.headline" = "Video Theater ⌘T Timestamp Pinning & Gallery Lightbox, PDF & Sidebar Craft";
+"changelog.0.44.0.videoShortcut" = "Added ⌘T keyboard shortcut and antique-brass badge styling to Video Theater's Pin Timestamp control so learners can anchor timestamped notes while watching lectures without leaving the keyboard.";
+"changelog.0.44.0.galleryMediaCraft" = "Unified the full-screen Image Lightbox, Video Theater, Quick PDF Preview, and Collaborator Sidebar with our archival compass medallion, serif headers, and antique-brass hairline design language.";
 "changelog.0.43.0.headline" = "Inline AI Make Cloze & Key Points, Plus Cartographic Compass Minimap";
 "changelog.0.43.0.inlineAICloze" = "Added Make Cloze (wrapping 2–4 key concepts in {{term}} while skipping code and math, feeding straight into warm-gold highlights and Knowledge Locks) and Key Points to the ⌘J Inline AI Writing Partner in a tactile 4×2 archival atelier popover.";
 "changelog.0.43.0.minimapAtelier" = "Elevated the ⇧⌘M Spatial Minimap into a cartographic compass inset with subtle center crosshairs, double-rimmed antique brass hairline, and corner compass star across Warm Parchment and Warm Obsidian.";

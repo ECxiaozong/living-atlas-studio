@@ -12,13 +12,29 @@ struct BoardPDFPreviewSheet: View {
   var body: some View {
     let count = pdf.document?.pageCount ?? 0
     VStack(spacing: 0) {
-      HStack(spacing: 12) {
-        Image(systemName: "doc.richtext").foregroundStyle(AtlasPalette.umber)
-        Text(title).font(.system(size: 13.5, weight: .semibold))
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+      HStack(spacing: 11) {
+        AtlasCompassEmblem(size: 26, icon: "doc.richtext")
+        Text(title)
+          .font(.system(size: 15, weight: .semibold, design: .serif))
           .lineLimit(1).truncationMode(.middle)
         if count > 0 {
-          Text(AtlasL10n.Media.pagePosition(page, count)).monospacedDigit().fixedSize()
+          Text(AtlasL10n.Media.pagePosition(page, count))
+            .font(.system(size: 11, weight: .medium)).monospacedDigit().fixedSize()
             .foregroundStyle(AtlasPalette.umber)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+            .overlay {
+              RoundedRectangle(cornerRadius: 99, style: .continuous)
+                .strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7)
+            }
         }
         Spacer(minLength: 8)
         HStack(spacing: 2) {

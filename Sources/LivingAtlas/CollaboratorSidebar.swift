@@ -42,7 +42,7 @@ struct CollaboratorSidebar: View {
     VStack(spacing: 0) {
       HStack(spacing: 7) {
         TaskCompanion(pose: thread.running ? .working : .calm, size: 28).accessibilityHidden(true)
-        Text(L.title).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(AtlasPalette.blueInk)
+        Text(L.title).font(.system(size: 15.5, weight: .semibold, design: .serif)).foregroundStyle(AtlasPalette.blueInk)
         Spacer()
         icon("clock.arrow.circlepath", L.history) { showingHistory.toggle() }
           .popover(isPresented: $showingHistory) { historyList }
@@ -52,6 +52,16 @@ struct CollaboratorSidebar: View {
         icon("sidebar.right", L.collapse) { session.toggleAssistant() }
       }.padding(.horizontal, 14).frame(height: 46)
         .background(.thinMaterial).background(AtlasPalette.paperHeader.opacity(0.85))
+        .overlay(alignment: .top) {
+          Rectangle()
+            .fill(
+              LinearGradient(
+                colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.48), AtlasPalette.gold.opacity(0.08)],
+                startPoint: .leading, endPoint: .trailing
+              )
+            )
+            .frame(height: 1.2)
+        }
         .overlay(alignment: .bottom) { AtlasPalette.line.opacity(0.32).frame(height: 0.5) }
 
       let messages = thread.messages
