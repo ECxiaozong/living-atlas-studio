@@ -198,6 +198,23 @@ struct BoardPresentationHUD: View {
         }
       }
       .atlasFloatingBar()
+      .overlay(alignment: .bottom) {
+        if !tour.route.stops.isEmpty {
+          let progress = CGFloat(tour.index + 1) / CGFloat(max(1, tour.route.stops.count))
+          GeometryReader { geo in
+            ZStack(alignment: .leading) {
+              Capsule().fill(AtlasPalette.line.opacity(0.22))
+              Capsule().fill(AtlasPalette.gold.opacity(0.85))
+                .frame(width: max(8, geo.size.width * min(1, max(0, progress))))
+            }
+          }
+          .frame(height: 2)
+          .padding(.horizontal, 14)
+          .padding(.bottom, 1.5)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+        }
+      }
       .frame(width: blackboardMode ? 220 : nil)
       .frame(maxWidth: 560)
     }
@@ -485,47 +502,117 @@ struct BoardPresentationGridOverlay: View {
   }
 
   var body: some View {
-    VStack(spacing: 18) {
-      HStack {
-        Label(AtlasL10n.Exploration.slides, systemImage: "square.grid.2x2").font(.title3.weight(.medium))
+    VStack(spacing: 20) {
+      HStack(spacing: 12) {
+        AtlasCompassEmblem(size: 32, icon: "square.grid.2x2")
+        Text(AtlasL10n.Exploration.slides)
+          .font(.system(size: 20, weight: .semibold, design: .serif))
+          .foregroundStyle(Color.white.opacity(0.95))
+        Text(tour.route.stops.count.formatted())
+          .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+          .foregroundStyle(AtlasPalette.gold)
+          .padding(.horizontal, 8)
+          .padding(.vertical, 3)
+          .background(AtlasPalette.gold.opacity(0.16), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 99, style: .continuous)
+              .strokeBorder(AtlasPalette.gold.opacity(0.45), lineWidth: 0.8)
+          }
         Spacer()
-        Button(action: close) { Image(systemName: "xmark.circle.fill").font(.title2) }
-          .buttonStyle(.plain).accessibilityLabel(AtlasL10n.Canvas.关闭)
+        Text("Esc")
+          .font(.system(size: 11, weight: .medium, design: .monospaced))
+          .foregroundStyle(Color.white.opacity(0.70))
+          .padding(.horizontal, 7)
+          .padding(.vertical, 3)
+          .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+              .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.7)
+          }
+        Button(action: close) {
+          Image(systemName: "xmark")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Color.white.opacity(0.85))
+            .frame(width: 30, height: 30)
+            .background(Color.white.opacity(0.10), in: Circle())
+            .overlay { Circle().strokeBorder(Color.white.opacity(0.20), lineWidth: 0.8) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(AtlasL10n.Canvas.关闭)
       }
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.05), AtlasPalette.gold.opacity(0.45), AtlasPalette.gold.opacity(0.05)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1)
       ScrollViewReader { reader in
         ScrollView {
-          LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 14), count: columns), spacing: 14) {
+          LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 16), count: columns), spacing: 16) {
             ForEach(Array(tour.route.stops.enumerated()), id: \.element.id) { index, stop in
-              let current = index == focus
-              Button { select(stop.id) } label: {
-                VStack(alignment: .leading, spacing: 9) {
-                  HStack {
-                    Text(String(format: "%02d", index + 1)).monospacedDigit().fontWeight(.semibold)
-                    Spacer()
-                    Image(systemName: icon(stop))
-                  }.foregroundStyle(current ? AtlasPalette.gold : Color.white.opacity(0.72))
-                  Text(stop.title).font(.headline).lineLimit(2)
-                  Text(preview(stop)).font(.callout).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
-                  Spacer(minLength: 0)
-                }
-                .padding(16).frame(maxWidth: .infinity).frame(height: 154)
-                .background(.white.opacity(current ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14)
-                  .strokeBorder(current ? AtlasPalette.gold : Color.white.opacity(0.16), lineWidth: current ? 2 : 1))
-                .contentShape(Rectangle())
-              }.buttonStyle(.plain).id(stop.id)
-                .accessibilityAddTraits(current ? .isSelected : [])
-                .accessibilityIdentifier("canvas.tour.grid.stop." + stop.id)
+              slideCard(index: index, stop: stop)
             }
           }
+          .padding(4)
         }.onChange(of: focus, initial: true) { _, index in
           if tour.route.stops.indices.contains(index) { reader.scrollTo(tour.route.stops[index].id, anchor: .center) }
         }
       }
     }
     .padding(30).foregroundStyle(.white)
-    .background(.black.opacity(0.68)).background(.ultraThinMaterial)
+    .background(Color(red: 0.06, green: 0.08, blue: 0.10).opacity(0.82))
+    .background(.ultraThinMaterial)
     .contentShape(Rectangle())
     .accessibilityElement(children: .contain).accessibilityIdentifier("canvas.tour.grid")
+  }
+
+  private func slideCard(index: Int, stop: BoardTourStop) -> some View {
+    let current = index == focus
+    let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+    let fillColor = current
+      ? Color(red: 0.16, green: 0.18, blue: 0.22).opacity(0.96)
+      : Color(red: 0.11, green: 0.13, blue: 0.16).opacity(0.86)
+    let borderColor = current ? AtlasPalette.gold.opacity(0.85) : Color.white.opacity(0.14)
+    let shadowColor = current ? AtlasPalette.gold.opacity(0.18) : Color.black.opacity(0.25)
+    return Button { select(stop.id) } label: {
+      VStack(alignment: .leading, spacing: 9) {
+        HStack(alignment: .firstTextBaseline) {
+          Text(String(format: "%02d", index + 1))
+            .font(.system(size: 16, weight: .semibold, design: .serif)).monospacedDigit()
+          Spacer()
+          Image(systemName: icon(stop))
+            .font(.system(size: 12, weight: .medium))
+        }
+        .foregroundStyle(current ? AtlasPalette.gold : Color.white.opacity(0.62))
+        Text(stop.title)
+          .font(.system(size: 15, weight: .semibold, design: .serif))
+          .foregroundStyle(Color.white.opacity(0.95))
+          .lineLimit(2)
+        Text(preview(stop))
+          .font(.callout)
+          .foregroundStyle(Color.white.opacity(0.68))
+          .lineLimit(2)
+        Spacer(minLength: 0)
+      }
+      .padding(16).frame(maxWidth: .infinity, alignment: .leading).frame(height: 158)
+      .background(fillColor, in: shape)
+      .overlay(alignment: .top) {
+        if current {
+          Rectangle().fill(AtlasPalette.gold).frame(height: 2.5)
+        }
+      }
+      .clipShape(shape)
+      .overlay {
+        shape.strokeBorder(borderColor, lineWidth: current ? 1.5 : 0.85)
+      }
+      .shadow(color: shadowColor, radius: current ? 14 : 6, y: 4)
+      .contentShape(shape)
+    }
+    .buttonStyle(.plain)
+    .id(stop.id)
+    .accessibilityAddTraits(current ? .isSelected : [])
+    .accessibilityIdentifier("canvas.tour.grid.stop." + stop.id)
   }
 }

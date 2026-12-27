@@ -54,6 +54,16 @@ struct UpdateReleaseNotesSheet: View {
       AtlasPalette.barFill
       AtlasArt.paper.resizable().opacity(0.08).accessibilityHidden(true)
     }
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
   }
 
   @ViewBuilder private var entries: some View {
@@ -81,9 +91,8 @@ struct UpdateReleaseNotesSheet: View {
         notesText("")
       }
     case .history:
-      ForEach(ReleaseNotesCatalog.entries) { entry in
-        if entry.id != ReleaseNotesCatalog.entries.first?.id { PaperRule() }
-        ReleaseNotesEntryView(entry: entry)
+      ForEach(Array(ReleaseNotesCatalog.entries.enumerated()), id: \.element.id) { index, entry in
+        ReleaseNotesEntryView(entry: entry, isLatest: index == 0)
       }
     }
   }
@@ -161,18 +170,21 @@ struct UpdateReleaseNotesSheet: View {
 private struct ReleaseNotesEntryView: View {
   let entry: AppChangelogEntry
   var showVersion = true
+  var isLatest = false
 
   var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 8) {
         if showVersion {
-          AtlasStamp(title: "v\(entry.version)", ink: AtlasPalette.blueInk)
+          AtlasStamp(title: "v\(entry.version)", ink: isLatest ? AtlasPalette.gold : AtlasPalette.blueInk)
         }
         Text(entry.date).font(.system(size: 11.5)).monospacedDigit()
           .foregroundStyle(AtlasPalette.umber)
+        Spacer(minLength: 0)
       }
       Text(entry.headline)
-        .font(AtlasTypeface.reading.font(18).weight(.semibold))
+        .font(.system(size: 17, weight: .semibold, design: .serif))
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityAddTraits(.isHeader)
       ForEach(entry.highlights.indices, id: \.self) { index in
@@ -182,9 +194,18 @@ private struct ReleaseNotesEntryView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .font(AtlasTypeface.reading.font(14.5))
+        .font(AtlasTypeface.reading.font(14))
         .lineSpacing(4)
       }
+    }
+    .padding(14)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(AtlasPalette.paper.opacity(isLatest ? 0.96 : 0.72), in: shape)
+    .overlay {
+      shape.strokeBorder(
+        isLatest ? AtlasPalette.gold.opacity(0.45) : AtlasPalette.line.opacity(0.38),
+        lineWidth: isLatest ? 1.0 : 0.75
+      )
     }
   }
 }

@@ -124,12 +124,9 @@ struct BoardLANShareSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      HStack {
-        Text(CoreL10n.LAN.preview).font(AtlasTypeface.reading.font(23).weight(.semibold))
-        Spacer()
+      AtlasSheetHeader(title: CoreL10n.LAN.preview, icon: "iphone.radiowaves.left.and.right") {
         if sharing.info != nil { AtlasStamp(title: AtlasL10n.LAN.received(sharing.received), ink: AtlasPalette.sage) }
       }
-      PaperRule()
       AtlasSectionCard {
         VStack(spacing: 10) {
           if let info = sharing.info {
@@ -158,6 +155,16 @@ struct BoardLANShareSheet: View {
       }
     }
     .padding(22).frame(width: 458).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.cream)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
     .onAppear { if sharing.info == nil && !sharing.starting { start() } }
     .onChange(of: sharing.info?.token, initial: true) { _, _ in address = sharing.info?.addresses.first }
     .onChange(of: url) { _, value in
@@ -175,10 +182,16 @@ struct BoardLANShareSheet: View {
     if let qr {
       let plaque = RoundedRectangle(cornerRadius: 14, style: .continuous)
       Image(nsImage: qr).resizable().interpolation(.none).aspectRatio(1, contentMode: .fit)
-        .frame(width: 200, height: 200).padding(14)
+        .frame(width: 196, height: 196).padding(14)
         .background(Color.white, in: plaque)
-        .overlay { plaque.strokeBorder(AtlasPalette.line) }
-        .shadow(color: Color.black.opacity(0.08), radius: 10, y: 4)
+        .overlay { plaque.strokeBorder(AtlasPalette.gold.opacity(0.55), lineWidth: 1.0) }
+        .padding(4)
+        .background(AtlasPalette.paperInset.opacity(0.65), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .overlay {
+          RoundedRectangle(cornerRadius: 17, style: .continuous)
+            .strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.75)
+        }
+        .shadow(color: AtlasPalette.shadowInk.opacity(0.10), radius: 12, y: 5)
         .frame(maxWidth: .infinity).accessibilityLabel(AtlasL10n.LAN.scan)
     }
     if info.addresses.count > 1 {

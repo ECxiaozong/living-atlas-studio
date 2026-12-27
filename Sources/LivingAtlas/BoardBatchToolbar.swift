@@ -7,6 +7,7 @@ struct BoardBatchToolbar: View {
   let align: (CanvasAlignment) -> Void
   let synthesize: (BoardSynthesisIntent) -> Void
   let composeEssay: () -> Void
+  var lockRecall: () -> Void = {}
   let ask: () -> Void
   let clear: () -> Void
 
@@ -80,6 +81,8 @@ struct BoardBatchToolbar: View {
     Divider()
     Button(action: composeEssay) { Label(AtlasL10n.Lens.composeEssay, systemImage: "doc.text.magnifyingglass") }
       .accessibilityIdentifier("board.batch.composeEssay")
+    Button(action: lockRecall) { Label(AtlasL10n.Lens.lock, systemImage: "lock.shield") }
+      .accessibilityIdentifier("board.batch.lockRecall")
     Button(action: ask) { Label(AtlasL10n.Synthesis.custom, systemImage: "text.bubble") }
       .accessibilityIdentifier("board.batch.synthesize.custom")
   }
@@ -147,6 +150,7 @@ extension MapOverview {
       focusLayout()
     }, align: alignSelectedCards, synthesize: synthesizeSelection,
       composeEssay: { composeEssayDraft(from: selected.map(\.id)) },
+      lockRecall: { lockCardsForRecall(selected.map(\.id)); focusLayout() },
       ask: askSelection, clear: clearBoardBatchSelection)
   }
 

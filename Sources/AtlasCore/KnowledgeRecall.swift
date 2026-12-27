@@ -288,6 +288,39 @@ extension AtlasStore {
     }
   }
 
+  /// Idempotently locks multiple canvas placements into the Knowledge Locks deck in a single transaction.
+  @discardableResult public func lockCardsForRecall(placementIDs: [String], now: Date = .now) throws -> Int {
+    guard !placementIDs.isEmpty else { return 0 }
+    return try canvasDatabase.write { db in
+      var cards = try Self.recallDeck(db, liveOnly: false)
+      let existing = Set(cards.map(\.id))
+      let entries = Dictionary(uniqueKeysWithValues: try Self.mapEntries(db).map { ($0.id, $0) })
+      let sources = Dictionary(
+        uniqueKeysWithValues: try BoardGraph(db, collectAtlas: true).atlasCards
+          .filter { $0.wiki.canvasID == canvasID }
+          .map { ($0.wiki.cardID, $0) }
+      )
+      var seen = Set<String>()
+      var added = 0
+      for placementID in placementIDs where seen.insert(placementID).inserted {
+        let key = canvasID + ":" + placementID
+        guard !existing.contains(key),
+              let entry = entries[placementID],
+              let source = sources[placementID] else { continue }
+        let title = source.rawTitle
+        let built = RecallPromptBuilder.build(title: title, body: source.body)
+        cards.append(RecallCard(
+          canvasID: canvasID, placementID: placementID, target: entry.target, title: title,
+          prompt: built.prompt, answer: built.answer, clozeSource: built.clozeSource,
+          pdfExcerpt: entry.board?.pdfExcerptSource, dueAt: now, createdAt: now
+        ))
+        added += 1
+      }
+      if added > 0 { try Self.saveDeck(db, cards) }
+      return added
+    }
+  }
+
   public func unlockRecallCard(id: String) throws {
     try database.write { db in
       var cards = try Self.recallDeck(db, liveOnly: false)

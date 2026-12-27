@@ -55,6 +55,17 @@ extension MapOverview {
     }
   }
 
+  func lockCardsForRecall(_ ids: [String]) {
+    guard !ids.isEmpty else { return }
+    s.perform {
+      let added = try store.lockCardsForRecall(placementIDs: ids)
+      refreshRecall()
+      if added > 0 {
+        showUndoNotice("\(AtlasL10n.Lens.lock) +\(added)")
+      }
+    }
+  }
+
   func recallAction(_ entry: MapEntry) -> some View {
     Button(lockedCardIDs.contains(entry.id) ? AtlasL10n.Lens.unlock : AtlasL10n.Lens.lock) {
       toggleRecall(entry)

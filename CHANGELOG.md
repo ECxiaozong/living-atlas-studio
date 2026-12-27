@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.41.0（2026-12-27）
+
+### 批量一键加入知识锁、蓝图卡片模板库、光箱演示总览与进度微标 / Batch Knowledge Locking, Blueprint Template Gallery, Lightbox Storyboard & Tour Progress
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 批量一键加入知识锁 / Batch Lock for Recall (`lockCardsForRecall`) | 画板多选浮栏与表格/看板多选栏均新增一键「加入知识锁」，以单事务幂等锁定多张卡片并自动解析 `{{填空}}` 与刷新到期徽标，零孤岛联动空间探索、表格筛选与间隔复习。 | Added 1-click **Lock for Recall** to both the canvas multi-select bar and Table/Kanban batch bar, idempotently enrolling multiple cards (with automatic `{{cloze}}` parsing) in a single transaction. |
+| 蓝图模板库、光箱分镜墙与典藏细节精修 / Blueprint Template Gallery, Lightbox Storyboard & Archival Folio Polish | 画板模板库升级为可视化大区蓝图芯片卡片与顶部矿物色选中指示条；演示模式浮栏新增底部古铜进度微线，G 键演示总览网格升级为典藏暗箱分镜墙；同步以典藏罗盘语言精修更新日志（精装分卷卡）与局域网手机预览（双框二维码铭牌）。 | Upgraded Board Template Gallery with visual region blueprint chips and top mineral accent bars; added a subtle antique-brass pacing hairline to the presentation HUD and elevated the `G`-key Slide Overview into a gallery lightbox storyboard, alongside framed Changelog folios and double-framed LAN QR plaques. |
+
 ## v0.40.0（2026-12-27）
 
 ### 100% CLI / MCP 命令对齐、图谱桥接与知识锁 Agent 工具及评审历史搜索典藏统一 / 100% CLI / MCP Parity, Agent Graph Bridges & Recall Tools, and Final Archival Craft Unification

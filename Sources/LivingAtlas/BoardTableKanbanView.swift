@@ -370,6 +370,11 @@ struct BoardTableKanbanView: View {
     board.composeEssayDraft(from: ids)
   }
 
+  private func lockSelectedForRecall() {
+    let ids = filtered.map(\.id).filter(selectedIDs.contains)
+    board.lockCardsForRecall(ids)
+  }
+
   private var batch: some View {
     HStack(spacing: 12) {
       Text(L.selected(selectedIDs.count))
@@ -382,6 +387,8 @@ struct BoardTableKanbanView: View {
       Button(L.brief) { synthesize(.brief) }.accessibilityIdentifier("board.tableKanban.brief")
       Button(AtlasL10n.Lens.composeEssay) { composeEssay() }
         .accessibilityIdentifier("board.tableKanban.composeEssay")
+      Button(AtlasL10n.Lens.lock) { lockSelectedForRecall() }
+        .accessibilityIdentifier("board.tableKanban.lockRecall")
     }.buttonStyle(AtlasChipButtonStyle()).padding(.horizontal, 12).padding(.vertical, 8).atlasFloatingBar()
   }
 

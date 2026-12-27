@@ -1,3 +1,6 @@
+"changelog.0.41.0.headline" = "批量一键加入知识锁、蓝图卡片模板库、光箱演示总览与进度微标";
+"changelog.0.41.0.batchRecall" = "画板多选浮栏与表格/看板多选栏均新增一键「加入知识锁」，单事务幂等锁定多张卡片并自动解析 {{填空}} 与刷新到期徽标，零孤岛联动间隔复习。";
+"changelog.0.41.0.galleryStoryboard" = "画板模板库升级为可视大区蓝图芯片卡片；演示模式浮栏新增古铜阅读进度微线，G 键演示总览网格升级为典藏暗箱分镜墙；同步以典藏罗盘工艺精修更新日志与局域网手机预览双框二维码铭牌。";
 "changelog.0.40.0.headline" = "100% CLI / MCP 命令对齐、图谱桥接与知识锁 Agent 工具及评审历史搜索典藏统一";
 "changelog.0.40.0.agentBridgesRecall" = "新增只读命令行与 MCP 工具 atlas board bridges（支持 --semantic 离线 CoreML 跨簇桥接雷达）与 atlas board recall（支持 --due-only 知识锁复习队列与统计），补齐全部 8 项近期命令面板动作并升级 MCP 服务至 0.40.0。";
 "changelog.0.40.0.archivalUnification" = "以暖羊皮纸与暖黑曜石双主题典藏罗盘工艺收官评审与健康体检面板（矿物色状态微标与精装索引卡片）、画板变更历史（罗盘衬线标头与精细回滚胶囊）以及图谱搜索面板，实现全应用视觉语言 100% 统一。";
