@@ -7,11 +7,11 @@
 
 [![Release](https://img.shields.io/github/v/release/ECxiaozong/living-atlas-studio?style=flat-square&color=2C4A5E)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
-[![Swift](https://img.shields.io/badge/Swift-6%20%7C%20103k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#架构与技术栈)
+[![Swift](https://img.shields.io/badge/Swift-6%20%7C%20105k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#架构与技术栈)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#本地优先开放生态与-cli--mcp)
-[![Tests](https://img.shields.io/badge/Tests-193%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
+[![Tests](https://img.shields.io/badge/Tests-194%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
 
-[English](README.en.md) · [下载最新版 (v0.67.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
+[English](README.en.md) · [下载最新版 (v0.68.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
 
 <br/>
 
@@ -78,7 +78,7 @@ flowchart LR
 
 ### 2. 深度阅读与精写工作台
 - **PDF + 笔记分屏深读工作台（`⌥⌘S`）**：左侧原生 PDF 深度阅读器内置 **`PDFDocument.outlineRoot` 大纲目录侧栏**、**非阻塞异步 `⌘F` 页内搜索**与**页码直跳胶囊**；选中原文按 `⌥⌘E` 一键「摘录为卡片」带可点击 `p.N` 回源胶囊，或按 `⌥⌘I` 一键将格式化块引用与页码插入右侧活跃笔记。
-- **Craft 级 Markdown、交互牌记大纲与行内 AI 写作伙伴（`⌘J`）**：全编辑器共享 120 Hz 平滑光标、16 类 `/` 斜杠结构化块（含 `/cloze` 知识锁填空、Callout、LaTeX 公式、Mermaid、表格、折叠块等）、`⌘B/I/E/⇧⌘X/⇧⌘T/⇧⌘M`（一键包裹 `{{填空}}`）快捷键、智能列表续行与图片粘贴直入内容寻址资产库；独立笔记工作台底部自带**典藏交互牌记栏**（中英字数、阅读时长，点击 `[[双链]]` / `{{填空}}` / `[mm:ss]` 微标或大纲标题即刻按精确 UTF-16 偏移循环跳转并闪烁高亮），预览模式自动浮现暖金 **「填空自测」** 开关；选字按 `⌘J` 呼出**行内 AI 写作伙伴**，内置 8 项一键改写（润色/精简/扩写/中英互译/通俗解释/修正语法/**生成填空 `{{概念}}`**/**提炼要点**）+ 自定义指令、**本机/云端透明隐私标签**、词与汉字级 LCS Diff 预览及单步 `⌘Z` 替换/插入下方。
+- **Craft 级 Markdown、交互牌记大纲、全图谱反链与行内 AI 写作伙伴（`⌘J`）**：全编辑器共享 120 Hz 平滑光标、16 类 `/` 斜杠结构化块（含 `/cloze` 知识锁填空、Callout、LaTeX 公式、Mermaid、表格、折叠块等）、`⌘B/I/E/⇧⌘X/⇧⌘T/⇧⌘M`（一键包裹 `{{填空}}`）快捷键、智能列表续行与图片粘贴直入内容寻址资产库；独立笔记工作台底部自带**典藏交互牌记栏**（中英字数、阅读时长，点击 `[[双链]]` / `{{填空}}` / `[mm:ss]` 微标或大纲标题即刻按精确 UTF-16 偏移循环跳转并闪烁高亮，另有暖金 **「反向链接（`← N`）」** 浮窗一键回跳全图谱引用卡片），预览模式自动浮现暖金 **「填空自测」** 开关；选字按 `⌘J` 呼出**行内 AI 写作伙伴**，内置 8 项一键改写（润色/精简/扩写/中英互译/通俗解释/修正语法/**生成填空 `{{概念}}`**/**提炼要点**）+ 自定义指令、**本机/云端透明隐私标签**、词与汉字级 LCS Diff 预览及单步 `⌘Z` 替换/插入下方。
 - **沉浸专注模式（`⇧⌘\`）与媒体时间戳（`[04:12]` / `⌘T`）**：一键收起顶栏、左侧导航栏与侧边列表，进入纯粹的暖纸读写心流；在音频卡播放栏或视频剧场按 `⌘T` 一键生成关联原媒体的 `[mm:ss]` 时间戳笔记卡，点击即可直跳原秒点。
 
 <div align="center">
@@ -89,9 +89,9 @@ flowchart LR
 </div>
 
 ### 3. 零冗余多视角透镜、主动回忆与学术导出
-- **表格与看板双视图（`⌥⌘B`）**：对画板真实卡片提供 6 维排序、即时搜索筛选、行内改状态、按状态/分组拖拽看板、列尾快速建卡，以及按当前筛选结果一键复制 **GFM Markdown 表格**或 **RFC 4180 CSV**。
-- **知识锁主动回忆（`⌥⌘R`）**：内置离线 SM-2+ / FSRS-lite 间隔调度，支持 `⌥⌘C` 速记卡片自动识别 `{{填空}}` 一键入锁、批量锁定，以及一键导出折叠式 **Markdown 复习单**与 **Anki 2.1+ `.tsv` 闪卡组**（同步支持 `atlas board recall --format markdown|anki`）。
-- **全图谱桥接雷达（`⇧⌘G`）**：后台毫秒级布局整个图谱的全部画板（360 节点仅 1.54 ms），交互画布配合「桥接发现 / 核心枢纽 / 孤岛卡片」三栏雷达，并对外开放 6 项只读 CLI / MCP 涌现工具：`atlas board bridges`、`atlas board recall`（`--format json|markdown|anki`）、`atlas board essay`、`atlas board table`（`--format json|markdown|csv`）、`atlas board citations`（`--format json|apa|mla|chicago|bibtex`）与 `atlas board journal`（`--format json|markdown`）。
+- **表格与看板双视图（`⌥⌘B`）**：对画板真实卡片提供 6 维排序、即时搜索与重置筛选、表头「全选当前结果」批量联动、行内改状态、按状态/分组拖拽看板、可点击 `#标签` 快筛胶囊、列尾快速建卡，以及按当前筛选结果一键复制 **GFM Markdown 表格**或 **RFC 4180 CSV**。
+- **知识锁主动回忆（`⌥⌘R`）**：内置离线 SM-2+ / FSRS-lite 间隔调度，支持 `⌥⌘C` 速记与菜单栏随手记自动识别 `{{填空}}` 一键入锁、一键锁定当前画板全部填空卡、批量锁定，以及一键导出折叠式 **Markdown 复习单**与 **Anki 2.1+ `.tsv` 闪卡组**（同步支持 `atlas board recall --format markdown|anki`）。
+- **全图谱桥接雷达（`⇧⌘G`）**：后台毫秒级布局整个图谱的全部画板（360 节点仅 1.54 ms），交互画布配合定制分段轨「桥接发现 / 核心枢纽 / 孤岛卡片」三栏雷达与 CoreML 离线语义增强徽章，并对外开放 **7 项只读 CLI / MCP 涌现工具**：`atlas board bridges`、`atlas board recall`（`--format json|markdown|anki`）、`atlas board essay`、`atlas board table`（`--format json|markdown|csv`）、`atlas board citations`（`--format json|apa|mla|chicago|bibtex`）、`atlas board journal`（`--format json|markdown`）与 `atlas board backlinks`（`--card | --writing | --title`）。
 - **学术引用与多格式分享（`⇧⌘E`）**：自动读取 PDF 元数据（含已解锁加密 PDF 与摘录卡去重）、冻结网页与笔记，一键生成 **APA / MLA / Chicago / BibTeX** 并导出 `references.bib`；另支持独立离线交互式 HTML（含 `{{填空}}` 一键 **「填空自测」(`C`)** 翻牌复习与 `[mm:ss]` 时间戳排版）、Obsidian Markdown 库（含 `recall_locked: true` 与 `[[WikiLinks]]`）、PNG/PDF 图集、演示模式 `G` 键总览网格及局域网手机扫码预览。
 
 ### 4. 可控 AI 协作、隐私透明与插件生态
@@ -126,7 +126,7 @@ flowchart LR
 | **300 卡片画布平移帧间隔 (p95)** | **16.73 ms**（CPU 绘制中位数 14.07 ms） | 贴合 60 Hz 垂直同步，平移输入处理 p95 `0.32 ms` |
 | **全图谱 360 节点后台布局** | **1.54 ms** | 脱离 `@MainActor` 计算，自适应防标签重叠，主线程零卡顿 |
 | **离线中文混合语义检索（留出集）** | **Top-1 83.3% · MRR 0.8981 · 34.3 ms** | FTS5 + CoreML 多窗口最大池化 RRF，Top-5 命中率 100% |
-| **代码与自动化验证规模** | **322 源文件（104,500+ 行）· 186 测试文件（45,000+ 行）** | 中英双语 3,739 词条 100% 键对齐，CLI/MCP 100% 命令对齐，深浅主题 WCAG AA/AAA 校验通过 |
+| **代码与自动化验证规模** | **322 源文件（105,600+ 行）· 194 测试文件（46,000+ 行）** | 中英双语 3,774 词条 100% 键对齐，CLI/MCP 100% 命令对齐，深浅主题 WCAG AA/AAA 校验通过 |
 
 ---
 

@@ -96,7 +96,7 @@ struct WaveVCLIAndArchivalCraftTests {
     let lines = String(decoding: raw, as: UTF8.self).split(separator: "\n")
     #expect(lines.count == 3)
     let initResp = try JSONDecoder().decode(AgentValue.self, from: Data(lines[0].utf8))
-    #expect(initResp.fields?["result"]?.fields?["serverInfo"]?.fields?["version"] == .string("0.67.0"))
+    #expect(initResp.fields?["result"]?.fields?["serverInfo"]?.fields?["version"] == .string("0.68.0"))
     let bridgesResp = try JSONDecoder().decode(AgentValue.self, from: Data(lines[1].utf8))
     #expect(bridgesResp.fields?["result"]?.fields?["isError"] == .bool(false))
     let recallResp = try JSONDecoder().decode(AgentValue.self, from: Data(lines[2].utf8))

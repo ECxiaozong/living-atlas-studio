@@ -1059,6 +1059,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0680Headline = tr("changelog.0.68.0.headline")
+    static let v0680MenuBarQuickSend = tr("changelog.0.68.0.menuBarQuickSend")
+    static let v0680StorefrontRefresh = tr("changelog.0.68.0.storefrontRefresh")
     static let v0670Headline = tr("changelog.0.67.0.headline")
     static let v0670InboxClozePromotion = tr("changelog.0.67.0.inboxClozePromotion")
     static let v0670CaptureSegmentedCraft = tr("changelog.0.67.0.captureSegmentedCraft")

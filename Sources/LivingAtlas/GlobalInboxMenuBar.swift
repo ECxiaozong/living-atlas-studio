@@ -21,6 +21,7 @@ struct GlobalInboxPopoverView<OpenInbox: View>: View {
   @ObservedObject var controller: GlobalInboxController
   var draft: String = ""
   var draftImages: [GlobalInboxDraftImage] = []
+  var sendToBoard: ((GlobalInboxNote) -> Bool)? = nil
   let openInbox: OpenInbox
 
   var body: some View {
@@ -44,7 +45,7 @@ struct GlobalInboxPopoverView<OpenInbox: View>: View {
         VStack(spacing: 0) {
           ForEach(latest) { note in
             PaperRule()
-            GlobalInboxRecentRow(note: note, controller: controller)
+            GlobalInboxRecentRow(note: note, controller: controller, sendToBoard: sendToBoard)
           }
         }
       }
@@ -71,9 +72,11 @@ struct GlobalInboxPopoverView<OpenInbox: View>: View {
 private struct GlobalInboxRecentRow: View {
   let note: GlobalInboxNote
   let controller: GlobalInboxController
+  let sendToBoard: ((GlobalInboxNote) -> Bool)?
+  @ViewState private var sent = false
 
   var body: some View {
-    HStack(spacing: 9) {
+    HStack(spacing: 8) {
       if let image = note.images.first {
         InboxThumbnail(image: controller.thumbnail(for: image), width: 38, height: 29)
       } else {
@@ -87,7 +90,33 @@ private struct GlobalInboxRecentRow: View {
           }
       }
       Text(note.firstLine).font(.system(size: 12)).lineLimit(1)
-      Spacer()
+      if !RecallClozeParse.utf16Spans(in: note.body).isEmpty {
+        Image(systemName: "lock.shield.fill")
+          .font(.system(size: 10, weight: .semibold))
+          .foregroundStyle(AtlasPalette.linkGold)
+          .help(AtlasL10n.Lens.lock)
+          .accessibilityIdentifier("inbox.menubar.cloze.\(note.id)")
+      }
+      Spacer(minLength: 4)
+      if let sendToBoard {
+        Button {
+          if sendToBoard(note) { sent = true }
+        } label: {
+          Image(systemName: sent ? "checkmark" : "arrow.up.right")
+            .font(.system(size: 11, weight: .semibold))
+            .frame(width: 24, height: 24)
+            .contentShape(Rectangle())
+            .foregroundStyle(sent ? AtlasPalette.sage : AtlasPalette.blueInk)
+        }
+        .buttonStyle(.plain)
+        .help(sent ? AtlasL10n.Inbox.sent : AtlasL10n.Inbox.sendToBoard)
+        .accessibilityLabel(sent ? AtlasL10n.Inbox.sent : AtlasL10n.Inbox.sendToBoard)
+        .accessibilityIdentifier("inbox.menubar.send.\(note.id)")
+        .task(id: sent) {
+          guard sent else { return }
+          do { try await Task.sleep(for: .seconds(1.5)); sent = false } catch {}
+        }
+      }
       GlobalInboxNoteCopyButton(note: note, controller: controller)
     }
     .padding(.vertical, 5)

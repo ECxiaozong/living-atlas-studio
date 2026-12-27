@@ -7,11 +7,11 @@
 
 [![Release](https://img.shields.io/github/v/release/ECxiaozong/living-atlas-studio?style=flat-square&color=2C4A5E)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
-[![Swift](https://img.shields.io/badge/Swift-6%20%7C%20103k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#architecture)
+[![Swift](https://img.shields.io/badge/Swift-6%20%7C%20105k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#architecture)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#local-first-open-ecosystem--cli--mcp)
-[![Tests](https://img.shields.io/badge/Tests-193%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
+[![Tests](https://img.shields.io/badge/Tests-194%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
 
-[简体中文](README.md) · [Latest Release (v0.67.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
+[简体中文](README.md) · [Latest Release (v0.68.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
 
 <br/>
 
@@ -78,7 +78,7 @@ flowchart LR
 
 ### 2. Deep Reading & Everyday Writing Studio
 - **Split-View PDF + Notes Studio (`⌥⌘S`)** — Pair a power PDF reader (**`PDFDocument.outlineRoot` TOC sidebar**, **non-blocking async `⌘F` find**, **page-jump pill**) beside your active Markdown note. Press `⌥⌘E` to create a linked spatial excerpt card with clickable `p.N` return, or `⌥⌘I` to insert a formatted blockquote + page citation straight into your note.
-- **Craft-Grade Markdown, Interactive Colophon & Inline AI Writing Partner (`⌘J`)** — Every editor shares a 120 Hz smooth caret, 16 `/` slash blocks (including `/cloze`, callouts, LaTeX, Mermaid, tables, toggles), `⌘B/I/E/⇧⌘X/⇧⌘T/⇧⌘M` (instant `{{cloze}}` wrap/unwrap) shortcuts, smart list continuation, and native image paste into content-addressed storage. Standalone WritingDesk includes a quiet **Interactive Archival Colophon Bar** (live CJK/English word count, reading time, plus clickable `[[WikiLink]]`, `{{cloze}}`, `[mm:ss]` cycle-jump chips and 1-click UTF-16 heading jump) plus native in-app **Study Cloze** preview masking. Press `⌘J` for 8 one-click Inline AI actions (Polish, Concise, Expand, Translate, Explain, Fix Grammar, **Make Cloze `{{term}}`**, **Key Points**) + custom prompts with a **Local vs. Cloud privacy badge**, LCS diff preview, and single-undo Replace or Insert Below.
+- **Craft-Grade Markdown, Interactive Colophon, Atlas-Wide Backlinks & Inline AI Writing Partner (`⌘J`)** — Every editor shares a 120 Hz smooth caret, 16 `/` slash blocks (including `/cloze`, callouts, LaTeX, Mermaid, tables, toggles), `⌘B/I/E/⇧⌘X/⇧⌘T/⇧⌘M` (instant `{{cloze}}` wrap/unwrap) shortcuts, smart list continuation, and native image paste into content-addressed storage. Standalone WritingDesk includes a quiet **Interactive Archival Colophon Bar** (live CJK/English word count, reading time, clickable `[[WikiLink]]`, `{{cloze}}`, `[mm:ss]` cycle-jump chips, 1-click UTF-16 heading jump, and a warm-gold **Backlinks (`← N`)** popover with 1-click jump back to any referring card across boards) plus native in-app **Study Cloze** preview masking. Press `⌘J` for 8 one-click Inline AI actions (Polish, Concise, Expand, Translate, Explain, Fix Grammar, **Make Cloze `{{term}}`**, **Key Points**) + custom prompts with a **Local vs. Cloud privacy badge**, LCS diff preview, and single-undo Replace or Insert Below.
 - **Zen Focus Mode (`⇧⌘\`) & Media Timestamps (`[04:12]` / `⌘T`)** — Hide window chrome and side rails with a sleek brass exit pill; pin `[mm:ss]` timestamped note cards directly from inline audio cards or Video Theater (`⌘T`) and click any timestamp chip to jump straight to that exact second.
 
 <div align="center">
@@ -89,9 +89,9 @@ flowchart LR
 </div>
 
 ### 3. Zero-Duplication Lenses, Active Recall & Academic Publishing
-- **Table & Kanban View (`⌥⌘B`)** — Sortable 6-column table and drag-and-drop Kanban (by Status or Region) over your live spatial cards, complete with instant search, inline status pickers, column quick-capture, due-recall filtering, and 1-click **GFM Markdown Table & RFC 4180 CSV copy**.
-- **Knowledge Locks Active Recall (`⌥⌘R`)** — Offline SM-2+ / FSRS-lite spaced repetition bound directly to spatial cards, PDF excerpts, Analogy Spark cards, and inline `{{cloze}}` spans — with cloze-aware 1-keystroke locking in `⌥⌘C` Quick Capture, batch locking, and 1-click **Markdown Study Sheet & Anki 2.1+ `.tsv` Deck export** (also via `atlas board recall --format markdown|anki`).
-- **Atlas-Wide Graph & Bridge Radar (`⇧⌘G`)** — Interactive pan/zoom workspace graph computed off `@MainActor` (360-node layout in 1.54 ms) with a 3-tab discovery rail (**Bridges**, **Hubs**, **Orphans**) wired directly into cross-board **Analogy Spark**, plus 6 read-only CLI/MCP emergent lenses: `atlas board bridges`, `atlas board recall` (`--format json|markdown|anki`), `atlas board essay`, `atlas board table` (`--format json|markdown|csv`), `atlas board citations` (`--format json|apa|mla|chicago|bibtex`), and `atlas board journal` (`--format json|markdown`).
+- **Table & Kanban View (`⌥⌘B`)** — Sortable 6-column table and drag-and-drop Kanban (by Status or Region) over your live spatial cards, complete with instant search & 1-click reset, **Select All Visible** batch header checkbox, inline status pickers, clickable `#tag` filter pills on Kanban tiles, column quick-capture, due-recall filtering, and 1-click **GFM Markdown Table & RFC 4180 CSV copy**.
+- **Knowledge Locks Active Recall (`⌥⌘R`)** — Offline SM-2+ / FSRS-lite spaced repetition bound directly to spatial cards, PDF excerpts, Analogy Spark cards, and inline `{{cloze}}` spans — with cloze-aware 1-keystroke locking in `⌥⌘C` Quick Capture & Menu Bar Inbox promotion, 1-click **Lock All Cloze Cards on Board**, batch locking, and 1-click **Markdown Study Sheet & Anki 2.1+ `.tsv` Deck export** (also via `atlas board recall --format markdown|anki`).
+- **Atlas-Wide Graph & Bridge Radar (`⇧⌘G`)** — Interactive pan/zoom workspace graph computed off `@MainActor` (360-node layout in 1.54 ms) with a bespoke `AtlasSegmentedControl` discovery rail (**Bridges**, **Hubs**, **Orphans**) and live **CoreML Semantic** enrichment badge wired directly into cross-board **Analogy Spark**, plus **7 read-only CLI/MCP emergent lenses**: `atlas board bridges`, `atlas board recall` (`--format json|markdown|anki`), `atlas board essay`, `atlas board table` (`--format json|markdown|csv`), `atlas board citations` (`--format json|apa|mla|chicago|bibtex`), `atlas board journal` (`--format json|markdown`), and `atlas board backlinks` (`--card | --writing | --title`).
 - **Academic Citations & Portable Export (`⇧⌘E`)** — Auto-extract metadata from PDFs (including unlocked password PDFs and deduplicated excerpt cards), frozen web pages, and notes into **APA / MLA / Chicago / BibTeX** (`references.bib`), alongside offline interactive HTML (with built-in **Study Cloze (`C`)** flip-to-reveal mode and styled `[mm:ss]` timestamps), Obsidian Markdown vaults (with `recall_locked: true` frontmatter), PNG/PDF albums, Presentation Mode `G` Slide Grid, and QR-paired Phone LAN preview.
 
 ### 4. Governed AI Collaboration & Privacy Transparency
@@ -126,7 +126,7 @@ All figures below were measured directly in automated test suites on Apple Silic
 | **300-Card Canvas Pan Frame Gap (p95)** | **16.73 ms** (CPU draw median 14.07 ms) | Locked to 60 Hz VSync; pan input cost p95 `0.32 ms` |
 | **360-Node Atlas-Wide Graph Layout** | **1.54 ms** | Off-`@MainActor` adaptive collision-free layout with zero UI hitch |
 | **Offline Chinese Hybrid Search (Holdout)** | **83.3% Top-1 · 0.8981 MRR · 34.3 ms** | FTS5 + CoreML multi-window max-pool RRF; 100% Top-5 |
-| **Native Codebase & Test Scale** | **322 source files (104,500+ LOC) · 186 test files (45,000+ LOC)** | 3,739 bilingual keys 100% aligned; 100% CLI/MCP parity; WCAG AA/AAA verified |
+| **Native Codebase & Test Scale** | **322 source files (105,600+ LOC) · 194 test files (46,000+ LOC)** | 3,774 bilingual keys 100% aligned; 100% CLI/MCP parity; WCAG AA/AAA verified |
 
 ---
 

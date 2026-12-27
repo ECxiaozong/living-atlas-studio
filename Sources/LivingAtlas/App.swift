@@ -145,8 +145,19 @@ struct LivingAtlasApp: App {
       }
     }
     MenuBarExtra(AtlasL10n.Inbox.title, systemImage: "tray.and.arrow.down") {
-      GlobalInboxPopoverView(controller: session.inbox,
-        openInbox: OpenGlobalInboxButton(session: session, title: AtlasL10n.Inbox.openInbox))
+      GlobalInboxPopoverView(
+        controller: session.inbox,
+        sendToBoard: session.store.map { store in
+          { note in
+            let camera = (try? store.readViewState(MapCamera.self, key: "map.camera")) ?? MapCamera()
+            let point = CGPoint(x: (600 - camera.x) / camera.zoom, y: (380 - camera.y) / camera.zoom)
+            guard session.inbox.send(note, into: store, at: point) else { return false }
+            NotificationCenter.default.post(name: .atlasLifecycleChanged, object: store)
+            return true
+          }
+        },
+        openInbox: OpenGlobalInboxButton(session: session, title: AtlasL10n.Inbox.openInbox)
+      )
         .boardInlineAI(session: session)
         .defaultAppStorage(session.defaults)
         .preferredColorScheme(session.appearancePreference.colorScheme)

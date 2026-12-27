@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.68.0（2026-12-27）
+
+### 菜单栏随手记浮窗一键上板（含填空自动入锁）与开源展柜全景刷新 / Menu Bar Inbox 1-Click Send to Board & Storefront Gallery Refresh
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 菜单栏浮窗一键发送到画板 / Menu Bar Inbox 1-Click Send to Board | 在 macOS 菜单栏随手记浮窗的最近记录行新增暖金 `{{填空}}` 盾徽与一键「发送到画板」（`↗`）按钮：无需切入随手记主页即可一键将随手记录推送到当前活跃画板，且含 `{{填空}}` 的卡片自动武装为知识锁复习卡。 | Added warm-gold `{{cloze}}` shield badges and 1-click **Send to Board** (`↗`) buttons directly on recent rows inside the macOS Menu Bar Inbox popover — promoting captures to the active board and auto-arming cloze notes into Knowledge Locks on arrival. |
+| 开源展柜实景画廊与双语文档刷新 / Refreshed Storefront Gallery & Bilingual Docs | 同步刷新 `docs/screenshots/` 旗舰 2× Retina 实景图与中英双语 `README`，完整呈现图谱雷达典藏分段轨、表格全选批量栏、分屏双卷轴古铜工艺及 7 项只读涌现 CLI/MCP 工具矩阵。 | Refreshed `docs/screenshots/` 2× Retina flagship gallery and bilingual `README` docs showcasing the `AtlasSegmentedControl` Graph Radar rail, Table Select-All, twin-folio Split Reading Studio, and all 7 read-only emergent CLI/MCP tools. |
+
 ## v0.67.0（2026-12-27）
 
 ### 随手记 `{{填空}}` 自动入锁与随手记/速记典藏分段升级 / Cloze-Aware Global Inbox Promotion & Archival Segmented Craft

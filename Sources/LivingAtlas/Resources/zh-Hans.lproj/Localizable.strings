@@ -1,3 +1,6 @@
+"changelog.0.68.0.headline" = "菜单栏随手记浮窗一键发送到画板（含填空自动入锁）与开源展柜全景刷新";
+"changelog.0.68.0.menuBarQuickSend" = "在系统菜单栏随手记浮窗的最近记录行新增暖金 {{填空}} 盾徽与一键「发送到画板」（↗）按钮：无需切入随手记主页即可直接推送灵感上板，并自动武装含 {{填空}} 的卡片为知识锁。";
+"changelog.0.68.0.storefrontRefresh" = "全面同步双语 README 旗舰文档与 2× Retina 展柜实景画廊，呈现全图谱雷达典藏分段轨、表格全选批量栏、分屏双卷轴古铜工艺及 7 项只读涌现 CLI/MCP 工具矩阵。";
 "changelog.0.67.0.headline" = "随手记 {{填空}} 自动入锁链路与随手记/速记典藏分段工艺升级";
 "changelog.0.67.0.inboxClozePromotion" = "将含 {{填空}} 的随手记发送到画板（或通过 atlas inbox promote 推送）时自动武装为知识锁复习卡，并在随手记输入框与动态卡片实时呈现暖金 {{N}} 填空盾徽。";
 "changelog.0.67.0.captureSegmentedCraft" = "将随手记筛选栏（全部 / 含图 / 置顶）与速记弹窗去向切换（当前画板 / 随手记）统一升级为定制典藏分段控件（AtlasSegmentedControl），并为随手记主输入卡补齐 1.5pt 古铜顶线。";
