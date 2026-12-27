@@ -1,3 +1,6 @@
+"changelog.0.73.0.headline" = "Headless `board.summary` Dashboard CLI/MCP Tool & Outline Knowledge Locks Filter";
+"changelog.0.73.0.boardSummaryCLI" = "Added the 8th read-only emergent CLI/MCP tool `atlas board summary` (`board_summary`), delivering a unified JSON or Markdown digest of boards, cards, regions, links, open reviews, cloze coverage, Knowledge Locks due/mastered stats, and top tags.";
+"changelog.0.73.0.outlineRecallFilter" = "Upgraded Board Outline (`⇧⌘O`) with warm-gold Knowledge Lock shield badges on locked cards, a 1-click Locked filter pill (preserving filtered Markdown copy), and documented `⇧⌘F` Atlas Search in the `⌘/` shortcuts sheet.";
 "changelog.0.72.0.headline" = "Spatial Study Spotlight (Cloze & Knowledge Locks) & Relations Popover Lock Craft";
 "changelog.0.72.0.studySpotlight" = "Added live warm-gold Cloze (`{{...}}`) and Knowledge Locks spatial filter pills directly inside the Board Spotlight bar — spotlight your active-recall study coverage across the 2D board and step through cards with `↑/↓`.";
 "changelog.0.72.0.relationsLockCraft" = "Added a 1-click Knowledge Lock shield toggle to `CardRelationsPopover`'s header bar alongside tight top-aligned vertical auto-sizing so short relation summaries render with zero dead space.";

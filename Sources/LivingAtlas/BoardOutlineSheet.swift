@@ -5,9 +5,10 @@ import SwiftUI
 struct OutlineFilter: Equatable {
   var query = ""
   var onlyWithOpenReviews = false
+  var onlyLocked = false
 
   var isActive: Bool {
-    onlyWithOpenReviews || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    onlyWithOpenReviews || onlyLocked || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   func showsBulkToggle(in outline: BoardOutline) -> Bool {
@@ -81,6 +82,7 @@ extension BoardOutline {
 struct BoardOutlineSheet: View {
   let outline: BoardOutline
   let boardTitle: String?
+  var lockedCardIDs: Set<String> = []
   let jump: (BoardOutline.Item) -> Void
   let tour: (String) -> Void
   let close: () -> Void
@@ -91,9 +93,21 @@ struct BoardOutlineSheet: View {
   @ViewState private var copyReset: Task<Void, Never>?
   @FocusState private var filterFocused: Bool
 
+  private var lockedOutlineCount: Int {
+    guard !lockedCardIDs.isEmpty else { return 0 }
+    return outline.sections.reduce(0) { total, section in
+      total + section.cards.filter { lockedCardIDs.contains($0.id) }.count
+    }
+  }
+
   var body: some View {
     let reviews = outline.totalOpenReviewCount
-    let filtered = outline.filtered(by: filter.query, onlyWithOpenReviews: filter.onlyWithOpenReviews)
+    let lockedCount = lockedOutlineCount
+    let filtered = outline.filtered(
+      by: filter.query,
+      onlyWithOpenReviews: filter.onlyWithOpenReviews,
+      onlyCardIDs: filter.onlyLocked ? lockedCardIDs : nil
+    )
     let collapsed = disclosure.effectiveCollapsed(for: filter)
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 10) {
@@ -144,10 +158,12 @@ struct BoardOutlineSheet: View {
       HStack(spacing: 8) {
         AtlasTextField(AtlasL10n.Outline.filter, text: $filter.query, icon: "magnifyingglass",
           clearable: true, focus: $filterFocused)
+        if lockedCount > 0 { lockedPill(lockedCount) }
         if reviews > 0 { reviewPill(reviews) }
       }
       .padding(.horizontal, 16).padding(.vertical, 10)
       OutlineResults(outline: filtered,
+        lockedCardIDs: lockedCardIDs,
         regions: Dictionary(uniqueKeysWithValues: outline.sections.compactMap { section in
           section.regionID.map { ($0, section) }
         }),
@@ -182,6 +198,36 @@ struct BoardOutlineSheet: View {
       copied = false
     }
     .onChange(of: reviews) { if reviews == 0 { filter.onlyWithOpenReviews = false } }
+    .onChange(of: lockedCount) { if lockedCount == 0 { filter.onlyLocked = false } }
+  }
+
+  private func lockedPill(_ count: Int) -> some View {
+    let active = filter.onlyLocked
+    return Button {
+      filter.onlyLocked.toggle()
+      filterFocused = true
+    } label: {
+      HStack(spacing: 5) {
+        Image(systemName: active ? "lock.shield.fill" : "lock.shield")
+          .font(.system(size: 10.5, weight: .semibold))
+          .foregroundStyle(AtlasPalette.linkGold)
+        Text(AtlasL10n.Spotlight.locked)
+        Text(verbatim: String(count)).monospacedDigit()
+      }
+      .font(.caption.weight(.medium)).foregroundStyle(active ? AtlasPalette.linkGold : AtlasPalette.umber)
+      .fixedSize().padding(.horizontal, 10).frame(minHeight: 28)
+      .background(active ? AtlasPalette.gold.opacity(0.16) : AtlasPalette.paperInset, in: Capsule(style: .circular))
+      .overlay {
+        Capsule(style: .circular).strokeBorder(
+          active ? AtlasPalette.gold.opacity(0.48) : AtlasPalette.line.opacity(0.55),
+          lineWidth: 0.8
+        )
+      }
+      .contentShape(Capsule(style: .circular))
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("outline.filter.locked")
+    .accessibilityAddTraits(active ? .isSelected : [])
   }
 
   private func copy(_ filtered: BoardOutline) {
@@ -294,6 +340,7 @@ private struct CopyOutlineRegionButton: View {
 
 private struct OutlineResults: View {
   let outline: BoardOutline
+  var lockedCardIDs: Set<String> = []
   let regions: [String: BoardOutlineSection]
   let filter: OutlineFilter
   let filterFocused: Bool
@@ -353,6 +400,13 @@ private struct OutlineResults: View {
                     Text(card.title, highlighting: filter.query).font(AtlasTypeface.reading.font(13.5))
                       .foregroundStyle(AtlasPalette.ink).lineLimit(1)
                     Spacer(minLength: 4)
+                    if lockedCardIDs.contains(card.id) {
+                      Image(systemName: "lock.shield.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(AtlasPalette.linkGold)
+                        .help(AtlasL10n.Lens.locked)
+                        .accessibilityIdentifier("outline.card.locked." + card.id)
+                    }
                     reviews(card.openReviewCount)
                   }
                   .padding(.leading, 10)
@@ -498,7 +552,7 @@ extension MapOverview {
       return BoardOutline.title(for: card)
     }
     let boardTitle = s.canvasViews.first { $0.id == store.canvasID }?.title
-    return BoardOutlineSheet(outline: outline, boardTitle: boardTitle, jump: { item in
+    return BoardOutlineSheet(outline: outline, boardTitle: boardTitle, lockedCardIDs: lockedCardIDs, jump: { item in
       outlineOpen = false
       let target: BoardAtlasJumpTarget
       switch item {

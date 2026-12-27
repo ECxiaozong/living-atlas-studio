@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.73.0（2026-12-27）
+
+### 第 8 项只读涌现 CLI/MCP 工具 `board.summary` 与画板大纲知识锁筛选 / Headless `board.summary` Dashboard Tool & Outline Knowledge Locks Filter
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 无头全局仪表盘 `atlas board summary`（`board_summary`） / Headless `board.summary` CLI & MCP Tool | 新增第 8 项只读涌现外部智能体工具 `atlas board summary [--canvas ID] [--format json\|markdown]`（MCP `board_summary`）：单次调用即可聚合全图谱画板数、文档数、卡片/区域/连线/未解决批注、填空覆盖率、知识锁复习进度与高频标签。 | Added the 8th read-only emergent agent tool `atlas board summary [--canvas ID] [--format json\|markdown]` (MCP `board_summary`) returning a single-call workspace & board dashboard covering boards, documents, cards, regions, links, open reviews, cloze coverage, Knowledge Locks stats, and top tags. |
+| 画板大纲（`⇧⌘O`）知识锁徽标与快筛 / Board Outline (`⇧⌘O`) Knowledge Locks Badge & Filter | 画板大纲为已入锁卡片叠加暖金盾徽，并在搜索栏右侧新增动态「知识锁 N」筛选胶囊（仅在存在锁卡时呈现，且支持仅复制筛选后的知识锁大纲 Markdown）；同步在快捷键面板（`⌘/`）补齐图谱搜索（`⇧⌘F`）。 | Added warm-gold Knowledge Lock shield icons on locked card rows and a dynamic **Locked N** filter pill inside Board Outline (`⇧⌘O`, preserving filtered Markdown copy), plus documented `⇧⌘F` Atlas Search in the `⌘/` shortcuts sheet. |
+
 ## v0.72.0（2026-12-27）
 
 ### 空间聚焦栏「含填空 / 知识锁」快筛与卡片关系浮窗一键入锁 / Spatial Study Spotlight (Cloze & Knowledge Locks) & Relations Popover Lock Craft

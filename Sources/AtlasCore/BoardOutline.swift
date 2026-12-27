@@ -68,21 +68,22 @@ public struct BoardOutline: Equatable, Sendable {
     self.init(sections: sections)
   }
 
-  public func filtered(by query: String, onlyWithOpenReviews: Bool = false) -> Self {
+  public func filtered(by query: String, onlyWithOpenReviews: Bool = false, onlyCardIDs: Set<String>? = nil) -> Self {
     let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !term.isEmpty || onlyWithOpenReviews else { return self }
+    guard !term.isEmpty || onlyWithOpenReviews || onlyCardIDs != nil else { return self }
     func matches(_ value: String) -> Bool {
       value.range(of: term, options: AtlasQueryHighlight.matchOptions) != nil
     }
     return Self(sections: sections.compactMap { section in
       let sectionMatches = term.isEmpty || (section.regionID != nil && matches(section.title))
-      if sectionMatches && !onlyWithOpenReviews { return section }
+      if sectionMatches && !onlyWithOpenReviews && onlyCardIDs == nil { return section }
       var result = section
       result.cards = section.cards.filter { card in
         guard !onlyWithOpenReviews || card.openReviewCount > 0 else { return false }
+        if let onlyCardIDs, !onlyCardIDs.contains(card.id) { return false }
         return sectionMatches || matches(card.title) || card.placementTags.contains { matches($0.name) || matches($0.displayName) }
       }
-      return !result.cards.isEmpty || (sectionMatches && section.regionReviews > 0) ? result : nil
+      return !result.cards.isEmpty || (onlyCardIDs == nil && sectionMatches && section.regionReviews > 0) ? result : nil
     })
   }
 }

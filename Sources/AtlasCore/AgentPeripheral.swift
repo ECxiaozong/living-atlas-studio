@@ -14,6 +14,7 @@ extension AtlasAgentService {
       case "board.citations": return try boardCitations(req, store)
       case "board.journal": return try boardJournal(req, store)
       case "board.backlinks": return try boardBacklinks(req, store)
+      case "board.summary": return try boardSummary(req, store)
       default: return try report(req, store)
       }
     case "plugin","widget": value = try pluginCommand(req, store)
@@ -451,6 +452,92 @@ extension AtlasAgentService {
       "backlinks": .list(backlinks.map(encodeBacklink)),
       "other_boards": .list([]),
       "unlinked_mentions": .list([])
+    ])
+  }
+
+  private func boardSummary(_ req: AgentRequest, _ store: AtlasStore) throws -> AgentValue {
+    let p = req.params
+    let views = try store.canvasViews()
+    let canvasID: String
+    if let requestedCanvas = p["canvas"]?.text, !requestedCanvas.isEmpty {
+      guard views.contains(where: { $0.id == requestedCanvas }) else { throw AgentFault.invalid }
+      canvasID = requestedCanvas
+    } else {
+      canvasID = try store.activeCanvasID()
+    }
+    let scoped = store.canvas(canvasID)
+    let boardTitle = views.first(where: { $0.id == canvasID })?.title ?? ""
+    let scene = try scoped.boardSnapshotScene(fullText: true)
+    let openReviews = try scoped.boardReviewMarks().filter { !$0.resolved }.count
+    let allClozeIDs = try scoped.boardClozePlacementIDs(unlockedOnly: false)
+    let unlockedClozeIDs = try scoped.boardClozePlacementIDs(unlockedOnly: true)
+    let now = Date()
+    let recallCards = try store.recallCards()
+    let recallStats = RecallStats(cards: recallCards, asOf: now)
+    let boardRecallCards = recallCards.filter { $0.canvasID == canvasID }
+    let boardDueCount = boardRecallCards.filter { $0.dueAt <= now }.count
+    let docCount = try store.database.read { db in
+      try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM document WHERE deleted_at IS NULL") ?? 0
+    }
+    var tagCounts: [String: Int] = [:]
+    for entry in scene.map.entries {
+      for tag in Set(entry.placementTags.map(\.name).filter { !$0.isEmpty }) {
+        tagCounts[tag, default: 0] += 1
+      }
+    }
+    let topTags = tagCounts.sorted { lhs, rhs in
+      if lhs.value != rhs.value { return lhs.value > rhs.value }
+      return lhs.key.localizedStandardCompare(rhs.key) == .orderedAscending
+    }.prefix(8)
+
+    let linkCount = scene.map.edges.count
+    if let format = p["format"]?.text {
+      switch format {
+      case "markdown":
+        var lines: [String] = [
+          "# \(boardTitle.isEmpty ? canvasID : boardTitle)",
+          "",
+          "- **Boards in Atlas**: \(views.count) · **Documents**: \(docCount)",
+          "- **Cards**: \(scene.map.entries.count) · **Regions**: \(scene.groups.count) · **Links**: \(linkCount) · **Open Reviews**: \(openReviews)",
+          "- **Cloze Cards**: \(allClozeIDs.count) (\(unlockedClozeIDs.count) unlocked) · **Board Knowledge Locks**: \(boardRecallCards.count) (\(boardDueCount) due)",
+          "- **Atlas Knowledge Locks**: \(recallStats.total) total · \(recallStats.dueNow) due · \(recallStats.mastered) mastered · \(recallStats.reviewedToday) reviewed today"
+        ]
+        if !topTags.isEmpty {
+          let rendered = topTags.map { "#\($0.key) (\($0.value))" }.joined(separator: ", ")
+          lines.append("- **Top Tags**: \(rendered)")
+        }
+        return .string(lines.joined(separator: "\n") + "\n")
+      case "json":
+        break
+      default:
+        throw AgentFault.invalid
+      }
+    }
+
+    let recallObj: AgentValue = .object([
+      "total": .number(Double(recallStats.total)),
+      "due_now": .number(Double(recallStats.dueNow)),
+      "mastered": .number(Double(recallStats.mastered)),
+      "reviewed_today": .number(Double(recallStats.reviewedToday))
+    ])
+    let tagList: [AgentValue] = topTags.map {
+      .object(["name": .string($0.key), "count": .number(Double($0.value))])
+    }
+    return .object([
+      "canvas_id": .string(canvasID),
+      "canvas_title": .string(boardTitle),
+      "board_count": .number(Double(views.count)),
+      "document_count": .number(Double(docCount)),
+      "card_count": .number(Double(scene.map.entries.count)),
+      "region_count": .number(Double(scene.groups.count)),
+      "link_count": .number(Double(linkCount)),
+      "open_review_count": .number(Double(openReviews)),
+      "cloze_card_count": .number(Double(allClozeIDs.count)),
+      "unlocked_cloze_count": .number(Double(unlockedClozeIDs.count)),
+      "board_locked_count": .number(Double(boardRecallCards.count)),
+      "board_due_count": .number(Double(boardDueCount)),
+      "recall": recallObj,
+      "top_tags": .list(tagList)
     ])
   }
 

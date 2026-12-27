@@ -30,6 +30,7 @@ struct BoardShortcutsSheet: View {
             row(AtlasL10n.Lens.graph, keys: "⇧⌘G")
             row(AtlasL10n.Table.view, keys: "⌥⌘B")
             row(AtlasL10n.Outline.title, keys: "⇧⌘O")
+            row(AtlasL10n.Organize.搜索图谱, keys: "⇧⌘F")
             row(Copy.palette, keys: "⌘K", detail: Copy.paletteDetail)
             row(Copy.title, keys: "⌘/")
             row(AtlasL10n.Canvas.放大与缩小画布, keys: "⌘+ / ⌘−")

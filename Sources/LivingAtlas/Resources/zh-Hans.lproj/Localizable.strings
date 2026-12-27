@@ -1,3 +1,6 @@
+"changelog.0.73.0.headline" = "第 8 项只读涌现 CLI/MCP 工具 `board.summary` 与画板大纲知识锁筛选";
+"changelog.0.73.0.boardSummaryCLI" = "新增第 8 项只读外部智能体 CLI/MCP 工具 `atlas board summary`（`board_summary`），单次调用即可返回全图谱与当前画板的卡片/区域/连线/未解决批注/填空覆盖率/知识锁待复习与掌握度/高频标签汇总（支持 JSON 与 Markdown）。";
+"changelog.0.73.0.outlineRecallFilter" = "为画板大纲（⇧⌘O）新增暖金知识锁盾徽与一键「知识锁」筛选胶囊（支持仅复制筛选后的知识锁大纲 Markdown），并在快捷键面板（⌘/）补齐图谱搜索（⇧⌘F）。";
 "changelog.0.72.0.headline" = "空间聚焦栏「含填空 / 知识锁」快筛与卡片关系浮窗一键入锁";
 "changelog.0.72.0.studySpotlight" = "在空间画板聚焦栏新增暖金「含填空」与「知识锁」动态筛选胶囊，一键点亮当前画板上的全部主动回忆与填空卡片，并支持用 ↑/↓ 顺序巡检。";
 "changelog.0.72.0.relationsLockCraft" = "为卡片关系浮窗（CardRelationsPopover）顶栏新增一键切换知识锁盾徽按钮，并优化短关系列表顶部对齐自适应高度，彻底消除底部留白。";

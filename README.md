@@ -9,9 +9,9 @@
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
 [![Swift](https://img.shields.io/badge/Swift-6%20%7C%20105k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#架构与技术栈)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#本地优先开放生态与-cli--mcp)
-[![Tests](https://img.shields.io/badge/Tests-198%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
+[![Tests](https://img.shields.io/badge/Tests-199%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
 
-[English](README.en.md) · [下载最新版 (v0.72.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
+[English](README.en.md) · [下载最新版 (v0.73.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
 
 <br/>
 
@@ -91,7 +91,7 @@ flowchart LR
 ### 3. 零冗余多视角透镜、主动回忆与学术导出
 - **表格与看板双视图（`⌥⌘B`）**：对画板真实卡片提供 6 维排序、即时搜索与重置筛选、表头「全选当前结果」批量联动、行内改状态、按状态/分组拖拽看板、可点击 `#标签` 快筛胶囊、列尾快速建卡，以及按当前筛选结果一键复制 **GFM Markdown 表格**或 **RFC 4180 CSV**。
 - **知识锁主动回忆（`⌥⌘R`）**：内置离线 SM-2+ / FSRS-lite 间隔调度，支持 `⌥⌘C` 速记与菜单栏随手记自动识别 `{{填空}}` 一键入锁、一键锁定当前画板全部填空卡、批量锁定，以及一键导出折叠式 **Markdown 复习单**与 **Anki 2.1+ `.tsv` 闪卡组**（同步支持 `atlas board recall --format markdown|anki`）。
-- **全图谱桥接雷达（`⇧⌘G`）**：后台毫秒级布局整个图谱的全部画板（360 节点仅 1.54 ms），交互画布配合定制分段轨「桥接发现 / 核心枢纽 / 孤岛卡片」三栏雷达与 CoreML 离线语义增强徽章，并对外开放 **7 项只读 CLI / MCP 涌现工具**：`atlas board bridges`、`atlas board recall`（`--format json|markdown|anki`）、`atlas board essay`、`atlas board table`（`--format json|markdown|csv`）、`atlas board citations`（`--format json|apa|mla|chicago|bibtex`）、`atlas board journal`（`--format json|markdown`）与 `atlas board backlinks`（`--card | --writing | --title`）。
+- **全图谱桥接雷达（`⇧⌘G`）**：后台毫秒级布局整个图谱的全部画板（360 节点仅 1.54 ms），交互画布配合定制分段轨「桥接发现 / 核心枢纽 / 孤岛卡片」三栏雷达与 CoreML 离线语义增强徽章，并对外开放 **8 项只读 CLI / MCP 涌现工具**：`atlas board summary`（全图谱与画板仪表盘汇总）、`atlas board bridges`、`atlas board recall`（`--format json|markdown|anki`）、`atlas board essay`、`atlas board table`（`--format json|markdown|csv`）、`atlas board citations`（`--format json|apa|mla|chicago|bibtex`）、`atlas board journal`（`--format json|markdown`）与 `atlas board backlinks`（`--card | --writing | --title`）。
 - **学术引用与多格式分享（`⇧⌘E`）**：自动读取 PDF 元数据（含已解锁加密 PDF 与摘录卡去重）、冻结网页与笔记，一键生成 **APA / MLA / Chicago / BibTeX** 并导出 `references.bib`；另支持独立离线交互式 HTML（含 `{{填空}}` 一键 **「填空自测」(`C`)** 翻牌复习与 `[mm:ss]` 时间戳排版）、Obsidian Markdown 库（含 `recall_locked: true` 与 `[[WikiLinks]]`）、PNG/PDF 图集、演示模式 `G` 键总览网格及局域网手机扫码预览。
 
 ### 4. 可控 AI 协作、隐私透明与插件生态

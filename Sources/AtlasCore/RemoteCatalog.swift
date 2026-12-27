@@ -110,7 +110,10 @@ extension AtlasCommandCatalog {
         Field("canvas", name: "canvas_id"),
         Field("card", name: "card_id"),
         Field("writing", name: "writing_id"),
-        Field("title")], read: true)
+        Field("title")], read: true),
+      local("board.summary", "Return a unified workspace and board dashboard summary (boards, cards, regions, links, open reviews, cloze coverage, Knowledge Locks due/mastered, and top tags) in JSON or Markdown.", [
+        Field("canvas", name: "canvas_id"),
+        Field("format", choices: ["json", "markdown"])], read: true)
     ]
   }
 }
