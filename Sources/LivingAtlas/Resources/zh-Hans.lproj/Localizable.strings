@@ -1,3 +1,8 @@
+"changelog.0.62.0.headline" = "全编辑器一键 {{填空}} 创作（⇧⌘M / /cloze / 悬浮格式条）与展柜实景刷新";
+"changelog.0.62.0.clozeAuthoring" = "在所有 Markdown 编辑器（空间卡片、速记、笔记工作台与分屏深读）中新增 /cloze（/填空）斜杠指令、⇧⌘M 一键包裹/解除 {{填空}} 快捷键与悬浮格式条暖金盾牌按钮，零摩擦打通主动回忆与填空自测。";
+"changelog.0.62.0.storefrontShowcase" = "升级悬浮格式条典藏金边工艺，并基于最新零毛刺圆弧胶囊与定制典藏分段控件全面刷新开源展柜高清截图。";
+"format.cloze" = "知识锁填空（⇧⌘M）";
+"slash.cloze" = "知识锁填空";
 "changelog.0.61.0.headline" = "全应用定制典藏分段控件（AtlasSegmentedControl）全面替换系统灰条";
 "changelog.0.61.0.segmentedCraft" = "打造专属暖纸/黑曜石凹槽 + 古铜金边弹性滑块的 AtlasSegmentedControl，一举替换资料库、设置中心、表格/看板、学术引用、批注手写、评审待办、回收站与画板同步等 9 大核心视图共 13 处原生系统灰条分段器。";
 "changelog.0.61.0.blackboardGuide" = "同步为网课黑板指南补齐典藏罗盘学士帽徽章与衬线标头，并新增分段控件一致性防回归守护测试。";

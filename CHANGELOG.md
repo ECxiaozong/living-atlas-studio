@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.62.0（2026-12-27）
+
+### 全编辑器一键 `{{填空}}` 创作（`⇧⌘M` / `/cloze` / 悬浮格式条）与展柜实景刷新 / 1-Keystroke `{{Cloze}}` Authoring Everywhere (`⇧⌘M`, `/cloze`, Format Bar) + Storefront Refresh
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 一键 `{{填空}}` 创作流 / 1-Keystroke `{{Cloze}}` Authoring (`⇧⌘M` & `/cloze`) | 在全应用所有 Markdown 编辑器新增第 16 项 `/cloze`（`/填空`）斜杠指令（光标自动落入 `{{|}}`）、`⇧⌘M` 选区一键包裹/解除 `{{填空}}`（单步 `⌘Z` 撤销），并在悬浮格式条新增暖金盾牌按钮与典藏金边，零摩擦联动知识锁、笔记填空自测与离线 HTML 自测。 | Added the 16th `/` slash command (`/cloze`, auto-centering caret inside `{{|}}`), `⇧⌘M` instant wrap/unwrap `{{cloze}}` with single-step undo, and a warm-gold shield button + brass rim on the floating selection format bar across every editor. |
+| 开源展柜实景刷新 / Storefront Retina Refresh | 基于定制典藏分段控件、187 处零毛刺圆弧胶囊与全透镜古铜顶线，刷新 `README.md` / `README.en.md` 展柜实景截图。 | Refreshed Storefront README 2× Retina screenshots showcasing `AtlasSegmentedControl`, 187 artifact-free circular pills, Export Table/Deck menus, and antique-brass hairlines across all lenses. |
+
 ## v0.61.0（2026-12-27）
 
 ### 全应用定制典藏分段控件（`AtlasSegmentedControl`）全面替换系统灰条 / Bespoke Archival Segmented Controls (`AtlasSegmentedControl`) Across 9 Core Views

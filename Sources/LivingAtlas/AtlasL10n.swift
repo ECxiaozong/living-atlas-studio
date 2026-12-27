@@ -154,6 +154,7 @@ enum AtlasL10n {
     static let code = tr("format.code")
     static let strike = tr("format.strike")
     static let link = tr("format.link")
+    static let cloze = tr("format.cloze")
   }
 
   enum Plot {
@@ -186,6 +187,7 @@ enum AtlasL10n {
     static let table = tr("slash.table")
     static let code = tr("slash.code")
     static let wikilink = tr("slash.wikilink")
+    static let cloze = tr("slash.cloze")
     static let divider = tr("slash.divider")
     static let keys = tr("slash.keys")
     static let headers = tr("slash.headers")
@@ -1051,6 +1053,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0620Headline = tr("changelog.0.62.0.headline")
+    static let v0620ClozeAuthoring = tr("changelog.0.62.0.clozeAuthoring")
+    static let v0620StorefrontShowcase = tr("changelog.0.62.0.storefrontShowcase")
     static let v0610Headline = tr("changelog.0.61.0.headline")
     static let v0610SegmentedCraft = tr("changelog.0.61.0.segmentedCraft")
     static let v0610BlackboardGuide = tr("changelog.0.61.0.blackboardGuide")

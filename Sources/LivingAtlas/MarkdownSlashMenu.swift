@@ -1,7 +1,7 @@
 import Foundation
 
 enum MarkdownSlashCommand: String, CaseIterable {
-  case h2, h3, todo, tip, warning, math, mermaid, table, code, wikilink, divider, quote, note, toggle, date
+  case h2, h3, todo, tip, warning, math, mermaid, table, code, wikilink, cloze, divider, quote, note, toggle, date
 
   var alias: String { rawValue }
 
@@ -18,6 +18,7 @@ enum MarkdownSlashCommand: String, CaseIterable {
     case .table: return L.table
     case .code: return L.code
     case .wikilink: return L.wikilink
+    case .cloze: return L.cloze
     case .quote: return L.quote
     case .note: return L.note
     case .toggle: return L.toggle
@@ -38,6 +39,7 @@ enum MarkdownSlashCommand: String, CaseIterable {
     case .table: "tablecells"
     case .code: "chevron.left.forwardslash.chevron.right"
     case .wikilink: "link"
+    case .cloze: "lock.shield"
     case .quote: "text.quote"
     case .note: "note.text"
     case .toggle: "chevron.down.square"
@@ -59,6 +61,7 @@ enum MarkdownSlashCommand: String, CaseIterable {
     case .table: ["table", "grid", "表格"]
     case .code: ["code block", "snippet", "代码块", "编程"]
     case .wikilink: ["link", "双向链接", "链接", "卡片链接"]
+    case .cloze: ["cloze", "recall", "lock", "blank", "填空", "知识锁", "挖空"]
     case .quote: ["blockquote", "引用块"]
     case .note: ["note callout", "备注卡片"]
     case .toggle: ["toggle details", "折叠块"]
@@ -85,6 +88,7 @@ enum MarkdownSlashCommand: String, CaseIterable {
     case .table: AtlasL10n.Slash.headers + "\n| --- | --- |\n|  |  |"
     case .code: "```\n\n```"
     case .wikilink: "[["
+    case .cloze: "{{}}"
     case .divider: "---\n"
     }
   }
@@ -96,6 +100,7 @@ enum MarkdownSlashCommand: String, CaseIterable {
     case .code: return 4
     case .mermaid: return (template as NSString).range(of: "Start").location
     case .table: return 2
+    case .cloze: return 2
     default: return template.utf16.count
     }
   }

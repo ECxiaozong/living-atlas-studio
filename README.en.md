@@ -11,7 +11,7 @@
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#local-first-open-ecosystem--cli--mcp)
 [![Tests](https://img.shields.io/badge/Tests-180%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
 
-[简体中文](README.md) · [Latest Release (v0.61.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
+[简体中文](README.md) · [Latest Release (v0.62.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
 
 <br/>
 
@@ -78,7 +78,7 @@ flowchart LR
 
 ### 2. Deep Reading & Everyday Writing Studio
 - **Split-View PDF + Notes Studio (`⌥⌘S`)** — Pair a power PDF reader (**`PDFDocument.outlineRoot` TOC sidebar**, **non-blocking async `⌘F` find**, **page-jump pill**) beside your active Markdown note. Press `⌥⌘E` to create a linked spatial excerpt card with clickable `p.N` return, or `⌥⌘I` to insert a formatted blockquote + page citation straight into your note.
-- **Craft-Grade Markdown, Interactive Colophon & Inline AI Writing Partner (`⌘J`)** — Every editor shares a 120 Hz smooth caret, 15 `/` slash blocks (callouts, LaTeX, Mermaid, tables, toggles), `⌘B/I/E/⇧⌘X/⇧⌘T` shortcuts, smart list continuation, and native image paste into content-addressed storage. Standalone WritingDesk includes a quiet **Interactive Archival Colophon Bar** (live CJK/English word count, reading time, plus clickable `[[WikiLink]]`, `{{cloze}}`, `[mm:ss]` cycle-jump chips and 1-click UTF-16 heading jump). Press `⌘J` for 8 one-click Inline AI actions (Polish, Concise, Expand, Translate, Explain, Fix Grammar, **Make Cloze `{{term}}`**, **Key Points**) + custom prompts with a **Local vs. Cloud privacy badge**, LCS diff preview, and single-undo Replace or Insert Below.
+- **Craft-Grade Markdown, Interactive Colophon & Inline AI Writing Partner (`⌘J`)** — Every editor shares a 120 Hz smooth caret, 16 `/` slash blocks (including `/cloze`, callouts, LaTeX, Mermaid, tables, toggles), `⌘B/I/E/⇧⌘X/⇧⌘T/⇧⌘M` (instant `{{cloze}}` wrap/unwrap) shortcuts, smart list continuation, and native image paste into content-addressed storage. Standalone WritingDesk includes a quiet **Interactive Archival Colophon Bar** (live CJK/English word count, reading time, plus clickable `[[WikiLink]]`, `{{cloze}}`, `[mm:ss]` cycle-jump chips and 1-click UTF-16 heading jump) plus native in-app **Study Cloze** preview masking. Press `⌘J` for 8 one-click Inline AI actions (Polish, Concise, Expand, Translate, Explain, Fix Grammar, **Make Cloze `{{term}}`**, **Key Points**) + custom prompts with a **Local vs. Cloud privacy badge**, LCS diff preview, and single-undo Replace or Insert Below.
 - **Zen Focus Mode (`⇧⌘\`) & Media Timestamps (`[04:12]` / `⌘T`)** — Hide window chrome and side rails with a sleek brass exit pill; pin `[mm:ss]` timestamped note cards directly from inline audio cards or Video Theater (`⌘T`) and click any timestamp chip to jump straight to that exact second.
 
 <div align="center">

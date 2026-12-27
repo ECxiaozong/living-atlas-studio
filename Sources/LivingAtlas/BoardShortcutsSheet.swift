@@ -37,6 +37,7 @@ struct BoardShortcutsSheet: View {
           }
           group(Copy.capture, icon: "pencil.and.outline") {
             row(AtlasL10n.CardLinks.capture(), keys: QuickCaptureCardSheet.shortcutLabel)
+            row(AtlasL10n.Slash.cloze, keys: "⇧⌘M")
             row(Copy.wikiLink, keys: "[[", detail: Copy.wikiDetail)
             row(AtlasL10n.Media.pinTimestamp, keys: "[04:12]")
             row(AtlasL10n.Lens.composeEssay, detail: Copy.palette)

@@ -1,3 +1,8 @@
+"changelog.0.62.0.headline" = "1-Keystroke {{Cloze}} Authoring Everywhere (⇧⌘M, /cloze & Format Bar) + Storefront Refresh";
+"changelog.0.62.0.clozeAuthoring" = "Added `/cloze` slash command (16th slash block), `⇧⌘M` instant wrap/unwrap `{{cloze}}` shortcut, and a warm-gold shield button on the floating selection format bar across all spatial cards, Quick Capture, and WritingDesk editors.";
+"changelog.0.62.0.storefrontShowcase" = "Refined the floating selection format bar with a subtle antique-brass rim and refreshed Storefront README Retina screenshots showcasing our custom `AtlasSegmentedControl` and artifact-free circular pills.";
+"format.cloze" = "Cloze Blank (⇧⌘M)";
+"slash.cloze" = "Cloze Blank";
 "changelog.0.61.0.headline" = "Bespoke Archival Segmented Controls (`AtlasSegmentedControl`) Across 9 Core Views";
 "changelog.0.61.0.segmentedCraft" = "Designed a custom Warm Parchment / Warm Obsidian `AtlasSegmentedControl` with a recessed inset track and brass-rimmed spring-sliding thumb, replacing 13 generic macOS segmented controls across Library, Settings, Table/Kanban, Citations, InkDesk, Review Hub, Protection, Blackboard Guide, and Board Sync.";
 "changelog.0.61.0.blackboardGuide" = "Added a compass graduation medallion and editorial serif header to the Blackboard Guide sheet, backed by an automated segmented-craft guard and Light/Dark 2× Retina verification.";

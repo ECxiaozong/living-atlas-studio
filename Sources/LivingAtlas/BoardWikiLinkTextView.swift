@@ -288,6 +288,8 @@ class BoardWikiLinkTextView: AtlasTypingTextView {
       format(.strikethrough)
     } else if flags == [.command, .shift] && key == "t" {
       apply(MarkdownFormatting.toggleChecklist(in: string, range: range))
+    } else if flags == [.command, .shift] && key == "m" {
+      format(.cloze)
     } else if !options.isEmpty {
       return false
     } else if flags.isEmpty && event.keyCode == 53 && panel != nil {
@@ -483,7 +485,7 @@ private struct SlashMenuRows<Row: View>: View {
   }
 }
 
-private struct SelectionFormatBar: View {
+struct SelectionFormatBar: View {
   let choose: (InlineFormat) -> Void
   let ai: () -> Void
 
@@ -496,23 +498,26 @@ private struct SelectionFormatBar: View {
       Divider().frame(height: 15)
       button(.link, AtlasL10n.Format.link, "link")
       button(.wikilink, AtlasL10n.Slash.wikilink, nil)
+      button(.cloze, AtlasL10n.Format.cloze, "lock.shield", tint: AtlasPalette.ochre)
       Divider().frame(height: 15)
       Button(action: ai) {
-        Text(verbatim: AtlasL10n.InlineAI.entry).padding(.horizontal, 8).frame(height: 24)
-          .background(AtlasPalette.gold.opacity(0.14), in: Capsule(style: .circular))
+        Text(verbatim: AtlasL10n.InlineAI.entry).padding(.horizontal, 8.5).frame(height: 24)
+          .background(AtlasPalette.gold.opacity(0.15), in: Capsule(style: .circular))
+          .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.35), lineWidth: 0.7) }
       }.buttonStyle(.plain).focusable(false).help(AtlasL10n.InlineAI.entry + " ⌘J")
         .accessibilityIdentifier("editor.selection.ai")
     }
     .font(.system(size: 13, weight: .medium)).foregroundStyle(AtlasPalette.ink)
-    .padding(4).background(AtlasPalette.paper, in: Capsule(style: .circular))
-    .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line).allowsHitTesting(false) }
-    .shadow(color: .black.opacity(0.15), radius: 6, y: 2).padding(12).fixedSize()
+    .padding(.horizontal, 5).padding(.vertical, 4)
+    .background(AtlasPalette.paper, in: Capsule(style: .circular))
+    .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.42), lineWidth: 0.9).allowsHitTesting(false) }
+    .shadow(color: AtlasPalette.shadowInk.opacity(0.16), radius: 7, y: 2.5).padding(12).fixedSize()
   }
 
-  private func button(_ action: InlineFormat, _ label: String, _ symbol: String?) -> some View {
+  private func button(_ action: InlineFormat, _ label: String, _ symbol: String?, tint: Color? = nil) -> some View {
     Button { choose(action) } label: {
       Group {
-        if let symbol { Image(systemName: symbol) }
+        if let symbol { Image(systemName: symbol).foregroundStyle(tint ?? AtlasPalette.ink) }
         else { Text(verbatim: "[[").monospaced().bold() }
       }.frame(width: 27, height: 24).contentShape(Rectangle())
     }

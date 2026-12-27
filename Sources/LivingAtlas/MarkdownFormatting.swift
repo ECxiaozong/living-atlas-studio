@@ -1,7 +1,7 @@
 import Foundation
 
 enum InlineFormat: String, CaseIterable {
-  case bold, italic, code, strikethrough, link, wikilink
+  case bold, italic, code, strikethrough, link, wikilink, cloze
 
   var delimiters: (String, String) {
     switch self {
@@ -11,6 +11,7 @@ enum InlineFormat: String, CaseIterable {
     case .strikethrough: ("~~", "~~")
     case .link: ("[", "](url)")
     case .wikilink: ("[[", "]]")
+    case .cloze: ("{{", "}}")
     }
   }
 }

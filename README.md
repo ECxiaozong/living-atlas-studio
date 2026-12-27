@@ -11,7 +11,7 @@
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#本地优先开放生态与-cli--mcp)
 [![Tests](https://img.shields.io/badge/Tests-180%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
 
-[English](README.en.md) · [下载最新版 (v0.61.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
+[English](README.en.md) · [下载最新版 (v0.62.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
 
 <br/>
 
@@ -78,7 +78,7 @@ flowchart LR
 
 ### 2. 深度阅读与精写工作台
 - **PDF + 笔记分屏深读工作台（`⌥⌘S`）**：左侧原生 PDF 深度阅读器内置 **`PDFDocument.outlineRoot` 大纲目录侧栏**、**非阻塞异步 `⌘F` 页内搜索**与**页码直跳胶囊**；选中原文按 `⌥⌘E` 一键「摘录为卡片」带可点击 `p.N` 回源胶囊，或按 `⌥⌘I` 一键将格式化块引用与页码插入右侧活跃笔记。
-- **Craft 级 Markdown、交互牌记大纲与行内 AI 写作伙伴（`⌘J`）**：全编辑器共享 120 Hz 平滑光标、15 类 `/` 斜杠结构化块（Callout、LaTeX 公式、Mermaid、表格、折叠块等）、`⌘B/I/E/⇧⌘X/⇧⌘T` 快捷键、智能列表续行与图片粘贴直入内容寻址资产库；独立笔记工作台底部自带**典藏交互牌记栏**（中英字数、阅读时长，点击 `[[双链]]` / `{{填空}}` / `[mm:ss]` 微标或大纲标题即刻按精确 UTF-16 偏移循环跳转并闪烁高亮）；选字按 `⌘J` 呼出**行内 AI 写作伙伴**，内置 8 项一键改写（润色/精简/扩写/中英互译/通俗解释/修正语法/**生成填空 `{{概念}}`**/**提炼要点**）+ 自定义指令、**本机/云端透明隐私标签**、词与汉字级 LCS Diff 预览及单步 `⌘Z` 替换/插入下方。
+- **Craft 级 Markdown、交互牌记大纲与行内 AI 写作伙伴（`⌘J`）**：全编辑器共享 120 Hz 平滑光标、16 类 `/` 斜杠结构化块（含 `/cloze` 知识锁填空、Callout、LaTeX 公式、Mermaid、表格、折叠块等）、`⌘B/I/E/⇧⌘X/⇧⌘T/⇧⌘M`（一键包裹 `{{填空}}`）快捷键、智能列表续行与图片粘贴直入内容寻址资产库；独立笔记工作台底部自带**典藏交互牌记栏**（中英字数、阅读时长，点击 `[[双链]]` / `{{填空}}` / `[mm:ss]` 微标或大纲标题即刻按精确 UTF-16 偏移循环跳转并闪烁高亮），预览模式自动浮现暖金 **「填空自测」** 开关；选字按 `⌘J` 呼出**行内 AI 写作伙伴**，内置 8 项一键改写（润色/精简/扩写/中英互译/通俗解释/修正语法/**生成填空 `{{概念}}`**/**提炼要点**）+ 自定义指令、**本机/云端透明隐私标签**、词与汉字级 LCS Diff 预览及单步 `⌘Z` 替换/插入下方。
 - **沉浸专注模式（`⇧⌘\`）与媒体时间戳（`[04:12]` / `⌘T`）**：一键收起顶栏、左侧导航栏与侧边列表，进入纯粹的暖纸读写心流；在音频卡播放栏或视频剧场按 `⌘T` 一键生成关联原媒体的 `[mm:ss]` 时间戳笔记卡，点击即可直跳原秒点。
 
 <div align="center">
