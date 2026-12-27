@@ -32,6 +32,7 @@ extension MapOverview {
       let local = cards.filter { $0.canvasID == store.canvasID }
       lockedCardIDs = Set(local.map(\.placementID))
       dueRecallCardIDs = Set(local.filter { $0.dueAt <= now }.map(\.placementID))
+      unlockedBoardClozeCount = (try? store.boardClozePlacementIDs(unlockedOnly: true).count) ?? 0
       nextRecallDate = cards.lazy.map(\.dueAt).filter { $0 > now }.min()
       guard lens == .recall else { return }
       recallStats = RecallStats(cards: cards, asOf: now)
@@ -64,6 +65,18 @@ extension MapOverview {
       refreshRecall()
       if added > 0 {
         showUndoNotice("\(AtlasL10n.Lens.lock) +\(added)")
+      }
+    }
+  }
+
+  func lockAllBoardClozes() {
+    s.perform {
+      let added = try store.lockAllClozeCardsOnBoard()
+      refreshRecall()
+      if added > 0 {
+        showUndoNotice("\(AtlasL10n.Lens.lock) +\(added)")
+      } else {
+        showUndoNotice(AtlasL10n.Lens.lockBoardClozesNone)
       }
     }
   }
@@ -256,6 +269,19 @@ struct KnowledgeRecallSheet: View {
           .background(AtlasPalette.sage.opacity(0.12), in: Capsule(style: .circular))
           .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.sage.opacity(0.32), lineWidth: 0.7) }
       }
+      if board.unlockedBoardClozeCount > 0 {
+        Button { board.lockAllBoardClozes() } label: {
+          Label(L.lockBoardClozesCount(board.unlockedBoardClozeCount), systemImage: "lock.shield.fill")
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(AtlasPalette.linkGold)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(AtlasPalette.gold.opacity(0.15), in: Capsule(style: .circular))
+            .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.45), lineWidth: 0.8) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("recall.lockBoardClozes")
+        .help(L.lockBoardClozes)
+      }
       Text(L.stats(stats.total, stats.mastered, stats.reviewedToday))
         .font(.system(size: 12))
         .monospacedDigit()
@@ -347,6 +373,14 @@ struct KnowledgeRecallSheet: View {
         .foregroundStyle(AtlasPalette.umber)
         .multilineTextAlignment(.center)
         .frame(maxWidth: 440)
+      if board.unlockedBoardClozeCount > 0 {
+        Button { board.lockAllBoardClozes() } label: {
+          Label(L.lockBoardClozesCount(board.unlockedBoardClozeCount), systemImage: "lock.shield.fill")
+        }
+        .buttonStyle(PaperButton(primary: true))
+        .accessibilityIdentifier("recall.emptyLockBoardClozes")
+        .padding(.top, 4)
+      }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }

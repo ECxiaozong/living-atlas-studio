@@ -248,6 +248,7 @@ struct MapOverview: View {
   @ViewState var lens: Lens?
   @ViewState var lockedCardIDs = Set<String>()
   @ViewState var dueRecallCardIDs = Set<String>()
+  @ViewState var unlockedBoardClozeCount = 0
   @ViewState var recallQueue: [RecallCard] = []
   @ViewState var recallStats = RecallStats(cards: [])
   @ViewState var recallRevealed = false

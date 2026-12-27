@@ -1,3 +1,6 @@
+"changelog.0.63.0.headline" = "1-Click Lock All Board Cloze Cards & Archival PDF Reading Studio Craft";
+"changelog.0.63.0.boardClozeLock" = "Added 1-click \"Lock All Cloze Cards on Board\" in Knowledge Locks (`⌥⌘R` header & empty state) and Command Palette (`⌘K`) — automatically scanning board cards & notes for valid `{{cloze}}` spans while skipping code/LaTeX math.";
+"changelog.0.63.0.readingPaperCraft" = "Elevated `ReadingPaper` (Library & Split Reading Studio) with antique-brass top hairlines, a framed source-count sidebar badge, warm-gold focus-rimmed PDF Find bar & Jump-Page popover, and an archival compass drop zone.";
 "changelog.0.62.0.headline" = "1-Keystroke {{Cloze}} Authoring Everywhere (⇧⌘M, /cloze & Format Bar) + Storefront Refresh";
 "changelog.0.62.0.clozeAuthoring" = "Added `/cloze` slash command (16th slash block), `⇧⌘M` instant wrap/unwrap `{{cloze}}` shortcut, and a warm-gold shield button on the floating selection format bar across all spatial cards, Quick Capture, and WritingDesk editors.";
 "changelog.0.62.0.storefrontShowcase" = "Refined the floating selection format bar with a subtle antique-brass rim and refreshed Storefront README Retina screenshots showcasing our custom `AtlasSegmentedControl` and artifact-free circular pills.";
@@ -51,6 +54,9 @@
 "lens.exportAnkiFile" = "Export Anki .tsv File…";
 "lens.exportCopied" = "Deck Copied";
 "lens.exportSaved" = "Saved .tsv";
+"lens.lockBoardClozes" = "Lock All Cloze Cards on Board";
+"lens.lockBoardClozesCount" = "Lock %ld Cloze Cards";
+"lens.lockBoardClozesNone" = "No unlocked cloze cards on this board";
 "changelog.0.49.0.headline" = "STEM Lecture Recap, Function Plotter & Ink Desk Archival Craft, Plus Storefront Docs Refresh";
 "changelog.0.49.0.lectureInkCraft" = "Elevated the End-of-Class Recap & Handout sheet (compass medallion, framed duration pill & mineral progress plaques), Math Function Plotter (double-rimmed brass coordinate plate), and Ink Annotation Desk to our unified archival craft.";
 "changelog.0.49.0.storefrontThesisSync" = "Refreshed the bilingual README storefront with up-to-date metrics, CLI/MCP tool references (`board bridges`, `board recall`, `board essay`), cloze-aware Quick Capture, and interactive colophon navigation.";

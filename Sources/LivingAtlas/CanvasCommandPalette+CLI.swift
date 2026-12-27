@@ -46,6 +46,7 @@ extension CanvasCommandPalette {
     "cmd.inspect-card-links": "board.link.list",
     "cmd.knowledge-locks": "board.recall",
     "cmd.laser": "ui.command",
+    "cmd.lock-board-clozes": "ui.command",
     "cmd.lock-selected-recall": "ui.command",
     "cmd.markdown": "doc.create-markdown",
     "cmd.material": "ui.command",

@@ -94,6 +94,10 @@ extension MapOverview {
       items.append(.init(id: "cmd.knowledge-locks", group: .command, title: AtlasL10n.Lens.recall,
         subtitle: nil, icon: "lock", shortcut: "⌥⌘R", keywords: "复习 记忆 闪卡 知识锁 间隔 recall spaced repetition flashcard lock",
         run: { openLens(.recall) }))
+      items.append(.init(id: "cmd.lock-board-clozes", group: .command, title: AtlasL10n.Lens.lockBoardClozes,
+        subtitle: nil, icon: "lock.shield.fill", shortcut: nil,
+        keywords: "填空 知识锁 批量 一键锁定 画板 cloze lock recall board all",
+        run: lockAllBoardClozes))
       items.append(.init(id: "cmd.atlas-graph", group: .command, title: AtlasL10n.Lens.graph,
         subtitle: nil, icon: "network", shortcut: "⇧⌘G", keywords: "全局图谱 桥接 孤岛 枢纽 跨界 graph bridges hubs orphans radar analogy",
         run: { openLens(.graph) }))

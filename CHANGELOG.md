@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.63.0（2026-12-27）
+
+### 一键锁定画板全部填空卡与原文阅读工作台典藏精修 / 1-Click Lock All Board Cloze Cards & Archival PDF Reading Studio Craft
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 一键锁定画板全部填空卡 / 1-Click Lock All Board Cloze Cards | 在知识锁（`⌥⌘R` 顶栏与空态）和命令面板（`⌘K`）新增「锁定当前画板所有填空卡」入口；底层 `AtlasStore.boardClozePlacementIDs` / `lockAllClozeCardsOnBoard` 自动扫描所有含合法 `{{填空}}` 的卡片与笔记（自动跳过代码块与 LaTeX 公式）并单事务幂等入锁，完整闭合 `⇧⌘M` 创作 → 批量入锁 → 主动回忆链路。 | Added 1-click **Lock All Cloze Cards on Board** in Knowledge Locks (`⌥⌘R` header & empty state) and Command Palette (`⌘K`). `AtlasStore.boardClozePlacementIDs` / `lockAllClozeCardsOnBoard` idempotently arms every board card & note with valid `{{cloze}}` spans while skipping fenced/inline code and LaTeX math. |
+| 原文阅读器典藏精修 / Archival `ReadingPaper` Studio Craft | 为资料库与分屏深读工作台的原文列表与 PDF 阅读器补齐 1.5pt 古铜顶线、资料计数圆弧胶囊、选中金边标尺、暖金聚焦页内查找栏与跳页弹窗、以及罗盘徽章虚线拖放区。 | Upgraded `ReadingPaper` (Library & Split Reading Studio) with 1.5pt antique-brass top hairlines, framed source-count pill, gold active-source indicator, warm-gold focus-rimmed PDF Find bar & Jump-Page popover, and archival compass drop zone. |
+
 ## v0.62.0（2026-12-27）
 
 ### 全编辑器一键 `{{填空}}` 创作（`⇧⌘M` / `/cloze` / 悬浮格式条）与展柜实景刷新 / 1-Keystroke `{{Cloze}}` Authoring Everywhere (`⇧⌘M`, `/cloze`, Format Bar) + Storefront Refresh

@@ -41,6 +41,9 @@ enum AtlasL10n {
     static let exportAnkiFile = tr("lens.exportAnkiFile")
     static let exportCopied = tr("lens.exportCopied")
     static let exportSaved = tr("lens.exportSaved")
+    static let lockBoardClozes = tr("lens.lockBoardClozes")
+    static func lockBoardClozesCount(_ count: Int) -> String { tr("lens.lockBoardClozesCount", count) }
+    static let lockBoardClozesNone = tr("lens.lockBoardClozesNone")
   }
 
   enum Table {
@@ -1053,6 +1056,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0630Headline = tr("changelog.0.63.0.headline")
+    static let v0630BoardClozeLock = tr("changelog.0.63.0.boardClozeLock")
+    static let v0630ReadingPaperCraft = tr("changelog.0.63.0.readingPaperCraft")
     static let v0620Headline = tr("changelog.0.62.0.headline")
     static let v0620ClozeAuthoring = tr("changelog.0.62.0.clozeAuthoring")
     static let v0620StorefrontShowcase = tr("changelog.0.62.0.storefrontShowcase")

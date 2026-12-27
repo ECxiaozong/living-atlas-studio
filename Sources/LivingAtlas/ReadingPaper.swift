@@ -59,9 +59,15 @@ struct ReadingPaper: View {
 
   private var documentList: some View {
     VStack(alignment: .leading, spacing: 10) {
-      HStack {
+      HStack(spacing: 6) {
         Text(AtlasL10n.Navigation.原文).font(AtlasTypeface.reading.font(17).weight(.medium))
           .foregroundStyle(AtlasPalette.ink)
+        Text(verbatim: "\(s.docs.count)")
+          .font(.system(size: 11, weight: .semibold)).monospacedDigit()
+          .foregroundStyle(AtlasPalette.umber)
+          .padding(.horizontal, 6.5).padding(.vertical, 2)
+          .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+          .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7) }
         Spacer()
         Button { s.importDocument(update: false) } label: {
           Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
@@ -69,24 +75,31 @@ struct ReadingPaper: View {
         .buttonStyle(AtlasChipButtonStyle(emphasized: true))
         .accessibilityLabel(AtlasL10n.Library.导入PDF).help(AtlasL10n.Library.导入PDF)
       }
-      PaperRule()
+      PaperRule(opacity: 0.45)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 5) {
           ForEach(s.docs) { file in
             let active = file.versionID == s.shownPDF?.versionID
             Button { s.openDocument(file) } label: {
-              VStack(alignment: .leading, spacing: 3) {
-                Text(file.title).font(AtlasTypeface.reading.font(13.5)).lineLimit(2)
-                  .multilineTextAlignment(.leading).foregroundStyle(AtlasPalette.ink)
-                Text(AtlasL10n.Library.pdfVersion(String(file.ordinal)))
-                  .font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
-                  .padding(.horizontal, 5).padding(.vertical, 1).background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+              HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                  .fill(active ? AtlasPalette.gold : Color.clear)
+                  .frame(width: 2.5)
+                VStack(alignment: .leading, spacing: 3) {
+                  Text(file.title).font(AtlasTypeface.reading.font(13.5)).lineLimit(2)
+                    .multilineTextAlignment(.leading).foregroundStyle(AtlasPalette.ink)
+                  Text(AtlasL10n.Library.pdfVersion(String(file.ordinal)))
+                    .font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
+                    .padding(.horizontal, 5.5).padding(.vertical, 1.5)
+                    .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+                    .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.35), lineWidth: 0.6) }
+                }
               }
-              .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-              .background(active ? AtlasPalette.blueInk.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 7))
+              .padding(.horizontal, 8).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading)
+              .background(active ? AtlasPalette.blueInk.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
               .overlay {
                 if active {
-                  RoundedRectangle(cornerRadius: 7).strokeBorder(AtlasPalette.blueInk.opacity(0.28), lineWidth: 0.75)
+                  RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(AtlasPalette.blueInk.opacity(0.28), lineWidth: 0.75)
                 }
               }
               .contentShape(Rectangle())
@@ -97,7 +110,20 @@ struct ReadingPaper: View {
           }
         }
       }
-    }.padding(14).frame(width: 196).frame(maxHeight: .infinity).paperSheet()
+    }
+    .padding(14).frame(width: 204).frame(maxHeight: .infinity)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.50), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .paperSheet()
   }
 
   private var readerCanvas: some View {
@@ -217,18 +243,20 @@ struct ReadingPaper: View {
         }.foregroundStyle(AtlasPalette.blueInk).padding(.horizontal, 10).frame(height: 43)
       } else {
         VStack(spacing: 14) {
-          Image(systemName: "book.pages").font(.system(size: 32, weight: .light))
-            .foregroundStyle(AtlasPalette.umber)
+          AtlasCompassEmblem(size: 54, icon: "book.pages")
           Text(AtlasL10n.Library.在这里阅读原文).font(AtlasTypeface.reading.font(23))
-          Text(AtlasL10n.Library.导入PDF后).font(.callout).foregroundStyle(AtlasPalette.blueInk)
-          Button(AtlasL10n.Library.导入PDF) { s.importDocument(update: false) }.buttonStyle(PaperButton())
+            .foregroundStyle(AtlasPalette.ink)
+          Text(AtlasL10n.Library.导入PDF后).font(.callout).foregroundStyle(AtlasPalette.umber)
+          Button(AtlasL10n.Library.导入PDF) { s.importDocument(update: false) }.buttonStyle(PaperButton(primary: true))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AtlasPalette.blueInk.opacity(dropTarget ? 0.07 : 0))
+        .background(AtlasPalette.gold.opacity(dropTarget ? 0.09 : 0))
         .overlay {
-          RoundedRectangle(cornerRadius: 14)
-            .strokeBorder(AtlasPalette.blueInk.opacity(dropTarget ? 0.8 : 0.25),
-              style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+          RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .strokeBorder(
+              dropTarget ? AtlasPalette.gold.opacity(0.85) : AtlasPalette.gold.opacity(0.32),
+              style: StrokeStyle(lineWidth: 1.4, dash: [6, 5])
+            )
             .padding(18).allowsHitTesting(false)
         }
         .contentShape(Rectangle())
@@ -239,7 +267,20 @@ struct ReadingPaper: View {
           return true
         } isTargeted: { dropTarget = $0 }
       }
-    }.frame(maxWidth: .infinity, maxHeight: .infinity).paperSheet()
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.52), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .paperSheet()
   }
 
   private func document(_ file: AtlasPDF) -> some View {
@@ -319,21 +360,37 @@ private struct PDFReaderTools: View {
       } label: {
         Text(AtlasL10n.Studio.page(min(controller.pageCount, controller.currentPageIndex + 1), controller.pageCount))
           .font(.caption.monospacedDigit()).foregroundStyle(AtlasPalette.blueInk)
-          .padding(.horizontal, 9).padding(.vertical, 4).background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+          .padding(.horizontal, 9).padding(.vertical, 4)
+          .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+          .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7) }
       }
       .buttonStyle(.plain).disabled(controller.pageCount == 0)
       .help(AtlasL10n.Studio.jump).accessibilityIdentifier("pdf.page.pill")
       .popover(isPresented: $jumping) {
-        TextField(AtlasL10n.Studio.jump, text: $page)
-          .focused($enteringPage).onAppear { enteringPage = true }
-          .accessibilityIdentifier("pdf.page.input")
-          .onSubmit {
-            if let number = Int(page.trimmingCharacters(in: .whitespaces)) {
-              controller.goToPage(number)
-              jumping = false
+        VStack(alignment: .leading, spacing: 8) {
+          Text(AtlasL10n.Studio.jump)
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(AtlasPalette.umber)
+          TextField(AtlasL10n.Studio.jump, text: $page)
+            .textFieldStyle(.plain)
+            .font(.system(size: 13, design: .monospaced))
+            .padding(.horizontal, 9).padding(.vertical, 6)
+            .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay {
+              RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(enteringPage ? AtlasPalette.gold.opacity(0.7) : AtlasPalette.line.opacity(0.55), lineWidth: enteringPage ? 1.1 : 0.75)
             }
-          }
-          .frame(width: 120).padding(12)
+            .focused($enteringPage).onAppear { enteringPage = true }
+            .accessibilityIdentifier("pdf.page.input")
+            .onSubmit {
+              if let number = Int(page.trimmingCharacters(in: .whitespaces)) {
+                controller.goToPage(number)
+                jumping = false
+              }
+            }
+        }
+        .frame(width: 148).padding(12)
+        .background(AtlasPalette.paperInset)
       }
 
       Button {
@@ -375,24 +432,39 @@ private struct PDFReaderFindBar: View {
   }
 
   var body: some View {
-    HStack(spacing: 4) {
-      TextField(AtlasL10n.Studio.find, text: $controller.findQuery)
-        .textFieldStyle(.plain).focused($focused)
-        .accessibilityIdentifier("pdf.find.input")
-        .onChange(of: focusRequest, initial: true) { _, _ in focused = true }
-        .onSubmit {
-          if NSApp.currentEvent?.modifierFlags.contains(.shift) == true { controller.previousMatch() }
-          else { controller.nextMatch() }
-        }
-        .onExitCommand(perform: close)
-        .task(id: controller.findQuery) {
-          let query = controller.findQuery
-          if !query.isEmpty { try? await Task.sleep(for: .milliseconds(175)) }
-          if !Task.isCancelled { controller.search(query) }
-        }
+    HStack(spacing: 6) {
+      HStack(spacing: 6) {
+        Image(systemName: "magnifyingglass")
+          .font(.system(size: 11.5, weight: .medium))
+          .foregroundStyle(focused ? AtlasPalette.linkGold : AtlasPalette.umber)
+        TextField(AtlasL10n.Studio.find, text: $controller.findQuery)
+          .textFieldStyle(.plain).focused($focused)
+          .font(.system(size: 12.5))
+          .accessibilityIdentifier("pdf.find.input")
+          .onChange(of: focusRequest, initial: true) { _, _ in focused = true }
+          .onSubmit {
+            if NSApp.currentEvent?.modifierFlags.contains(.shift) == true { controller.previousMatch() }
+            else { controller.nextMatch() }
+          }
+          .onExitCommand(perform: close)
+          .task(id: controller.findQuery) {
+            let query = controller.findQuery
+            if !query.isEmpty { try? await Task.sleep(for: .milliseconds(175)) }
+            if !Task.isCancelled { controller.search(query) }
+          }
+      }
+      .padding(.horizontal, 9).padding(.vertical, 4.5)
+      .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 7, style: .continuous)
+          .strokeBorder(focused ? AtlasPalette.gold.opacity(0.68) : AtlasPalette.line.opacity(0.48), lineWidth: focused ? 1.1 : 0.75)
+      }
       let count = controller.findMatches.count
       Text(verbatim: "\(count == 0 ? 0 : controller.activeMatchIndex + 1) / \(count)")
-        .font(.caption.monospacedDigit()).foregroundStyle(AtlasPalette.umber)
+        .font(.caption.monospacedDigit()).foregroundStyle(count > 0 ? AtlasPalette.ink : AtlasPalette.umber)
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(AtlasPalette.paper.opacity(0.75), in: Capsule(style: .circular))
+        .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.4), lineWidth: 0.7) }
         .accessibilityIdentifier("pdf.find.count")
       Button(action: controller.previousMatch) { Image(systemName: "chevron.up") }
         .keyboardShortcut(focused ? KeyboardShortcut(.return, modifiers: .shift) : nil)
@@ -403,7 +475,7 @@ private struct PDFReaderFindBar: View {
         .accessibilityLabel(AtlasL10n.Navigation.关闭)
     }
     .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 6))
-    .padding(.horizontal, 12).padding(.vertical, 5).background(AtlasPalette.paperInset.opacity(0.55))
+    .padding(.horizontal, 12).padding(.vertical, 6).background(AtlasPalette.paperInset.opacity(0.65))
     .accessibilityElement(children: .contain).accessibilityIdentifier("pdf.find.bar")
   }
 }

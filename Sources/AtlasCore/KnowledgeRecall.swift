@@ -416,6 +416,30 @@ extension AtlasStore {
     }
   }
 
+  /// Returns placement IDs on the current board whose body contains valid `{{cloze}}` spans.
+  public func boardClozePlacementIDs(unlockedOnly: Bool = true) throws -> [String] {
+    try canvasDatabase.read { db in
+      let existing = unlockedOnly ? Set(try Self.recallDeck(db, liveOnly: false).map(\.id)) : []
+      let sources = try BoardGraph(db, collectAtlas: true).atlasCards
+        .filter { $0.wiki.canvasID == canvasID }
+      var ids: [String] = []
+      for source in sources {
+        let key = canvasID + ":" + source.wiki.cardID
+        if unlockedOnly, existing.contains(key) { continue }
+        if RecallClozeParse.parse(source.body) != nil {
+          ids.append(source.wiki.cardID)
+        }
+      }
+      return ids
+    }
+  }
+
+  /// Idempotently locks every unlocked card on the current board containing valid `{{cloze}}` spans.
+  @discardableResult public func lockAllClozeCardsOnBoard(now: Date = .now) throws -> Int {
+    let ids = try boardClozePlacementIDs(unlockedOnly: true)
+    return try lockCardsForRecall(placementIDs: ids, now: now)
+  }
+
   public func unlockRecallCard(id: String) throws {
     try database.write { db in
       var cards = try Self.recallDeck(db, liveOnly: false)
