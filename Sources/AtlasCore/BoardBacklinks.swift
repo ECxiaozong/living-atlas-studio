@@ -336,4 +336,73 @@ extension AtlasStore {
       try BoardGraph(db, targetsOnly: true).index.targets.filter { $0.canvasID != canvasID }
     }
   }
+
+  /// Resolves every card across the Atlas whose `[[WikiLink]]` mentions a WritingDesk document,
+  /// even when the note itself has not yet been placed on the current board.
+  public func writingBacklinks(documentID: String, title: String) throws -> [BoardBacklink] {
+    try canvasDatabase.read { db in
+      let graph = try BoardGraph(db, collectAtlas: true)
+      let key = BoardConnectionIndex.normalized
+      let current = canvasID
+
+      var plainKeys = Set<String>()
+      var qualifiedKeys = Set<String>()
+      for raw in [title, BoardInlineMarkdown.plainText(title)] {
+        let k = key(raw)
+        if !k.isEmpty { plainKeys.insert(k) }
+      }
+      for card in graph.atlasCards where card.target == documentID {
+        for raw in [card.wiki.cardID, card.wiki.title, card.rawTitle] {
+          let k = key(raw)
+          if !k.isEmpty { plainKeys.insert(k) }
+        }
+        let boardKey = key(card.wiki.canvasTitle)
+        let titleKey = key(card.wiki.title)
+        if !boardKey.isEmpty, !titleKey.isEmpty {
+          qualifiedKeys.insert(boardKey + "/" + titleKey)
+        }
+      }
+      guard !plainKeys.isEmpty || !qualifiedKeys.isEmpty else { return [] }
+
+      var seen = Set<String>()
+      var results: [BoardBacklink] = []
+      for card in graph.atlasCards where card.target != documentID {
+        let source = card.wiki
+        let dedupKey = source.canvasID + ":" + source.cardID
+        guard !seen.contains(dedupKey) else { continue }
+        for text in [card.body, card.rawTitle] where text.contains("[[") {
+          for (query, offset) in BoardInlineMarkdown.wikiMentions(in: text) {
+            let parts = query.split(separator: "/", maxSplits: 1)
+            let matched: Bool
+            if parts.count == 2 {
+              let qualified = key(String(parts[0])) + "/" + key(String(parts[1]))
+              let targetPart = key(String(parts[1]))
+              matched = qualifiedKeys.contains(qualified) || plainKeys.contains(targetPart)
+            } else {
+              matched = plainKeys.contains(key(query))
+            }
+            guard matched else { continue }
+            seen.insert(dedupKey)
+            let excerpt = text.dropFirst(max(0, offset - 40)).prefix(110)
+              .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            results.append(.init(
+              id: "\(source.canvasID):\(source.cardID):\(offset)",
+              sourceCanvasID: source.canvasID,
+              sourceCanvasTitle: source.canvasTitle,
+              sourceCardID: source.cardID,
+              sourceCardTitle: source.title,
+              snippet: excerpt,
+              isCurrentCanvas: source.canvasID == current
+            ))
+            break
+          }
+          if seen.contains(dedupKey) { break }
+        }
+      }
+      return results.sorted { a, b in
+        if a.isCurrentCanvas != b.isCurrentCanvas { return a.isCurrentCanvas }
+        return false
+      }
+    }
+  }
 }

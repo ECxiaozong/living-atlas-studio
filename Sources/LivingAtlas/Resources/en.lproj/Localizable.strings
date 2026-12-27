@@ -1,3 +1,6 @@
+"changelog.0.64.0.headline" = "Atlas-Wide Backlinks in WritingDesk & Matched Twin-Folio Studio Craft";
+"changelog.0.64.0.writingBacklinks" = "Added `AtlasStore.writingBacklinks(documentID:title:)` and an interactive warm-gold Backlinks pill (`← N`) in `WritingDesk`'s colophon bar — inspect every card across all boards referencing the note via `[[WikiLinks]]` with context excerpts and 1-click jump back to its spatial board.";
+"changelog.0.64.0.twinFolioCraft" = "Completed matching clipped 1.5pt antique-brass top hairlines across `WritingDesk`'s sidebar, standalone writing sheet, and Outline/Backlinks popovers so Split Reading Studio (`⌥⌘S`) pairs `ReadingPaper` and `WritingDesk` as twin archival folios.";
 "changelog.0.63.0.headline" = "1-Click Lock All Board Cloze Cards & Archival PDF Reading Studio Craft";
 "changelog.0.63.0.boardClozeLock" = "Added 1-click \"Lock All Cloze Cards on Board\" in Knowledge Locks (`⌥⌘R` header & empty state) and Command Palette (`⌘K`) — automatically scanning board cards & notes for valid `{{cloze}}` spans while skipping code/LaTeX math.";
 "changelog.0.63.0.readingPaperCraft" = "Elevated `ReadingPaper` (Library & Split Reading Studio) with antique-brass top hairlines, a framed source-count sidebar badge, warm-gold focus-rimmed PDF Find bar & Jump-Page popover, and an archival compass drop zone.";
@@ -70,6 +73,9 @@
 "writing.colophon.jumpLinks" = "Click to cycle-jump to next [[WikiLink]]";
 "writing.colophon.jumpClozes" = "Click to cycle-jump to next {{cloze}}";
 "writing.colophon.jumpTimestamps" = "Click to cycle-jump to next [mm:ss] timestamp";
+"writing.colophon.showBacklinks" = "Show Atlas-wide backlinks referencing this note";
+"writing.colophon.backlinksTitle" = "Linked Mentions";
+"writing.colophon.openBacklink" = "Jump to referring card on its board";
 "changelog.0.46.0.headline" = "Interactive Writing Studio Heading Jump & Relation/Chat Import Archival Polish";
 "changelog.0.46.0.headingJump" = "Clicking any heading inside WritingDesk's colophon outline now jumps the caret to its exact UTF-16 offset, scrolls the section into view, and flashes macOS's native find highlight for effortless long-form editing.";
 "changelog.0.46.0.sheetsFinal" = "Completed archival brass-hairline unification across the Relation Evidence panel and Chat Archive Import sheet, achieving 100% design-system consistency across every window and modal.";

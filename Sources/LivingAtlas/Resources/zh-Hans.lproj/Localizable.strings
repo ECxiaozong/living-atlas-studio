@@ -1,3 +1,6 @@
+"changelog.0.64.0.headline" = "笔记工作台全图谱反向链接浮窗与分屏双卷轴典藏工艺";
+"changelog.0.64.0.writingBacklinks" = "新增 AtlasStore.writingBacklinks 全图谱反链解析并在笔记工作台底部牌记栏呈现暖金反链徽章（← N）：点击展开典藏反链浮窗，即刻阅览所有画板中通过 [[双链]] 提及本笔记的卡片与上下文摘录，一键回跳对应画板卡片。";
+"changelog.0.64.0.twinFolioCraft" = "为笔记工作台左侧目录、独立写作卷轴及大纲/反链浮窗补齐 1.5pt 古铜顶线，使分屏深读（⌥⌘S）中的原文阅读器与笔记台呈现对称统一的双卷轴典藏质感。";
 "changelog.0.63.0.headline" = "一键锁定画板全部填空卡与原文阅读工作台典藏精修";
 "changelog.0.63.0.boardClozeLock" = "在知识锁（⌥⌘R 顶栏与空态）及命令面板（⌘K）新增「锁定当前画板所有填空卡」一键操作：自动扫描当前画板含合法 {{填空}} 的卡片与笔记（自动跳过代码块与 LaTeX 公式）并单事务幂等入锁。";
 "changelog.0.63.0.readingPaperCraft" = "以 1.5pt 古铜顶线、资料计数圆弧胶囊、暖金聚焦页内查找栏与跳页弹窗、以及罗盘徽章虚线拖放区全面精修原文 PDF 阅读器与分屏深读工作台。";
@@ -70,6 +73,9 @@
 "writing.colophon.jumpLinks" = "点击循环跳转至下一处 [[双链]]";
 "writing.colophon.jumpClozes" = "点击循环跳转至下一处 {{填空}}";
 "writing.colophon.jumpTimestamps" = "点击循环跳转至下一处 [mm:ss] 时间戳";
+"writing.colophon.showBacklinks" = "查看全图谱引用本笔记的反向链接";
+"writing.colophon.backlinksTitle" = "反向链接";
+"writing.colophon.openBacklink" = "跳转到对应画板上的引用卡片";
 "changelog.0.46.0.headline" = "笔记工作台标题大纲一键精准跳转与关系/聊天导入面板典藏收官";
 "changelog.0.46.0.headingJump" = "点击笔记工作台底部牌记大纲中的任意章节标题，即刻按精确 UTF-16 偏移定位光标、平滑滚屏并闪烁高亮目标行，长文精修与路径成文跳转零阻力。";
 "changelog.0.46.0.sheetsFinal" = "为关系依据核验面板与聊天归档导入面板补齐古铜顶线与典藏纸张层次，完成全应用所有弹窗与工作台的 100% 视觉统一。";

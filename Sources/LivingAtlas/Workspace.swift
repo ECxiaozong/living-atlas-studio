@@ -605,6 +605,9 @@ struct Workspace: View {
   private func writingDesk(_ store: AtlasStore) -> some View {
     WritingDesk(store: store, initialReferenceID: s.writingReference, initialItemID: s.pendingWritingItemID,
       onQuestion: { s.ask(reference: $0) },
+      onOpenCard: { canvasID, cardID in
+        s.perform { try s.switchCanvas(canvasID, jump: .entry(cardID)) }
+      },
       placeInCanvas: { try s.placeFromLibrary($0.id, kind: $0.kind == .markdown ? "document" : "content") },
       onVisibleVersion: { s.assistantNote = ($0, $1) },
       hideSidebar: s.readingSplitNotes || s.zenFocusMode, pendingExcerpt: s.readingSplitNotes ? noteExcerpt : nil)

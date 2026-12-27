@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.64.0（2026-12-27）
+
+### 笔记工作台全图谱反向链接浮窗与分屏双卷轴典藏工艺 / Atlas-Wide Backlinks in `WritingDesk` & Matched Twin-Folio Craft
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 笔记工作台全图谱反向链接 / Atlas-Wide Backlinks in `WritingDesk` | 新增 `AtlasStore.writingBacklinks(documentID:title:)`，并在笔记工作台底部牌记栏自动呈现暖金反链徽章（`← N`）；点击展开典藏反链浮窗，即刻阅览全图谱任意画板通过 `[[双链]]` 引用本笔记的来源卡片、所属画板胶囊与上下文摘录，并支持一键跳转对应画板卡片。 | Added `AtlasStore.writingBacklinks(documentID:title:)` and an interactive warm-gold Backlinks pill (`← N`) in `WritingDesk`'s colophon bar. Click to inspect every card across any board referencing the note via `[[WikiLinks]]` with board badges, context snippets, and 1-click jump straight to the referring card. |
+| 分屏双卷轴古铜工艺闭环 / Twin-Folio Split Studio Craft | 为笔记工作台左侧目录、独立写作卷轴以及大纲/反链浮窗补齐 1.5pt 古铜顶线，使分屏深读（`⌥⌘S`）中的 `ReadingPaper` 与 `WritingDesk` 形成对称典藏双卷轴。 | Matched clipped 1.5pt antique-brass top hairlines across `WritingDesk`'s sidebar, standalone sheet, and Outline/Backlinks popovers so Split Reading Studio (`⌥⌘S`) pairs `ReadingPaper` and `WritingDesk` as twin archival folios. |
+
 ## v0.63.0（2026-12-27）
 
 ### 一键锁定画板全部填空卡与原文阅读工作台典藏精修 / 1-Click Lock All Board Cloze Cards & Archival PDF Reading Studio Craft

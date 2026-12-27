@@ -1056,6 +1056,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0640Headline = tr("changelog.0.64.0.headline")
+    static let v0640WritingBacklinks = tr("changelog.0.64.0.writingBacklinks")
+    static let v0640TwinFolioCraft = tr("changelog.0.64.0.twinFolioCraft")
     static let v0630Headline = tr("changelog.0.63.0.headline")
     static let v0630BoardClozeLock = tr("changelog.0.63.0.boardClozeLock")
     static let v0630ReadingPaperCraft = tr("changelog.0.63.0.readingPaperCraft")
@@ -2319,6 +2322,9 @@ enum AtlasL10n {
     static let colophonJumpLinks = tr("writing.colophon.jumpLinks")
     static let colophonJumpClozes = tr("writing.colophon.jumpClozes")
     static let colophonJumpTimestamps = tr("writing.colophon.jumpTimestamps")
+    static let colophonBacklinks = tr("writing.colophon.showBacklinks")
+    static let colophonBacklinksTitle = tr("writing.colophon.backlinksTitle")
+    static let colophonOpenBacklink = tr("writing.colophon.openBacklink")
     static let chatDropPrompt = tr("library.chatDropPrompt")
     static let zip = tr("library.zip")
     static let json = tr("library.json")

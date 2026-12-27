@@ -14,6 +14,7 @@ struct WritingDesk: View {
   var initialReferenceID: String? = nil
   var initialItemID: String? = nil
   var onQuestion: ((String) -> Void)? = nil
+  var onOpenCard: ((String, String) -> Void)? = nil
   var placeInCanvas: ((WritingItem) throws -> Void)? = nil
   var canvasItemID: String? = nil
   var placementID: String? = nil
@@ -53,6 +54,8 @@ struct WritingDesk: View {
   @ViewState private var editingMark: AtlasTextMark?
   @ViewState private var listingMarks = false
   @ViewState private var showingOutline = false
+  @ViewState private var showingBacklinks = false
+  @ViewState private var backlinks = [BoardBacklink]()
   @ViewState private var clozeStudy = false
   @ViewState private var editorJump: AtlasEditorJump?
   @ViewState private var linkJumpIndex = 0
@@ -146,7 +149,20 @@ struct WritingDesk: View {
               }
             }
           }
-        }.padding(14).frame(width: 204).frame(maxHeight: .infinity).paperSheet()
+        }
+        .padding(14).frame(width: 204).frame(maxHeight: .infinity)
+        .overlay(alignment: .top) {
+          Rectangle()
+            .fill(
+              LinearGradient(
+                colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.50), AtlasPalette.gold.opacity(0.08)],
+                startPoint: .leading, endPoint: .trailing
+              )
+            )
+            .frame(height: 1.5)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .paperSheet()
       }
       VStack(alignment: .leading, spacing: placementID == nil ? 10 : 4) {
         if let current {
@@ -493,6 +509,8 @@ struct WritingDesk: View {
           newer.currentVersionID != current?.currentVersionID
         {
           try open(newer)
+        } else {
+          reloadBacklinks()
         }
       }
     }
@@ -740,6 +758,12 @@ struct WritingDesk: View {
     source = fresh.draft ?? versions.first?.body ?? ""
     if !editing { page = try parseDisplayedSource() }
     try reloadMarks()
+    reloadBacklinks()
+  }
+
+  private func reloadBacklinks() {
+    guard canvasItemID == nil, let current else { backlinks = []; return }
+    backlinks = (try? store.writingBacklinks(documentID: current.id, title: current.displayTitle)) ?? []
   }
   private func remember() throws {
     guard let placementID else { return }
@@ -968,7 +992,7 @@ private extension WritingDesk {
   @ViewBuilder var writingColophonBar: some View {
     let metrics = WritingDocumentMetrics(source)
     let summary = metrics.reading.summary()
-    if !summary.isEmpty || metrics.wikiLinkCount > 0 || metrics.clozeCount > 0 || metrics.timestampCount > 0 || !metrics.headings.isEmpty {
+    if !summary.isEmpty || metrics.wikiLinkCount > 0 || metrics.clozeCount > 0 || metrics.timestampCount > 0 || !metrics.headings.isEmpty || !backlinks.isEmpty {
       VStack(spacing: 0) {
         PaperRule(opacity: 0.45, thickness: 0.7)
         HStack(spacing: 8) {
@@ -993,6 +1017,30 @@ private extension WritingDesk {
             }
           }
           Spacer(minLength: 8)
+          if !backlinks.isEmpty {
+            Button { showingBacklinks.toggle() } label: {
+              HStack(spacing: 4) {
+                Image(systemName: "arrow.turn.down.left").font(.system(size: 10, weight: .semibold))
+                Text("\(backlinks.count)").monospacedDigit()
+              }
+              .font(.system(size: 11, weight: .semibold))
+              .foregroundStyle(AtlasPalette.linkGold)
+              .padding(.horizontal, 8)
+              .padding(.vertical, 3)
+              .background(AtlasPalette.gold.opacity(0.14), in: Capsule(style: .circular))
+              .overlay {
+                Capsule(style: .circular)
+                  .strokeBorder(AtlasPalette.gold.opacity(0.45), lineWidth: 0.75)
+              }
+            }
+            .buttonStyle(.plain)
+            .help(AtlasL10n.Library.colophonBacklinks)
+            .accessibilityLabel(AtlasL10n.Library.colophonBacklinks)
+            .accessibilityIdentifier("writing.colophon.backlinks")
+            .popover(isPresented: $showingBacklinks, arrowEdge: .top) {
+              writingBacklinksPopover
+            }
+          }
           if metrics.headings.count >= 2 {
             Button { showingOutline.toggle() } label: {
               HStack(spacing: 4) {
@@ -1054,12 +1102,33 @@ private extension WritingDesk {
               .frame(width: 260)
               .background(AtlasPalette.paper)
               .foregroundStyle(AtlasPalette.ink)
+              .overlay(alignment: .top) {
+                Rectangle()
+                  .fill(
+                    LinearGradient(
+                      colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+                      startPoint: .leading, endPoint: .trailing
+                    )
+                  )
+                  .frame(height: 1.5)
+              }
             }
           }
         }
         .padding(.top, 7)
       }
+      .accessibilityElement(children: .contain)
       .accessibilityIdentifier("writing.colophon.bar")
+    }
+  }
+
+  var writingBacklinksPopover: some View {
+    WritingBacklinksPopoverView(
+      title: current?.displayTitle ?? AtlasL10n.Library.笔记,
+      backlinks: backlinks
+    ) { item in
+      showingBacklinks = false
+      onOpenCard?(item.sourceCanvasID, item.sourceCardID)
     }
   }
 
@@ -1110,6 +1179,120 @@ extension Notification.Name {
 private struct WritingPaper: ViewModifier {
   let standalone: Bool
   @ViewBuilder func body(content: Content) -> some View {
-    if standalone { content.paperSheet() } else { content }
+    if standalone {
+      content
+        .overlay(alignment: .top) {
+          Rectangle()
+            .fill(
+              LinearGradient(
+                colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.52), AtlasPalette.gold.opacity(0.08)],
+                startPoint: .leading, endPoint: .trailing
+              )
+            )
+            .frame(height: 1.5)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .paperSheet()
+    } else {
+      content
+    }
+  }
+}
+
+struct WritingBacklinksPopoverView: View {
+  let title: String
+  let backlinks: [BoardBacklink]
+  let open: (BoardBacklink) -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 8) {
+        AtlasCompassEmblem(size: 26, icon: "arrow.turn.down.left")
+        VStack(alignment: .leading, spacing: 1) {
+          Text(AtlasL10n.Library.colophonBacklinksTitle)
+            .font(.system(size: 14, weight: .semibold, design: .serif))
+            .foregroundStyle(AtlasPalette.ink)
+          Text(title)
+            .font(.system(size: 11.5))
+            .foregroundStyle(AtlasPalette.umber)
+            .lineLimit(1)
+        }
+        Spacer(minLength: 4)
+        Text("\(backlinks.count)")
+          .font(.system(size: 11, weight: .semibold).monospacedDigit())
+          .foregroundStyle(AtlasPalette.linkGold)
+          .padding(.horizontal, 7.5).padding(.vertical, 2.5)
+          .background(AtlasPalette.gold.opacity(0.14), in: Capsule(style: .circular))
+          .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.42), lineWidth: 0.7) }
+      }
+      PaperRule(opacity: 0.45)
+      ViewThatFits(in: .vertical) {
+        backlinkRows
+        ScrollView { backlinkRows }.frame(height: 260)
+      }
+      .frame(maxHeight: 260, alignment: .top)
+    }
+    .padding(14)
+    .frame(width: 336)
+    .fixedSize(horizontal: false, vertical: true)
+    .background(AtlasPalette.paper)
+    .foregroundStyle(AtlasPalette.ink)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("writing.colophon.backlinksPopover")
+  }
+
+  private var backlinkRows: some View {
+    VStack(alignment: .leading, spacing: 7) {
+      ForEach(backlinks) { item in
+        Button { open(item) } label: {
+          VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+              Text(item.sourceCardTitle)
+                .font(AtlasTypeface.reading.font(13).weight(.semibold))
+                .foregroundStyle(AtlasPalette.ink)
+                .lineLimit(1)
+              Spacer(minLength: 4)
+              Text(item.sourceCanvasTitle)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(AtlasPalette.blueInk)
+                .padding(.horizontal, 6.5).padding(.vertical, 2)
+                .background(AtlasPalette.blueInk.opacity(0.10), in: Capsule(style: .circular))
+                .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.blueInk.opacity(0.28), lineWidth: 0.6) }
+              Image(systemName: "arrow.up.right")
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(AtlasPalette.umber)
+            }
+            if !item.snippet.isEmpty {
+              Text(item.snippet)
+                .font(.system(size: 11.5))
+                .foregroundStyle(AtlasPalette.umber)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            }
+          }
+          .padding(.horizontal, 10).padding(.vertical, 8)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(AtlasPalette.paperInset.opacity(0.75), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+              .strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.7)
+          }
+          .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(AtlasL10n.Library.colophonOpenBacklink)
+        .accessibilityIdentifier("writing.colophon.backlink.\(item.sourceCardID)")
+      }
+    }
   }
 }
