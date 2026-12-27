@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.55.0（2026-12-27）
+
+### 卡片连接与迷你图浮窗、记录归档页及随手记时间轴典藏收官 / Card Relations Popover, History Folio & Inbox Timeline Archival Finale
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 卡片连接与局部迷你图浮窗典藏精修 / `CardRelationsPopover` Archival Craft | 为卡片连接与反链浮窗补齐典藏罗盘图谱徽章、衬线标头、古铜顶线、精装计数胶囊与金边聚焦搜索框，让局部迷你星图与跨画板反链探索呈现出与全图谱雷达一致的典藏工艺。 | Elevated `CardRelationsPopover` with a compass graph medallion, serif header, antique-brass top hairline, framed count pills, and a gold-focus search well matching the Atlas Graph Radar. |
+| 记录卷宗与随手记时间轴收官 / History Folio & Inbox Timeline Polish | 为「记录」归档卷宗与「随手记」30 天活动热力卡补齐古铜顶线与衬线层次，完成全应用所有侧栏页面与浮窗的 100% 视觉统一。 | Added clipped antique-brass hairlines to the History folio and 30-day Global Inbox timeline card, completing 100% Warm Parchment / Warm Obsidian archival craft across every sidebar view and popover. |
+
 ## v0.54.0（2026-12-27）
 
 ### 表格/看板视图一键复制 Markdown 表格与 CSV，及三大涌现透镜古铜美学闭环 / 1-Click Table/Kanban Markdown & CSV Copy, Plus Full Emergent Lens Craft Unification

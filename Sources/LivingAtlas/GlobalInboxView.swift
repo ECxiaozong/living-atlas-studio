@@ -157,6 +157,21 @@ struct GlobalInboxView: View {
     }
     .padding(.horizontal, 14).padding(.vertical, 11)
     .paperSheet(cornerRadius: 12, elevated: false)
+    .overlay {
+      VStack(spacing: 0) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.06), AtlasPalette.gold.opacity(0.52), AtlasPalette.gold.opacity(0.06)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1.5)
+        Spacer(minLength: 0)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .allowsHitTesting(false)
+    }
   }
 
   private func pullJournal(_ board: AtlasStore, viewport: CGSize) {

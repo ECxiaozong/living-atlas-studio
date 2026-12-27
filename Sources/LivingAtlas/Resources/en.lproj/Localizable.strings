@@ -1,3 +1,6 @@
+"changelog.0.55.0.headline" = "Card Relations Popover, History Folio & Inbox Timeline Archival Finale";
+"changelog.0.55.0.relationsHistory" = "Elevated CardRelationsPopover with a compass graph medallion, serif header, antique-brass top hairline, framed count pills, and gold-focus search well, alongside a clipped brass hairline on the History folio.";
+"changelog.0.55.0.inboxFolio" = "Added a subtle clipped antique-brass hairline to the 30-day Global Inbox timeline folio, completing 100% Warm Parchment / Warm Obsidian archival craft across every sidebar view and popover.";
 "changelog.0.54.0.headline" = "1-Click Table/Kanban Markdown & CSV Copy, Plus Full Emergent Lens Craft Unification";
 "changelog.0.54.0.tableExport" = "Added a 1-click Export Table menu to ⌥⌘B Table & Kanban View that copies the currently filtered and sorted cards as a GFM Markdown table (with [[WikiLinks]]) or RFC 4180 UTF-8 CSV for papers, reports, and spreadsheets.";
 "changelog.0.54.0.lensesComplete" = "Completed antique-brass top hairline unification across all three full-screen emergent lenses (Table/Kanban, Knowledge Locks, Atlas Graph) and prevented button-label truncation on the Blackboard welcome card.";

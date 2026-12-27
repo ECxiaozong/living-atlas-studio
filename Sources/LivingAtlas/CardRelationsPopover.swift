@@ -26,6 +26,7 @@ struct CardRelationsPopover: View {
   @ViewState private var target: String?
   @ViewState private var relation: MapRelation = .related_to
   @ViewState private var error: String?
+  @FocusState private var searchFocused: Bool
 
   private var matches: [Candidate] {
     let terms = query.split(whereSeparator: \.isWhitespace)
@@ -38,10 +39,15 @@ struct CardRelationsPopover: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack(alignment: .top) {
-        VStack(alignment: .leading, spacing: 4) {
-          Text(AtlasL10n.CardLinks.panel).font(.headline)
-          Text(title).font(.subheadline).foregroundStyle(AtlasPalette.umber).lineLimit(1)
+      HStack(alignment: .center, spacing: 10) {
+        AtlasCompassEmblem(size: 28, icon: "point.3.connected.trianglepath.dotted")
+        VStack(alignment: .leading, spacing: 2) {
+          Text(AtlasL10n.CardLinks.panel)
+            .font(.system(size: 16.5, weight: .semibold, design: .serif))
+          Text(title)
+            .font(.system(size: 12))
+            .foregroundStyle(AtlasPalette.umber)
+            .lineLimit(1)
         }
         Spacer()
         if let onFocusNeighborhood {
@@ -49,33 +55,32 @@ struct CardRelationsPopover: View {
             .buttonStyle(AtlasChipButtonStyle()).accessibilityIdentifier("card.relations.focusNeighborhood")
         }
         Button(action: close) {
-          Image(systemName: "xmark").frame(width: 24, height: 24)
+          Image(systemName: "xmark").font(.system(size: 11.5, weight: .medium)).frame(width: 24, height: 24)
         }
         .buttonStyle(.plain)
         .foregroundStyle(AtlasPalette.umber)
         .accessibilityLabel(AtlasL10n.Canvas.关闭)
       }
+      PaperRule(opacity: 0.5)
       if let summary, !links.isEmpty || !summary.backlinks.isEmpty || !summary.otherBoards.isEmpty || !summary.unlinkedMentions.isEmpty {
-        ScrollView {
-          VStack(alignment: .leading, spacing: 12) {
-            let neighbors = neighbors(in: summary)
-            if !neighbors.isEmpty { miniGraph(neighbors) }
-            if !links.isEmpty { heading(AtlasL10n.Synthesis.explicit, links.count) }
-            linkSection(AtlasL10n.CardLinks.outgoing, links: links.filter { $0.fromCardID == card.id }, outgoing: true)
-            linkSection(AtlasL10n.CardLinks.incoming, links: links.filter { $0.toCardID == card.id }, outgoing: false)
-            graphSections(summary)
+        ViewThatFits(in: .vertical) {
+          relationsContent(summary)
+          ScrollView {
+            relationsContent(summary)
           }
+          .frame(height: 290)
         }
         .frame(maxHeight: 290)
       } else if summary != nil {
         Text(AtlasL10n.CardLinks.empty).font(.subheadline).foregroundStyle(AtlasPalette.umber)
       }
-      Rectangle().fill(AtlasPalette.line.opacity(0.55)).frame(height: 0.8)
+      PaperRule()
       TextField(AtlasL10n.CardLinks.search, text: $query,
         prompt: Text(AtlasL10n.CardLinks.search).foregroundStyle(AtlasPalette.umber))
         .textFieldStyle(.plain)
         .padding(8)
-        .modifier(AtlasInputWell(border: (AtlasPalette.line.opacity(0.55), 0.8)))
+        .modifier(AtlasInputWell(focused: searchFocused, border: (AtlasPalette.line.opacity(0.55), 0.8)))
+        .focused($searchFocused)
         .onChange(of: query) { _, _ in target = nil }
       if let candidate = candidates.first(where: { $0.id == target }) {
         HStack(spacing: 6) {
@@ -91,12 +96,14 @@ struct CardRelationsPopover: View {
         if matches.isEmpty {
           Text(AtlasL10n.CardLinks.noMatches).font(.subheadline).foregroundStyle(AtlasPalette.umber)
         } else {
-          ScrollView {
-            VStack(alignment: .leading, spacing: 3) {
-              ForEach(matches) { candidate in
-                Button { target = candidate.id } label: { candidateLabel(candidate) }.buttonStyle(.plain)
-              }
+          let matchList = VStack(alignment: .leading, spacing: 3) {
+            ForEach(matches) { candidate in
+              Button { target = candidate.id } label: { candidateLabel(candidate) }.buttonStyle(.plain)
             }
+          }
+          ViewThatFits(in: .vertical) {
+            matchList
+            ScrollView { matchList }.frame(height: 126)
           }
           .frame(maxHeight: 126)
         }
@@ -127,17 +134,43 @@ struct CardRelationsPopover: View {
     .foregroundStyle(AtlasPalette.ink)
     .tint(AtlasPalette.blueInk)
     .padding(16)
-    .frame(width: 406)
+    .frame(width: 416)
     .background(AtlasPalette.paper)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
     .task { reload() }
     .onReceive(NotificationCenter.default.publisher(for: .atlasAgentCommitted)) { _ in reload() }
+  }
+
+  private func relationsContent(_ summary: BoardCardGraphSummary) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      let neighbors = neighbors(in: summary)
+      if !neighbors.isEmpty { miniGraph(neighbors) }
+      if !links.isEmpty { heading(AtlasL10n.Synthesis.explicit, links.count) }
+      linkSection(AtlasL10n.CardLinks.outgoing, links: links.filter { $0.fromCardID == card.id }, outgoing: true)
+      linkSection(AtlasL10n.CardLinks.incoming, links: links.filter { $0.toCardID == card.id }, outgoing: false)
+      graphSections(summary)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private func heading(_ title: String, _ count: Int) -> some View {
     HStack(spacing: 6) {
       Text(title).font(.subheadline.weight(.semibold))
-      Text(String(count)).font(.caption.monospacedDigit()).padding(.horizontal, 6)
+      Text(String(count))
+        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+        .foregroundStyle(AtlasPalette.umber)
+        .padding(.horizontal, 6.5).padding(.vertical, 1.5)
         .background(AtlasPalette.paperInset, in: Capsule())
+        .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.65) }
     }.accessibilityElement(children: .combine)
   }
 
@@ -328,11 +361,16 @@ private extension CardRelationsPopover {
         Text(title)
           .font(AtlasTypeface.reading.font(12.5).weight(.semibold))
           .lineLimit(1)
+          .frame(maxWidth: 144)
           .padding(.horizontal, 14).padding(.vertical, 6.5)
-          .frame(maxWidth: 140)
-          .background(AtlasPalette.paper, in: Capsule())
-          .overlay(Capsule().strokeBorder(AtlasPalette.gold.opacity(0.92), lineWidth: 1.5))
-          .overlay(Capsule().inset(by: 2.5).strokeBorder(AtlasPalette.gold.opacity(0.32), lineWidth: 0.7))
+          .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+          .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(AtlasPalette.gold.opacity(0.92), lineWidth: 1.4))
+          .overlay {
+            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+              .strokeBorder(AtlasPalette.gold.opacity(0.32), lineWidth: 0.7)
+              .padding(2.5)
+          }
+          .shadow(color: AtlasPalette.shadowInk.opacity(0.08), radius: 4, y: 1.5)
           .position(center)
         ForEach(Array(neighbors.enumerated()), id: \.element.id) { index, node in
           let isCross = node.boardID != nil

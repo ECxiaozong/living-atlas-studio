@@ -724,9 +724,10 @@ struct Workspace: View {
 
   private func history(_ store: AtlasStore) -> some View {
     VStack(alignment: .leading, spacing: 16) {
-      HStack(spacing: 10) {
+      HStack(spacing: 11) {
         AtlasCompassEmblem(size: 36, icon: "clock")
-        Text(AtlasL10n.Navigation.记录).font(AtlasTypeface.reading.font(22).weight(.medium))
+        Text(AtlasL10n.Navigation.记录)
+          .font(.system(size: 21, weight: .semibold, design: .serif))
           .foregroundStyle(AtlasPalette.ink)
       }
       PaperRule()
@@ -739,7 +740,25 @@ struct Workspace: View {
           generationHistory
         }
       }
-    }.padding(24).paperSheet(cornerRadius: 14, elevated: true).padding(30)
+    }
+    .padding(24)
+    .paperSheet(cornerRadius: 14, elevated: true)
+    .overlay {
+      VStack(spacing: 0) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1.5)
+        Spacer(minLength: 0)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .allowsHitTesting(false)
+    }
+    .padding(30)
   }
 
   private var generationHistory: some View {
