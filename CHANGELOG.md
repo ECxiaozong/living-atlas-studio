@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.71.0（2026-12-27）
+
+### 全图谱搜索一键入知识锁与主动回忆会话流转精修 / Search-to-Recall 1-Click Knowledge Locking & Active Recall Session Fluidity
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 图谱搜索直达知识锁（`⌘L`） / Search-to-Recall 1-Click Locking (`⌘L`) | 在图谱搜索（`⇧⌘F`）右侧预览栏新增暖金 `{{填空}}` 盾徽与一键「加入知识锁 / 移出知识锁」（`⌘L`）按钮：无需离开搜索即可跨画板为命中的任意卡片开启或取消间隔重复知识锁，关闭搜索后自动同步画板角标。 | Added warm-gold `{{cloze}}` shield badges and 1-click **Lock / Unlock for Recall** (`⌘L`) directly inside Atlas Search (`⇧⌘F`) preview results — arming or disarming any matched card across any board without leaving search and syncing board badges immediately on dismiss. |
+| 主动回忆「跳过（`S`）」与会话精修 / Recall Session Skip (`S`), Unlock & Remaining Pill | 升级知识锁（`⌥⌘R`）主动回忆界面：卡片右上角由裸数字升级为「剩余 N 张」典藏圆角徽标；底部新增「跳过 · `S`」（将当前卡片轮转到队列末尾且不改写 SRS 间隔）与「移出知识锁」快捷操作。 | Upgraded Knowledge Locks (`⌥⌘R`) review stage with a framed `N left` archival counter pill, non-destructive `Skip · S` deferral to the back of the session queue (without mutating SRS intervals), and a 1-click mid-session Unlock control. |
+
 ## v0.70.0（2026-12-27 · 里程碑版本 / Milestone）
 
 ### 笔记预览「填空自测」实时进度与青灰完成态，及全栈零瑕疵里程碑 / Live In-App Study Cloze Progress in `WritingDesk` & Full-Stack Milestone

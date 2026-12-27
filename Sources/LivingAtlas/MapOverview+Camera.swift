@@ -981,6 +981,7 @@ extension MapOverview {
   }
 
   func finishSearch() {
+    refreshRecall()
     let action = searchAction
     searchAction = nil
     switch action {

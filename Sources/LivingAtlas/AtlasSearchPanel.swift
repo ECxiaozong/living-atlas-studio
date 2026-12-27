@@ -25,6 +25,7 @@ struct AtlasSearchPanel: View {
   @ViewState private var work: Task<Void, Never>?
   @ViewState private var index: AtlasSearchIndex?
   @ViewState private var source: AtlasSearchSource?
+  @ViewState private var recallTarget: SearchHitRecallTarget?
   @FocusState private var focused: Bool
 
   var scope: AtlasSearchScope {
@@ -166,9 +167,21 @@ struct AtlasSearchPanel: View {
         VStack(alignment: .leading, spacing: 8) {
           if let source, source.hit == currentHit {
             Text(source.hit.title).font(AtlasTypeface.reading.font(16).weight(.medium))
-            Text(AtlasL10n.Organize.版本3(String(source.hit.ordinal), source.hit.kind.label))
-              .font(.system(size: 11.5))
-              .foregroundStyle(AtlasPalette.umber)
+            HStack(spacing: 8) {
+              Text(AtlasL10n.Organize.版本3(String(source.hit.ordinal), source.hit.kind.label))
+                .font(.system(size: 11.5))
+                .foregroundStyle(AtlasPalette.umber)
+              if let clozeCount = RecallClozeParse.parse(source.fullText)?.clozeCount, clozeCount > 0 {
+                Label("{{\(clozeCount)}}", systemImage: "lock.shield")
+                  .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                  .foregroundStyle(AtlasPalette.linkGold)
+                  .padding(.horizontal, 7)
+                  .padding(.vertical, 2)
+                  .background(AtlasPalette.gold.opacity(0.14), in: Capsule(style: .circular))
+                  .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.38), lineWidth: 0.7) }
+                  .accessibilityIdentifier("atlas.search.clozeBadge")
+              }
+            }
             ScrollView {
               Text(highlight(source)).foregroundStyle(AtlasPalette.ink)
                 .font(AtlasTypeface.reading.font(14))
@@ -192,6 +205,31 @@ struct AtlasSearchPanel: View {
                   .buttonStyle(PaperButton(primary: true, compact: true))
                   .keyboardShortcut(.return, modifiers: .command)
                   .accessibilityIdentifier("atlas.search.ask")
+              }
+              if let target = recallTarget {
+                Button { toggleRecallLock(target) } label: {
+                  Label(
+                    target.isLocked ? AtlasL10n.Lens.locked : AtlasL10n.Lens.lock,
+                    systemImage: target.isLocked ? "lock.shield.fill" : "lock.shield"
+                  )
+                  .font(.system(size: 11.5, weight: .semibold))
+                  .foregroundStyle(target.isLocked ? AtlasPalette.linkGold : AtlasPalette.ink)
+                  .padding(.horizontal, 10)
+                  .padding(.vertical, 5)
+                  .background(
+                    target.isLocked ? AtlasPalette.gold.opacity(0.16) : AtlasPalette.paper,
+                    in: Capsule(style: .circular)
+                  )
+                  .overlay {
+                    Capsule(style: .circular).strokeBorder(
+                      target.isLocked ? AtlasPalette.gold.opacity(0.50) : AtlasPalette.line.opacity(0.55),
+                      lineWidth: target.isLocked ? 0.9 : 0.75
+                    )
+                  }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("atlas.search.toggleRecallLock")
+                .help("\(target.isLocked ? AtlasL10n.Lens.unlock : AtlasL10n.Lens.lock) (⌘L)")
               }
               Menu {
                 Button(AtlasL10n.Organize.在此图谱的搜索中排除此内容) {
@@ -271,6 +309,10 @@ struct AtlasSearchPanel: View {
       let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
       if flags == .command, event.canvasShortcut == "o" {
         openSelected()
+        return true
+      }
+      if flags == .command, event.canvasShortcut == "l", let target = recallTarget {
+        toggleRecallLock(target)
         return true
       }
       guard event.keyCode == 36 || event.keyCode == 76 else { return false }
@@ -399,13 +441,34 @@ struct AtlasSearchPanel: View {
     }
     return attributed
   }
+  private func toggleRecallLock(_ target: SearchHitRecallTarget) {
+    do {
+      if target.isLocked {
+        try store.unlockRecallCard(id: target.recallID)
+        recallTarget = SearchHitRecallTarget(canvasID: target.canvasID, placementID: target.placementID, isLocked: false)
+        status = AtlasL10n.Lens.unlock
+      } else {
+        _ = try store.lockCardForRecall(canvasID: target.canvasID, placementID: target.placementID)
+        recallTarget = SearchHitRecallTarget(canvasID: target.canvasID, placementID: target.placementID, isLocked: true)
+        status = AtlasL10n.Lens.locked
+      }
+    } catch {
+      status = error.localizedDescription
+    }
+  }
+
   func selectSource() {
     guard let hit = items.first(where: { $0.id == selected }) else {
       source = nil
+      recallTarget = nil
       return
     }
-    do { source = try store.searchSource(hit, scope: scope) } catch {
+    do {
+      source = try store.searchSource(hit, scope: scope)
+      recallTarget = try? store.recallTarget(for: hit)
+    } catch {
       source = nil
+      recallTarget = nil
       status = error.localizedDescription
     }
   }

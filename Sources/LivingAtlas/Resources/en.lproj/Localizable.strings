@@ -1,3 +1,6 @@
+"changelog.0.71.0.headline" = "Search-to-Recall 1-Click Knowledge Locking & Active Recall Session Fluidity";
+"changelog.0.71.0.searchToRecall" = "Added 1-click Knowledge Lock toggle (`⌘L`) and live `{{N}}` cloze shield badges directly inside Atlas Search (`⇧⌘F`) preview results — arm or disarm any matched card across any board without leaving search.";
+"changelog.0.71.0.recallSessionFluidity" = "Upgraded Knowledge Locks (`⌥⌘R`) active recall sessions with a framed remaining-cards pill, keyboard `S` / button Skip-to-Back deferral without mutating SRS intervals, and 1-click mid-session Unlock.";
 "changelog.0.70.0.headline" = "v0.70.0 Milestone: Live Study Cloze Progress in WritingDesk & Full-Stack Verification";
 "changelog.0.70.0.inAppClozeProgress" = "Added live `revealed/total` Study Cloze progress reporting from `WritingPreview` (`WKScriptMessageHandler`) to `WritingDesk`, transitioning the preview toggle pill to a sage-green `checkmark.circle.fill` completion badge once every `{{cloze}}` blank is recalled.";
 "changelog.0.70.0.milestoneSweep" = "Completed v0.70.0 Milestone full-stack verification (`AtlasCoreTests` + `LivingAtlasTests` + all Wave V–AZ emergent/craft/CLI/MCP/WebKit suites 100% passing, 0 Release warnings, 3,780 aligned bilingual keys).";
@@ -2763,7 +2766,7 @@
 "lens.due" = "Due Recall";
 "lens.progress" = "%ld / %ld due";
 "lens.stats" = "%ld total · %ld mastered · %ld reviewed today";
-"lens.reveal" = "Reveal answer (Space)";
+"lens.reveal" = "Reveal Answer";
 "lens.again" = "Again";
 "lens.hard" = "Hard";
 "lens.good" = "Good";
@@ -2789,3 +2792,5 @@
 "lens.coremlActive" = "CoreML Semantic";
 "lens.composeEssay" = "Compose Essay";
 "lens.essayCreated" = "Essay draft composed: %@";
+"lens.remaining" = "%ld left";
+"lens.skip" = "Skip";

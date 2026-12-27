@@ -45,6 +45,8 @@ enum AtlasL10n {
     static func lockBoardClozesCount(_ count: Int) -> String { tr("lens.lockBoardClozesCount", count) }
     static let lockBoardClozesNone = tr("lens.lockBoardClozesNone")
     static let coremlActive = tr("lens.coremlActive")
+    static func remaining(_ count: Int) -> String { tr("lens.remaining", count) }
+    static let skip = tr("lens.skip")
   }
 
   enum Table {
@@ -1059,6 +1061,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0710Headline = tr("changelog.0.71.0.headline")
+    static let v0710SearchToRecall = tr("changelog.0.71.0.searchToRecall")
+    static let v0710RecallSessionFluidity = tr("changelog.0.71.0.recallSessionFluidity")
     static let v0700Headline = tr("changelog.0.70.0.headline")
     static let v0700InAppClozeProgress = tr("changelog.0.70.0.inAppClozeProgress")
     static let v0700MilestoneSweep = tr("changelog.0.70.0.milestoneSweep")

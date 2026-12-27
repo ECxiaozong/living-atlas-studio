@@ -143,6 +143,22 @@ extension MapOverview {
     }
   }
 
+  func skipCurrentRecallCard() {
+    guard recallQueue.count > 1 else { return }
+    let skipped = recallQueue.removeFirst()
+    recallQueue.append(skipped)
+    recallRevealed = false
+  }
+
+  func unlockCurrentRecallCard() {
+    guard let card = recallQueue.first else { return }
+    s.perform {
+      try store.unlockRecallCard(id: card.id)
+      recallRevealed = false
+      refreshRecall()
+    }
+  }
+
   func openRecallSource(pdf: Bool = false) {
     guard let card = recallQueue.first else { return }
     closeLens()
@@ -177,6 +193,10 @@ extension MapOverview {
     guard flags.isEmpty else { return false }
     if event.keyCode == 49 {
       if !event.isARepeat && !recallQueue.isEmpty { recallRevealed = true }
+      return true
+    }
+    if event.canvasShortcut == "s" {
+      if !event.isARepeat { skipCurrentRecallCard() }
       return true
     }
     if let rating = RecallRating.allCases.first(where: { String($0.shortcut) == event.canvasShortcut }) {
@@ -458,9 +478,14 @@ struct KnowledgeRecallSheet: View {
                 .background(AtlasPalette.blueInk.opacity(0.10), in: Capsule(style: .circular))
             }
             Spacer()
-            Text(verbatim: "\(board.recallQueue.count)")
-              .font(.system(size: 11, weight: .medium, design: .monospaced))
+            Text(L.remaining(board.recallQueue.count))
+              .font(.system(size: 11, weight: .semibold).monospacedDigit())
               .foregroundStyle(AtlasPalette.umber)
+              .padding(.horizontal, 9)
+              .padding(.vertical, 3)
+              .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7) }
+              .accessibilityIdentifier("recall.remaining")
           }
 
           if !card.title.isEmpty && card.title != card.prompt {
@@ -580,6 +605,26 @@ struct KnowledgeRecallSheet: View {
           }
           .accessibilityIdentifier("recall.openPDF")
         }
+
+        if board.recallQueue.count > 1 {
+          Button { board.skipCurrentRecallCard() } label: {
+            HStack(spacing: 5) {
+              Image(systemName: "forward.end")
+                .font(.system(size: 10.5))
+              Text(L.skip)
+              Text(verbatim: "S")
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(AtlasPalette.umber)
+            }
+          }
+          .accessibilityIdentifier("recall.skip")
+        }
+
+        Button { board.unlockCurrentRecallCard() } label: {
+          Label(L.unlock, systemImage: "lock.open")
+            .font(.system(size: 11.5))
+        }
+        .accessibilityIdentifier("recall.unlockCard")
       }
     }
     .frame(maxWidth: 800, maxHeight: .infinity)

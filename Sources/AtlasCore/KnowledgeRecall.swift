@@ -298,6 +298,20 @@ public enum RecallScheduler {
   }
 }
 
+public struct SearchHitRecallTarget: Equatable, Sendable {
+  public let canvasID: String
+  public let placementID: String
+  public let isLocked: Bool
+
+  public var recallID: String { canvasID + ":" + placementID }
+
+  public init(canvasID: String, placementID: String, isLocked: Bool) {
+    self.canvasID = canvasID
+    self.placementID = placementID
+    self.isLocked = isLocked
+  }
+}
+
 public struct RecallStats: Equatable, Sendable {
   public let total, dueNow, mastered, reviewedToday: Int
 
@@ -363,23 +377,100 @@ extension AtlasStore {
 
   @discardableResult public func lockCardForRecall(placementID: String, customPrompt: String? = nil,
     customAnswer: String? = nil, now: Date = .now) throws -> RecallCard {
+    try lockCardForRecall(
+      canvasID: canvasID, placementID: placementID,
+      customPrompt: customPrompt, customAnswer: customAnswer, now: now
+    )
+  }
+
+  /// Idempotently locks a card on any board in the Atlas into the Knowledge Locks deck.
+  @discardableResult public func lockCardForRecall(
+    canvasID targetCanvasID: String,
+    placementID: String,
+    customPrompt: String? = nil,
+    customAnswer: String? = nil,
+    now: Date = .now
+  ) throws -> RecallCard {
     try canvasDatabase.write { db in
       var cards = try Self.recallDeck(db, liveOnly: false)
-      guard let entry = try Self.mapEntries(db).first(where: { $0.id == placementID }) else {
+      guard let row = try Row.fetchOne(
+        db,
+        sql: """
+          SELECT coalesce(p.turn_id,p.document_id,p.content_id) AS target,
+                 CASE WHEN json_type(p.reader_state_json,'$.presentation')='text' THEN p.reader_state_json END AS board
+          FROM placement p
+          WHERE p.view_id=? AND p.id=?
+            AND (p.document_id IS NULL OR EXISTS(SELECT 1 FROM document d WHERE d.id=p.document_id AND d.deleted_at IS NULL))
+            AND (p.content_id IS NULL OR EXISTS(SELECT 1 FROM content_node n WHERE n.id=p.content_id AND n.deleted_at IS NULL))
+            AND (p.turn_id IS NULL OR EXISTS(SELECT 1 FROM inquiry_turn t JOIN content_node n ON t.question_node_id=n.id WHERE t.id=p.turn_id AND n.deleted_at IS NULL))
+          LIMIT 1
+          """,
+        arguments: [targetCanvasID, placementID]
+      ), let target: String = row["target"] else {
         throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard)
       }
-      if let existing = cards.first(where: { $0.canvasID == canvasID && $0.placementID == placementID }) { return existing }
-      guard let source = try BoardGraph(db, collectAtlas: true, onlyCard: placementID).atlasCards.first else {
+      if let existing = cards.first(where: { $0.canvasID == targetCanvasID && $0.placementID == placementID }) {
+        return existing
+      }
+      guard let source = try BoardGraph(db, collectAtlas: true).atlasCards.first(where: {
+        $0.wiki.canvasID == targetCanvasID && $0.wiki.cardID == placementID
+      }) else {
         throw AtlasStoreError.invalid(CoreL10n.CardLinks.missingCard)
+      }
+      let boardPlacement = (row["board"] as String?).flatMap {
+        try? JSONDecoder().decode(BoardPlacement.self, from: Data($0.utf8))
       }
       let title = source.rawTitle
       let built = RecallPromptBuilder.build(title: title, body: source.body)
-      let card = RecallCard(canvasID: canvasID, placementID: placementID, target: entry.target, title: title,
+      let card = RecallCard(
+        canvasID: targetCanvasID, placementID: placementID, target: target, title: title,
         prompt: customPrompt ?? built.prompt, answer: customAnswer ?? built.answer, clozeSource: built.clozeSource,
-        pdfExcerpt: entry.board?.pdfExcerptSource, dueAt: now, createdAt: now)
+        pdfExcerpt: boardPlacement?.pdfExcerptSource, dueAt: now, createdAt: now
+      )
       cards.append(card)
       try Self.saveDeck(db, cards)
       return card
+    }
+  }
+
+  /// Resolves the preferred live board placement (favoring the active board) that backs a search hit,
+  /// together with whether that placement is already locked in the Knowledge Locks deck.
+  public func recallTarget(for hit: AtlasSearchHit) throws -> SearchHitRecallTarget? {
+    guard hit.workspaceID == workspaceID else { return nil }
+    return try database.read { db in
+      let row: Row?
+      switch hit.kind {
+      case .content:
+        row = try Row.fetchOne(
+          db,
+          sql: """
+            SELECT p.view_id, p.id FROM placement p
+            WHERE (p.content_id=? OR p.turn_id IN (SELECT id FROM inquiry_turn WHERE question_node_id=?))
+              AND (p.content_id IS NULL OR EXISTS(SELECT 1 FROM content_node n WHERE n.id=p.content_id AND n.deleted_at IS NULL))
+              AND (p.turn_id IS NULL OR EXISTS(SELECT 1 FROM inquiry_turn t JOIN content_node n ON t.question_node_id=n.id WHERE t.id=p.turn_id AND n.deleted_at IS NULL))
+            ORDER BY CASE WHEN p.view_id=? THEN 0 ELSE 1 END, p.rowid ASC
+            LIMIT 1
+            """,
+          arguments: [hit.objectID, hit.objectID, canvasID]
+        )
+      case .markdown, .pdf:
+        row = try Row.fetchOne(
+          db,
+          sql: """
+            SELECT p.view_id, p.id FROM placement p
+            WHERE p.document_id=?
+              AND EXISTS(SELECT 1 FROM document d WHERE d.id=p.document_id AND d.deleted_at IS NULL)
+            ORDER BY CASE WHEN p.view_id=? THEN 0 ELSE 1 END, p.rowid ASC
+            LIMIT 1
+            """,
+          arguments: [hit.objectID, canvasID]
+        )
+      default:
+        return nil
+      }
+      guard let row, let viewID: String = row["view_id"], let placementID: String = row["id"] else { return nil }
+      let locked = try Self.recallDeck(db, liveOnly: false).contains { $0.canvasID == viewID && $0.placementID == placementID }
+      return SearchHitRecallTarget(canvasID: viewID, placementID: placementID, isLocked: locked)
     }
   }
 
