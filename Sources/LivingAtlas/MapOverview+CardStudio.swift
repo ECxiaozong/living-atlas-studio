@@ -50,7 +50,9 @@ extension MapOverview {
             focusStudioCard(id)
           },
           jump: openGraphCard, close: { cardRelationsEntry = nil },
-          onFocusNeighborhood: { focusNeighborhood(card.id) })
+          onFocusNeighborhood: { focusNeighborhood(card.id) },
+          isRecallLocked: lockedCardIDs.contains(card.id),
+          onToggleRecall: { toggleRecall(card) })
           .accessibilityIdentifier("card.links.panel." + card.id)
           .onDisappear(perform: focusLayout)
       }

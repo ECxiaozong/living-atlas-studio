@@ -9,9 +9,9 @@
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
 [![Swift](https://img.shields.io/badge/Swift-6%20%7C%20105k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#architecture)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#local-first-open-ecosystem--cli--mcp)
-[![Tests](https://img.shields.io/badge/Tests-197%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
+[![Tests](https://img.shields.io/badge/Tests-198%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
 
-[简体中文](README.md) · [Latest Release (v0.71.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
+[简体中文](README.md) · [Latest Release (v0.72.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
 
 <br/>
 

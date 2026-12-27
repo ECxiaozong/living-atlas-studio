@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.72.0（2026-12-27）
+
+### 空间聚焦栏「含填空 / 知识锁」快筛与卡片关系浮窗一键入锁 / Spatial Study Spotlight (Cloze & Knowledge Locks) & Relations Popover Lock Craft
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 空间聚焦栏主动回忆快筛 / Spatial Study Spotlight Filters (`Cloze` & `Locked`) | 在空间画板聚焦栏新增暖金「含填空」与「知识锁」动态筛选胶囊（仅在画板存在对应卡片时呈现计数）：一键淡出非学习卡片、点亮全部填空或已入锁卡片，并用 `↑/↓` 顺次聚焦巡检。 | Added dynamic warm-gold **Cloze** (`{{...}}`) and **Locked** (Knowledge Locks) toggle pills directly inside the Board Spotlight bar — dimming non-study cards to reveal your spatial recall coverage and stepping through cards with `↑/↓`. |
+| 卡片关系浮窗一键入锁与紧凑排布 / `CardRelationsPopover` Knowledge Lock & Vertical Craft | 在卡片关系浮窗顶栏新增暖金知识锁盾徽开关（查看双向链接、未链接提及与邻域星图时可直接锁定/解锁），并修复短关系列表的顶部对齐自适应高度。 | Added a warm-gold 1-click Knowledge Lock shield toggle to `CardRelationsPopover`'s header bar alongside top-aligned vertical auto-sizing so short relation lists render cleanly with zero dead space. |
+
 ## v0.71.0（2026-12-27）
 
 ### 全图谱搜索一键入知识锁与主动回忆会话流转精修 / Search-to-Recall 1-Click Knowledge Locking & Active Recall Session Fluidity

@@ -1,3 +1,6 @@
+"changelog.0.72.0.headline" = "Spatial Study Spotlight (Cloze & Knowledge Locks) & Relations Popover Lock Craft";
+"changelog.0.72.0.studySpotlight" = "Added live warm-gold Cloze (`{{...}}`) and Knowledge Locks spatial filter pills directly inside the Board Spotlight bar — spotlight your active-recall study coverage across the 2D board and step through cards with `↑/↓`.";
+"changelog.0.72.0.relationsLockCraft" = "Added a 1-click Knowledge Lock shield toggle to `CardRelationsPopover`'s header bar alongside tight top-aligned vertical auto-sizing so short relation summaries render with zero dead space.";
 "changelog.0.71.0.headline" = "Search-to-Recall 1-Click Knowledge Locking & Active Recall Session Fluidity";
 "changelog.0.71.0.searchToRecall" = "Added 1-click Knowledge Lock toggle (`⌘L`) and live `{{N}}` cloze shield badges directly inside Atlas Search (`⇧⌘F`) preview results — arm or disarm any matched card across any board without leaving search.";
 "changelog.0.71.0.recallSessionFluidity" = "Upgraded Knowledge Locks (`⌥⌘R`) active recall sessions with a framed remaining-cards pill, keyboard `S` / button Skip-to-Back deferral without mutating SRS intervals, and 1-click mid-session Unlock.";
@@ -1901,6 +1904,8 @@
 "spotlight.clear" = "Clear Spotlight Filters";
 "spotlight.matches" = "%ld matches";
 "spotlight.openWorkbench" = "Open %@ Workbench";
+"spotlight.cloze" = "Cloze";
+"spotlight.locked" = "Locked";
 "tour.start" = "Start Board Tour";
 "tour.startHere" = "Start Tour from This Region";
 "tour.temporaryRoute" = "Route for This Tour";

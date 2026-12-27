@@ -839,6 +839,8 @@ enum AtlasL10n {
     static let clear = tr("spotlight.clear")
     static func matches(_ count: Int) -> String { tr("spotlight.matches", count) }
     static func openWorkbench(_ name: String) -> String { tr("spotlight.openWorkbench", name) }
+    static let cloze = tr("spotlight.cloze")
+    static let locked = tr("spotlight.locked")
   }
 
   enum Craft {
@@ -1061,6 +1063,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0720Headline = tr("changelog.0.72.0.headline")
+    static let v0720StudySpotlight = tr("changelog.0.72.0.studySpotlight")
+    static let v0720RelationsLockCraft = tr("changelog.0.72.0.relationsLockCraft")
     static let v0710Headline = tr("changelog.0.71.0.headline")
     static let v0710SearchToRecall = tr("changelog.0.71.0.searchToRecall")
     static let v0710RecallSessionFluidity = tr("changelog.0.71.0.recallSessionFluidity")

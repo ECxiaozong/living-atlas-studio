@@ -72,10 +72,14 @@ struct BoardSpotlightFilter: Equatable {
   var query = ""
   var tag = ""
   var onlyOpenReviews = false
+  var onlyCloze = false
+  var onlyLocked = false
 
-  var isActive: Bool { !tag.isEmpty || onlyOpenReviews || preset != .all || query.contains { !$0.isWhitespace } }
+  var isActive: Bool {
+    !tag.isEmpty || onlyOpenReviews || onlyCloze || onlyLocked || preset != .all || query.contains { !$0.isWhitespace }
+  }
 
-  func matchingIDs(in entries: [MapEntry], marks: [BoardReviewMark],
+  func matchingIDs(in entries: [MapEntry], marks: [BoardReviewMark], lockedIDs: Set<String> = [],
                    title: (MapEntry) -> String, body: (MapEntry) -> String) -> [String] {
     let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
     let requiredTags = preset.requiredTags
@@ -84,11 +88,13 @@ struct BoardSpotlightFilter: Equatable {
     return entries.filter { entry in
       if !tag.isEmpty && !entry.placementTags.contains(where: { $0.name == tag || $0.displayName == tag }) { return false }
       if requireOpen && !unresolved.contains(entry.id) { return false }
+      if onlyLocked && !lockedIDs.contains(entry.id) { return false }
       if let status = preset.lifecycleStatus {
         guard BoardTagsReport.statuses(on: entry).contains(status) else { return false }
       } else if !requiredTags.isEmpty, !entry.statusTags.contains(where: { requiredTags.contains($0.name) }) {
         return false
       }
+      if onlyCloze && RecallClozeParse.parse(body(entry)) == nil { return false }
       guard !words.isEmpty else { return true }
       let heading = title(entry), content = body(entry)
       return words.allSatisfy { heading.localizedStandardContains($0) || content.localizedStandardContains($0) }
@@ -112,6 +118,8 @@ struct BoardSpotlightBar: View {
   let keywordFocused: FocusState<Bool>.Binding
   let count: Int
   var tags: [BoardSpotlightFilter.TagCount] = []
+  var lockedCount: Int = 0
+  var clozeCount: Int = 0
   let step: (BoardSpotlightFilter.Step) -> Void
 
   var body: some View {
@@ -163,6 +171,42 @@ struct BoardSpotlightBar: View {
         }
         .buttonStyle(AtlasChipButtonStyle(emphasized: selected))
         .accessibilityAddTraits(selected ? .isSelected : [])
+      }
+      if clozeCount > 0 || filter.onlyCloze {
+        Button { filter.onlyCloze.toggle() } label: {
+          HStack(spacing: 4) {
+            Image(systemName: "text.badge.checkmark")
+              .font(.system(size: 10, weight: .semibold))
+              .foregroundStyle(AtlasPalette.linkGold)
+            Text(AtlasL10n.Spotlight.cloze)
+            if clozeCount > 0 {
+              Text(verbatim: "\(clozeCount)")
+                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                .foregroundStyle(AtlasPalette.linkGold)
+            }
+          }
+        }
+        .buttonStyle(AtlasChipButtonStyle(emphasized: filter.onlyCloze))
+        .accessibilityAddTraits(filter.onlyCloze ? .isSelected : [])
+        .accessibilityIdentifier("board.spotlight.cloze")
+      }
+      if lockedCount > 0 || filter.onlyLocked {
+        Button { filter.onlyLocked.toggle() } label: {
+          HStack(spacing: 4) {
+            Image(systemName: filter.onlyLocked ? "lock.shield.fill" : "lock.shield")
+              .font(.system(size: 10, weight: .semibold))
+              .foregroundStyle(AtlasPalette.linkGold)
+            Text(AtlasL10n.Spotlight.locked)
+            if lockedCount > 0 {
+              Text(verbatim: "\(lockedCount)")
+                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                .foregroundStyle(AtlasPalette.linkGold)
+            }
+          }
+        }
+        .buttonStyle(AtlasChipButtonStyle(emphasized: filter.onlyLocked))
+        .accessibilityAddTraits(filter.onlyLocked ? .isSelected : [])
+        .accessibilityIdentifier("board.spotlight.locked")
       }
       if !tags.isEmpty {
         Menu { tagActions } label: {
@@ -288,12 +332,26 @@ extension MapOverview {
   var canUseSpotlight: Bool { isVisible && !presentationMode.wrappedValue && boardReview == nil && canvasDiffPreview == nil }
   var spotlightActive: Bool { showsSpotlight && spotlightFilter.isActive }
 
+  func spotlightBody(_ entry: MapEntry) -> String {
+    boardCards[entry.target]?.body ?? run(entry)?.answer ?? item(entry)?.draft ?? webPages[entry.target]?.body
+      ?? projections[entry.target]?.body ?? writingFragments[entry.id] ?? ""
+  }
+
+  var spotlightClozeCount: Int {
+    entries.reduce(0) { total, entry in
+      total + (RecallClozeParse.parse(spotlightBody(entry)) != nil ? 1 : 0)
+    }
+  }
+
   var spotlightMatches: [String] {
     guard showsSpotlight else { return [] }
-    return spotlightFilter.matchingIDs(in: entries, marks: reviewMarks, title: title) { entry in
-      boardCards[entry.target]?.body ?? run(entry)?.answer ?? item(entry)?.draft ?? webPages[entry.target]?.body
-        ?? projections[entry.target]?.body ?? writingFragments[entry.id] ?? ""
-    }
+    return spotlightFilter.matchingIDs(
+      in: entries,
+      marks: reviewMarks,
+      lockedIDs: lockedCardIDs,
+      title: title,
+      body: spotlightBody
+    )
   }
 
   func toggleSpotlight() {

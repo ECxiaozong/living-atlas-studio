@@ -13,6 +13,8 @@ struct CardRelationsPopover: View {
   let jump: (String, String) -> Void
   let close: () -> Void
   var onFocusNeighborhood: (() -> Void)? = nil
+  var isRecallLocked: Bool = false
+  var onToggleRecall: (() -> Void)? = nil
 
   struct Candidate: Identifiable {
     let id, title: String
@@ -21,7 +23,9 @@ struct CardRelationsPopover: View {
 
   @ViewState private var summary: BoardCardGraphSummary?
   private var links: [BoardCardLink] { summary?.links ?? [] }
+  @ViewState private var recallOverride: Bool?
   @ViewState private var expandedMentions: Bool?
+  private var effectiveRecallLocked: Bool { recallOverride ?? isRecallLocked }
   @ViewState private var query = ""
   @ViewState private var target: String?
   @ViewState private var relation: MapRelation = .related_to
@@ -50,6 +54,31 @@ struct CardRelationsPopover: View {
             .lineLimit(1)
         }
         Spacer()
+        if let onToggleRecall {
+          Button {
+            recallOverride = !effectiveRecallLocked
+            onToggleRecall()
+          } label: {
+            Image(systemName: effectiveRecallLocked ? "lock.shield.fill" : "lock.shield")
+              .font(.system(size: 11.5, weight: .semibold))
+              .foregroundStyle(effectiveRecallLocked ? AtlasPalette.linkGold : AtlasPalette.umber)
+              .frame(width: 26, height: 26)
+              .background(
+                effectiveRecallLocked ? AtlasPalette.gold.opacity(0.16) : AtlasPalette.paperInset,
+                in: Capsule(style: .circular)
+              )
+              .overlay {
+                Capsule(style: .circular).strokeBorder(
+                  effectiveRecallLocked ? AtlasPalette.gold.opacity(0.50) : AtlasPalette.line.opacity(0.45),
+                  lineWidth: 0.75
+                )
+              }
+          }
+          .buttonStyle(.plain)
+          .help(effectiveRecallLocked ? AtlasL10n.Lens.unlock : AtlasL10n.Lens.lock)
+          .accessibilityLabel(effectiveRecallLocked ? AtlasL10n.Lens.unlock : AtlasL10n.Lens.lock)
+          .accessibilityIdentifier("card.relations.toggleRecall")
+        }
         if let onFocusNeighborhood {
           Button(AtlasL10n.Exploration.focus) { close(); onFocusNeighborhood() }
             .buttonStyle(AtlasChipButtonStyle()).accessibilityIdentifier("card.relations.focusNeighborhood")
@@ -70,7 +99,7 @@ struct CardRelationsPopover: View {
           }
           .frame(height: 290)
         }
-        .frame(maxHeight: 290)
+        .frame(maxHeight: 290, alignment: .top)
       } else if summary != nil {
         Text(AtlasL10n.CardLinks.empty).font(.subheadline).foregroundStyle(AtlasPalette.umber)
       }
@@ -135,6 +164,7 @@ struct CardRelationsPopover: View {
     .tint(AtlasPalette.blueInk)
     .padding(16)
     .frame(width: 416)
+    .fixedSize(horizontal: false, vertical: true)
     .background(AtlasPalette.paper)
     .overlay(alignment: .top) {
       Rectangle()

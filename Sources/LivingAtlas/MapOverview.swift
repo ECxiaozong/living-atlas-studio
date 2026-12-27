@@ -1039,7 +1039,8 @@ struct MapOverview: View {
             neighborhoodPill(neighborhood).padding(.top, 46)
           } else if showsSpotlight {
             BoardSpotlightBar(filter: $spotlightFilter, keywordFocused: $spotlightKeywordFocused,
-              count: matches.count, tags: BoardSpotlightFilter.customTags(in: entries), step: stepSpotlight)
+              count: matches.count, tags: BoardSpotlightFilter.customTags(in: entries),
+              lockedCount: lockedCardIDs.count, clozeCount: spotlightClozeCount, step: stepSpotlight)
               .padding(.horizontal, 12).padding(.top, (canOpenOutline && (!entries.isEmpty || !regions.isEmpty)) || focusedThread != nil || hasReturn ? 46 : 8)
           }
         }
