@@ -9,9 +9,9 @@
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
 [![Swift](https://img.shields.io/badge/Swift-6%20%7C%20103k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#architecture)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#local-first-open-ecosystem--cli--mcp)
-[![Tests](https://img.shields.io/badge/Tests-179%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
+[![Tests](https://img.shields.io/badge/Tests-180%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
 
-[简体中文](README.md) · [Latest Release (v0.53.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
+[简体中文](README.md) · [Latest Release (v0.54.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
 
 <br/>
 
@@ -89,7 +89,7 @@ flowchart LR
 </div>
 
 ### 3. Zero-Duplication Lenses, Active Recall & Academic Publishing
-- **Table & Kanban View (`⌥⌘B`)** — Sortable 6-column table and drag-and-drop Kanban (by Status or Region) over your live spatial cards, complete with instant search, inline status pickers, column quick-capture, and due-recall filtering.
+- **Table & Kanban View (`⌥⌘B`)** — Sortable 6-column table and drag-and-drop Kanban (by Status or Region) over your live spatial cards, complete with instant search, inline status pickers, column quick-capture, due-recall filtering, and 1-click **GFM Markdown Table & RFC 4180 CSV copy**.
 - **Knowledge Locks Active Recall (`⌥⌘R`)** — Offline SM-2+ / FSRS-lite spaced repetition bound directly to spatial cards, PDF excerpts, Analogy Spark cards, and inline `{{cloze}}` spans — with cloze-aware 1-keystroke locking in `⌥⌘C` Quick Capture, batch locking, and 1-click **Markdown Study Sheet & Anki 2.1+ `.tsv` Deck export** (also via `atlas board recall --format markdown|anki`).
 - **Atlas-Wide Graph & Bridge Radar (`⇧⌘G`)** — Interactive pan/zoom workspace graph computed off `@MainActor` (360-node layout in 1.54 ms) with a 3-tab discovery rail (**Bridges**, **Hubs**, **Orphans**) wired directly into cross-board **Analogy Spark**, plus read-only CLI/MCP tools `atlas board bridges`, `atlas board recall`, and `atlas board essay`.
 - **Academic Citations & Portable Export (`⇧⌘E`)** — Auto-extract metadata from PDFs (including unlocked password PDFs and deduplicated excerpt cards), frozen web pages, and notes into **APA / MLA / Chicago / BibTeX** (`references.bib`), alongside offline interactive HTML, Obsidian Markdown vaults, PNG/PDF albums, Presentation Mode `G` Slide Grid, and QR-paired Phone LAN preview.
@@ -126,7 +126,7 @@ All figures below were measured directly in automated test suites on Apple Silic
 | **300-Card Canvas Pan Frame Gap (p95)** | **16.73 ms** (CPU draw median 14.07 ms) | Locked to 60 Hz VSync; pan input cost p95 `0.32 ms` |
 | **360-Node Atlas-Wide Graph Layout** | **1.54 ms** | Off-`@MainActor` adaptive collision-free layout with zero UI hitch |
 | **Offline Chinese Hybrid Search (Holdout)** | **83.3% Top-1 · 0.8981 MRR · 34.3 ms** | FTS5 + CoreML multi-window max-pool RRF; 100% Top-5 |
-| **Native Codebase & Test Scale** | **322 source files (103,700+ LOC) · 177 test files (44,100+ LOC)** | 3,703 bilingual keys 100% aligned; 100% CLI/MCP parity; WCAG AA/AAA verified |
+| **Native Codebase & Test Scale** | **322 source files (104,000+ LOC) · 180 test files (44,400+ LOC)** | 3,721 bilingual keys 100% aligned; 100% CLI/MCP parity; WCAG AA/AAA verified |
 
 ---
 

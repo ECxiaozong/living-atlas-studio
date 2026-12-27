@@ -1,3 +1,4 @@
+import AppKit
 import AtlasCore
 import SwiftUI
 
@@ -86,6 +87,7 @@ struct BoardTableKanbanView: View {
   @State private var selectedIDs = Set<String>()
   @State private var hoveredRowID: String?
   @State private var dropTargetColumnID: String?
+  @State private var copyNotice: String?
 
   private var hasDueRows: Bool { rows.contains(where: \.isRecallDue) }
 
@@ -98,7 +100,7 @@ struct BoardTableKanbanView: View {
   var body: some View {
     let visible = filtered
     VStack(spacing: 14) {
-      controls(visibleCount: visible.count)
+      controls(visible: visible)
       PaperRule(opacity: 0.34)
       if kanban { lanes(visible) } else { table(visible) }
       if selectedIDs.count >= 2 { batch }
@@ -106,13 +108,28 @@ struct BoardTableKanbanView: View {
     .padding(.horizontal, 24).padding(.vertical, 20)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .foregroundStyle(AtlasPalette.ink).background(AtlasPalette.paper)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
     .onChange(of: visible.map(\.id)) { _, ids in selectedIDs.formIntersection(ids) }
     .onChange(of: hasDueRows) { _, hasDue in if !hasDue { dueOnly = false } }
+    .task(id: copyNotice) {
+      guard copyNotice != nil else { return }
+      do { try await Task.sleep(for: .seconds(2.0)); copyNotice = nil } catch {}
+    }
     .accessibilityElement(children: .contain).accessibilityIdentifier("board.tableKanban.view")
   }
 
-  private func controls(visibleCount: Int) -> some View {
-    VStack(spacing: 12) {
+  private func controls(visible: [BoardTableRow]) -> some View {
+    let visibleCount = visible.count
+    return VStack(spacing: 12) {
       HStack(spacing: 14) {
         AtlasCompassEmblem(size: 32, icon: kanban ? "rectangle.3.group" : "tablecells")
         HStack(spacing: 8) {
@@ -181,6 +198,41 @@ struct BoardTableKanbanView: View {
           .accessibilityIdentifier("board.tableKanban.dueFilter")
         }
         Spacer()
+        if let copyNotice {
+          Label(copyNotice, systemImage: "checkmark.circle.fill")
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(AtlasPalette.sage)
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(AtlasPalette.sage.opacity(0.12), in: Capsule())
+            .overlay { Capsule().strokeBorder(AtlasPalette.sage.opacity(0.32), lineWidth: 0.7) }
+        }
+        if !visible.isEmpty {
+          Menu {
+            Button {
+              let md = BoardTableProjection.markdownTable(visible, isChinese: !AtlasL10n.language.hasPrefix("en"))
+              NSPasteboard.general.clearContents()
+              NSPasteboard.general.setString(md, forType: .string)
+              copyNotice = L.copiedMarkdown
+            } label: {
+              Label(L.copyMarkdown, systemImage: "doc.text")
+            }
+            Button {
+              let csv = BoardTableProjection.csv(visible, isChinese: !AtlasL10n.language.hasPrefix("en"))
+              NSPasteboard.general.clearContents()
+              NSPasteboard.general.setString(csv, forType: .string)
+              copyNotice = L.copiedCSV
+            } label: {
+              Label(L.copyCSV, systemImage: "tablecells")
+            }
+          } label: {
+            AtlasMenuPillLabel(title: L.exportMenu, icon: "square.and.arrow.up", compact: true)
+          }
+          .menuStyle(.button).menuIndicator(.hidden)
+          .buttonStyle(AtlasMenuButtonStyle(compact: true))
+          .fixedSize()
+          .accessibilityLabel(L.exportMenu)
+          .accessibilityIdentifier("board.tableKanban.exportMenu")
+        }
         if kanban {
           Picker(L.region, selection: $grouping) {
             Text(L.byStatus).tag(BoardKanbanGrouping.byStatus)

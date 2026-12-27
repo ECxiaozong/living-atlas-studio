@@ -45,6 +45,11 @@ enum AtlasL10n {
 
   enum Table {
     static let view = tr("table.view")
+    static let exportMenu = tr("table.exportMenu")
+    static let copyMarkdown = tr("table.copyMarkdown")
+    static let copyCSV = tr("table.copyCSV")
+    static let copiedMarkdown = tr("table.copiedMarkdown")
+    static let copiedCSV = tr("table.copiedCSV")
     static let scope = tr("table.scope")
     static let current = tr("table.current")
     static let entire = tr("table.entire")
@@ -1046,6 +1051,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0540Headline = tr("changelog.0.54.0.headline")
+    static let v0540TableExport = tr("changelog.0.54.0.tableExport")
+    static let v0540LensesComplete = tr("changelog.0.54.0.lensesComplete")
     static let v0530Headline = tr("changelog.0.53.0.headline")
     static let v0530BlackboardWelcome = tr("changelog.0.53.0.blackboardWelcome")
     static let v0530SettingsKeycaps = tr("changelog.0.53.0.settingsKeycaps")

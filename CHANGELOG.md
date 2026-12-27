@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.54.0（2026-12-27）
+
+### 表格/看板视图一键复制 Markdown 表格与 CSV，及三大涌现透镜古铜美学闭环 / 1-Click Table/Kanban Markdown & CSV Copy, Plus Full Emergent Lens Craft Unification
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 表格视图一键复制 Markdown 表格与 CSV / 1-Click GFM Markdown & RFC 4180 CSV Export (`BoardTableProjection`) | `⌥⌘B` 表格与看板视图新增「导出表格」菜单：按当前筛选（状态/标签/到期知识锁/关键词）与排序结果，一键复制带 `[[双链]]` 的 GFM Markdown 表格或标准 RFC 4180 UTF-8 CSV，直接粘贴进论文、周报或电子表格。 | Added a 1-click **Export Table** menu to `⌥⌘B` Table & Kanban View that copies the currently filtered & sorted projection as a GFM Markdown table (preserving `[[WikiLinks]]`) or RFC 4180 UTF-8 CSV. |
+| 三大全屏涌现透镜古铜闭环与黑板引导卡精修 / Full Emergent Lens Craft & Blackboard Welcome Fix | 为 `⌥⌘B` 表格/看板补齐 1.5pt 古铜顶线（实现表格/看板、知识锁、全图谱三大全屏透镜 100% 视觉统一），同时放宽网课黑板欢迎卡操作区宽度以彻底消除按钮文字截断。 | Completed 1.5pt antique-brass hairline unification across all three full-screen emergent lenses (Table/Kanban, Knowledge Locks, Atlas Graph) and prevented button-label truncation on `BlackboardWelcomeCard`. |
+
 ## v0.53.0（2026-12-27）
 
 ### 网课黑板欢迎卡与倒计时/工具浮栏典藏升级，及设置中心键帽精修 / Blackboard Welcome & Floating HUD Archival Polish, Plus Settings Keycap Refinement

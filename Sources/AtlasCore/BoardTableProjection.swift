@@ -112,4 +112,65 @@ public enum BoardTableProjection {
         rows: groups[key] ?? [])
     }
   }
+
+  /// Renders the currently filtered & sorted table projection into a GFM Markdown table
+  /// preserving `[[WikiLink]]` card references and safe pipe/newline escaping.
+  public static func markdownTable(_ rows: [BoardTableRow], isChinese: Bool = false) -> String {
+    func escapeCell(_ s: String) -> String {
+      s.replacingOccurrences(of: "\r\n", with: " ")
+        .replacingOccurrences(of: "\n", with: " ")
+        .replacingOccurrences(of: "|", with: "\\|")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    let headers = isChinese
+      ? ["标题", "分组", "状态", "标签", "连接", "批注", "字数"]
+      : ["Title", "Region", "Status", "Tags", "Links", "Reviews", "Words"]
+    var lines = [
+      "| " + headers.joined(separator: " | ") + " |",
+      "| --- | --- | --- | --- | ---: | ---: | ---: |"
+    ]
+    for row in rows {
+      let cleanTitle = escapeCell(row.title)
+      let linkedTitle = cleanTitle.isEmpty ? "—" : "[[\(cleanTitle)]]"
+      let region = escapeCell(row.regionTitle ?? "—")
+      let statusLabel = row.primaryStatus.map { name in
+        escapeCell(BoardTag.statuses.first { $0.name == name }?.displayName ?? name)
+      } ?? "—"
+      let tags = row.customTags.isEmpty ? "—" : escapeCell(row.customTags.map { "#\($0)" }.joined(separator: " "))
+      lines.append("| \(linkedTitle) | \(region) | \(statusLabel) | \(tags) | \(row.linkCount) | \(row.unresolvedReviewCount) | \(row.wordCount) |")
+    }
+    return lines.joined(separator: "\n") + "\n"
+  }
+
+  /// Renders the currently filtered & sorted table projection into RFC 4180 UTF-8 CSV.
+  public static func csv(_ rows: [BoardTableRow], isChinese: Bool = false) -> String {
+    func escapeField(_ s: String) -> String {
+      let clean = s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+      if clean.contains(",") || clean.contains("\"") || clean.contains("\n") {
+        return "\"" + clean.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+      }
+      return clean
+    }
+    let headers = isChinese
+      ? ["标题", "分组", "状态", "标签", "连接", "批注", "字数", "待复习"]
+      : ["Title", "Region", "Status", "Tags", "Links", "Reviews", "Words", "RecallDue"]
+    var lines = [headers.map(escapeField).joined(separator: ",")]
+    for row in rows {
+      let statusLabel = row.primaryStatus.map { name in
+        BoardTag.statuses.first { $0.name == name }?.displayName ?? name
+      } ?? ""
+      let fields = [
+        row.title,
+        row.regionTitle ?? "",
+        statusLabel,
+        row.customTags.joined(separator: "; "),
+        String(row.linkCount),
+        String(row.unresolvedReviewCount),
+        String(row.wordCount),
+        row.isRecallDue ? "true" : "false"
+      ]
+      lines.append(fields.map(escapeField).joined(separator: ","))
+    }
+    return lines.joined(separator: "\n") + "\n"
+  }
 }

@@ -1,3 +1,11 @@
+"changelog.0.54.0.headline" = "1-Click Table/Kanban Markdown & CSV Copy, Plus Full Emergent Lens Craft Unification";
+"changelog.0.54.0.tableExport" = "Added a 1-click Export Table menu to ⌥⌘B Table & Kanban View that copies the currently filtered and sorted cards as a GFM Markdown table (with [[WikiLinks]]) or RFC 4180 UTF-8 CSV for papers, reports, and spreadsheets.";
+"changelog.0.54.0.lensesComplete" = "Completed antique-brass top hairline unification across all three full-screen emergent lenses (Table/Kanban, Knowledge Locks, Atlas Graph) and prevented button-label truncation on the Blackboard welcome card.";
+"table.exportMenu" = "Export Table";
+"table.copyMarkdown" = "Copy Markdown Table";
+"table.copyCSV" = "Copy CSV";
+"table.copiedMarkdown" = "Copied Markdown";
+"table.copiedCSV" = "Copied CSV";
 "changelog.0.53.0.headline" = "Blackboard Welcome & Floating HUD Archival Polish, Plus Settings Keycap Refinement";
 "changelog.0.53.0.blackboardWelcome" = "Elevated the Lecture Blackboard welcome card (compass graduation medallion, serif title, antique-brass hairline, ringed step numerals & dashed archival drop well) and added clipped brass hairlines to the classroom countdown pill and floating ink bar.";
 "changelog.0.53.0.settingsKeycaps" = "Added an antique-brass top hairline and framed monospaced shortcut keycaps to Settings Center, and surfaced the core emergent lens shortcuts (⌥⌘B Table/Kanban, ⌥⌘R Knowledge Locks, ⇧⌘G Atlas Graph).";

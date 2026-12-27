@@ -1,3 +1,11 @@
+"changelog.0.54.0.headline" = "表格/看板视图一键复制 Markdown 表格与 CSV，及三大涌现透镜古铜美学闭环";
+"changelog.0.54.0.tableExport" = "⌥⌘B 表格与看板视图新增「导出表格」菜单：按当前筛选与排序结果一键复制带 [[双链]] 的 GFM Markdown 表格或 RFC 4180 UTF-8 CSV，直接用于论文制表、汇报或数据分析。";
+"changelog.0.54.0.lensesComplete" = "为 ⌥⌘B 表格/看板补齐古铜顶线（达成表格/看板、知识锁、全图谱三大全屏涌现透镜 100% 统一），并优化网课黑板欢迎卡按钮宽度消除文字截断。";
+"table.exportMenu" = "导出表格";
+"table.copyMarkdown" = "复制 Markdown 表格";
+"table.copyCSV" = "复制 CSV";
+"table.copiedMarkdown" = "已复制 Markdown";
+"table.copiedCSV" = "已复制 CSV";
 "changelog.0.53.0.headline" = "网课黑板欢迎卡与倒计时/工具浮栏典藏升级，及设置中心键帽精修";
 "changelog.0.53.0.blackboardWelcome" = "全面精修网课黑板引导卡（罗盘学士帽徽章、古铜顶线、精装步骤圆章与虚线拖入槽），并为课堂倒计时胶囊与板书悬浮工具栏补齐古铜顶线，达成探究画板与网课演播室 100% 视觉统一。";
 "changelog.0.53.0.settingsKeycaps" = "为设置中心加入古铜顶线、精装等宽键帽徽章，并补全表格/看板（⌥⌘B）、知识锁（⌥⌘R）与全图谱桥接雷达（⇧⌘G）核心涌现快捷键一览。";

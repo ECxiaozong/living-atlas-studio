@@ -216,7 +216,7 @@ struct BlackboardWelcomeCard: View {
       }
       PaperRule()
       ViewThatFits(in: .horizontal) {
-        HStack(spacing: 10) { actions }
+        HStack(spacing: 10) { actions }.fixedSize(horizontal: true, vertical: false)
         VStack(alignment: .leading, spacing: 8) { actions }
       }
       HStack(spacing: 7) {
@@ -234,7 +234,7 @@ struct BlackboardWelcomeCard: View {
         RoundedRectangle(cornerRadius: 8, style: .continuous)
           .strokeBorder(AtlasPalette.line.opacity(0.52), style: StrokeStyle(lineWidth: 0.85, dash: [4, 3]))
       }
-    }.foregroundStyle(AtlasPalette.ink).padding(24).frame(maxWidth: 530)
+    }.foregroundStyle(AtlasPalette.ink).padding(24).frame(maxWidth: 580)
       .paperSheet(cornerRadius: 16, elevated: true)
       .overlay {
         VStack(spacing: 0) {
