@@ -1,3 +1,6 @@
+"changelog.0.51.0.headline" = "离线分享 HTML 与阅读器 {{填空}}/[mm:ss] 典藏排版、Obsidian 知识锁元数据及 Agent Skill 升级";
+"changelog.0.51.0.htmlClozeTime" = "为离线交互式 HTML 分享板、手机预览与 Markdown 正文预览补齐 {{填空}} 古铜点线高亮、[mm:ss] 矿物蓝等宽时间戳胶囊与卡片阅读弹窗古铜顶线，彻底告别浏览器默认亮黄高亮。";
+"changelog.0.51.0.obsidianSkill" = "Obsidian 仓库导出为已锁定知识锁卡片自动写入 recall_locked: true（兼容 Dataview 检索且未锁定卡片零改动）；内置 Agent Skill 同步收录 board bridges、board recall（含 Markdown/Anki）与 board essay 工具文档。";
 "changelog.0.50.0.headline" = "v0.50.0 里程碑：知识锁复习单与 Anki 卡组零冗余导出（UI + CLI/MCP）";
 "changelog.0.50.0.recallExport" = "⌥⌘R 知识锁复习面板新增「导出卡组」菜单（支持一键复制折叠式 Markdown 复习单、复制或导出标准 Anki 2.1+ UTF-8 制表符卡组 .tsv）并补齐古铜顶线；命令行与 MCP 同步扩展 atlas board recall --format markdown|anki。";
 "changelog.0.50.0.milestoneBaseline" = "v0.50.0 半百里程碑全量核心回归测试通过（AtlasCoreTests 246/246 + LivingAtlasTests 17/17），达成 100% CLI/MCP 命令对齐、3,700+ 双语词条对齐与全应用暖羊皮纸 / 暖黑曜石典藏美学统一。";

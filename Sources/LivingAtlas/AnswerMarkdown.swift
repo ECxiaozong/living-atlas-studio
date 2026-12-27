@@ -26,6 +26,7 @@ enum AnswerMarkdown {
       a{color:var(--atlas-accent,#2a4c5d)}
       a.atlas-jump{padding:.03em .28em;border-radius:.38em;background:color-mix(in srgb,currentColor 10%,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone}
       mark.atlas-cloze{color:var(--atlas-ink,#1e262c);background:rgba(197,158,95,0.22);border-bottom:1.5px dotted rgba(160,118,52,0.85);padding:.02em .26em;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+      span.atlas-time{display:inline-flex;align-items:center;font:.86em/1.25 var(--atlas-code,AtlasFira),ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;color:var(--atlas-accent,#2a4c5d);background:color-mix(in srgb,var(--atlas-accent,#2a4c5d) 10%,transparent);border:1px solid color-mix(in srgb,var(--atlas-accent,#2a4c5d) 26%,transparent);padding:.04em .34em;border-radius:5px}
       ul,ol{padding-inline-start:1.65em}li+li{margin-top:.35em}
       li::marker{color:var(--atlas-secondaryInk,#8c6f4b)}strong{font-weight:620;color:var(--atlas-ink,#1d2429)}
       h1,h2,h3,h4,h5,h6{font-family:var(--atlas-reading,\(headingFallback));font-weight:600;line-height:1.45;color:var(--atlas-ink,#1e262c);margin-top:.9em}
@@ -96,6 +97,7 @@ enum AnswerMarkdown {
         }
         a{color:var(--atlas-accent)}
         mark.atlas-cloze{color:var(--atlas-ink);background:color-mix(in srgb,var(--atlas-brass) 24%,transparent);border-bottom-color:var(--atlas-brass)}
+        span.atlas-time{color:var(--atlas-accent);background:color-mix(in srgb,var(--atlas-accent) 14%,transparent);border-color:color-mix(in srgb,var(--atlas-accent) 32%,transparent)}
         blockquote,pre{border-inline-start-color:var(--atlas-brass)}
         .callout{--accent:var(--atlas-accent);background:var(--atlas-inset)}
         .callout-tip{--accent:\(WarmObsidian.hex(WarmObsidian.sage))}

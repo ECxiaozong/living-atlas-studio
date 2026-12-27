@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.51.0（2026-12-27）
+
+### 离线分享 HTML 与阅读器 `{{填空}}`/`[mm:ss]` 典藏排版、Obsidian 知识锁元数据及 Agent Skill 升级 / Archival `{{Cloze}}` & `[mm:ss]` Styling in Shared HTML, Obsidian Recall Metadata & Agent Skill Sync
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 分享 HTML 与正文阅读器典藏词元排版 / Archival `{{Cloze}}` & `[mm:ss]` Styling (`BoardShare.css`, `AnswerMarkdown.swift`) | 离线交互式 HTML 分享板、手机局域网预览与 Markdown 正文阅读器全面接入暖金点线 `mark.atlas-cloze` 高亮、等宽矿物蓝 `span.atlas-time` 时间戳胶囊与古铜顶线卡片阅读弹窗，彻底消除浏览器默认亮黄高亮，确保导出网页与原生 macOS 客户端视觉一致。 | Styled `mark.atlas-cloze` (antique-gold dotted highlight), `span.atlas-time` (monospaced mineral pills), and brass-trimmed card reader modals across exported offline HTML, Phone LAN preview, and Markdown previews for 100% visual parity with the native app. |
+| Obsidian 知识锁元数据与外部 Agent Skill 同步 / Obsidian `recall_locked` YAML & Bundled `SKILL.md` Update | Obsidian 仓库导出自动为已锁定知识锁卡片写入 `recall_locked: true`（便于 Dataview 筛选复习，未锁定卡片保持零改动）；内置 `living-atlas-board/SKILL.md` 同步收录 `board bridges`、`board recall`（含 `--format markdown\|anki`）与 `board essay` 全部无头与 MCP 能力。 | Obsidian Vault export now emits `recall_locked: true` in YAML frontmatter for locked cards (Dataview-ready, zero change to unlocked cards); bundled `living-atlas-board/SKILL.md` now documents `board bridges`, `board recall` (Markdown/Anki), and `board essay`. |
+
 ## v0.50.0（2026-12-27）
 
 ### 半百里程碑：知识锁复习单与 Anki 卡组零冗余导出（UI + CLI/MCP） / v0.50.0 Milestone: Portable Knowledge Locks Study Sheet & Anki Deck Export (UI + CLI/MCP)

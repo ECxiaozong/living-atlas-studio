@@ -115,9 +115,11 @@ private struct VaultContents {
   var cardNoteCount = 0
   private var cardStems = Set<String>()
   private let onlyCardID: String?
+  private let lockedRecallIDs: Set<String>
 
   init(_ db: Database, canvasID: String, options: ObsidianVaultExportOptions, onlyCardID: String? = nil) throws {
     self.onlyCardID = onlyCardID
+    self.lockedRecallIDs = Set(try AtlasStore.recallDeck(db, liveOnly: false).map(\.id))
     let marks = try options.includeReviewCallouts ? AtlasStore.boardReviewMarks(db).filter {
       !$0.resolved && (onlyCardID == nil || $0.targetID == onlyCardID)
     } : []
@@ -164,16 +166,19 @@ private struct VaultContents {
     let entry: MapEntry
     let title, body, path: String
     let updated: String?
+    var recallLocked: Bool = false
     var links: [String] = []
     var wiki: String { VaultContents.wiki(path, title) }
     var tags: [String] { (entry.board?.tags ?? entry.statusTags).map(\.displayName) }
     var linkList: [String] { Set(links).sorted().map { "- " + $0 } }
 
     func note(boardTitle: String, boardLink: String, region: CanvasRegion?, callouts: [String]) throws -> String {
-      let fields = try ["---", "id: " + writingJSON(entry.id), "title: " + writingJSON(title),
+      var fields = try ["---", "id: " + writingJSON(entry.id), "title: " + writingJSON(title),
         "board: " + writingJSON(boardTitle), "region: " + writingJSON(region?.title),
-        "status: " + writingJSON(entry.statusTags.map(\.displayName)), "tags: " + writingJSON(tags),
-        "updated_at: " + writingJSON(updated), "---"]
+        "status: " + writingJSON(entry.statusTags.map(\.displayName)), "tags: " + writingJSON(tags)]
+      if recallLocked { fields.append("recall_locked: true") }
+      fields.append(try "updated_at: " + writingJSON(updated))
+      fields.append("---")
       var note = [fields.joined(separator: "\n"), "# " + title, boardLink, body] + callouts
       if !links.isEmpty { note += ["## " + Copy.links, linkList.joined(separator: "\n")] }
       return note.joined(separator: "\n\n") + "\n"
@@ -219,7 +224,8 @@ private struct VaultContents {
         let name = try assetName(hash, db: db)
         if !body.contains("assets/" + name) { body = "![[assets/\(name)]]\n\n" + body }
       }
-      cards[entry.id] = .init(entry: entry, title: title, body: body, path: path, updated: byID[entry.id]?["updated"])
+      let isLocked = lockedRecallIDs.contains(CanvasScope.id + ":" + entry.id)
+      cards[entry.id] = .init(entry: entry, title: title, body: body, path: path, updated: byID[entry.id]?["updated"], recallLocked: isLocked)
     }
     let defaults = Dictionary(map.entries.map { ($0.target, $0) }, uniquingKeysWith: { first, _ in first })
     for edge in map.edges {

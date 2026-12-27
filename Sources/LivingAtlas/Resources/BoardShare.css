@@ -172,6 +172,8 @@ article pre{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 article del{opacity:.6}
 article a,dialog a{color:var(--link)}
 a.atlas-jump{color:var(--link);padding:.03em .28em;border-radius:.38em;background:color-mix(in srgb,currentColor 10%,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+mark.atlas-cloze{color:var(--ink);background:color-mix(in srgb,var(--highlight) 20%,transparent);border-bottom:1.5px dotted color-mix(in srgb,var(--highlight) 82%,var(--accent));padding:.03em .28em;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+span.atlas-time{display:inline-flex;align-items:center;font:500 .88em/1.25 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;color:var(--link);background:color-mix(in srgb,var(--link) 11%,transparent);border:1px solid color-mix(in srgb,var(--link) 28%,transparent);padding:.05em .36em;border-radius:5px;vertical-align:baseline}
 a.bookmark-url{display:block;margin-top:6px;font-size:11px;color:var(--link);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 img{max-width:100%;object-fit:contain;border-radius:5px}
@@ -194,7 +196,7 @@ tr:nth-child(even) td{background:var(--table-stripe)}
 output{position:absolute;right:16px;bottom:14px;padding:4px 11px;background:var(--paper);border:1px solid var(--line);border-radius:999px;font:500 12px var(--font-ui);font-variant-numeric:tabular-nums;color:var(--umber);box-shadow:0 2px 8px rgb(var(--shadow-rgb) / 8%);cursor:pointer}
 output:hover{background:var(--hover)}
 
-dialog{--reader-top-size:40px;width:min(700px,92vw);max-height:82vh;overflow:auto;padding:28px 30px;border:1px solid var(--field-line);border-radius:14px;background:var(--paper);color:var(--ink);box-shadow:0 16px 56px rgb(var(--shadow-rgb) / 34%)}
+dialog{--reader-top-size:40px;width:min(700px,92vw);max-height:82vh;overflow:auto;padding:28px 30px;border:1px solid var(--field-line);border-top:2px solid color-mix(in srgb,var(--highlight) 72%,var(--line));border-radius:14px;background:var(--paper);color:var(--ink);box-shadow:0 16px 56px rgb(var(--shadow-rgb) / 34%)}
 dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(2px)}
 #shortcuts-help{box-sizing:border-box;width:min(460px,92vw);padding:20px;border-color:var(--line)}
 .shortcuts-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}

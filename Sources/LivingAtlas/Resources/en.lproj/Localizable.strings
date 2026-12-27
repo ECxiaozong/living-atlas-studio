@@ -1,3 +1,6 @@
+"changelog.0.51.0.headline" = "Archival {{Cloze}} & [mm:ss] Styling in Shared HTML, Obsidian Recall Metadata & Agent Skill Sync";
+"changelog.0.51.0.htmlClozeTime" = "Styled {{cloze}} spans (antique-gold dotted archival highlight), [mm:ss] media timestamps (monospaced mineral pills), and brass-trimmed card reader modals in offline interactive HTML exports, Phone LAN preview, and Markdown answer previews.";
+"changelog.0.51.0.obsidianSkill" = "Obsidian Vault export now emits `recall_locked: true` in YAML frontmatter for Knowledge-Locked cards (ready for Dataview queries, zero change to unlocked cards), and bundled Agent Skills now document `board bridges`, `board recall` (Markdown/Anki), and `board essay`.";
 "changelog.0.50.0.headline" = "v0.50.0 Milestone: Portable Knowledge Locks Study Sheet & Anki Deck Export (UI + CLI/MCP)";
 "changelog.0.50.0.recallExport" = "Added a 1-click Export Deck menu (Markdown study sheet with collapsible answers, Anki 2.1+ UTF-8 TSV copy & .tsv file export) and antique-brass hairline to ⌥⌘R Knowledge Locks, plus `--format markdown|anki` on `atlas board recall` / MCP `board_recall`.";
 "changelog.0.50.0.milestoneBaseline" = "Milestone v0.50.0 verified across 246/246 AtlasCoreTests + 17/17 LivingAtlasTests, 100% CLI/MCP command parity, 3,700+ aligned bilingual keys, and full-app Warm Parchment / Warm Obsidian archival craft.";
