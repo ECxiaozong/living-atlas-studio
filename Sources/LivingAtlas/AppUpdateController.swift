@@ -67,7 +67,7 @@ final class AppUpdateController: ObservableObject {
     self.client = client
     self.currentVersion = currentVersion
       ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
-      ?? "0.46.0"
+      ?? "0.47.0"
     let baseCache = cacheRoot
       ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
         .appendingPathComponent("LivingAtlas/Updates", isDirectory: true)

@@ -15,6 +15,13 @@ public struct BoardTrailEssayCard: Equatable, Sendable {
   }
 }
 
+public struct BoardTrailEssayPreview: Equatable, Sendable {
+  public let title: String
+  public let markdown: String
+  public let orderedCardIDs: [String]
+  public let citationCount: Int
+}
+
 public struct BoardTrailEssayResult: Equatable, Sendable {
   public let writing: WritingItem
   public let title: String
@@ -98,19 +105,19 @@ public enum BoardTrailEssayBuilder {
 }
 
 extension AtlasStore {
-  /// Converts a spatial selection (or neighborhood trail) into an untruncated long-form Markdown draft
-  /// ordered topologically along directed semantic links and parent hierarchy, preserving `[[WikiLinks]]`
-  /// and automatically compiling deduplicated academic references for cited PDF excerpts.
-  public func composeEssayDraft(
-    from cardIDs: [String],
+  /// Renders a spatial selection (or the entire active canvas when `cardIDs` is nil/empty) into an
+  /// untruncated long-form Markdown essay ordered topologically along directed semantic links and parent
+  /// hierarchy, preserving `[[WikiLinks]]`, `{{cloze}}`, and deduplicated APA references — without mutating the store.
+  public func renderEssayDraft(
+    from cardIDs: [String]? = nil,
     title: String? = nil,
-    isChinese: Bool = false
-  ) throws -> BoardTrailEssayResult {
-    let uniqueIDs = Array(NSOrderedSet(array: cardIDs).compactMap { $0 as? String })
-    guard uniqueIDs.count >= 2 else {
+    isChinese: Bool = false,
+    minimumCards: Int = 1
+  ) throws -> BoardTrailEssayPreview {
+    let requestedIDs = cardIDs.map { Array(NSOrderedSet(array: $0).compactMap { $0 as? String }) } ?? []
+    if !requestedIDs.isEmpty && requestedIDs.count < minimumCards {
       throw AtlasStoreError.invalid(isChinese ? "请至少选择两张卡片以生成长文草稿。" : "Select at least two cards to compose an essay draft.")
     }
-    let idSet = Set(uniqueIDs)
 
     let assembled = try canvasDatabase.read { db -> (
       ordered: [String],
@@ -120,10 +127,19 @@ extension AtlasStore {
       boardTitle: String
     ) in
       let allEntries = try Self.mapEntries(db)
-      let selectedEntries = allEntries.filter { idSet.contains($0.id) }
-      guard selectedEntries.count >= 2 else {
-        throw AtlasStoreError.invalid(isChinese ? "所选卡片已不可用。" : "Selected cards are no longer available.")
+      let selectedEntries: [MapEntry]
+      if requestedIDs.isEmpty {
+        selectedEntries = allEntries
+      } else {
+        let idSet = Set(requestedIDs)
+        selectedEntries = allEntries.filter { idSet.contains($0.id) }
       }
+      guard selectedEntries.count >= minimumCards else {
+        throw AtlasStoreError.invalid(isChinese
+          ? (requestedIDs.isEmpty ? "当前画板没有可用于成文的卡片。" : "所选卡片已不可用。")
+          : (requestedIDs.isEmpty ? "No cards are available on this canvas to compose an essay." : "Selected cards are no longer available."))
+      }
+      let activeIDs = Set(selectedEntries.map(\.id))
       let byID = Dictionary(uniqueKeysWithValues: selectedEntries.map { ($0.id, $0) })
       let frames = Dictionary(uniqueKeysWithValues: selectedEntries.map { entry in
         (entry.id, CGRect(x: entry.x, y: entry.y, width: 280, height: 140))
@@ -134,14 +150,14 @@ extension AtlasStore {
       var cues: [BoardTrailEssayBuilder.EdgeCue] = []
       for edge in map.edges where edge.directed {
         guard let (from, to) = edge.entrances(defaults: defaults),
-              idSet.contains(from.id), idSet.contains(to.id), from.id != to.id else { continue }
+              activeIDs.contains(from.id), activeIDs.contains(to.id), from.id != to.id else { continue }
         parents[to.id, default: []].insert(from.id)
         if !edge.label.isEmpty {
           cues.append(.init(fromID: from.id, toID: to.id, label: edge.label))
         }
       }
       for entry in selectedEntries {
-        if let parent = entry.board?.parent, idSet.contains(parent), parent != entry.id {
+        if let parent = entry.board?.parent, activeIDs.contains(parent), parent != entry.id {
           parents[entry.id, default: []].insert(parent)
         }
       }
@@ -205,6 +221,8 @@ extension AtlasStore {
     let defaultTitle: String
     if let explicit = title?.trimmingCharacters(in: .whitespacesAndNewlines), !explicit.isEmpty {
       defaultTitle = explicit
+    } else if requestedIDs.isEmpty, !assembled.boardTitle.isEmpty {
+      defaultTitle = isChinese ? "\(assembled.boardTitle) · 路径草稿" : "\(assembled.boardTitle) — Essay Draft"
     } else if let firstTitle = essayCards.first?.title.trimmingCharacters(in: .whitespacesAndNewlines), !firstTitle.isEmpty {
       defaultTitle = isChinese ? "\(firstTitle) · 路径草稿" : "\(firstTitle) — Essay Draft"
     } else if !assembled.boardTitle.isEmpty {
@@ -220,13 +238,30 @@ extension AtlasStore {
       references: usedCitations,
       isChinese: isChinese
     )
-    let writing = try createWriting(.markdown, initialText: markdown, title: defaultTitle)
-    return BoardTrailEssayResult(
-      writing: writing,
+    return BoardTrailEssayPreview(
       title: defaultTitle,
       markdown: markdown,
       orderedCardIDs: assembled.ordered,
       citationCount: usedCitations.count
+    )
+  }
+
+  /// Converts a spatial selection (or neighborhood trail) into an untruncated long-form Markdown draft
+  /// ordered topologically along directed semantic links and parent hierarchy, preserving `[[WikiLinks]]`
+  /// and automatically compiling deduplicated academic references for cited PDF excerpts.
+  public func composeEssayDraft(
+    from cardIDs: [String],
+    title: String? = nil,
+    isChinese: Bool = false
+  ) throws -> BoardTrailEssayResult {
+    let preview = try renderEssayDraft(from: cardIDs, title: title, isChinese: isChinese, minimumCards: 2)
+    let writing = try createWriting(.markdown, initialText: preview.markdown, title: preview.title)
+    return BoardTrailEssayResult(
+      writing: writing,
+      title: preview.title,
+      markdown: preview.markdown,
+      orderedCardIDs: preview.orderedCardIDs,
+      citationCount: preview.citationCount
     )
   }
 }

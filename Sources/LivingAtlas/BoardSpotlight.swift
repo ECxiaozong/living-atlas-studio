@@ -28,6 +28,18 @@ struct BoardSpotlightFilter: Equatable {
       }
     }
 
+    var mineralColor: Color? {
+      switch self {
+      case .all: nil
+      case .pending: AtlasPalette.ochre
+      case .risk: AtlasPalette.terracotta
+      case .finalized: AtlasPalette.sage
+      case .core: AtlasPalette.blueInk
+      case .cut: AtlasPalette.plum
+      case .unresolved: AtlasPalette.gold
+      }
+    }
+
     var requiredTags: Set<String> {
       switch self {
       case .pending: BoardTag.pendingStatuses
@@ -113,6 +125,21 @@ struct BoardSpotlightBar: View {
     }
     .padding(6)
     .atlasFloatingBar()
+    .overlay {
+      VStack(spacing: 0) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1.5)
+        Spacer(minLength: 0)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+      .allowsHitTesting(false)
+    }
     .accessibilityElement(children: .contain)
     .accessibilityLabel(AtlasL10n.Spotlight.title)
     .accessibilityIdentifier("canvas.spotlight.bar")
@@ -122,9 +149,20 @@ struct BoardSpotlightBar: View {
     HStack(spacing: 2) {
       ForEach(BoardSpotlightFilter.Preset.allCases, id: \.self) { preset in
         let selected = filter.preset == preset
-        Button(preset.label) { filter.preset = preset }
-          .buttonStyle(AtlasChipButtonStyle(emphasized: selected))
-          .accessibilityAddTraits(selected ? .isSelected : [])
+        Button {
+          filter.preset = preset
+        } label: {
+          HStack(spacing: 4.5) {
+            if let dot = preset.mineralColor {
+              Circle()
+                .fill(selected ? dot : dot.opacity(0.78))
+                .frame(width: 5.5, height: 5.5)
+            }
+            Text(preset.label)
+          }
+        }
+        .buttonStyle(AtlasChipButtonStyle(emphasized: selected))
+        .accessibilityAddTraits(selected ? .isSelected : [])
       }
       if !tags.isEmpty {
         Menu { tagActions } label: {
@@ -153,28 +191,62 @@ struct BoardSpotlightBar: View {
   }
 
   private var keyword: some View {
-    HStack(spacing: 5) {
-      Image(systemName: "magnifyingglass").font(.system(size: 10)).accessibilityHidden(true)
+    let focused = keywordFocused.wrappedValue
+    return HStack(spacing: 5) {
+      Image(systemName: "magnifyingglass")
+        .font(.system(size: 10.5, weight: .medium))
+        .foregroundStyle(focused ? AtlasPalette.blueInk : AtlasPalette.umber)
+        .accessibilityHidden(true)
       TextField(AtlasL10n.Spotlight.keyword, text: $filter.query)
         .textFieldStyle(.plain)
         .font(.system(size: 12))
+        .foregroundStyle(AtlasPalette.ink)
         .focused(keywordFocused)
         .accessibilityLabel(AtlasL10n.Spotlight.keyword)
         .accessibilityIdentifier("canvas.spotlight.keyword")
+      if !filter.query.isEmpty {
+        Button { filter.query = "" } label: {
+          Image(systemName: "xmark.circle.fill")
+            .font(.system(size: 10.5))
+            .foregroundStyle(AtlasPalette.umber.opacity(0.72))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(AtlasL10n.Spotlight.clear)
+      }
     }
-    .foregroundStyle(AtlasPalette.umber)
-    .padding(.horizontal, 7)
-    .frame(width: 124, height: 25)
-    .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 6))
+    .padding(.horizontal, 8)
+    .frame(width: 136, height: 26)
+    .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 7, style: .continuous)
+        .strokeBorder(
+          focused ? AtlasPalette.gold.opacity(0.72) : AtlasPalette.line.opacity(0.45),
+          lineWidth: focused ? 1.0 : 0.7
+        )
+    }
   }
 
   private func navigation(compact: Bool) -> some View {
-    HStack(spacing: 3) {
+    let highlighted = filter.isActive && count > 0
+    return HStack(spacing: 4) {
       Text(AtlasL10n.Spotlight.matches(count))
-        .font(.system(size: 11)).monospacedDigit()
-        .foregroundStyle(AtlasPalette.umber)
+        .font(.system(size: 11, weight: highlighted ? .semibold : .medium)).monospacedDigit()
+        .foregroundStyle(highlighted ? AtlasPalette.ochre : AtlasPalette.umber)
         .fixedSize()
-        .padding(.trailing, 4)
+        .padding(.horizontal, 7.5)
+        .padding(.vertical, 3)
+        .background(
+          highlighted ? AtlasPalette.gold.opacity(0.12) : AtlasPalette.paperInset.opacity(0.85),
+          in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+        )
+        .overlay {
+          RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .strokeBorder(
+              highlighted ? AtlasPalette.gold.opacity(0.42) : AtlasPalette.line.opacity(0.42),
+              lineWidth: 0.65
+            )
+        }
+        .padding(.trailing, 2)
       if filter.isActive {
         Button { filter = .init() } label: { Image(systemName: "xmark.circle") }
           .buttonStyle(AtlasChipButtonStyle()).accessibilityLabel(AtlasL10n.Spotlight.clear)

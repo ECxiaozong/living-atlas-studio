@@ -1,3 +1,10 @@
+"changelog.0.47.0.headline" = "CLI / MCP Trail-to-Essay Tool, Interactive Colophon Token Jump & Archival Spotlight Bar";
+"changelog.0.47.0.boardEssayCLI" = "Added read-only CLI & MCP tool `atlas board essay` (`board_essay`) so external agents can assemble any canvas or card subset into a topologically ordered Markdown essay preserving transitions, [[WikiLinks]], {{cloze}} spans, and deduplicated APA references, bumping MCP server to 0.47.0.";
+"changelog.0.47.0.colophonJump" = "Turned WritingDesk's colophon [[WikiLink]], {{cloze}}, and [mm:ss] timestamp chips into interactive cycle-jump navigators that leap to each exact UTF-16 token span with macOS's native find highlight.";
+"changelog.0.47.0.spotlightCraft" = "Elevated the canvas Spotlight filter bar with an antique-brass top hairline, mineral-dot status presets, a gold-focus search field with inline clear, and a framed match-counter pill.";
+"writing.colophon.jumpLinks" = "Click to cycle-jump to next [[WikiLink]]";
+"writing.colophon.jumpClozes" = "Click to cycle-jump to next {{cloze}}";
+"writing.colophon.jumpTimestamps" = "Click to cycle-jump to next [mm:ss] timestamp";
 "changelog.0.46.0.headline" = "Interactive Writing Studio Heading Jump & Relation/Chat Import Archival Polish";
 "changelog.0.46.0.headingJump" = "Clicking any heading inside WritingDesk's colophon outline now jumps the caret to its exact UTF-16 offset, scrolls the section into view, and flashes macOS's native find highlight for effortless long-form editing.";
 "changelog.0.46.0.sheetsFinal" = "Completed archival brass-hairline unification across the Relation Evidence panel and Chat Archive Import sheet, achieving 100% design-system consistency across every window and modal.";

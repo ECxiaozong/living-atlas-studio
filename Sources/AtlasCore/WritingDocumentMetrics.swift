@@ -1,6 +1,6 @@
 import Foundation
 
-/// Lightweight, code-block-safe document telemetry and heading outline for the Markdown Writing Studio.
+/// Lightweight, code-block-safe document telemetry, navigable token spans, and heading outline for the Markdown Writing Studio.
 public struct WritingDocumentMetrics: Equatable, Sendable {
   public struct Heading: Identifiable, Equatable, Sendable {
     public let id: Int
@@ -16,18 +16,32 @@ public struct WritingDocumentMetrics: Equatable, Sendable {
     }
   }
 
+  public struct Span: Equatable, Sendable {
+    public let location: Int
+    public let length: Int
+
+    public init(location: Int, length: Int) {
+      self.location = location
+      self.length = length
+    }
+  }
+
   public let reading: BoardReadingStats
-  public let wikiLinkCount: Int
-  public let clozeCount: Int
-  public let timestampCount: Int
+  public let wikiLinkSpans: [Span]
+  public let clozeSpans: [Span]
+  public let timestampSpans: [Span]
   public let headings: [Heading]
+
+  public var wikiLinkCount: Int { wikiLinkSpans.count }
+  public var clozeCount: Int { clozeSpans.count }
+  public var timestampCount: Int { timestampSpans.count }
 
   public init(_ markdown: String) {
     self.reading = BoardReadingStats(markdown)
-    self.clozeCount = RecallClozeParse.parse(markdown)?.clozeCount ?? 0
+    self.clozeSpans = RecallClozeParse.utf16Spans(in: markdown).map { Span(location: $0.location, length: $0.length) }
 
-    var wikiLinks = 0
-    var timestamps = 0
+    var extractedWikiLinks: [Span] = []
+    var extractedTimestamps: [Span] = []
     var extractedHeadings: [Heading] = []
     var fence: (marker: Character, length: Int)?
 
@@ -48,6 +62,8 @@ public struct WritingDocumentMetrics: Equatable, Sendable {
       }
       if fence != nil { continue }
 
+      let lineBaseUTF16 = rawLine.startIndex.utf16Offset(in: markdown)
+
       // ATX Heading (# .. ###### followed by whitespace)
       if trimmed.first == "#" {
         let hashes = trimmed.prefix { $0 == "#" }
@@ -59,36 +75,66 @@ public struct WritingDocumentMetrics: Equatable, Sendable {
                 .replacing(#/\s+#+\s*$/#, with: "")
             ).trimmingCharacters(in: .whitespacesAndNewlines)
             if !clean.isEmpty {
-              let offset = rawLine.startIndex.utf16Offset(in: markdown)
-              extractedHeadings.append(Heading(id: lineIndex, level: hashes.count, title: clean, utf16Offset: offset))
+              extractedHeadings.append(Heading(id: lineIndex, level: hashes.count, title: clean, utf16Offset: lineBaseUTF16))
             }
           }
         }
       }
 
-      // Count wiki links and media timestamps via the shared code/math-safe inline parser
-      let lineStr = String(rawLine)
-      if lineStr.contains("[") {
-        let runs = BoardInlineMarkdown.parse(lineStr)
-        var lastLink: String?
-        for run in runs where !run.code {
-          guard let href = run.link else {
-            lastLink = nil
+      // Scan wiki links (`[[...]]` or `[label](#atlas:...)`) and media timestamps (`[mm:ss]`)
+      // with exact UTF-16 spans while skipping inline code spans, backslash escapes, and LaTeX math.
+      if rawLine.contains("[") {
+        let chars = Array(rawLine)
+        let n = chars.count
+        var utf16At = [Int](repeating: 0, count: n + 1)
+        for idx in 0..<n {
+          utf16At[idx + 1] = utf16At[idx] + chars[idx].utf16.count
+        }
+        var i = 0
+        while i < n {
+          let ch = chars[i]
+          if ch == "\\", i + 1 < n {
+            i += 2
             continue
           }
-          if href == lastLink { continue }
-          lastLink = href
-          if BoardInlineMarkdown.atlasTarget(from: href) != nil {
-            wikiLinks += 1
-          } else if BoardInlineMarkdown.mediaTimestamp(from: href) != nil {
-            timestamps += 1
+          if ch == "`" {
+            let ticks = chars[i...].prefix { $0 == "`" }.count
+            i = BoardInlineMarkdown.findCodeClosing(chars, from: i + ticks, tickCount: ticks).map { $0 + ticks } ?? (i + ticks)
+            continue
           }
+          if ch == "$", let end = BoardInlineMarkdown.skipMathSpan(chars, from: i) {
+            i = end
+            continue
+          }
+          if ch == "[" {
+            if let (_, href, next) = BoardInlineMarkdown.matchWikiLink(chars, from: i),
+               BoardInlineMarkdown.atlasTarget(from: href) != nil {
+              extractedWikiLinks.append(Span(location: lineBaseUTF16 + utf16At[i], length: utf16At[next] - utf16At[i]))
+              i = next
+              continue
+            }
+            if let (_, href, next) = BoardInlineMarkdown.matchLink(chars, from: i) {
+              if BoardInlineMarkdown.atlasTarget(from: href) != nil {
+                extractedWikiLinks.append(Span(location: lineBaseUTF16 + utf16At[i], length: utf16At[next] - utf16At[i]))
+              } else if BoardInlineMarkdown.mediaTimestamp(from: href) != nil {
+                extractedTimestamps.append(Span(location: lineBaseUTF16 + utf16At[i], length: utf16At[next] - utf16At[i]))
+              }
+              i = next
+              continue
+            }
+            if let (_, _, next) = BoardInlineMarkdown.matchMediaTimestamp(chars, from: i) {
+              extractedTimestamps.append(Span(location: lineBaseUTF16 + utf16At[i], length: utf16At[next] - utf16At[i]))
+              i = next
+              continue
+            }
+          }
+          i += 1
         }
       }
     }
 
-    self.wikiLinkCount = wikiLinks
-    self.timestampCount = timestamps
+    self.wikiLinkSpans = extractedWikiLinks
+    self.timestampSpans = extractedTimestamps
     self.headings = extractedHeadings
   }
 }

@@ -357,7 +357,7 @@ public enum BoardInlineMarkdown {
     flushPlain()
   }
 
-  private static func matchMediaTimestamp(_ chars: [Character], from start: Int) -> (String, Double, Int)? {
+  static func matchMediaTimestamp(_ chars: [Character], from start: Int) -> (String, Double, Int)? {
     guard start + 5 < chars.count, chars[start] == "[" else { return nil }
     var j = start + 1
     let limit = min(chars.count, start + 11)
@@ -402,7 +402,7 @@ public enum BoardInlineMarkdown {
     return (s >= "a" && s <= "z") || (s >= "A" && s <= "Z") || (s >= "0" && s <= "9") || s == "_"
   }
 
-  private static func findCodeClosing(_ chars: [Character], from start: Int, tickCount: Int) -> Int? {
+  static func findCodeClosing(_ chars: [Character], from start: Int, tickCount: Int) -> Int? {
     var j = start
     while j < chars.count {
       if chars[j] == "`" {
@@ -525,7 +525,7 @@ public enum BoardInlineMarkdown {
     return mentions
   }
 
-  private static func matchWikiLink(_ chars: [Character], from start: Int) -> (ArraySlice<Character>, String, Int)? {
+  static func matchWikiLink(_ chars: [Character], from start: Int) -> (ArraySlice<Character>, String, Int)? {
     guard start + 1 < chars.count, chars[start + 1] == "[" else { return nil }
     let content = start + 2
     var end = content
@@ -539,7 +539,7 @@ public enum BoardInlineMarkdown {
     return (alias.allSatisfy(\.isWhitespace) ? target : alias, "#atlas:" + query, end + 2)
   }
 
-  private static func matchLink(_ chars: [Character], from start: Int) -> (ArraySlice<Character>, String, Int)? {
+  static func matchLink(_ chars: [Character], from start: Int) -> (ArraySlice<Character>, String, Int)? {
     guard start < chars.count && chars[start] == "[" else { return nil }
     var j = start + 1
     var bracketDepth = 0

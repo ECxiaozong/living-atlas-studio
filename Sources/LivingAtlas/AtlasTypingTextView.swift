@@ -301,6 +301,18 @@ class AtlasTypingTextView: NSTextView {
   }
 }
 
+struct AtlasEditorJump: Equatable {
+  let id: UUID
+  let utf16Offset: Int
+  let utf16Length: Int
+
+  init(id: UUID = UUID(), utf16Offset: Int, utf16Length: Int = 0) {
+    self.id = id
+    self.utf16Offset = utf16Offset
+    self.utf16Length = utf16Length
+  }
+}
+
 /// Unified smooth-caret plain Markdown editor for sidebar WritingDesk (matching canvas editing feel).
 struct AtlasPlainTextEditor: NSViewRepresentable {
   @AppStorage("writing.smoothCaret") private var smoothCaret = true
@@ -309,7 +321,7 @@ struct AtlasPlainTextEditor: NSViewRepresentable {
   var accessibilityLabel: String = AtlasL10n.Canvas.Markdown源码
   var wikiLinkTargets: (() -> BoardWikiLinkAutocomplete.Targets?)? = nil
   var onInsertImageData: ((Data, String) -> String?)? = nil
-  var jumpRequest: (id: UUID, utf16Offset: Int)? = nil
+  var jumpRequest: AtlasEditorJump? = nil
   let onEdit: (String) -> Void
 
   final class Coordinator: NSObject, NSTextViewDelegate {
@@ -373,11 +385,17 @@ struct AtlasPlainTextEditor: NSViewRepresentable {
       context.coordinator.lastJumpID = jump.id
       let ns = field.string as NSString
       let clamped = min(max(0, jump.utf16Offset), ns.length)
-      let lineRange = ns.lineRange(for: NSRange(location: clamped, length: 0))
+      let highlightRange: NSRange
+      if jump.utf16Length > 0 {
+        let len = min(jump.utf16Length, ns.length - clamped)
+        highlightRange = NSRange(location: clamped, length: len)
+      } else {
+        highlightRange = ns.lineRange(for: NSRange(location: clamped, length: 0))
+      }
       field.window?.makeFirstResponder(field)
       field.setSelectedRange(NSRange(location: clamped, length: 0))
-      field.scrollRangeToVisible(lineRange)
-      field.showFindIndicator(for: lineRange)
+      field.scrollRangeToVisible(highlightRange)
+      field.showFindIndicator(for: highlightRange)
     }
   }
 }

@@ -1,3 +1,10 @@
+"changelog.0.47.0.headline" = "CLI / MCP 拓扑路径成文工具、笔记牌记一键循环跳转与聚光灯筛选栏典藏精修";
+"changelog.0.47.0.boardEssayCLI" = "新增只读命令行与 MCP 工具 atlas board essay（board_essay），支持外部智能体按有向语义连线与父子层级将整张画板或指定卡片无损组装为带过渡引文、[[双链]]、{{填空}} 与 APA 参考文献的 Markdown 长文，同步升级 MCP 服务至 0.47.0。";
+"changelog.0.47.0.colophonJump" = "笔记工作台底部牌记栏的 [[双链]]、{{填空}} 与 [mm:ss] 时间戳微标升级为交互式循环定位按钮，点击即刻跳转至下一处精确 UTF-16 词元并闪烁原生高亮。";
+"changelog.0.47.0.spotlightCraft" = "画板聚光灯筛选栏融入古铜顶线、矿物色状态圆点、金边聚焦搜索槽与计数徽章，在暖羊皮纸与暖黑曜石双主题下均呈现清透典藏质感。";
+"writing.colophon.jumpLinks" = "点击循环跳转至下一处 [[双链]]";
+"writing.colophon.jumpClozes" = "点击循环跳转至下一处 {{填空}}";
+"writing.colophon.jumpTimestamps" = "点击循环跳转至下一处 [mm:ss] 时间戳";
 "changelog.0.46.0.headline" = "笔记工作台标题大纲一键精准跳转与关系/聊天导入面板典藏收官";
 "changelog.0.46.0.headingJump" = "点击笔记工作台底部牌记大纲中的任意章节标题，即刻按精确 UTF-16 偏移定位光标、平滑滚屏并闪烁高亮目标行，长文精修与路径成文跳转零阻力。";
 "changelog.0.46.0.sheetsFinal" = "为关系依据核验面板与聊天归档导入面板补齐古铜顶线与典藏纸张层次，完成全应用所有弹窗与工作台的 100% 视觉统一。";

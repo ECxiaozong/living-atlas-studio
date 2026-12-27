@@ -9,6 +9,7 @@ extension AtlasAgentService {
       switch req.method {
       case "board.bridges": return try boardBridges(req, store)
       case "board.recall": return try boardRecall(req, store)
+      case "board.essay": return try boardEssay(req, store)
       default: return try report(req, store)
       }
     case "plugin","widget": value = try pluginCommand(req, store)
@@ -133,6 +134,36 @@ extension AtlasAgentService {
         "reviewed_today": .number(Double(stats.reviewedToday))
       ]),
       "cards": .list(cards)
+    ])
+  }
+
+  private func boardEssay(_ req: AgentRequest, _ store: AtlasStore) throws -> AgentValue {
+    let p = req.params
+    let canvasID: String
+    if let requestedCanvas = p["canvas"]?.text, !requestedCanvas.isEmpty {
+      guard try store.canvasViews().contains(where: { $0.id == requestedCanvas }) else { throw AgentFault.invalid }
+      canvasID = requestedCanvas
+    } else {
+      canvasID = try store.activeCanvasID()
+    }
+    let cardIDs: [String]? = p["cards"]?.text.map { raw in
+      raw.split(separator: ",")
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { !$0.isEmpty }
+    }
+    let preview = try store.canvas(canvasID).renderEssayDraft(
+      from: cardIDs,
+      title: p["title"]?.text,
+      isChinese: CoreL10n.language == "zh",
+      minimumCards: 1
+    )
+    return .object([
+      "canvas_id": .string(canvasID),
+      "title": .string(preview.title),
+      "markdown": .string(preview.markdown),
+      "card_count": .number(Double(preview.orderedCardIDs.count)),
+      "ordered_card_ids": .list(preview.orderedCardIDs.map(AgentValue.string)),
+      "citation_count": .number(Double(preview.citationCount))
     ])
   }
 

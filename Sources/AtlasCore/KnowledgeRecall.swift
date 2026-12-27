@@ -154,6 +154,101 @@ public struct RecallClozeParse: Equatable, Sendable {
     guard count > 0 else { return nil }
     return (prompt, answer, count)
   }
+
+  /// Returns exact UTF-16 `(location, length)` spans for every valid `{{term}}` cloze in `text`,
+  /// using the same fenced-code, inline-code, escape, and LaTeX math skipping rules as `parse(_:)`.
+  public static func utf16Spans(in text: String) -> [(location: Int, length: Int)] {
+    guard text.contains("{{") else { return [] }
+    let chars = Array(text)
+    let n = chars.count
+    var utf16At = [Int](repeating: 0, count: n + 1)
+    for idx in 0..<n {
+      utf16At[idx + 1] = utf16At[idx] + chars[idx].utf16.count
+    }
+    var spans: [(location: Int, length: Int)] = []
+    var i = 0
+    var atLineStart = true
+
+    while i < n {
+      let c = chars[i]
+      if atLineStart {
+        var j = i
+        while j < n && (chars[j] == " " || chars[j] == "\t") { j += 1 }
+        if j + 2 < n && (chars[j] == "`" || chars[j] == "~") {
+          let fenceChar = chars[j]
+          var fenceLen = 0
+          while j + fenceLen < n && chars[j + fenceLen] == fenceChar { fenceLen += 1 }
+          if fenceLen >= 3 {
+            var k = j + fenceLen
+            while k < n && chars[k] != "\n" { k += 1 }
+            if k < n { k += 1 }
+            while k < n {
+              var lineEnd = k
+              while lineEnd < n && chars[lineEnd] != "\n" { lineEnd += 1 }
+              var p = k
+              while p < lineEnd && (chars[p] == " " || chars[p] == "\t") { p += 1 }
+              var run = 0
+              while p + run < lineEnd && chars[p + run] == fenceChar { run += 1 }
+              let restBlank = (p + run..<lineEnd).allSatisfy { chars[$0] == " " || chars[$0] == "\t" || chars[$0] == "\r" }
+              k = lineEnd < n ? lineEnd + 1 : n
+              if run >= fenceLen && restBlank { break }
+            }
+            i = k
+            atLineStart = true
+            continue
+          }
+        }
+      }
+      if c == "\\", i + 1 < n {
+        atLineStart = chars[i + 1] == "\n"
+        i += 2
+        continue
+      }
+      if c == "`" {
+        var ticks = 1
+        while i + ticks < n && chars[i + ticks] == "`" { ticks += 1 }
+        var j = i + ticks
+        var closed: Int? = nil
+        while j < n {
+          if chars[j] == "`" {
+            var run = 1
+            while j + run < n && chars[j + run] == "`" { run += 1 }
+            if run == ticks { closed = j + run; break }
+            j += run
+          } else { j += 1 }
+        }
+        let end = closed ?? (i + ticks)
+        atLineStart = chars[end - 1] == "\n"
+        i = end
+        continue
+      }
+      if c == "$", let end = BoardInlineMarkdown.skipMathSpan(chars, from: i) {
+        atLineStart = chars[end - 1] == "\n"
+        i = end
+        continue
+      }
+      if c == "{", i + 1 < n, chars[i + 1] == "{" {
+        var j = i + 2
+        while j < n && chars[j] != "{" && chars[j] != "}" && chars[j] != "\n" && chars[j] != "\r" {
+          j += 1
+        }
+        if j + 1 < n && chars[j] == "}" && chars[j + 1] == "}" {
+          let term = String(chars[(i + 2)..<j]).trimmingCharacters(in: .whitespaces)
+          if !term.isEmpty {
+            let startUTF16 = utf16At[i]
+            let endUTF16 = utf16At[j + 2]
+            spans.append((location: startUTF16, length: endUTF16 - startUTF16))
+            i = j + 2
+            atLineStart = false
+            continue
+          }
+        }
+      }
+      atLineStart = (c == "\n")
+      i += 1
+    }
+    return spans
+  }
 }
 
 public enum RecallPromptBuilder {

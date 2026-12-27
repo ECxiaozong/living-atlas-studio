@@ -32,7 +32,7 @@ extension CanvasCommandPalette {
     "cmd.canvas.blackboard": "ui.blackboard",
     "cmd.canvas.create": "canvas.create",
     "cmd.chats": "chat.import",
-    "cmd.compose-essay": "ui.command",
+    "cmd.compose-essay": "board.essay",
     "cmd.copy-board-outline": "board.outline",
     "cmd.copy-board-tags": "board.tags",
     "cmd.copy-full-board-markdown": "board.report",

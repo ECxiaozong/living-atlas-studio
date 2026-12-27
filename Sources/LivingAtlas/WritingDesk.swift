@@ -53,7 +53,10 @@ struct WritingDesk: View {
   @ViewState private var editingMark: AtlasTextMark?
   @ViewState private var listingMarks = false
   @ViewState private var showingOutline = false
-  @ViewState private var editorJump: (id: UUID, utf16Offset: Int)?
+  @ViewState private var editorJump: AtlasEditorJump?
+  @ViewState private var linkJumpIndex = 0
+  @ViewState private var clozeJumpIndex = 0
+  @ViewState private var timestampJumpIndex = 0
   @ViewState private var problem: String?
   @ViewState private var unsaved = false
 
@@ -701,6 +704,9 @@ struct WritingDesk: View {
     target = nil
     previewWeb = nil
     comment = ""
+    linkJumpIndex = 0
+    clozeJumpIndex = 0
+    timestampJumpIndex = 0
     source = fresh.draft ?? versions.first?.body ?? ""
     if !editing { page = try parseDisplayedSource() }
     try reloadMarks()
@@ -942,13 +948,19 @@ private extension WritingDesk {
               .foregroundStyle(AtlasPalette.umber)
           }
           if metrics.wikiLinkCount > 0 {
-            colophonChip("link", "[[\(metrics.wikiLinkCount)]]", tint: AtlasPalette.blueInk)
+            colophonChip("link", "[[\(metrics.wikiLinkCount)]]", tint: AtlasPalette.blueInk, help: AtlasL10n.Library.colophonJumpLinks, identifier: "writing.colophon.links") {
+              cycleJump(spans: metrics.wikiLinkSpans, cursor: &linkJumpIndex)
+            }
           }
           if metrics.clozeCount > 0 {
-            colophonChip("lock.shield", "{{\(metrics.clozeCount)}}", tint: AtlasPalette.ochre)
+            colophonChip("lock.shield", "{{\(metrics.clozeCount)}}", tint: AtlasPalette.ochre, help: AtlasL10n.Library.colophonJumpClozes, identifier: "writing.colophon.clozes") {
+              cycleJump(spans: metrics.clozeSpans, cursor: &clozeJumpIndex)
+            }
           }
           if metrics.timestampCount > 0 {
-            colophonChip("clock", "[\(metrics.timestampCount)]", tint: AtlasPalette.sage)
+            colophonChip("clock", "[\(metrics.timestampCount)]", tint: AtlasPalette.sage, help: AtlasL10n.Library.colophonJumpTimestamps, identifier: "writing.colophon.timestamps") {
+              cycleJump(spans: metrics.timestampSpans, cursor: &timestampJumpIndex)
+            }
           }
           Spacer(minLength: 8)
           if metrics.headings.count >= 2 {
@@ -984,7 +996,7 @@ private extension WritingDesk {
                       Button {
                         showingOutline = false
                         if history == nil { editing = true }
-                        editorJump = (UUID(), heading.utf16Offset)
+                        editorJump = AtlasEditorJump(utf16Offset: heading.utf16Offset)
                       } label: {
                         HStack(spacing: 6) {
                           Circle()
@@ -1021,19 +1033,42 @@ private extension WritingDesk {
     }
   }
 
-  private func colophonChip(_ icon: String, _ label: String, tint: Color) -> some View {
-    HStack(spacing: 3.5) {
-      Image(systemName: icon).font(.system(size: 9.5, weight: .semibold))
-      Text(label).font(.system(size: 10.5, weight: .medium, design: .monospaced))
+  private func cycleJump(spans: [WritingDocumentMetrics.Span], cursor: inout Int) {
+    guard !spans.isEmpty else { return }
+    let idx = cursor % spans.count
+    let span = spans[idx]
+    cursor = (idx + 1) % spans.count
+    if history == nil { editing = true }
+    editorJump = AtlasEditorJump(utf16Offset: span.location, utf16Length: span.length)
+  }
+
+  private func colophonChip(
+    _ icon: String,
+    _ label: String,
+    tint: Color,
+    help: String,
+    identifier: String,
+    action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      HStack(spacing: 3.5) {
+        Image(systemName: icon).font(.system(size: 9.5, weight: .semibold))
+        Text(label).font(.system(size: 10.5, weight: .medium, design: .monospaced))
+      }
+      .foregroundStyle(tint)
+      .padding(.horizontal, 6.5)
+      .padding(.vertical, 2)
+      .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 5, style: .continuous)
+          .strokeBorder(tint.opacity(0.30), lineWidth: 0.65)
+      }
+      .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
-    .foregroundStyle(tint)
-    .padding(.horizontal, 6.5)
-    .padding(.vertical, 2)
-    .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-    .overlay {
-      RoundedRectangle(cornerRadius: 5, style: .continuous)
-        .strokeBorder(tint.opacity(0.28), lineWidth: 0.65)
-    }
+    .buttonStyle(.plain)
+    .help(help)
+    .accessibilityLabel(help)
+    .accessibilityIdentifier(identifier)
   }
 }
 
