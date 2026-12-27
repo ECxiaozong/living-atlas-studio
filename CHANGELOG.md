@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.53.0（2026-12-27）
+
+### 网课黑板欢迎卡与倒计时/工具浮栏典藏升级，及设置中心键帽精修 / Blackboard Welcome & Floating HUD Archival Polish, Plus Settings Keycap Refinement
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 网课黑板欢迎卡与课堂浮栏统一 / Blackboard Welcome & Classroom Floating HUDs (`BlackboardClassroom.swift`) | 全面升级网课黑板引导卡（罗盘学士帽徽章、衬线标头、古铜顶线、精装步骤圆章与虚线拖入槽），并为课堂倒计时胶囊与板书悬浮工具栏补齐古铜顶线（完整保留悬浮阴影），达成探究画板与网课演播室 100% 视觉统一。 | Elevated the Lecture Blackboard welcome card (compass graduation medallion, serif title, antique-brass hairline, ringed step numerals & dashed archival drop well) and added clipped brass hairlines (preserving floating shadow) to the classroom countdown pill and floating ink bar. |
+| 设置中心键帽精修与涌现快捷键一览 / Settings Center Keycap Polish (`SettingsCenterView.swift`) | 为设置中心加入古铜顶线与精装等宽键帽徽章，并直接收录表格/看板（`⌥⌘B`）、知识锁（`⌥⌘R`）与全图谱桥接雷达（`⇧⌘G`）三大核心涌现透镜快捷键。 | Added an antique-brass top hairline and framed monospaced shortcut keycaps to Settings Center, surfacing core emergent lens shortcuts (`⌥⌘B`, `⌥⌘R`, `⇧⌘G`). |
+
 ## v0.52.0（2026-12-27）
 
 ### 离线分享 HTML 新增交互式「填空自测」模式与全图谱雷达典藏收官 / Interactive Offline HTML Study Cloze Mode & Atlas Graph Archival Hairline

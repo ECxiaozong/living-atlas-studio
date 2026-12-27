@@ -1,3 +1,6 @@
+"changelog.0.53.0.headline" = "Blackboard Welcome & Floating HUD Archival Polish, Plus Settings Keycap Refinement";
+"changelog.0.53.0.blackboardWelcome" = "Elevated the Lecture Blackboard welcome card (compass graduation medallion, serif title, antique-brass hairline, ringed step numerals & dashed archival drop well) and added clipped brass hairlines to the classroom countdown pill and floating ink bar.";
+"changelog.0.53.0.settingsKeycaps" = "Added an antique-brass top hairline and framed monospaced shortcut keycaps to Settings Center, and surfaced the core emergent lens shortcuts (⌥⌘B Table/Kanban, ⌥⌘R Knowledge Locks, ⇧⌘G Atlas Graph).";
 "changelog.0.52.0.headline" = "Interactive Offline HTML Study Cloze Mode & Atlas Graph Archival Hairline";
 "changelog.0.52.0.offlineClozeStudy" = "Exported offline HTML boards and Phone LAN previews containing {{cloze}} spans now automatically surface a Study Cloze toggle (shortcut C) that masks every cloze into a warm-gold chip you can click to flip and reveal in place — while printing cleanly.";
 "changelog.0.52.0.graphHairline" = "Completed antique-brass top hairline unification on ⇧⌘G Atlas Graph & Bridge Radar, matching ⌥⌘R Knowledge Locks across both full-screen emergent lenses.";

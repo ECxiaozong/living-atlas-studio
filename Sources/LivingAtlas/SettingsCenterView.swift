@@ -119,7 +119,18 @@ struct SettingsCenterView: View {
           AtlasArt.paper.resizable().opacity(colorScheme == .dark ? 0.035 : 0.09).accessibilityHidden(true)
         }
         .ignoresSafeArea()
-      }.foregroundStyle(AtlasPalette.ink)
+      }
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1.5)
+      }
+      .foregroundStyle(AtlasPalette.ink)
       .interactiveDismissDisabled(busy || modelDraft.dirty)
       .alert(modelDraft.needsKeyConfirmation ? AtlasL10n.Settings.confirmKey : AtlasL10n.Settings.saveChanges, isPresented: $confirmModel) {
         Button(AtlasL10n.Center.save) {
@@ -176,6 +187,9 @@ struct SettingsCenterView: View {
       shortcut(AtlasL10n.Center.search, AtlasL10n.Center.shortcutK)
       shortcut(AtlasL10n.Center.assistant, AtlasL10n.Center.shortcutL)
       shortcut(AtlasL10n.Center.present, AtlasL10n.Center.shortcutP)
+      shortcut(AtlasL10n.Table.view, "⌥⌘B")
+      shortcut(AtlasL10n.Lens.recall, "⌥⌘R")
+      shortcut(AtlasL10n.Lens.graph, "⇧⌘G")
     }
     AtlasSectionCard(title: AtlasL10n.Craft.sketchToggle) {
       ForEach(CanvasSketchTool.allCases) { tool in
@@ -223,9 +237,15 @@ struct SettingsCenterView: View {
     HStack {
       Text(action).font(.system(size: 13))
       Spacer()
-      Text(keys).font(.system(size: 12, weight: .medium)).foregroundStyle(AtlasPalette.blueInk)
+      Text(keys)
+        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+        .foregroundStyle(AtlasPalette.blueInk)
         .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(AtlasPalette.paperHeader, in: RoundedRectangle(cornerRadius: 4))
+        .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .overlay {
+          RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .strokeBorder(AtlasPalette.line.opacity(0.48), lineWidth: 0.65)
+        }
     }
   }
 }

@@ -91,6 +91,18 @@ struct WaveAESTEMAndInkCraftTests {
         try await Task.sleep(for: .milliseconds(350))
         try captureRetina(window, to: outDir.appendingPathComponent("\(mode.prefix)end-of-class.png"))
       }
+
+      // 3. BlackboardWelcomeCard
+      try await ui.withWindow(
+        BlackboardWelcomeCard(importProblems: { _ in false }, perform: { _ in })
+          .padding(24)
+          .background(AtlasPalette.cream)
+          .preferredColorScheme(mode.scheme)
+      ) { window in
+        window.appearance = NSAppearance(named: mode.appearance)
+        try await Task.sleep(for: .milliseconds(300))
+        try captureRetina(window, to: outDir.appendingPathComponent("\(mode.prefix)blackboard-welcome.png"))
+      }
     }
   }
 }

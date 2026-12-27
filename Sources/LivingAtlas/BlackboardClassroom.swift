@@ -170,7 +170,23 @@ struct BlackboardCountdownPill: View {
         Button(C.plus) { control(.plus) }.buttonStyle(AtlasChipButtonStyle(horizontalPadding: 4))
         tourButton(C.reset, icon: "arrow.counterclockwise") { control(.reset) }
         tourButton(C.closeTimer, icon: "xmark") { control(.closeTimer) }
-      }.fixedSize().atlasFloatingBar().accessibilityIdentifier("blackboard.countdown")
+      }.fixedSize().atlasFloatingBar()
+      .overlay {
+        VStack(spacing: 0) {
+          Rectangle()
+            .fill(
+              LinearGradient(
+                colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+                startPoint: .leading, endPoint: .trailing
+              )
+            )
+            .frame(height: 1.5)
+          Spacer(minLength: 0)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .allowsHitTesting(false)
+      }
+      .accessibilityIdentifier("blackboard.countdown")
     }
   }
 }
@@ -182,23 +198,59 @@ struct BlackboardWelcomeCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      VStack(alignment: .leading, spacing: 5) {
-        Text(C.title).font(AtlasTypeface.reading.font(24).weight(.semibold))
-        Text(C.subtitle).foregroundStyle(AtlasPalette.umber)
+      HStack(spacing: 12) {
+        AtlasCompassEmblem(size: 36, icon: "graduationcap")
+        VStack(alignment: .leading, spacing: 3) {
+          Text(C.title)
+            .font(.system(size: 22, weight: .semibold, design: .serif))
+          Text(C.subtitle)
+            .font(.subheadline)
+            .foregroundStyle(AtlasPalette.umber)
+        }
       }
       PaperRule()
-      step(1, C.prepare, C.stepOne)
-      step(2, C.teach, C.stepTwo)
-      step(3, C.after, C.stepThree)
+      VStack(alignment: .leading, spacing: 11) {
+        step(1, C.prepare, C.stepOne)
+        step(2, C.teach, C.stepTwo)
+        step(3, C.after, C.stepThree)
+      }
       PaperRule()
       ViewThatFits(in: .horizontal) {
         HStack(spacing: 10) { actions }
         VStack(alignment: .leading, spacing: 8) { actions }
       }
-      Label(C.dropHint, systemImage: "arrow.down.doc")
-        .font(.callout).foregroundStyle(AtlasPalette.umber)
-    }.foregroundStyle(AtlasPalette.ink).padding(24).frame(maxWidth: 520)
+      HStack(spacing: 7) {
+        Image(systemName: "arrow.down.doc")
+          .font(.system(size: 12, weight: .medium))
+          .foregroundStyle(AtlasPalette.ochre)
+        Text(C.dropHint)
+          .font(.callout)
+          .foregroundStyle(AtlasPalette.umber)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 12).padding(.vertical, 8)
+      .background(AtlasPalette.paperInset.opacity(0.75), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+          .strokeBorder(AtlasPalette.line.opacity(0.52), style: StrokeStyle(lineWidth: 0.85, dash: [4, 3]))
+      }
+    }.foregroundStyle(AtlasPalette.ink).padding(24).frame(maxWidth: 530)
       .paperSheet(cornerRadius: 16, elevated: true)
+      .overlay {
+        VStack(spacing: 0) {
+          Rectangle()
+            .fill(
+              LinearGradient(
+                colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.62), AtlasPalette.gold.opacity(0.08)],
+                startPoint: .leading, endPoint: .trailing
+              )
+            )
+            .frame(height: 1.5)
+          Spacer(minLength: 0)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .allowsHitTesting(false)
+      }
       .overlay {
         if dropTarget {
           let outline = RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -216,9 +268,15 @@ struct BlackboardWelcomeCard: View {
 
   private func step(_ number: Int, _ title: String, _ detail: String) -> some View {
     HStack(spacing: 12) {
-      Text(number, format: .number).font(.headline.monospacedDigit()).foregroundStyle(AtlasPalette.blueInk)
-        .frame(width: 26, height: 26).background(AtlasPalette.blueInk.opacity(0.09), in: Circle())
-      Text(title).font(.headline).frame(width: 70, alignment: .leading)
+      Text(number, format: .number)
+        .font(.system(size: 12.5, weight: .semibold, design: .serif).monospacedDigit())
+        .foregroundStyle(AtlasPalette.blueInk)
+        .frame(width: 26, height: 26)
+        .background(AtlasPalette.blueInk.opacity(0.09), in: Circle())
+        .overlay {
+          Circle().strokeBorder(AtlasPalette.blueInk.opacity(0.28), lineWidth: 0.75)
+        }
+      Text(title).font(.headline).frame(width: 72, alignment: .leading)
       Text(detail).font(.callout).foregroundStyle(AtlasPalette.umber).fixedSize(horizontal: false, vertical: true)
     }
   }
@@ -244,6 +302,21 @@ struct BlackboardSimpleBar: View {
       ScrollView(.horizontal, showsIndicators: false) { row }.fixedSize(horizontal: false, vertical: true)
     }
     .atlasFloatingBar()
+    .overlay {
+      VStack(spacing: 0) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1.5)
+        Spacer(minLength: 0)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+      .allowsHitTesting(false)
+    }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("blackboard.simpleBar")
   }
