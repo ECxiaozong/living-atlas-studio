@@ -11,6 +11,7 @@ extension AtlasAgentService {
       case "board.recall": return try boardRecall(req, store)
       case "board.essay": return try boardEssay(req, store)
       case "board.table": return try boardTable(req, store)
+      case "board.citations": return try boardCitations(req, store)
       default: return try report(req, store)
       }
     case "plugin","widget": value = try pluginCommand(req, store)
@@ -240,6 +241,61 @@ extension AtlasAgentService {
       "canvas_id": .string(canvasID),
       "total_count": .number(Double(rows.count)),
       "rows": .list(items)
+    ])
+  }
+
+  private func boardCitations(_ req: AgentRequest, _ store: AtlasStore) throws -> AgentValue {
+    let p = req.params
+    let workspaceAll = p["workspace-all"] == .bool(true)
+    let canvasID: String
+    if let requestedCanvas = p["canvas"]?.text, !requestedCanvas.isEmpty {
+      guard try store.canvasViews().contains(where: { $0.id == requestedCanvas }) else { throw AgentFault.invalid }
+      canvasID = requestedCanvas
+    } else {
+      canvasID = try store.activeCanvasID()
+    }
+    let sources = try store.canvas(canvasID).academicCitationSources(boardOnly: !workspaceAll)
+    if let format = p["format"]?.text {
+      switch format {
+      case "apa":
+        return .string(AcademicCitationFormatter.formatAll(sources, style: .apa))
+      case "mla":
+        return .string(AcademicCitationFormatter.formatAll(sources, style: .mla))
+      case "chicago":
+        return .string(AcademicCitationFormatter.formatAll(sources, style: .chicago))
+      case "bibtex":
+        return .string(AcademicCitationFormatter.formatAll(sources, style: .bibtex))
+      case "json":
+        break
+      default:
+        throw AgentFault.invalid
+      }
+    }
+    let items = sources.map { source -> AgentValue in
+      let kindString: String = switch source.kind {
+      case .pdf: "pdf"
+      case .web: "web"
+      case .note: "note"
+      }
+      return .object([
+        "id": .string(source.id),
+        "kind": .string(kindString),
+        "title": .string(source.title),
+        "authors": .list(source.authors.map(AgentValue.string)),
+        "year": .optional(source.year),
+        "url": .optional(source.url),
+        "accessed_date": .optional(source.accessedDate),
+        "cite_key": .string(source.citeKey),
+        "journal": .optional(source.journal),
+        "apa": .string(AcademicCitationFormatter.format(source, style: .apa)),
+        "bibtex": .string(AcademicCitationFormatter.format(source, style: .bibtex))
+      ])
+    }
+    return .object([
+      "scope": .string(workspaceAll ? "workspace" : "board"),
+      "canvas_id": .string(canvasID),
+      "count": .number(Double(sources.count)),
+      "sources": .list(items)
     ])
   }
 

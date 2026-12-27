@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.58.0（2026-12-27）
+
+### 只读学术引用命令行与 MCP（`board citations`），及演示浮栏/快捷键速查典藏升级 / Headless Academic Citations CLI & MCP (`board citations`), Plus Presentation HUD & Shortcuts Craft
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 只读学术引用 CLI & MCP / Headless `atlas board citations` (`board_citations`) | 新增只读命令行与 MCP 工具 `atlas board citations`（`board_citations`），与 `⇧⌘E` 学术引用面板共享去重提取引擎，支持 `--canvas`、`--workspace-all` 与 `--format json\|apa\|mla\|chicago\|bibtex` 一键输出标准参考文献或 `.bib` 条目，同步更新内置 Agent Skill。 | Added read-only CLI & MCP tool `atlas board citations` (`board_citations`) sharing the `⇧⌘E` citation engine, with `--canvas`, `--workspace-all`, and `--format json\|apa\|mla\|chicago\|bibtex`, synced into bundled Agent Skills. |
+| 演示浮栏与快捷键速查典藏精修 / Presentation HUD & Shortcuts Sheet Craft | 为演示模式底部悬浮工具栏、演讲者备注浮卡与 `⌘/` 快捷键速查表补齐 1.5pt 古铜顶线，并在快捷键速查中增补 `⌥⌘C` 快速建卡与 `⇧⌘E` 学术引用，让演示与键盘导航保持全应用一致的典藏质感。 | Added clipped 1.5pt antique-brass top hairlines to `BoardPresentationHUD`, its floating speaker-note card, and `BoardShortcutsSheet`, and surfaced `⌥⌘C` Quick Capture and `⇧⌘E` Citations in the `⌘/` cheat sheet. |
+
 ## v0.57.0（2026-12-27）
 
 ### 全应用 48 个视图 161 处微胶囊描边像素级精修 / App-Wide Pixel-Precision Pill Craft Across 48 Views (161 Capsules Upgraded)

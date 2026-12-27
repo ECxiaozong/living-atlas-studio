@@ -1,3 +1,6 @@
+"changelog.0.58.0.headline" = "只读学术引用命令行与 MCP（board citations），及演示浮栏/快捷键速查典藏升级";
+"changelog.0.58.0.citationsCLI" = "新增只读命令行与 MCP 工具 atlas board citations（board_citations），支持直接按画板或全图谱去重导出 JSON、APA、MLA、Chicago 与 BibTeX（references.bib）参考文献，同步更新内置 Agent Skill 文档。";
+"changelog.0.58.0.presentationShortcuts" = "为演示模式底部浮栏、演讲者备注卡与 ⌘/ 快捷键速查面板补齐古铜顶线，并在快捷键速查中增补 ⌥⌘C 快速建卡与 ⇧⌘E 学术引用速查项。";
 "changelog.0.57.0.headline" = "全应用 48 个视图 161 处微胶囊描边像素级精修（根除 macOS 26/27 毛刺）";
 "changelog.0.57.0.circularPills" = "系统排查并升级全应用 48 个界面文件、161 处卡片徽章、状态胶囊、批处理浮栏、快速建卡、表格看板、知识锁与连线标签为标准圆弧胶囊（Capsule(style: .circular)），彻底消除 macOS 26/27 下连续曲线胶囊描边的左右微毛刺。";
 "changelog.0.57.0.regressionGuard" = "新增自动化像素防回归守护测试，同步刷新双语 README 与工程规模实测指标。";

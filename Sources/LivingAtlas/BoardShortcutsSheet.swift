@@ -36,6 +36,7 @@ struct BoardShortcutsSheet: View {
             row(AtlasL10n.Canvas.适合全图, keys: "⌘0")
           }
           group(Copy.capture, icon: "pencil.and.outline") {
+            row(AtlasL10n.CardLinks.capture(), keys: QuickCaptureCardSheet.shortcutLabel)
             row(Copy.wikiLink, keys: "[[", detail: Copy.wikiDetail)
             row(AtlasL10n.Media.pinTimestamp, keys: "[04:12]")
             row(AtlasL10n.Lens.composeEssay, detail: Copy.palette)
@@ -57,6 +58,7 @@ struct BoardShortcutsSheet: View {
             row(AtlasL10n.Studio.zen, keys: "⇧⌘\\")
           }
           group(Copy.sharing, icon: "square.and.arrow.up") {
+            row(AtlasL10n.Exploration.citations, keys: "⇧⌘E")
             row(AtlasL10n.Share.copyObsidianNote, detail: Copy.cardMenu)
             row(AtlasL10n.GitHubSync.command, detail: Copy.syncDetail)
             row(AtlasL10n.Share.vault, detail: Copy.palette)
@@ -68,6 +70,17 @@ struct BoardShortcutsSheet: View {
     }
     .frame(width: 704, height: 552)
     .background(AtlasPalette.paper)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+        .allowsHitTesting(false)
+    }
   }
 
   private var hairline: some View {

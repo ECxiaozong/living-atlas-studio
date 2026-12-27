@@ -115,6 +115,21 @@ struct BoardPresentationHUD: View {
         .frame(maxWidth: 470, maxHeight: Self.noteHeight)
         .fixedSize(horizontal: false, vertical: true)
         .paperSheet(cornerRadius: 12, elevated: true)
+        .overlay {
+          VStack(spacing: 0) {
+            Rectangle()
+              .fill(
+                LinearGradient(
+                  colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+                  startPoint: .leading, endPoint: .trailing
+                )
+              )
+              .frame(height: 1.5)
+            Spacer(minLength: 0)
+          }
+          .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .allowsHitTesting(false)
+        }
         .accessibilityIdentifier("canvas.tour.speaker-note")
       }
       HStack(spacing: 3) {
@@ -198,6 +213,21 @@ struct BoardPresentationHUD: View {
         }
       }
       .atlasFloatingBar()
+      .overlay {
+        VStack(spacing: 0) {
+          Rectangle()
+            .fill(
+              LinearGradient(
+                colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+                startPoint: .leading, endPoint: .trailing
+              )
+            )
+            .frame(height: 1.5)
+          Spacer(minLength: 0)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .allowsHitTesting(false)
+      }
       .overlay(alignment: .bottom) {
         if !tour.route.stops.isEmpty {
           let progress = CGFloat(tour.index + 1) / CGFloat(max(1, tour.route.stops.count))

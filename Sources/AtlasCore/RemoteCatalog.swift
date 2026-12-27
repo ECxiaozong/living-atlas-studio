@@ -97,7 +97,11 @@ extension AtlasCommandCatalog {
         Field("due-only", .toggle),
         Field("sort", choices: ["title", "status", "region", "links", "reviews", "words"]),
         Field("descending", .toggle),
-        Field("format", choices: ["json", "markdown", "csv"])], read: true)
+        Field("format", choices: ["json", "markdown", "csv"])], read: true),
+      local("board.citations", "Extract deduplicated academic citations (PDFs, frozen web pages, notes) from a canvas or the whole workspace in JSON, APA, MLA, Chicago, or BibTeX format.", [
+        Field("canvas", name: "canvas_id"),
+        Field("workspace-all", .toggle),
+        Field("format", choices: ["json", "apa", "mla", "chicago", "bibtex"])], read: true)
     ]
   }
 }
