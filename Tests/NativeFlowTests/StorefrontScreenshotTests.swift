@@ -250,11 +250,8 @@ struct StorefrontScreenshotTests {
         // 2a. Kanban Board View
         board.toggleTableKanban()
         try await harness.settle(window, 350)
-        if let picker = harness.native(NSSegmentedControl.self, in: window.contentView!) {
-          picker.selectedSegment = 1
-          _ = picker.sendAction(picker.action, to: picker.target)
-          try await harness.settle(window, 350)
-        }
+        try? await ui.press("board.tableKanban.mode.kanban", in: window)
+        try await harness.settle(window, 350)
         try captureRetina(window, to: outDir.appendingPathComponent("\(mode.prefix)board-kanban.png"))
         board.toggleTableKanban()
         try await harness.settle(window, 200)

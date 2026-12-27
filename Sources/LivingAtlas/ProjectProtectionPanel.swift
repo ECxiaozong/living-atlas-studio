@@ -175,10 +175,15 @@ struct ProjectProtectionPanel: View {
   }
   private var recycle: some View {
     VStack(alignment: .leading, spacing: 9) {
-      Picker(AtlasL10n.Settings.范围, selection: $showTrash) {
-        Text(AtlasL10n.Settings.已回收).tag(true)
-        Text(AtlasL10n.Settings.图谱中的内容).tag(false)
-      }.pickerStyle(.segmented)
+      AtlasSegmentedControl(
+        selection: $showTrash,
+        options: [
+          .init(value: true, title: AtlasL10n.Settings.已回收),
+          .init(value: false, title: AtlasL10n.Settings.图谱中的内容)
+        ],
+        compact: true
+      )
+      .frame(maxWidth: 320)
       Group {
         let visible = objects.filter { $0.deleted == showTrash }
         if visible.isEmpty {

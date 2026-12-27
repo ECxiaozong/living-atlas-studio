@@ -333,10 +333,14 @@ struct MeetingReviewPanel: View {
           .buttonStyle(AtlasChipButtonStyle()).accessibilityLabel(AtlasL10n.Review.关闭评审待办)
       }
       if let wholeLibrary {
-        Picker(AtlasL10n.Review.评审待办, selection: wholeLibrary) {
-          Text(AtlasL10n.Boards.currentOnly).tag(false)
-          Text(AtlasL10n.Boards.library).tag(true)
-        }.labelsHidden().pickerStyle(.segmented)
+        AtlasSegmentedControl(
+          selection: wholeLibrary,
+          options: [
+            .init(value: false, title: AtlasL10n.Boards.currentOnly),
+            .init(value: true, title: AtlasL10n.Boards.library)
+          ],
+          compact: true
+        )
       }
       HStack(spacing: 5) {
         ForEach(ReviewFilter.allCases, id: \.self) { item in

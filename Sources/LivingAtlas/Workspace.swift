@@ -629,13 +629,18 @@ struct Workspace: View {
 
   private func libraryBar(_ store: AtlasStore) -> some View {
     HStack(spacing: 10) {
-      Picker(AtlasL10n.Navigation.资料库, selection: Binding(get: { s.area == .notes }, set: { notes in
-        s.area = notes ? .notes : .library
-        if !notes { s.readingPane = .source }
-      })) {
-        Text(AtlasL10n.Navigation.原文).tag(false)
-        Text(AtlasL10n.Navigation.笔记).tag(true)
-      }.pickerStyle(.segmented).labelsHidden().frame(width: 142)
+      AtlasSegmentedControl(
+        selection: Binding(get: { s.area == .notes }, set: { notes in
+          s.area = notes ? .notes : .library
+          if !notes { s.readingPane = .source }
+        }),
+        options: [
+          .init(value: false, title: AtlasL10n.Navigation.原文, icon: "doc.richtext"),
+          .init(value: true, title: AtlasL10n.Navigation.笔记, icon: "pencil.and.outline")
+        ],
+        compact: true
+      )
+      .frame(width: 164)
       Button(action: s.toggleReadingSplitNotes) {
         Label(AtlasL10n.Studio.split, systemImage: "rectangle.split.2x1")
       }
@@ -819,10 +824,15 @@ struct Workspace: View {
       let tight = proxy.size.width < 1030
       VStack(spacing: 0) {
         if compact && !library {
-          Picker(AtlasL10n.Navigation.卡片, selection: $s.readingPane) {
-            Text(AtlasL10n.Navigation.原文).tag(Session.ReadingPane.source)
-            Text(Session.Area.graph.navigationTitle).tag(Session.ReadingPane.task)
-          }.pickerStyle(.segmented).labelsHidden().frame(width: 218).padding(.top, 10)
+          AtlasSegmentedControl(
+            selection: $s.readingPane,
+            options: [
+              .init(value: Session.ReadingPane.source, title: AtlasL10n.Navigation.原文),
+              .init(value: Session.ReadingPane.task, title: Session.Area.graph.navigationTitle)
+            ],
+            compact: true
+          )
+          .frame(width: 218).padding(.top, 10)
         }
         HStack(alignment: .top, spacing: tight ? 0 : 16) {
           if library || !compact || s.readingPane == .source {

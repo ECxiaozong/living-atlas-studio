@@ -32,10 +32,15 @@ struct InkDesk: View {
         .font(.system(size: 17, weight: .semibold, design: .serif))
         .foregroundStyle(AtlasPalette.ink)
         Spacer()
-        Picker(AtlasL10n.Library.工具, selection: $erasing) {
-          Text(AtlasL10n.Library.笔).tag(false)
-          Text(AtlasL10n.Library.整笔擦除).tag(true)
-        }.pickerStyle(.segmented).fixedSize()
+        AtlasSegmentedControl(
+          selection: $erasing,
+          options: [
+            .init(value: false, title: AtlasL10n.Library.笔, icon: "pencil.tip"),
+            .init(value: true, title: AtlasL10n.Library.整笔擦除, icon: "eraser")
+          ],
+          compact: true
+        )
+        .fixedSize()
         Button(AtlasL10n.Feedback.撤销) { reverse(backwards: true) }
           .buttonStyle(PaperButton(compact: true))
           .disabled(undo.isEmpty)

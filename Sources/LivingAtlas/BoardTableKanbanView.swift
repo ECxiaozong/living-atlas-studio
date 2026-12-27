@@ -144,11 +144,16 @@ struct BoardTableKanbanView: View {
             .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
             .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.7) }
         }
-        Picker(L.view, selection: $kanban) {
-          Text(L.table).tag(false)
-          Text(L.kanban).tag(true)
-        }.labelsHidden().pickerStyle(.segmented).frame(width: 174)
-          .accessibilityIdentifier("board.tableKanban.mode")
+        AtlasSegmentedControl(
+          selection: $kanban,
+          options: [
+            .init(value: false, title: L.table, icon: "tablecells", accessibilityID: "board.tableKanban.mode.table"),
+            .init(value: true, title: L.kanban, icon: "rectangle.split.3x1", accessibilityID: "board.tableKanban.mode.kanban")
+          ],
+          compact: true
+        )
+        .frame(width: 186)
+        .accessibilityIdentifier("board.tableKanban.mode")
         HStack(spacing: 7) {
           Image(systemName: "magnifyingglass")
             .font(.system(size: 12))
@@ -234,11 +239,16 @@ struct BoardTableKanbanView: View {
           .accessibilityIdentifier("board.tableKanban.exportMenu")
         }
         if kanban {
-          Picker(L.region, selection: $grouping) {
-            Text(L.byStatus).tag(BoardKanbanGrouping.byStatus)
-            Text(L.byRegion).tag(BoardKanbanGrouping.byRegion)
-          }.labelsHidden().pickerStyle(.segmented).frame(width: 196)
-            .accessibilityIdentifier("board.tableKanban.grouping")
+          AtlasSegmentedControl(
+            selection: $grouping,
+            options: [
+              .init(value: BoardKanbanGrouping.byStatus, title: L.byStatus, accessibilityID: "board.tableKanban.grouping.status"),
+              .init(value: BoardKanbanGrouping.byRegion, title: L.byRegion, accessibilityID: "board.tableKanban.grouping.region")
+            ],
+            compact: true
+          )
+          .frame(width: 196)
+          .accessibilityIdentifier("board.tableKanban.grouping")
         }
       }
     }

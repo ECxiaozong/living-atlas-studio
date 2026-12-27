@@ -1457,6 +1457,77 @@ struct AtlasPillOption: View {
   }
 }
 
+struct AtlasSegmentedOption<Value: Hashable>: Identifiable {
+  let value: Value
+  let title: String
+  var icon: String? = nil
+  var accessibilityID: String? = nil
+  var id: Value { value }
+}
+
+struct AtlasSegmentedControl<Value: Hashable>: View {
+  @Binding var selection: Value
+  let options: [AtlasSegmentedOption<Value>]
+  var compact: Bool = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Namespace private var thumbNamespace
+
+  var body: some View {
+    let outerRadius: CGFloat = compact ? 8 : 9.5
+    let innerRadius: CGFloat = compact ? 6 : 7.5
+    HStack(spacing: 2) {
+      ForEach(options) { option in
+        let active = selection == option.value
+        Button {
+          withAnimation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.84)) {
+            selection = option.value
+          }
+        } label: {
+          HStack(spacing: 5) {
+            if let icon = option.icon {
+              Image(systemName: icon)
+                .font(.system(size: compact ? 10.5 : 11.5, weight: active ? .semibold : .regular))
+                .foregroundStyle(active ? AtlasPalette.blueInk : AtlasPalette.umber)
+                .accessibilityHidden(true)
+            }
+            Text(option.title)
+              .font(.system(size: compact ? 11.5 : 12.5, weight: active ? .semibold : .medium))
+              .foregroundStyle(active ? AtlasPalette.ink : AtlasPalette.umber)
+              .lineLimit(1)
+          }
+          .padding(.horizontal, compact ? 9 : 11)
+          .padding(.vertical, compact ? 4.5 : 5.5)
+          .frame(maxWidth: .infinity)
+          .background {
+            if active {
+              RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
+                .fill(AtlasPalette.paper)
+                .overlay {
+                  RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
+                    .strokeBorder(AtlasPalette.gold.opacity(0.56), lineWidth: 0.85)
+                }
+                .shadow(color: AtlasPalette.shadowInk.opacity(0.08), radius: 2.5, y: 1)
+                .matchedGeometryEffect(id: "atlas.seg.thumb", in: thumbNamespace)
+            }
+          }
+          .contentShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityIdentifier(option.accessibilityID ?? "")
+      }
+    }
+    .padding(3)
+    .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: outerRadius, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+        .strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8)
+        .allowsHitTesting(false)
+    }
+    .accessibilityElement(children: .contain)
+  }
+}
+
 struct AtlasChoiceCard<Badge: View>: View {
   let title: String
   let subtitle: String?

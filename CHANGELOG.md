@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.61.0（2026-12-27）
+
+### 全应用定制典藏分段控件（`AtlasSegmentedControl`）全面替换系统灰条 / Bespoke Archival Segmented Controls (`AtlasSegmentedControl`) Across 9 Core Views
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 定制典藏分段滑块 / Bespoke `AtlasSegmentedControl` | 全新设计 `AtlasSegmentedControl`（暖纸/黑曜石微凹槽 + 古铜金边悬浮滑块 + `matchedGeometryEffect` 弹性过渡 + 矿物蓝图标），一次性替换资料库、设置中心、表格/看板、学术引用、手写批注、评审待办、回收站、黑板指南与画板同步等 9 大核心视图共 13 处系统灰色分段器，彻底告别工具软件表单感。 | Designed a bespoke `AtlasSegmentedControl` (recessed Warm Parchment / Warm Obsidian track + brass-rimmed spring-sliding thumb + mineral-blue active icons), replacing 13 stock macOS segmented controls across 9 core views (Library, Settings, Table/Kanban, Citations, InkDesk, Review Hub, Protection, Blackboard Guide, and Board Sync). |
+| 黑板指南精修与防回归守护 / Blackboard Guide Polish & Guard | 为网课黑板指南补齐罗盘学士帽徽章与衬线标头，并新增 `WaveAQArchivalSegmentedCraftTests` 守护测试与深浅双主题 2× Retina 实景验收。 | Added a compass graduation medallion and serif title to the Blackboard Guide sheet, paired with `WaveAQArchivalSegmentedCraftTests` regression guards and 2× Retina Light & Dark captures. |
+
 ## v0.60.0（2026-12-27 · 里程碑版本 / Milestone）
 
 ### 笔记预览原生交互式「填空自测」与全栈零瑕疵里程碑 / Native In-App Study Cloze in Writing Preview & Full-Stack Milestone

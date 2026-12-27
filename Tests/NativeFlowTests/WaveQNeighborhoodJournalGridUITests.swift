@@ -181,11 +181,8 @@ struct WaveQNeighborhoodJournalGridUITests {
       try await press("share.mode.citations", in: window)
       #expect(element("share.citations.style", in: window) != nil)
       #expect(element("share.citations.scope", in: window) != nil)
-      let picker = try #require(harness.native(NSSegmentedControl.self, in: window.contentView!))
-      try #require(picker.segmentCount == 4)
-      for (index, style) in AcademicCitationStyle.allCases.enumerated() {
-        picker.selectedSegment = index
-        try #require(picker.sendAction(picker.action, to: picker.target))
+      for style in AcademicCitationStyle.allCases {
+        try await press("share.citations.style." + style.rawValue, in: window)
         try await harness.settle(window, 150)
         let preview = try #require(element("share.citations.preview", in: window))
         let raw: String? = preview.accessibilityValue?()

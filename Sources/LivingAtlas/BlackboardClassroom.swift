@@ -538,18 +538,23 @@ struct BlackboardGuideSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      HStack {
-        Text(C.guideTitle).font(AtlasTypeface.reading.font(23).weight(.semibold))
+      HStack(spacing: 10) {
+        AtlasCompassEmblem(size: 30, icon: "graduationcap")
+        Text(C.guideTitle).font(.system(size: 20, weight: .semibold, design: .serif))
         Spacer()
         Button(AtlasL10n.Center.done) { dismiss() }.keyboardShortcut(.cancelAction)
           .buttonStyle(PaperButton(compact: true))
       }
-      Picker(C.guide, selection: $page) {
-        Text(C.prepare).tag(Page.prepare)
-        Text(C.teach).tag(Page.teach)
-        Text(C.prompt).tag(Page.prompt)
-        Text(C.after).tag(Page.after)
-      }.pickerStyle(.segmented).labelsHidden()
+      AtlasSegmentedControl(
+        selection: $page,
+        options: [
+          .init(value: Page.prepare, title: C.prepare),
+          .init(value: Page.teach, title: C.teach),
+          .init(value: Page.prompt, title: C.prompt),
+          .init(value: Page.after, title: C.after)
+        ],
+        compact: true
+      )
       ScrollView {
         VStack(spacing: 9) {
           switch page {

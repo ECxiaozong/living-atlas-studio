@@ -200,13 +200,14 @@ struct SettingsCenterView: View {
       }
     }
     AtlasSectionCard(title: AtlasL10n.Center.appearance) {
-      Picker(AtlasL10n.Center.appearance, selection: $session.appearancePreference) {
-        ForEach(AtlasAppearancePreference.allCases, id: \.self) { preference in
-          Text(preference.title).tag(preference)
-        }
-      }
-      .labelsHidden()
-      .pickerStyle(.segmented)
+      AtlasSegmentedControl(
+        selection: $session.appearancePreference,
+        options: [
+          .init(value: .light, title: AtlasAppearancePreference.light.title, icon: "sun.max"),
+          .init(value: .dark, title: AtlasAppearancePreference.dark.title, icon: "moon.stars"),
+          .init(value: .system, title: AtlasAppearancePreference.system.title, icon: "circle.lefthalf.filled")
+        ]
+      )
       .frame(maxWidth: 400)
     }
     AtlasSectionCard(title: AtlasL10n.Center.preferences) {
@@ -216,13 +217,13 @@ struct SettingsCenterView: View {
           Text(AtlasL10n.Center.readingFontHint).font(.system(size: 11.5)).foregroundStyle(AtlasPalette.umber)
         }
         Spacer(minLength: 8)
-        Picker("", selection: $readingFontStyleRaw) {
-          ForEach(AtlasReadingFontStyle.allCases) { style in
-            Text(style.title).tag(style.rawValue)
-          }
-        }
-        .labelsHidden()
-        .pickerStyle(.segmented)
+        AtlasSegmentedControl(
+          selection: $readingFontStyleRaw,
+          options: AtlasReadingFontStyle.allCases.map { style in
+            .init(value: style.rawValue, title: style.title)
+          },
+          compact: true
+        )
         .frame(width: 224)
         .onChange(of: readingFontStyleRaw) { _, _ in
           BoardInlineAttributedCache.clear()

@@ -185,19 +185,28 @@ struct BoardShareSheet: View {
 
   private var citationPreview: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Picker(AtlasL10n.Exploration.citations, selection: $citationStyle) {
-        Text(AtlasL10n.Exploration.apa).tag(AcademicCitationStyle.apa)
-        Text(AtlasL10n.Exploration.mla).tag(AcademicCitationStyle.mla)
-        Text(AtlasL10n.Exploration.chicago).tag(AcademicCitationStyle.chicago)
-        Text(AtlasL10n.Exploration.bibtex).tag(AcademicCitationStyle.bibtex)
-      }.pickerStyle(.segmented).labelsHidden().accessibilityIdentifier("share.citations.style")
-        .onChange(of: citationStyle) { _, _ in status = ""; failed = false; exportedURL = nil }
-      Picker(AtlasL10n.Table.scope, selection: $boardOnly) {
-        Text(AtlasL10n.Table.current).tag(true)
-        Text(AtlasL10n.Table.entire).tag(false)
-      }.pickerStyle(.segmented).labelsHidden().controlSize(.small).frame(maxWidth: 260)
-        .accessibilityIdentifier("share.citations.scope")
-        .onChange(of: boardOnly) { _, _ in sources = nil; status = ""; failed = false; exportedURL = nil }
+      AtlasSegmentedControl(
+        selection: $citationStyle,
+        options: [
+          .init(value: AcademicCitationStyle.apa, title: AtlasL10n.Exploration.apa, accessibilityID: "share.citations.style.apa"),
+          .init(value: AcademicCitationStyle.mla, title: AtlasL10n.Exploration.mla, accessibilityID: "share.citations.style.mla"),
+          .init(value: AcademicCitationStyle.chicago, title: AtlasL10n.Exploration.chicago, accessibilityID: "share.citations.style.chicago"),
+          .init(value: AcademicCitationStyle.bibtex, title: AtlasL10n.Exploration.bibtex, accessibilityID: "share.citations.style.bibtex")
+        ]
+      )
+      .accessibilityIdentifier("share.citations.style")
+      .onChange(of: citationStyle) { _, _ in status = ""; failed = false; exportedURL = nil }
+      AtlasSegmentedControl(
+        selection: $boardOnly,
+        options: [
+          .init(value: true, title: AtlasL10n.Table.current, accessibilityID: "share.citations.scope.current"),
+          .init(value: false, title: AtlasL10n.Table.entire, accessibilityID: "share.citations.scope.entire")
+        ],
+        compact: true
+      )
+      .frame(maxWidth: 260)
+      .accessibilityIdentifier("share.citations.scope")
+      .onChange(of: boardOnly) { _, _ in sources = nil; status = ""; failed = false; exportedURL = nil }
       if let sources {
         Text(sources.isEmpty ? AtlasL10n.Exploration.noSources : formatted)
           .font(citationStyle == .bibtex ? .system(.callout, design: .monospaced) : AtlasTypeface.reading.font(13.5))

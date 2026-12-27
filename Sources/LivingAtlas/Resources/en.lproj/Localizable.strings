@@ -1,3 +1,6 @@
+"changelog.0.61.0.headline" = "Bespoke Archival Segmented Controls (`AtlasSegmentedControl`) Across 9 Core Views";
+"changelog.0.61.0.segmentedCraft" = "Designed a custom Warm Parchment / Warm Obsidian `AtlasSegmentedControl` with a recessed inset track and brass-rimmed spring-sliding thumb, replacing 13 generic macOS segmented controls across Library, Settings, Table/Kanban, Citations, InkDesk, Review Hub, Protection, Blackboard Guide, and Board Sync.";
+"changelog.0.61.0.blackboardGuide" = "Added a compass graduation medallion and editorial serif header to the Blackboard Guide sheet, backed by an automated segmented-craft guard and Light/Dark 2× Retina verification.";
 "changelog.0.60.0.headline" = "v0.60.0 Milestone: Native In-App Study Cloze in Writing Preview & Full-Stack Health Sweep";
 "changelog.0.60.0.writingClozeStudy" = "Notes containing {{cloze}} spans in WritingDesk Preview now surface a warm-gold Study Cloze toggle that masks every cloze into an interactive flip-to-reveal chip right inside the native reader — matching offline HTML Study Cloze seamlessly.";
 "changelog.0.60.0.milestoneHealth" = "Milestone v0.60.0 verified across full AtlasCoreTests, LivingAtlasTests, and Wave V–AP emergent/craft/CLI/MCP suites — uniting 6 read-only emergent CLI/MCP lenses, 100% antique-brass archival framing, and zero-artifact circular pills.";

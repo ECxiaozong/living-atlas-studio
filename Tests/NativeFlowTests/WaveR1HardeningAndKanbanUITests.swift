@@ -190,9 +190,7 @@ struct WaveR1HardeningAndKanbanUITests {
       try harness.key(window, "z", code: 6, mods: .command)
       try await harness.settle(window)
       #expect(try f.store.atlasMap().entries.allSatisfy { $0.primaryStatusTag == nil })
-      let picker = try #require(harness.native(NSSegmentedControl.self, in: window.contentView!))
-      picker.selectedSegment = 1
-      try #require(picker.sendAction(picker.action, to: picker.target))
+      try await ui.press("board.tableKanban.mode.kanban", in: window)
       try await harness.settle(window)
       #expect(ui.element("board.tableKanban.kanban", in: window) != nil)
       let statuses = BoardTableProjection.kanbanColumns(from: board.tableKanbanView.rows, regions: board.regions,
@@ -217,8 +215,7 @@ struct WaveR1HardeningAndKanbanUITests {
       try harness.key(window, "z", code: 6, mods: .command)
       try await harness.settle(window)
       #expect(try f.store.atlasMap().entries.allSatisfy { $0.regionID == nil })
-      picker.selectedSegment = 0
-      try #require(picker.sendAction(picker.action, to: picker.target))
+      try await ui.press("board.tableKanban.mode.table", in: window)
       try await harness.settle(window)
       for id in [a.id, b.id] { try await ui.press("board.tableKanban.select." + id, in: window) }
       try await ui.press("board.tableKanban.analogy", in: window)

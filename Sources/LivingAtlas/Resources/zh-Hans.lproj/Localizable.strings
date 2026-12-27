@@ -1,3 +1,6 @@
+"changelog.0.61.0.headline" = "全应用定制典藏分段控件（AtlasSegmentedControl）全面替换系统灰条";
+"changelog.0.61.0.segmentedCraft" = "打造专属暖纸/黑曜石凹槽 + 古铜金边弹性滑块的 AtlasSegmentedControl，一举替换资料库、设置中心、表格/看板、学术引用、批注手写、评审待办、回收站与画板同步等 9 大核心视图共 13 处原生系统灰条分段器。";
+"changelog.0.61.0.blackboardGuide" = "同步为网课黑板指南补齐典藏罗盘学士帽徽章与衬线标头，并新增分段控件一致性防回归守护测试。";
 "changelog.0.60.0.headline" = "v0.60.0 里程碑：笔记预览原生交互式「填空自测」与全栈零瑕疵验证";
 "changelog.0.60.0.writingClozeStudy" = "在笔记工作台（WritingDesk）预览模式中，只要正文含 {{填空}} 词条即自动浮现暖金「填空自测」开关：一键遮罩全部填空为暖金翻牌胶囊，点击原地揭示或复原，打通应用内深读与离线分享 HTML 同一套主动回忆体验。";
 "changelog.0.60.0.milestoneHealth" = "v0.60.0 里程碑全量核心测试通过（AtlasCoreTests + LivingAtlasTests + 全套 Wave V–AP 涌现/美学/CLI/MCP 套件），达成 6 项只读涌现 CLI/MCP 工具、100% 典藏弹窗顶线与 0 毛刺圆弧微胶囊收官。";

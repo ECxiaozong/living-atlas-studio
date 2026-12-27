@@ -1154,10 +1154,14 @@ struct BoardReviewPanel: View {
         subtitle: plan.source.title, icon: "rectangle.2.swap")
       if let options { options.disabled(working) }
       if let separateCanvas {
-        Picker(AtlasL10n.Boards.switchBoard, selection: separateCanvas) {
-          Text(AtlasL10n.Boards.current).tag(false)
-          Text(AtlasL10n.Boards.separate).tag(true)
-        }.pickerStyle(.segmented).labelsHidden()
+        AtlasSegmentedControl(
+          selection: separateCanvas,
+          options: [
+            .init(value: false, title: AtlasL10n.Boards.current),
+            .init(value: true, title: AtlasL10n.Boards.separate)
+          ],
+          compact: true
+        )
       }
       if working {
         HStack(spacing: 7) {
