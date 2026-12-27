@@ -1,3 +1,6 @@
+"changelog.0.66.0.headline" = "Table Select-All & Tag Filter Craft, Plus Graph Radar CoreML Badge & Segmented Rail";
+"changelog.0.66.0.tableBatchSelectAll" = "Added a Select All Visible header checkbox (`board.tableKanban.selectAll`), 1-click Reset Filters chip, clickable `#tag` filter pills on Kanban tiles, and a brass-rimmed archival batch action bar with inline clear in `BoardTableKanbanView` (`⌥⌘B`).";
+"changelog.0.66.0.graphRadarCraft" = "Upgraded the Atlas Graph & Bridge Radar (`⇧⌘G`) right rail to our bespoke `AtlasSegmentedControl`, added framed board-path pills on bridge/node cards, and surfaced a live sage CoreML Semantic badge when on-device embeddings finish enriching bridges.";
 "changelog.0.65.0.headline" = "v0.65.0 Milestone: Headless `board.backlinks` CLI/MCP Tool & Full-Stack Health Sweep";
 "changelog.0.65.0.backlinksCLI" = "Added read-only CLI & MCP tool `atlas board backlinks` (`board_backlinks`) supporting both card placements (`--card`) and Markdown notes (`--writing` / `--title`) to return explicit edges, Atlas-wide `[[WikiLink]]` backlinks with snippets, cross-board presences, and unlinked mentions — completing 7 read-only emergent CLI/MCP tools.";
 "changelog.0.65.0.milestoneSweep" = "Completed v0.65.0 Milestone full-stack verification (`AtlasCoreTests` + `LivingAtlasTests` + Waves V–AU emergent/craft/CLI/MCP suites passing 100%, 0 Release warnings, 3,762 aligned bilingual keys).";
@@ -41,6 +44,8 @@
 "table.copyCSV" = "Copy CSV";
 "table.copiedMarkdown" = "Copied Markdown";
 "table.copiedCSV" = "Copied CSV";
+"table.selectAll" = "Select All Visible";
+"table.resetFilters" = "Reset";
 "changelog.0.53.0.headline" = "Blackboard Welcome & Floating HUD Archival Polish, Plus Settings Keycap Refinement";
 "changelog.0.53.0.blackboardWelcome" = "Elevated the Lecture Blackboard welcome card (compass graduation medallion, serif title, antique-brass hairline, ringed step numerals & dashed archival drop well) and added clipped brass hairlines to the classroom countdown pill and floating ink bar.";
 "changelog.0.53.0.settingsKeycaps" = "Added an antique-brass top hairline and framed monospaced shortcut keycaps to Settings Center, and surfaced the core emergent lens shortcuts (⌥⌘B Table/Kanban, ⌥⌘R Knowledge Locks, ⇧⌘G Atlas Graph).";
@@ -2769,5 +2774,6 @@
 "lens.degree" = "%ld neighbors";
 "lens.locked" = "Locked for recall";
 "lens.semantic" = "Semantic %ld%%";
+"lens.coremlActive" = "CoreML Semantic";
 "lens.composeEssay" = "Compose Essay";
 "lens.essayCreated" = "Essay draft composed: %@";

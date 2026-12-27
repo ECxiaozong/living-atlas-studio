@@ -1,3 +1,6 @@
+"changelog.0.66.0.headline" = "表格全选批量联动与看板标签快筛，及图谱雷达 CoreML 离线语义徽章与典藏分段轨";
+"changelog.0.66.0.tableBatchSelectAll" = "在表格与看板视图（⌥⌘B）新增表头「全选当前结果」复选框、一键重置筛选按钮、看板卡片可点击 #标签 快筛胶囊，并为底部多选浮栏升级古铜顶线与快捷清除按钮。";
+"changelog.0.66.0.graphRadarCraft" = "将全图谱桥接雷达（⇧⌘G）侧栏切换条升级为定制典藏分段控件（AtlasSegmentedControl），补齐节点所属画板微胶囊细边，并在端侧 CoreML 句向量完成离线语义增强后呈现青灰「CoreML 语义已增强」徽章。";
 "changelog.0.65.0.headline" = "v0.65.0 里程碑：只读全图谱反链 CLI/MCP 工具（board backlinks）与全栈健康巡检";
 "changelog.0.65.0.backlinksCLI" = "新增只读命令行与 MCP 工具 atlas board backlinks（board_backlinks），支持按卡片（--card）或笔记（--writing / --title）直接输出显式连线、跨画板 [[双链]] 反链摘录、多画板出现记录与未链接提及，补齐第 7 项只读涌现 CLI/MCP 工具并升级内置 Agent Skill。";
 "changelog.0.65.0.milestoneSweep" = "完成 v0.65.0 里程碑全栈健康巡检（AtlasCoreTests + LivingAtlasTests + Wave V–AU 全套涌现/美学/CLI/MCP 套件 100% 通过，Release 零警告，3,762 组双语词条零违例）。";
@@ -41,6 +44,8 @@
 "table.copyCSV" = "复制 CSV";
 "table.copiedMarkdown" = "已复制 Markdown";
 "table.copiedCSV" = "已复制 CSV";
+"table.selectAll" = "全选当前结果";
+"table.resetFilters" = "重置";
 "changelog.0.53.0.headline" = "网课黑板欢迎卡与倒计时/工具浮栏典藏升级，及设置中心键帽精修";
 "changelog.0.53.0.blackboardWelcome" = "全面精修网课黑板引导卡（罗盘学士帽徽章、古铜顶线、精装步骤圆章与虚线拖入槽），并为课堂倒计时胶囊与板书悬浮工具栏补齐古铜顶线，达成探究画板与网课演播室 100% 视觉统一。";
 "changelog.0.53.0.settingsKeycaps" = "为设置中心加入古铜顶线、精装等宽键帽徽章，并补全表格/看板（⌥⌘B）、知识锁（⌥⌘R）与全图谱桥接雷达（⇧⌘G）核心涌现快捷键一览。";
@@ -2778,5 +2783,6 @@
 "lens.degree" = "%ld 个邻居";
 "lens.locked" = "已锁定为知识锁";
 "lens.semantic" = "语义 %ld%%";
+"lens.coremlActive" = "CoreML 语义已增强";
 "lens.composeEssay" = "路径成文";
 "lens.essayCreated" = "已生成路径草稿：%@";

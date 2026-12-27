@@ -153,10 +153,21 @@ struct AtlasGraphExplorerView: View {
           .foregroundStyle(AtlasPalette.ink)
           .accessibilityAddTraits(.isHeader)
         if let result {
-          Text(L.counts(result.boardCount, result.graph.nodes.count, result.graph.edges.count))
-            .font(.system(size: 11.5))
-            .monospacedDigit()
-            .foregroundStyle(AtlasPalette.umber)
+          HStack(spacing: 8) {
+            Text(L.counts(result.boardCount, result.graph.nodes.count, result.graph.edges.count))
+              .font(.system(size: 11.5))
+              .monospacedDigit()
+              .foregroundStyle(AtlasPalette.umber)
+            if enrichedSemantic {
+              Label(L.coremlActive, systemImage: "sparkles")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(AtlasPalette.sage)
+                .padding(.horizontal, 7.5).padding(.vertical, 2)
+                .background(AtlasPalette.sage.opacity(0.12), in: Capsule(style: .circular))
+                .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.sage.opacity(0.34), lineWidth: 0.65) }
+                .accessibilityIdentifier("atlas.graph.semanticStatus")
+            }
+          }
         }
       }
       Spacer()
@@ -370,26 +381,27 @@ struct AtlasGraphExplorerView: View {
 
   private func rail(_ result: Result) -> some View {
     VStack(spacing: 12) {
-      HStack(spacing: 6) {
-        ForEach(Tab.allCases, id: \.self) { item in
-          let count = tabCount(item, in: result)
-          Button {
-            tab = item; bridge = nil; selected = nil
-          } label: {
-            HStack(spacing: 4) {
-              Image(systemName: item.icon).font(.system(size: 10.5))
-              Text(item.title)
-              if count > 0 {
-                Text(verbatim: "\(count)")
-                  .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                  .foregroundStyle(item == tab ? AtlasPalette.ink : AtlasPalette.umber)
-              }
-            }
+      AtlasSegmentedControl(
+        selection: Binding(
+          get: { tab },
+          set: { next in
+            tab = next
+            bridge = nil
+            selected = nil
           }
-          .buttonStyle(AtlasChipButtonStyle(emphasized: item == tab))
-          .accessibilityIdentifier("atlas.graph.tab." + item.rawValue)
-        }
-      }
+        ),
+        options: Tab.allCases.map { item in
+          let count = tabCount(item, in: result)
+          let label = count > 0 ? "\(item.title) \(count)" : item.title
+          return .init(
+            value: item,
+            title: label,
+            icon: item.icon,
+            accessibilityID: "atlas.graph.tab." + item.rawValue
+          )
+        },
+        compact: true
+      )
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 12) {
           if tab == .bridges {
@@ -439,6 +451,7 @@ struct AtlasGraphExplorerView: View {
         .lineLimit(1)
         .padding(.horizontal, 7).padding(.vertical, 2.5)
         .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+        .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.40), lineWidth: 0.6) }
     }
   }
 

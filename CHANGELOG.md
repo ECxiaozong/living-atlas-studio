@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.66.0（2026-12-27）
+
+### 表格全选批量联动与看板标签快筛，及图谱雷达 CoreML 离线语义徽章与典藏分段轨 / Table Select-All & Tag Filter Craft + Graph Radar CoreML Badge & Segmented Rail
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 表格全选、重置筛选与看板标签快筛 / Table Select-All, Filter Reset & Kanban Tag Pills | 表格视图（`⌥⌘B`）表头新增「全选当前结果」复选框（筛选任意子集后一键批量路径成文/类比/入锁）、一键「重置」筛选按钮、看板卡片可点击 `#标签` 快筛胶囊，并为底部批量浮栏补齐 1.5pt 古铜顶线与快捷清空按钮。 | Added a **Select All Visible** header checkbox (`board.tableKanban.selectAll`), 1-click **Reset** filters chip, clickable `#tag` filter pills on Kanban tiles, and a brass-rimmed archival batch action bar with inline clear in `BoardTableKanbanView` (`⌥⌘B`). |
+| 全图谱雷达典藏分段轨与 CoreML 徽章 / Graph Radar Segmented Rail & CoreML Badge | 全图谱桥接雷达（`⇧⌘G`）侧栏切换条升级为定制 `AtlasSegmentedControl` 弹性滑块，节点卡片补齐画板路径微胶囊细边，并在离线 CoreML 句向量完成增强后点亮「CoreML 语义已增强」青灰徽章。 | Upgraded the Atlas Graph & Bridge Radar (`⇧⌘G`) right rail to `AtlasSegmentedControl`, added framed board-path pills on bridge/node cards, and surfaced a sage **CoreML Semantic** badge when on-device embeddings finish enriching bridges. |
+
 ## v0.65.0（2026-12-27 · 里程碑版本 / Milestone）
 
 ### 只读全图谱反链 CLI/MCP 工具（`board backlinks`）与全栈零瑕疵里程碑 / Headless `board.backlinks` CLI/MCP Tool & Full-Stack Milestone

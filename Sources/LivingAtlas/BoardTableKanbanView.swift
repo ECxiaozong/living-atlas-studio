@@ -37,6 +37,14 @@ extension MapOverview {
       if !event.isARepeat { toggleTableKanban() }
       return true
     }
+    if event.canvasShortcut == "r" && flags == [.command, .option] {
+      if !event.isARepeat { openLens(.recall) }
+      return true
+    }
+    if event.canvasShortcut == "g" && flags == [.command, .shift] {
+      if !event.isARepeat { openLens(.graph) }
+      return true
+    }
     if event.canvasShortcut == "z", flags == .command || flags == [.command, .shift],
        !CanvasHistoryRoute.isEditingText(in: event.window) {
       replayClassroomEdit(redo: flags.contains(.shift), source: .shortcut)
@@ -90,6 +98,7 @@ struct BoardTableKanbanView: View {
   @State private var copyNotice: String?
 
   private var hasDueRows: Bool { rows.contains(where: \.isRecallDue) }
+  private var hasActiveFilters: Bool { !query.isEmpty || status != nil || tag != nil || dueOnly }
 
   private var filtered: [BoardTableRow] {
     let subset = dueOnly && hasDueRows ? rows.filter(\.isRecallDue) : rows
@@ -201,6 +210,17 @@ struct BoardTableKanbanView: View {
           }
           .buttonStyle(AtlasChipButtonStyle(emphasized: dueOnly))
           .accessibilityIdentifier("board.tableKanban.dueFilter")
+        }
+        if hasActiveFilters {
+          Button {
+            query = ""; status = nil; tag = nil; dueOnly = false
+          } label: {
+            Label(L.resetFilters, systemImage: "xmark.circle")
+              .font(.system(size: 11.5, weight: .medium))
+              .foregroundStyle(AtlasPalette.umber)
+          }
+          .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 7))
+          .accessibilityIdentifier("board.tableKanban.resetFilters")
         }
         Spacer()
         if let copyNotice {
@@ -327,7 +347,19 @@ struct BoardTableKanbanView: View {
     ScrollView(.horizontal) {
       VStack(spacing: 0) {
         HStack(spacing: 12) {
-          Spacer().frame(width: 22)
+          let allSelected = !visible.isEmpty && visible.allSatisfy { selectedIDs.contains($0.id) }
+          Toggle(L.selectAll, isOn: Binding(
+            get: { allSelected },
+            set: { enabled in
+              if enabled { selectedIDs = Set(visible.map(\.id)) } else { selectedIDs.removeAll() }
+            }
+          ))
+          .toggleStyle(.checkbox).labelsHidden()
+          .disabled(visible.isEmpty)
+          .frame(width: 22)
+          .help(L.selectAll)
+          .accessibilityLabel(L.selectAll)
+          .accessibilityIdentifier("board.tableKanban.selectAll")
           header(.title, L.title)
           header(.status, L.status, width: 132)
           header(.region, L.region, width: 140)
@@ -438,11 +470,15 @@ struct BoardTableKanbanView: View {
   }
 
   private var batch: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: 10) {
       Text(L.selected(selectedIDs.count))
-        .font(.system(size: 12.5, weight: .semibold))
+        .font(.system(size: 11.5, weight: .semibold))
         .monospacedDigit()
-        .foregroundStyle(AtlasPalette.ink)
+        .foregroundStyle(AtlasPalette.blueInk)
+        .padding(.horizontal, 8.5).padding(.vertical, 3.5)
+        .background(AtlasPalette.blueInk.opacity(0.11), in: Capsule(style: .circular))
+        .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.blueInk.opacity(0.28), lineWidth: 0.7) }
+      Rectangle().fill(AtlasPalette.line.opacity(0.45)).frame(width: 1, height: 16).accessibilityHidden(true)
       Menu(L.batch) { statusChoices { board.setTableStatus(Array(selectedIDs), $0) } }.fixedSize()
       Button(AtlasL10n.Studio.analogy) { synthesize(.analogy) }
         .accessibilityIdentifier("board.tableKanban.analogy")
@@ -451,7 +487,31 @@ struct BoardTableKanbanView: View {
         .accessibilityIdentifier("board.tableKanban.composeEssay")
       Button(AtlasL10n.Lens.lock) { lockSelectedForRecall() }
         .accessibilityIdentifier("board.tableKanban.lockRecall")
-    }.buttonStyle(AtlasChipButtonStyle()).padding(.horizontal, 12).padding(.vertical, 8).atlasFloatingBar()
+      Rectangle().fill(AtlasPalette.line.opacity(0.45)).frame(width: 1, height: 16).accessibilityHidden(true)
+      Button { selectedIDs.removeAll() } label: {
+        Image(systemName: "xmark").font(.system(size: 11, weight: .medium)).frame(width: 14)
+      }
+      .accessibilityLabel(AtlasL10n.BoardBatch.clearSelection)
+      .accessibilityIdentifier("board.tableKanban.clearSelection")
+    }
+    .buttonStyle(AtlasChipButtonStyle())
+    .padding(.horizontal, 12).padding(.vertical, 7)
+    .atlasFloatingBar()
+    .overlay {
+      VStack(spacing: 0) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1.5)
+        Spacer(minLength: 0)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+      .allowsHitTesting(false)
+    }
   }
 
   private func laneAccent(_ column: BoardKanbanColumn) -> Color {
@@ -562,13 +622,25 @@ struct BoardTableKanbanView: View {
       if !row.customTags.isEmpty {
         HStack(spacing: 5) {
           ForEach(row.customTags.prefix(3), id: \.self) { tagName in
-            Text(verbatim: "#" + tagName)
-              .font(.system(size: 10.5, weight: .medium))
-              .foregroundStyle(AtlasPalette.umber)
-              .lineLimit(1)
-              .padding(.horizontal, 6.5).padding(.vertical, 2.5)
-              .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
-              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.6) }
+            let isFiltered = tag == tagName
+            Button { tag = isFiltered ? nil : tagName } label: {
+              Text(verbatim: "#" + tagName)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(isFiltered ? AtlasPalette.blueInk : AtlasPalette.umber)
+                .lineLimit(1)
+                .padding(.horizontal, 6.5).padding(.vertical, 2.5)
+                .background(
+                  isFiltered ? AtlasPalette.blueInk.opacity(0.12) : AtlasPalette.paperInset,
+                  in: Capsule(style: .circular)
+                )
+                .overlay {
+                  Capsule(style: .circular).strokeBorder(
+                    isFiltered ? AtlasPalette.blueInk.opacity(0.35) : AtlasPalette.line.opacity(0.45),
+                    lineWidth: 0.6
+                  )
+                }
+            }
+            .buttonStyle(.plain)
           }
         }
       }

@@ -110,7 +110,7 @@ struct WaveAUBoardBacklinksCLIAndMilestoneTests {
     #expect(lines.count == 4)
 
     let initResp = try JSONDecoder().decode(AgentValue.self, from: Data(lines[0].utf8))
-    #expect(initResp.fields?["result"]?.fields?["serverInfo"]?.fields?["version"] == .string("0.65.0"))
+    #expect(initResp.fields?["result"]?.fields?["serverInfo"]?.fields?["version"] == .string("0.66.0"))
 
     let listResp = try JSONDecoder().decode(AgentValue.self, from: Data(lines[1].utf8))
     let tools = try #require(try listResp.fields?["result"]?.fields?["tools"]?.decoded([AgentValue].self))

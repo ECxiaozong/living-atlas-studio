@@ -44,6 +44,7 @@ enum AtlasL10n {
     static let lockBoardClozes = tr("lens.lockBoardClozes")
     static func lockBoardClozesCount(_ count: Int) -> String { tr("lens.lockBoardClozesCount", count) }
     static let lockBoardClozesNone = tr("lens.lockBoardClozesNone")
+    static let coremlActive = tr("lens.coremlActive")
   }
 
   enum Table {
@@ -53,6 +54,8 @@ enum AtlasL10n {
     static let copyCSV = tr("table.copyCSV")
     static let copiedMarkdown = tr("table.copiedMarkdown")
     static let copiedCSV = tr("table.copiedCSV")
+    static let selectAll = tr("table.selectAll")
+    static let resetFilters = tr("table.resetFilters")
     static let scope = tr("table.scope")
     static let current = tr("table.current")
     static let entire = tr("table.entire")
@@ -1056,6 +1059,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0660Headline = tr("changelog.0.66.0.headline")
+    static let v0660TableBatchSelectAll = tr("changelog.0.66.0.tableBatchSelectAll")
+    static let v0660GraphRadarCraft = tr("changelog.0.66.0.graphRadarCraft")
     static let v0650Headline = tr("changelog.0.65.0.headline")
     static let v0650BacklinksCLI = tr("changelog.0.65.0.backlinksCLI")
     static let v0650MilestoneSweep = tr("changelog.0.65.0.milestoneSweep")
