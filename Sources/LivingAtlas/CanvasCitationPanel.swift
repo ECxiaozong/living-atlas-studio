@@ -26,8 +26,11 @@ struct CanvasCitationPanel: View {
       if let selected {
         CanvasCitationDetail(store: store, citation: selected).id(selected.id)
       } else if citations.isEmpty {
-        Text(AtlasL10n.Canvas.还没有附加材料).foregroundStyle(AtlasPalette.umber)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        VStack(spacing: 12) {
+          AtlasCompassEmblem(size: 40, icon: "paperclip")
+          Text(AtlasL10n.Canvas.还没有附加材料).foregroundStyle(AtlasPalette.umber)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 10) {
@@ -36,6 +39,16 @@ struct CanvasCitationPanel: View {
         }
       }
     }.padding(20).frame(minWidth: 540, minHeight: 365).background(AtlasPalette.paper)
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1.5)
+      }
       .onAppear { if focused { selected = citations.first } }
   }
 

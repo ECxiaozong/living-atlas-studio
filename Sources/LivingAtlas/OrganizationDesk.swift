@@ -109,7 +109,7 @@ struct OrganizationDesk: View {
         }
         VStack(alignment: .leading, spacing: 2) {
           Text(localLayout ? AtlasL10n.Organize.排开卡片 : AtlasL10n.Organize.整理图谱)
-            .font(AtlasTypeface.reading.font(22).weight(.medium))
+            .font(.system(size: 21, weight: .semibold, design: .serif))
             .foregroundStyle(AtlasPalette.ink)
           Text(plan.map { state($0.status) } ?? (scope == nil ? AtlasL10n.Organize.选择范围 : AtlasL10n.Organize.拟定修改))
             .font(.system(size: 12.5))
@@ -158,7 +158,18 @@ struct OrganizationDesk: View {
           }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(4)
       }
-    }.padding(18).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.paper).frame(
+    }.padding(18).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.paper)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
+    .frame(
       minWidth: 500, idealWidth: localLayout ? 700 : 960, minHeight: 460, idealHeight: localLayout ? 550 : 760
     )
     .frame(maxWidth: plan?.scope.presentationSizes != nil ? 720 : nil,

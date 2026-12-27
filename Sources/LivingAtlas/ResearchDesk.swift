@@ -126,6 +126,16 @@ struct ResearchDesk: View {
     .padding(22)
     .frame(minWidth: 590, minHeight: 500)
     .background(AtlasPalette.paper)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
     .foregroundStyle(AtlasPalette.ink)
       .onAppear {
         act {

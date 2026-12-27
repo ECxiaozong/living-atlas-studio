@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.42.0（2026-12-27）
+
+### 笔记工作台实时牌记与标题大纲栏，以及整理、研究、引用面板典藏级精修 / Live Writing Studio Colophon & Section Outline, Plus Archival Desk Craft
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 笔记工作台实时牌记与结构大纲 / Live Writing Studio Colophon & Outline (`WritingDocumentMetrics`) | 独立笔记工作台底部新增典藏牌记栏，复用现有安全解析引擎实时统计中英混排字数、预计阅读时长、`[[双链]]`、`{{填空}}` 与 `[mm:ss]` 时间戳数量（严格跳过代码块与公式），并在多章节长文中自动浮现标题大纲按钮，无缝衔接「路径成文」与分屏写作。 | Added a quiet archival colophon bar to `WritingDesk` computing live CJK/English word count, reading time, `[[WikiLink]]`, `{{cloze}}`, and `[mm:ss]` timestamp counts (strictly skipping code & LaTeX math) plus a 1-click heading outline popover for multi-section Trail-to-Essay drafts. |
+| 写作、整理、研究与引用面板典藏统一 / Writing, Organization, Research & Citation Desk Craft | 以暖羊皮纸与暖黑曜石双主题典藏工艺统一笔记侧栏（罗盘徽章、计数胶囊与黄铜激活条）、笔记空态引导、AI 整理台、外部研究台、引用原文核验面板与文字批注弹窗，保持全应用零割裂的质感与高对比度可读性。 | Unified the WritingDesk sidebar (compass emblem, count pill & leading brass focus bar), empty state, AI Organization Desk, Web Research Desk, Citation Verification panel, and Comment Sheet in Warm Parchment and Warm Obsidian. |
+
 ## v0.41.0（2026-12-27）
 
 ### 批量一键加入知识锁、蓝图卡片模板库、光箱演示总览与进度微标 / Batch Knowledge Locking, Blueprint Template Gallery, Lightbox Storyboard & Tour Progress

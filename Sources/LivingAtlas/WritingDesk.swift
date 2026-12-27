@@ -52,6 +52,7 @@ struct WritingDesk: View {
   @ViewState private var comment = ""
   @ViewState private var editingMark: AtlasTextMark?
   @ViewState private var listingMarks = false
+  @ViewState private var showingOutline = false
   @ViewState private var problem: String?
   @ViewState private var unsaved = false
 
@@ -77,9 +78,21 @@ struct WritingDesk: View {
     HStack(spacing: 14) {
       if canvasItemID == nil && !hideSidebar {
         VStack(alignment: .leading, spacing: 10) {
-          HStack {
-            Text(AtlasL10n.Library.笔记).font(AtlasTypeface.reading.font(17).weight(.medium)).foregroundStyle(AtlasPalette.ink)
-            Spacer()
+          HStack(spacing: 8) {
+            AtlasCompassEmblem(size: 26, icon: "doc.richtext")
+            Text(AtlasL10n.Library.笔记)
+              .font(.system(size: 16, weight: .semibold, design: .serif))
+              .foregroundStyle(AtlasPalette.ink)
+            if !items.isEmpty {
+              Text(items.count.formatted())
+                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(AtlasPalette.umber)
+                .padding(.horizontal, 6.5)
+                .padding(.vertical, 2)
+                .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 99, style: .continuous).strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.65) }
+            }
+            Spacer(minLength: 2)
             Menu {
               Button(AtlasL10n.Library.新卡片) { create(.markdown) }
               Divider()
@@ -96,29 +109,39 @@ struct WritingDesk: View {
           ScrollView {
             VStack(alignment: .leading, spacing: 5) {
               ForEach(items) { item in
+                let isSelected = item.id == current?.id
                 Button {
                   run { try open(item) }
                 } label: {
                   VStack(alignment: .leading, spacing: 3) {
-                    Text(item.displayTitle).font(AtlasTypeface.reading.font(13.5)).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(item.displayTitle).font(AtlasTypeface.reading.font(13.5).weight(isSelected ? .medium : .regular)).lineLimit(2).multilineTextAlignment(.leading)
                     Text(
                       item.kind.label + (item.draft == nil ? "" : AtlasL10n.Library.草稿)
                     ).font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
-                  }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                  }.padding(.leading, 11).padding(.trailing, 8).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(
-                      item.id == current?.id ? AtlasPalette.blueInk.opacity(0.09) : .clear,
+                      isSelected ? AtlasPalette.blueInk.opacity(0.09) : .clear,
                       in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .overlay {
-                      if item.id == current?.id {
+                      if isSelected {
                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                           .strokeBorder(AtlasPalette.blueInk.opacity(0.28), lineWidth: 0.75)
+                      }
+                    }
+                    .overlay(alignment: .leading) {
+                      if isSelected {
+                        RoundedRectangle(cornerRadius: 2)
+                          .fill(AtlasPalette.gold)
+                          .frame(width: 2.5)
+                          .padding(.vertical, 6)
+                          .padding(.leading, 2.5)
                       }
                     }
                 }.buttonStyle(.plain)
               }
             }
           }
-        }.padding(14).frame(width: 196).frame(maxHeight: .infinity).paperSheet()
+        }.padding(14).frame(width: 204).frame(maxHeight: .infinity).paperSheet()
       }
       VStack(alignment: .leading, spacing: placementID == nil ? 10 : 4) {
         if let current {
@@ -136,7 +159,9 @@ struct WritingDesk: View {
                 Button { create(.markdown) } label: { Image(systemName: "plus") }
                   .buttonStyle(AtlasChipButtonStyle()).accessibilityLabel(AtlasL10n.Library.新建笔记)
               }
-              Text(current.displayTitle).font(AtlasTypeface.reading.font(18).weight(.medium)).lineLimit(1)
+              Text(current.displayTitle)
+                .font(.system(size: 19, weight: .semibold, design: .serif))
+                .lineLimit(1)
               Spacer()
               if let placeInCanvas {
                 Button { run { try flush(); try placeInCanvas(current) } } label: {
@@ -320,8 +345,15 @@ struct WritingDesk: View {
             }
           }
           if listingMarks { markList }
+          if placementID == nil {
+            writingColophonBar
+          }
         } else {
           VStack(spacing: 14) {
+            AtlasCompassEmblem(size: 46, icon: "pencil.and.outline")
+            Text(AtlasL10n.Library.笔记)
+              .font(.system(size: 18, weight: .semibold, design: .serif))
+              .foregroundStyle(AtlasPalette.ink)
             Button(AtlasL10n.Library.新卡片) { create(.markdown) }.buttonStyle(PaperButton(primary: true))
           }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -882,6 +914,114 @@ struct AtlasCommentSheet: View {
         .disabled(!allowsEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }
     }.padding(20).frame(width: 440).background(AtlasPalette.paper)
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1.5)
+      }
+  }
+}
+
+private extension WritingDesk {
+  @ViewBuilder var writingColophonBar: some View {
+    let metrics = WritingDocumentMetrics(source)
+    let summary = metrics.reading.summary()
+    if !summary.isEmpty || metrics.wikiLinkCount > 0 || metrics.clozeCount > 0 || metrics.timestampCount > 0 || !metrics.headings.isEmpty {
+      VStack(spacing: 0) {
+        PaperRule(opacity: 0.45, thickness: 0.7)
+        HStack(spacing: 8) {
+          if !summary.isEmpty {
+            Text(summary)
+              .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+              .foregroundStyle(AtlasPalette.umber)
+          }
+          if metrics.wikiLinkCount > 0 {
+            colophonChip("link", "[[\(metrics.wikiLinkCount)]]", tint: AtlasPalette.blueInk)
+          }
+          if metrics.clozeCount > 0 {
+            colophonChip("lock.shield", "{{\(metrics.clozeCount)}}", tint: AtlasPalette.ochre)
+          }
+          if metrics.timestampCount > 0 {
+            colophonChip("clock", "[\(metrics.timestampCount)]", tint: AtlasPalette.sage)
+          }
+          Spacer(minLength: 8)
+          if metrics.headings.count >= 2 {
+            Button { showingOutline.toggle() } label: {
+              HStack(spacing: 4) {
+                Image(systemName: "list.bullet.indent").font(.system(size: 10.5, weight: .medium))
+                Text("\(metrics.headings.count)").monospacedDigit()
+              }
+              .font(.system(size: 11, weight: .medium))
+              .foregroundStyle(AtlasPalette.umber)
+              .padding(.horizontal, 7.5)
+              .padding(.vertical, 3)
+              .background(AtlasPalette.paperInset.opacity(0.8), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+              .overlay {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                  .strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7)
+              }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("writing.colophon.outline")
+            .popover(isPresented: $showingOutline, arrowEdge: .top) {
+              VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 7) {
+                  AtlasCompassEmblem(size: 22, icon: "list.bullet.indent")
+                  Text(current?.displayTitle ?? AtlasL10n.Library.笔记)
+                    .font(.system(size: 13.5, weight: .semibold, design: .serif))
+                    .lineLimit(1)
+                }
+                PaperRule(opacity: 0.5)
+                ScrollView {
+                  VStack(alignment: .leading, spacing: 4) {
+                    ForEach(metrics.headings) { heading in
+                      HStack(spacing: 6) {
+                        Circle()
+                          .fill(heading.level == 1 ? AtlasPalette.gold : AtlasPalette.umber.opacity(0.45))
+                          .frame(width: heading.level == 1 ? 5.5 : 4, height: heading.level == 1 ? 5.5 : 4)
+                        Text(heading.title)
+                          .font(.system(size: heading.level == 1 ? 13 : 12, weight: heading.level == 1 ? .semibold : .regular))
+                          .foregroundStyle(heading.level == 1 ? AtlasPalette.ink : AtlasPalette.umber)
+                          .lineLimit(1)
+                      }
+                      .padding(.leading, CGFloat(max(0, heading.level - 1)) * 12)
+                      .padding(.vertical, 2)
+                    }
+                  }
+                }
+                .frame(maxHeight: 240)
+              }
+              .padding(12)
+              .frame(width: 260)
+              .background(AtlasPalette.paper)
+              .foregroundStyle(AtlasPalette.ink)
+            }
+          }
+        }
+        .padding(.top, 7)
+      }
+      .accessibilityIdentifier("writing.colophon.bar")
+    }
+  }
+
+  private func colophonChip(_ icon: String, _ label: String, tint: Color) -> some View {
+    HStack(spacing: 3.5) {
+      Image(systemName: icon).font(.system(size: 9.5, weight: .semibold))
+      Text(label).font(.system(size: 10.5, weight: .medium, design: .monospaced))
+    }
+    .foregroundStyle(tint)
+    .padding(.horizontal, 6.5)
+    .padding(.vertical, 2)
+    .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 5, style: .continuous)
+        .strokeBorder(tint.opacity(0.28), lineWidth: 0.65)
+    }
   }
 }
 
