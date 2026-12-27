@@ -110,8 +110,16 @@ struct BoardMinimapView: View {
   var body: some View {
     let projection = BoardMinimapProjection(entryRects: cards.map(\.frame), regionRects: regions.map(\.frame),
       canvasSize: Self.size)
-    let shape = RoundedRectangle(cornerRadius: 11)
-    Canvas { context, _ in
+    let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+    Canvas { context, size in
+      // Subtle cartographic coordinate crosshairs
+      var crosshairs = Path()
+      crosshairs.move(to: CGPoint(x: size.width / 2, y: 6))
+      crosshairs.addLine(to: CGPoint(x: size.width / 2, y: size.height - 6))
+      crosshairs.move(to: CGPoint(x: 6, y: size.height / 2))
+      crosshairs.addLine(to: CGPoint(x: size.width - 6, y: size.height / 2))
+      context.stroke(crosshairs, with: .color(AtlasPalette.line.opacity(0.20)), lineWidth: 0.5)
+
       for region in regions where BoardMinimapProjection.isBoardRect(region.frame) {
         let outline = Path(roundedRect: projection.miniRect(for: region.frame), cornerRadius: 2)
         context.fill(outline, with: .color(region.color.fill.opacity(0.14)))
@@ -134,10 +142,20 @@ struct BoardMinimapView: View {
       }
     }
     .overlay { MinimapViewport(projection: projection, camera: camera, flight: flight, viewportSize: viewportSize) }
+    .overlay(alignment: .bottomTrailing) {
+      Text("✦")
+        .font(.system(size: 8.5))
+        .foregroundStyle(AtlasPalette.gold.opacity(0.45))
+        .padding(.trailing, 6)
+        .padding(.bottom, 4)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
     .frame(width: Self.size.width, height: Self.size.height)
     .background(AtlasPalette.paper, in: shape)
     .clipShape(shape)
     .overlay { shape.strokeBorder(AtlasPalette.line.opacity(0.65), lineWidth: 1).allowsHitTesting(false) }
+    .overlay { shape.inset(by: 1.5).strokeBorder(AtlasPalette.gold.opacity(0.22), lineWidth: 0.65).allowsHitTesting(false) }
     .shadow(color: AtlasPalette.shadowInk.opacity(0.14), radius: 8, x: 0, y: 3)
     .contentShape(shape)
     .gesture(DragGesture(minimumDistance: 3)

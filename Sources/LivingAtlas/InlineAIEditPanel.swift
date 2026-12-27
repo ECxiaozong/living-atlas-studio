@@ -231,23 +231,37 @@ private struct InlineAIContent: View {
   @FocusState private var focused: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        Text(verbatim: L.entry).font(.headline)
+    let frame = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    VStack(alignment: .leading, spacing: 11) {
+      HStack(spacing: 8) {
+        AtlasCompassEmblem(size: 24, icon: "sparkles")
+        Text(verbatim: L.entry.replacingOccurrences(of: "✨ ", with: ""))
+          .font(.system(size: 15, weight: .semibold, design: .serif))
+          .foregroundStyle(AtlasPalette.ink)
         if let destination = state.profile?.privacyDestinationLabel {
           let ink = destination.isLocal ? AtlasPalette.sage : AtlasPalette.umber
-          Text(verbatim: destination.isLocal ? L.local(destination.host) : L.cloud(destination.host))
-            .font(.system(size: 12, weight: .medium)).foregroundStyle(ink)
-            .padding(.horizontal, 10).padding(.vertical, 4).background(ink.opacity(0.12), in: Capsule())
-            .accessibilityIdentifier("editor.inlineAI.privacy")
+          HStack(spacing: 5) {
+            Circle().fill(ink).frame(width: 5.5, height: 5.5)
+            Text(verbatim: destination.isLocal ? L.local(destination.host) : L.cloud(destination.host))
+              .font(.system(size: 11, weight: .medium))
+          }
+          .foregroundStyle(ink)
+          .padding(.horizontal, 8.5).padding(.vertical, 3.5)
+          .background(ink.opacity(0.11), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 99, style: .continuous)
+              .strokeBorder(ink.opacity(0.28), lineWidth: 0.7)
+          }
+          .accessibilityIdentifier("editor.inlineAI.privacy")
         }
         Spacer()
         Button(AtlasL10n.Common.cancel) { state.panel?.dismiss() }.buttonStyle(.plain)
+          .font(.system(size: 12, weight: .medium))
           .foregroundStyle(AtlasPalette.umber).accessibilityIdentifier("editor.inlineAI.cancel")
       }
-      PaperRule()
+      PaperRule(opacity: 0.55)
       if state.profile == nil {
-        Text(L.setup)
+        Text(L.setup).foregroundStyle(AtlasPalette.umber)
         Button(L.settings) {
           let open = state.panel?.editor?.inlineAISettings
           state.panel?.dismiss()
@@ -257,23 +271,55 @@ private struct InlineAIContent: View {
       } else if state.showingResult {
         result
       } else {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 8) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 7) {
           ForEach(InlineAIAction.allCases) { verb in
             Button { state.submit(verb) } label: {
-              Text(verbatim: verb.title(isChinese: state.chinese)).frame(maxWidth: .infinity)
-            }.buttonStyle(AtlasChipButtonStyle()).accessibilityIdentifier("editor.inlineAI." + verb.rawValue)
+              Text(verbatim: verb.title(isChinese: state.chinese))
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 6)
+                .background(AtlasPalette.paperInset.opacity(0.65), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay {
+                  RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.7)
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }.buttonStyle(.plain).accessibilityIdentifier("editor.inlineAI." + verb.rawValue)
           }
         }
         TextField(L.custom, text: $state.custom).textFieldStyle(.plain).lineLimit(1).focused($focused)
-          .padding(10).background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 7))
+          .font(AtlasTypeface.reading.font(13))
+          .padding(.horizontal, 11).padding(.vertical, 8)
+          .background(AtlasPalette.paperInset.opacity(0.84), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+              .strokeBorder(
+                focused ? AtlasPalette.gold.opacity(0.75) : AtlasPalette.line.opacity(0.50),
+                lineWidth: focused ? 1.15 : 0.8
+              )
+          }
           .accessibilityIdentifier("editor.inlineAI.customInput").onAppear { focused = true }
         Text(L.scope).font(.caption).foregroundStyle(AtlasPalette.umber)
       }
     }
     .font(.system(size: 13)).foregroundStyle(AtlasPalette.ink)
-    .padding(16).frame(width: 422, height: state.profile == nil ? 152 : 260, alignment: .topLeading)
-    .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 14))
-    .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(AtlasPalette.line).allowsHitTesting(false) }
+    .padding(16).frame(width: 456, height: state.profile == nil ? 156 : (state.showingResult ? 276 : 228), alignment: .topLeading)
+    .background(AtlasPalette.paper, in: frame)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
+    .clipShape(frame)
+    .overlay { frame.strokeBorder(AtlasPalette.line.opacity(0.65), lineWidth: 0.9).allowsHitTesting(false) }
   }
 
   @ViewBuilder private var result: some View {
@@ -300,7 +346,12 @@ private struct InlineAIContent: View {
           Text(verbatim: message).foregroundStyle(AtlasPalette.terracotta)
             .accessibilityIdentifier("editor.inlineAI.error")
         }
-      }.frame(maxWidth: .infinity, alignment: .leading)
+      }.frame(maxWidth: .infinity, alignment: .leading).padding(9)
+    }
+    .background(AtlasPalette.paperInset.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .strokeBorder(AtlasPalette.line.opacity(0.38), lineWidth: 0.7)
     }
     if !state.running {
       HStack {

@@ -1,3 +1,6 @@
+"changelog.0.43.0.headline" = "Inline AI Make Cloze & Key Points, Plus Cartographic Compass Minimap";
+"changelog.0.43.0.inlineAICloze" = "Added Make Cloze (wrapping 2–4 key concepts in {{term}} while skipping code and math, feeding straight into warm-gold highlights and Knowledge Locks) and Key Points to the ⌘J Inline AI Writing Partner in a tactile 4×2 archival atelier popover.";
+"changelog.0.43.0.minimapAtelier" = "Elevated the ⇧⌘M Spatial Minimap into a cartographic compass inset with subtle center crosshairs, double-rimmed antique brass hairline, and corner compass star across Warm Parchment and Warm Obsidian.";
 "changelog.0.42.0.headline" = "Live Writing Studio Colophon & Section Outline, Plus Archival Desk Craft";
 "changelog.0.42.0.writingColophon" = "Added a quiet archival colophon bar to WritingDesk showing live CJK/English word count, reading time, [[WikiLink]], {{cloze}}, and [mm:ss] timestamp tallies (code/math-safe), plus a 1-click Markdown heading outline popover for Trail-to-Essay drafts.";
 "changelog.0.42.0.desksCraft" = "Unified the WritingDesk sidebar (compass emblem, count pill & leading brass focus bar), empty state, AI Organization Desk, Web Research Desk, Citation Verification panel, and Comment Sheet in Warm Parchment and Warm Obsidian.";

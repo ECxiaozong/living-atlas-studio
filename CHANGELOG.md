@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.43.0（2026-12-27）
+
+### 行内 AI 一键「生成填空」与「提炼要点」，及制图罗盘小地图精修 / Inline AI Make Cloze & Key Points, Plus Cartographic Compass Minimap
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 行内 AI 生成填空与提炼要点 / Inline AI `Make Cloze` & `Key Points` (`⌘J`) | 选字 `⌘J` 行内 AI 写作伙伴新增「生成填空」（自动将 2–4 个核心概念包裹为 `{{概念}}` 并跳过代码块与公式，替换后立即触发暖金点线高亮、牌记计数并一键加入知识锁复习）与「提炼要点」，升级为对称 4×2 触感键帽网格与罗盘星芒典藏浮窗。 | Added **Make Cloze** (wrapping 2–4 core concepts in `{{term}}` while skipping code/math, immediately activating warm-gold dotted highlights and Knowledge Locks) and **Key Points** to the `⌘J` Inline AI Writing Partner in a tactile 4×2 archival atelier popover. |
+| 制图罗盘小地图 / Cartographic Compass Minimap (`⇧⌘M`) | 画板小地图升级为制图罗盘插图风格，加入淡雅坐标十字线、古铜双环内框与右下角星标，在暖羊皮纸与暖黑曜石双主题下呈现克制典雅的全局方位感。 | Elevated the `⇧⌘M` Spatial Minimap into a cartographic compass inset with subtle center crosshairs, double-rimmed antique brass hairline, and corner compass star across Warm Parchment and Warm Obsidian. |
+
 ## v0.42.0（2026-12-27）
 
 ### 笔记工作台实时牌记与标题大纲栏，以及整理、研究、引用面板典藏级精修 / Live Writing Studio Colophon & Section Outline, Plus Archival Desk Craft

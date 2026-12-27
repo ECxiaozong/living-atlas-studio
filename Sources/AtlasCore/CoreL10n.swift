@@ -36,6 +36,8 @@ public enum CoreL10n {
     var translate: String { tr("inlineAI.translate") }
     var explain: String { tr("inlineAI.explain") }
     var fixGrammar: String { tr("inlineAI.fixGrammar") }
+    var makeCloze: String { tr("inlineAI.makeCloze") }
+    var keyPoints: String { tr("inlineAI.keyPoints") }
     var policy: String { tr("inlineAI.policy") }
   }
 

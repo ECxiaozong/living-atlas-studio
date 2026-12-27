@@ -1,7 +1,7 @@
 import Foundation
 
 public enum InlineAIAction: String, CaseIterable, Identifiable, Sendable {
-  case polish, concise, expand, translate, explain, fixGrammar
+  case polish, concise, expand, translate, explain, fixGrammar, makeCloze, keyPoints
   public var id: String { rawValue }
 
   public func title(isChinese: Bool) -> String {
@@ -13,6 +13,8 @@ public enum InlineAIAction: String, CaseIterable, Identifiable, Sendable {
     case .translate: text.translate
     case .explain: text.explain
     case .fixGrammar: text.fixGrammar
+    case .makeCloze: text.makeCloze
+    case .keyPoints: text.keyPoints
     }
   }
 }
