@@ -6,7 +6,7 @@ import Foundation
 enum MCPServer {
   static let protocolVersion = "2024-11-05"
   static let serverName = "living-atlas"
-  static let serverVersion = "0.48.0"
+  static let serverVersion = "0.49.0"
 
   static func run(paths: AgentPaths) -> Never {
     let stdin = FileHandle.standardInput

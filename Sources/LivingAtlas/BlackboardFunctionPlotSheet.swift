@@ -41,8 +41,14 @@ struct BlackboardFunctionPlotSheet: View {
 
   var body: some View {
     let result = plot
-    VStack(alignment: .leading, spacing: 18) {
-      Label(L.title, systemImage: "function").font(.title2.weight(.semibold))
+    VStack(alignment: .leading, spacing: 16) {
+      HStack(spacing: 10) {
+        AtlasCompassEmblem(size: 30, icon: "function")
+        Text(L.title)
+          .font(.system(size: 20, weight: .semibold, design: .serif))
+        Spacer()
+      }
+      PaperRule()
       HStack(alignment: .center, spacing: 24) {
         VStack(alignment: .leading, spacing: 10) {
           HStack {
@@ -86,8 +92,18 @@ struct BlackboardFunctionPlotSheet: View {
           for mark in result.marks { CanvasSketchPathCache.draw(mark, in: &context, cached: false) }
         }
         .frame(width: 356, height: 376)
-        .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(AtlasPalette.line.opacity(0.55)))
+        .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+          RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.9)
+        }
+        .overlay {
+          RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .inset(by: 4)
+            .strokeBorder(AtlasPalette.gold.opacity(0.28), lineWidth: 0.6)
+            .allowsHitTesting(false)
+        }
+        .shadow(color: AtlasPalette.ink.opacity(0.06), radius: 6, y: 2)
         .accessibilityElement(children: .ignore).accessibilityLabel(L.preview)
         .accessibilityValue(result.marks.isEmpty ? "" : curves.map(\.formula).joined(separator: ", "))
         .accessibilityIdentifier("blackboard.plot.preview")
@@ -102,6 +118,16 @@ struct BlackboardFunctionPlotSheet: View {
           .accessibilityIdentifier("blackboard.plot.insert")
       }
     }.foregroundStyle(AtlasPalette.ink).padding(24).background(AtlasPalette.cream)
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1.5)
+      }
   }
 
   private func curveEditor(_ curve: Binding<FunctionCurveSpec>, index: Int) -> some View {

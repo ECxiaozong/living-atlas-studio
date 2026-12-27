@@ -80,25 +80,73 @@ struct EndOfClassSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
-      HStack(alignment: .firstTextBaseline) {
-        Text(C.recap).font(AtlasTypeface.reading.font(26).weight(.semibold))
+      HStack(spacing: 11) {
+        AtlasCompassEmblem(size: 32, icon: "graduationcap")
+        Text(C.recap)
+          .font(.system(size: 23, weight: .semibold, design: .serif))
         Spacer()
         Label(C.clock(summary.duration / 60, summary.duration % 60), systemImage: "clock")
-          .monospacedDigit().foregroundStyle(AtlasPalette.umber).help(C.duration)
+          .font(.system(size: 12, weight: .medium).monospacedDigit())
+          .foregroundStyle(AtlasPalette.umber)
+          .padding(.horizontal, 9).padding(.vertical, 4)
+          .background(AtlasPalette.paperInset, in: Capsule())
+          .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7) }
+          .help(C.duration)
       }
       PaperRule()
-      HStack(spacing: 14) {
+      HStack(spacing: 10) {
         if summary.preparedCount == 0 {
-          Text(C.freehandCount(summary.strokeCount)).font(.callout.weight(.semibold))
-            .foregroundStyle(AtlasPalette.sage).padding(.horizontal, 10).padding(.vertical, 5)
-            .background(AtlasPalette.sage.opacity(0.11), in: Capsule())
+          HStack(spacing: 6) {
+            Circle().fill(AtlasPalette.sage).frame(width: 6, height: 6)
+            Text(C.freehandCount(summary.strokeCount))
+              .font(.callout.weight(.semibold))
+              .foregroundStyle(AtlasPalette.sage)
+          }
+          .padding(.horizontal, 11).padding(.vertical, 7)
+          .background(AtlasPalette.sage.opacity(0.11), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+              .strokeBorder(AtlasPalette.sage.opacity(0.32), lineWidth: 0.75)
+          }
         } else {
-          Text(C.coveredCount(summary.taught)).font(.headline).foregroundStyle(AtlasPalette.sage)
-          Text(C.remainingCount(summary.untaught)).foregroundStyle(AtlasPalette.umber)
+          HStack(spacing: 6) {
+            Circle().fill(AtlasPalette.sage).frame(width: 6, height: 6)
+            Text(C.coveredCount(summary.taught))
+              .font(.callout.weight(.semibold))
+              .foregroundStyle(AtlasPalette.sage)
+          }
+          .padding(.horizontal, 10).padding(.vertical, 6)
+          .background(AtlasPalette.sage.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+              .strokeBorder(AtlasPalette.sage.opacity(0.30), lineWidth: 0.7)
+          }
+          HStack(spacing: 6) {
+            Circle().fill(AtlasPalette.ochre.opacity(0.8)).frame(width: 5.5, height: 5.5)
+            Text(C.remainingCount(summary.untaught))
+              .font(.callout.weight(.medium))
+              .foregroundStyle(AtlasPalette.umber)
+          }
+          .padding(.horizontal, 10).padding(.vertical, 6)
+          .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+              .strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.7)
+          }
         }
         Spacer()
-        Text(C.estimatedPages).font(.callout)
-        Text(estimate.map(String.init) ?? "–").font(.headline.monospacedDigit())
+        HStack(spacing: 6) {
+          Text(C.estimatedPages).font(.callout).foregroundStyle(AtlasPalette.umber)
+          Text(estimate.map(String.init) ?? "–")
+            .font(.system(size: 14, weight: .semibold, design: .monospaced))
+            .foregroundStyle(AtlasPalette.blueInk)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+          RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7)
+        }
       }
       if let delivery { fileChip(delivery) }
       else {
@@ -121,7 +169,12 @@ struct EndOfClassSheet: View {
         .textFieldStyle(.plain).padding(.horizontal, 10).padding(.vertical, 8)
         .modifier(AtlasInputWell()).onSubmit { saveNote() }
         .accessibilityIdentifier("blackboard.summary.observation")
-      if let message { Text(message).font(.callout).foregroundStyle(AtlasPalette.terracotta) }
+      if let message {
+        Text(message)
+          .font(.callout)
+          .foregroundStyle(AtlasPalette.terracotta)
+          .fixedSize(horizontal: false, vertical: true)
+      }
       HStack {
         if let onResumeClass {
           Button(C.continueClass, action: onResumeClass)
@@ -134,7 +187,17 @@ struct EndOfClassSheet: View {
           .accessibilityIdentifier("blackboard.finishClass")
       }
     }
-    .padding(26).frame(width: 510).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.paper)
+    .padding(26).frame(width: 520).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.paper)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
     .task {
       do { estimate = try await Task.detached { [store, summary] in try summary.estimate(in: store) }.value }
       catch { message = error.localizedDescription }

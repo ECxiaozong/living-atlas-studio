@@ -23,15 +23,13 @@ struct InkDesk: View {
   @ViewState private var redo = [Edit]()
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 8) {
-        Image(systemName: "pencil.tip.crop.circle")
-          .font(.system(size: 16))
-          .foregroundStyle(AtlasPalette.umber)
+      HStack(spacing: 9) {
+        AtlasCompassEmblem(size: 26, icon: "pencil.tip.crop.circle")
         Text(
           surface.page.map { AtlasL10n.Library.第页("\($0+1)", "\(surface.version)") }
             ?? AtlasL10n.Library.历史固定版面("\(surface.version)")
         )
-        .font(AtlasTypeface.reading.font(17).weight(.medium))
+        .font(.system(size: 17, weight: .semibold, design: .serif))
         .foregroundStyle(AtlasPalette.ink)
         Spacer()
         Picker(AtlasL10n.Library.工具, selection: $erasing) {
@@ -55,9 +53,15 @@ struct InkDesk: View {
         Button(AtlasL10n.Library.缩小) { scale = max(0.25, scale / 1.25) }
           .buttonStyle(AtlasChipButtonStyle())
         Text("\(Int((scale*100).rounded()))%")
-          .font(.system(size: 12, design: .monospaced))
+          .font(.system(size: 11.5, weight: .medium, design: .monospaced))
           .foregroundStyle(AtlasPalette.umber)
-          .frame(minWidth: 42)
+          .padding(.horizontal, 7).padding(.vertical, 2.5)
+          .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 5.5, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+              .strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.65)
+          }
+          .frame(minWidth: 48)
         Button(AtlasL10n.Library.放大) { scale = min(4, scale * 1.25) }
           .buttonStyle(AtlasChipButtonStyle())
         if surface.page != nil {
@@ -109,6 +113,16 @@ struct InkDesk: View {
     .padding(18)
     .frame(minWidth: 580, idealWidth: 780, minHeight: 420, idealHeight: 630)
     .background(AtlasPalette.paper)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
     .foregroundStyle(AtlasPalette.ink)
       .onAppear {
         do {

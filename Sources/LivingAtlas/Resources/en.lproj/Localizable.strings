@@ -1,3 +1,6 @@
+"changelog.0.49.0.headline" = "STEM Lecture Recap, Function Plotter & Ink Desk Archival Craft, Plus Storefront Docs Refresh";
+"changelog.0.49.0.lectureInkCraft" = "Elevated the End-of-Class Recap & Handout sheet (compass medallion, framed duration pill & mineral progress plaques), Math Function Plotter (double-rimmed brass coordinate plate), and Ink Annotation Desk to our unified archival craft.";
+"changelog.0.49.0.storefrontThesisSync" = "Refreshed the bilingual README storefront with up-to-date metrics, CLI/MCP tool references (`board bridges`, `board recall`, `board essay`), cloze-aware Quick Capture, and interactive colophon navigation.";
 "changelog.0.48.0.headline" = "Cloze-Aware 1-Keystroke Quick Capture Recall Locking & Archival Floating Craft";
 "changelog.0.48.0.quickCaptureRecall" = "Added a tactile Lock for Recall shield toggle to ⌥⌘C Quick Capture that automatically detects {{cloze}} spans, shows a live {{N}} gold badge, and arms the card for spaced repetition in a single ⌘↩ keystroke.";
 "changelog.0.48.0.floatingCraft" = "Unified ⌘K Command Palette (clipped antique-brass hairline & miniature keycap hints), the Canvas Multi-Select Batch Toolbar (brass hairline & framed selection pill), and the macOS Menu Bar Inbox popover (compass emblem, serif header & framed recent plaques).";
