@@ -1,3 +1,6 @@
+"changelog.0.70.0.headline" = "v0.70.0 Milestone: Live Study Cloze Progress in WritingDesk & Full-Stack Verification";
+"changelog.0.70.0.inAppClozeProgress" = "Added live `revealed/total` Study Cloze progress reporting from `WritingPreview` (`WKScriptMessageHandler`) to `WritingDesk`, transitioning the preview toggle pill to a sage-green `checkmark.circle.fill` completion badge once every `{{cloze}}` blank is recalled.";
+"changelog.0.70.0.milestoneSweep" = "Completed v0.70.0 Milestone full-stack verification (`AtlasCoreTests` + `LivingAtlasTests` + all Wave V–AZ emergent/craft/CLI/MCP/WebKit suites 100% passing, 0 Release warnings, 3,780 aligned bilingual keys).";
 "changelog.0.69.0.headline" = "Offline HTML Study Cloze Progress Counter, Reader-Modal Toggle & Archival Brass Bar";
 "changelog.0.69.0.offlineClozeProgress" = "Upgraded offline exported HTML boards' Study Cloze (`C`) mode with a live `revealed/total` progress counter, a sage-green completion state once every blank is revealed, in-dialog `C` toggling while reading a card, and `<kbd>C</kbd>` documented in the `?` shortcuts guide.";
 "changelog.0.69.0.htmlBrassCraft" = "Added a subtle antique-brass top hairline to the exported HTML masthead so shared offline boards carry the exact same archival signature as the native macOS studio.";

@@ -18,6 +18,7 @@ struct WritingPreview: NSViewRepresentable {
   var imageLinks: [String: String] = [:]
   var zoom: Double = 1
   var clozeStudy: Bool = false
+  var onClozeProgress: ((Int, Int) -> Void)? = nil
   let page: WrittenPage
   let marks: [Mark]
   let focus: [WritingSelection]?
@@ -43,10 +44,15 @@ struct WritingPreview: NSViewRepresentable {
     }
     document.addEventListener('click',clearIfCollapsed);
     document.addEventListener('keyup',clearIfCollapsed);
+    function reportClozeProgress(){
+      const all=root.querySelectorAll('mark.atlas-cloze');
+      const revealed=root.querySelectorAll('mark.atlas-cloze.revealed').length;
+      window.webkit.messageHandlers.clozeProgress?.postMessage(JSON.stringify({revealed,total:all.length}));
+    }
     root.addEventListener('click', e=>{
       if(document.body.classList.contains('cloze-study')){
         const cloze=e.target.closest('mark.atlas-cloze');
-        if(cloze){e.preventDefault(); e.stopPropagation(); cloze.classList.toggle('revealed'); return;}
+        if(cloze){e.preventDefault(); e.stopPropagation(); cloze.classList.toggle('revealed'); reportClozeProgress(); return;}
       }
       const a=e.target.closest('a');
       if(a){e.preventDefault(); window.webkit.messageHandlers.openLink.postMessage(a.getAttribute('href')||'');}
@@ -142,6 +148,7 @@ struct WritingPreview: NSViewRepresentable {
       const on=!!enabled;
       document.body.classList.toggle('cloze-study',on);
       if(on)document.querySelectorAll('mark.atlas-cloze.revealed').forEach(el=>el.classList.remove('revealed'));
+      reportClozeProgress();
     };
     window.decorate=(marks,focus,title)=>{
       // Keep the original block numbers and reveal the heading for marks and source jumps.
@@ -165,6 +172,10 @@ struct WritingPreview: NSViewRepresentable {
     struct SelectionBookmark: Codable, Equatable {
       let parts: [WritingSelection]
       let backward: Bool
+    }
+    struct ClozeProgress: Codable, Equatable {
+      let revealed: Int
+      let total: Int
     }
     var wheelBounds = CanvasWebWheelBounds()
     var selectionKey: String?
@@ -198,6 +209,7 @@ struct WritingPreview: NSViewRepresentable {
     var onSelect: (([WritingSelection]) -> Void)?
     var onRestoreSelection: (([WritingSelection]) -> Void)?
     var onGesture: ((Bool) -> Void)?
+    var onClozeProgress: ((Int, Int) -> Void)?
     var headerTitle: String?
     var clozeStudy = false
     var markup: String?, marks: [Mark] = [], focus: [WritingSelection]?
@@ -226,6 +238,10 @@ struct WritingPreview: NSViewRepresentable {
           ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil
         else { return }
         NSWorkspace.shared.open(url)
+      } else if message.name == "clozeProgress",
+        let progress = try? JSONDecoder().decode(ClozeProgress.self, from: Data(body.utf8))
+      {
+        onClozeProgress?(progress.revealed, progress.total)
       } else if ["selection", "restoredSelection"].contains(message.name), ready,
         let next = try? JSONDecoder().decode(SelectionBookmark.self, from: Data(body.utf8))
       {
@@ -321,7 +337,7 @@ struct WritingPreview: NSViewRepresentable {
   func makeNSView(context: Context) -> WKWebView {
     let config = AtlasWebProcessHost.readerConfiguration()
     config.setURLSchemeHandler(context.coordinator, forURLScheme: "atlas-asset")
-    for name in ["selection", "restoredSelection", "openLink", "place", "gesture"] {
+    for name in ["selection", "restoredSelection", "openLink", "place", "gesture", "clozeProgress"] {
       config.userContentController.add(
         context.coordinator, contentWorld: .defaultClient, name: name)
     }
@@ -368,6 +384,7 @@ struct WritingPreview: NSViewRepresentable {
     coordinator.onSelect = nil
     coordinator.onRestoreSelection = nil
     coordinator.onGesture = nil
+    coordinator.onClozeProgress = nil
     coordinator.onFailure = nil
     coordinator.store = nil
     coordinator.markup = nil
@@ -401,6 +418,7 @@ struct WritingPreview: NSViewRepresentable {
     c.onSelect = onSelect
     c.onRestoreSelection = onRestoreSelection
     c.onGesture = onGesture
+    c.onClozeProgress = onClozeProgress
     let changed = c.marks != marks || c.focus != focus || c.headerTitle != headerTitle || c.clozeStudy != clozeStudy
     c.headerTitle = headerTitle
     c.clozeStudy = clozeStudy

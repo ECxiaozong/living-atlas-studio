@@ -1,3 +1,6 @@
+"changelog.0.70.0.headline" = "v0.70.0 里程碑：笔记预览「填空自测」实时进度与青灰完成态，及全栈零瑕疵巡检";
+"changelog.0.70.0.inAppClozeProgress" = "在笔记预览引擎（WritingPreview）新增实时填空揭示计数回传，使笔记工作台顶部「填空自测」胶囊实时显示当前进度（如 1/3），全部答出后平滑亮起青灰完成徽章，与应用外离线 HTML 分享板保持 100% 体验一致。";
+"changelog.0.70.0.milestoneSweep" = "完成 v0.70.0 里程碑全栈健康巡检（AtlasCoreTests + LivingAtlasTests + Wave V–AZ 全部涌现/美学/CLI/MCP/WebKit 套件 100% 通过，Release 零警告，3,780 组双语词条零违例）。";
 "changelog.0.69.0.headline" = "离线 HTML 分享板填空自测进度计数、卡片弹窗快捷键与古铜顶线精修";
 "changelog.0.69.0.offlineClozeProgress" = "为离线导出的交互式 HTML 分享板「填空自测（C）」新增实时揭示进度计数（如 2/5）、全部答出自动亮起青灰完成态、卡片精读弹窗内直按 C 切换自测，并在 ? 快捷键弹窗补全 C 键说明。";
 "changelog.0.69.0.htmlBrassCraft" = "为离线分享板顶栏注入细腻的 1.5px 古铜顶线，使分享给协作者或手机浏览器打开的离线网页同样保持典藏级视觉印记。";

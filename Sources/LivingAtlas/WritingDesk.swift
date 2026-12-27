@@ -57,6 +57,8 @@ struct WritingDesk: View {
   @ViewState private var showingBacklinks = false
   @ViewState private var backlinks = [BoardBacklink]()
   @ViewState private var clozeStudy = false
+  @ViewState private var clozeRevealed = 0
+  @ViewState private var clozeTotal = 0
   @ViewState private var editorJump: AtlasEditorJump?
   @ViewState private var linkJumpIndex = 0
   @ViewState private var clozeJumpIndex = 0
@@ -219,6 +221,8 @@ struct WritingDesk: View {
                 } else {
                   editing = true
                   clozeStudy = false
+                  clozeRevealed = 0
+                  clozeTotal = 0
                   selection = []
                   target = nil
                 }
@@ -227,28 +231,38 @@ struct WritingDesk: View {
             }
             .buttonStyle(AtlasChipButtonStyle())
             if !editing, current.kind == .markdown, !RecallClozeParse.utf16Spans(in: source).isEmpty {
+              let spanCount = RecallClozeParse.utf16Spans(in: source).count
+              let total = clozeTotal > 0 ? clozeTotal : spanCount
+              let completed = clozeStudy && total > 0 && clozeRevealed >= total
               Button {
                 clozeStudy.toggle()
+                clozeRevealed = 0
+                clozeTotal = spanCount
               } label: {
                 HStack(spacing: 4.5) {
-                  Image(systemName: clozeStudy ? "eye.slash.fill" : "eye.slash")
+                  Image(systemName: completed ? "checkmark.circle.fill" : (clozeStudy ? "eye.slash.fill" : "eye.slash"))
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(clozeStudy ? AtlasPalette.ochre : AtlasPalette.umber)
-                  Text(AtlasL10n.Share.clozeStudy)
+                    .foregroundStyle(completed ? AtlasPalette.sage : (clozeStudy ? AtlasPalette.ochre : AtlasPalette.umber))
+                  Text(clozeStudy && total > 0 ? "\(AtlasL10n.Share.clozeStudy) · \(clozeRevealed)/\(total)" : AtlasL10n.Share.clozeStudy)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(clozeStudy ? AtlasPalette.ink : AtlasPalette.umber)
+                    .monospacedDigit()
+                    .foregroundStyle(completed ? AtlasPalette.sage : (clozeStudy ? AtlasPalette.ink : AtlasPalette.umber))
                 }
                 .padding(.horizontal, 8.5).padding(.vertical, 4)
-                .background(clozeStudy ? AtlasPalette.gold.opacity(0.16) : AtlasPalette.paperInset, in: Capsule(style: .circular))
+                .background(
+                  completed ? AtlasPalette.sage.opacity(0.14) : (clozeStudy ? AtlasPalette.gold.opacity(0.16) : AtlasPalette.paperInset),
+                  in: Capsule(style: .circular)
+                )
                 .overlay {
                   Capsule(style: .circular).strokeBorder(
-                    clozeStudy ? AtlasPalette.gold.opacity(0.62) : AtlasPalette.line.opacity(0.5),
-                    lineWidth: clozeStudy ? 1.0 : 0.75
+                    completed ? AtlasPalette.sage.opacity(0.55) : (clozeStudy ? AtlasPalette.gold.opacity(0.62) : AtlasPalette.line.opacity(0.5)),
+                    lineWidth: (completed || clozeStudy) ? 1.0 : 0.75
                   )
                 }
               }
               .buttonStyle(.plain)
               .accessibilityIdentifier("writing.desk.clozeStudy")
+              .accessibilityValue(clozeStudy && total > 0 ? "\(clozeRevealed)/\(total)" : "")
               .accessibilityAddTraits(clozeStudy ? .isSelected : [])
             }
             if history == nil && (placementID == nil || current.draft != nil) {
@@ -323,6 +337,10 @@ struct WritingDesk: View {
               headerTitle: placementID == nil ? current.displayTitle : nil,
               onFailure: { problem = $0 }, imageLinks: imageLinks, zoom: placementID == nil ? 1 : canvasZoom,
               clozeStudy: clozeStudy,
+              onClozeProgress: { revealed, total in
+                clozeRevealed = revealed
+                clozeTotal = total
+              },
               page: page, marks: visibleMarks,
               focus: target, onReady: { previewWeb = $0 }, onGesture: { selecting = $0 },
               onRestoreSelection: { selectionWasRestored = true; selection = $0 },
@@ -744,6 +762,8 @@ struct WritingDesk: View {
     history = nil
     editorActive = false
     clozeStudy = false
+    clozeRevealed = 0
+    clozeTotal = 0
     composing = false
     selecting = false
     editing = fresh.draft != nil

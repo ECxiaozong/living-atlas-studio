@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.70.0（2026-12-27 · 里程碑版本 / Milestone）
+
+### 笔记预览「填空自测」实时进度与青灰完成态，及全栈零瑕疵里程碑 / Live In-App Study Cloze Progress in `WritingDesk` & Full-Stack Milestone
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 笔记预览填空自测实时进度 / Live In-App Study Cloze Progress | 为 `WritingPreview` 新增 `clozeProgress` 桥接回调，使笔记工作台预览态的「填空自测」胶囊实时显示揭示进度（`填空自测 · 1/3`），并在全部答出后转为青灰 `checkmark.circle.fill` 完成徽章，与离线 HTML 分享板达成 100% 统一体验。 | Added `clozeProgress` bridge callback from `WritingPreview` to `WritingDesk` so the Preview Study Cloze pill displays live `revealed/total` counts and transitions to a sage-green `checkmark.circle.fill` badge once every blank is recalled — 100% aligned with offline HTML exports. |
+| v0.70.0 全栈里程碑健康巡检 / v0.70.0 Full-Stack Milestone Verification | 全量 `AtlasCoreTests` + `LivingAtlasTests`（246 项核心测试）及 Wave V–AZ 全部涌现/美学/CLI/MCP/WebKit 套件 100% 通过（196 个测试文件、4.6 万余行测试代码），3,780 组双语词条零违例，Apple Silicon Release 构建零警告。 | Full-stack milestone verification passing across `AtlasCoreTests`, `LivingAtlasTests` (246 core tests), and all Wave V–AZ emergent/craft/CLI/MCP/WebKit suites (196 test files, 3,780 aligned bilingual keys, 0 Release warnings). |
+
 ## v0.69.0（2026-12-27）
 
 ### 离线 HTML 分享板填空自测进度计数与典藏古铜顶线 / Offline HTML Study Cloze Progress Counter & Archival Brass Masthead

@@ -30,22 +30,30 @@ struct WaveAYOfflineHTMLClozeProgressTests {
       backing: .buffered,
       defer: false
     )
+    window.isReleasedWhenClosed = false
     window.contentView = web
     window.orderFront(nil)
-    defer { window.orderOut(nil); window.contentView = nil; window.close() }
+    defer {
+      web.navigationDelegate = nil
+      window.orderOut(nil)
+      window.contentView = nil
+      window.close()
+    }
 
+    final class Delegate: NSObject, WKNavigationDelegate {
+      let onDone: () -> Void
+      init(_ onDone: @escaping () -> Void) { self.onDone = onDone }
+      func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { onDone() }
+    }
+    var delegate: Delegate?
     let loaded = AsyncStream<Void> { cont in
-      final class Delegate: NSObject, WKNavigationDelegate {
-        let onDone: () -> Void
-        init(_ onDone: @escaping () -> Void) { self.onDone = onDone }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { onDone() }
-      }
-      let delegate = Delegate { cont.yield(); cont.finish() }
-      objc_setAssociatedObject(web, "waveAYDelegate", delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-      web.navigationDelegate = delegate
+      let d = Delegate { cont.yield(); cont.finish() }
+      delegate = d
+      web.navigationDelegate = d
       web.loadHTMLString(html, baseURL: nil)
     }
     for await _ in loaded {}
+    _ = delegate
     try await Task.sleep(for: .milliseconds(250))
 
     let initialLabel = try #require(try await web.evaluateJavaScript("document.getElementById('cloze-study').textContent") as? String)
