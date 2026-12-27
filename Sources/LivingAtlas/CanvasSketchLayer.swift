@@ -1065,7 +1065,7 @@ struct CanvasSketchToolbar: View {
         Button {
           change { $0.width = preset.rawValue }
         } label: {
-          Capsule().fill(current.displayColor).frame(width: 14, height: preset.rawValue)
+          Capsule(style: .circular).fill(current.displayColor).frame(width: 14, height: preset.rawValue)
             .frame(width: 18, height: 22)
         }
         .buttonStyle(AtlasChipButtonStyle(emphasized: current.width == preset.rawValue, horizontalPadding: 2))

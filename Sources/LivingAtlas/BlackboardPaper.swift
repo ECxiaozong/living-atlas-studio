@@ -135,7 +135,7 @@ struct PenBag: View {
         VStack(spacing: 2) {
           Image(systemName: style.highlighter ? "highlighter" : "pencil.tip")
             .font(.system(size: 14, weight: .semibold))
-          Capsule().frame(width: 15, height: min(5, max(1, style.width * 1.6)))
+          Capsule(style: .circular).frame(width: 15, height: min(5, max(1, style.width * 1.6)))
         }.foregroundStyle(color)
         Text(String(slot)).font(.system(size: 10, weight: .semibold, design: .rounded))
           .foregroundStyle(AtlasPalette.ink)
@@ -264,7 +264,7 @@ extension MapOverview {
       } label: {
         Text(camera.zoom.formatted(.percent.precision(.fractionLength(0))) + " · " + AtlasL10n.Classroom.resetZoom)
           .font(.callout.monospacedDigit().weight(.medium))
-          .padding(.horizontal, 6).frame(height: 28).contentShape(Capsule())
+          .padding(.horizontal, 6).frame(height: 28).contentShape(Capsule(style: .circular))
       }
       .buttonStyle(.plain)
       .help(AtlasL10n.Classroom.actual + " (⌘1)")

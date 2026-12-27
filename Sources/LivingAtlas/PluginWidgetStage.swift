@@ -241,14 +241,14 @@ struct PluginWidgetInlineView: View {
       .font(.system(size: 11, weight: .semibold))
       .foregroundStyle(AtlasPalette.blueInk)
       .padding(.horizontal, 10).padding(.vertical, 6)
-      .background(AtlasPalette.paper, in: Capsule())
-      .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55)).allowsHitTesting(false) }
+      .background(AtlasPalette.paper, in: Capsule(style: .circular))
+      .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.55)).allowsHitTesting(false) }
       .padding(7)
     }
     .overlay(alignment: .topLeading) {
       if let status {
         AtlasStamp(title: status.text, ink: status.ink).lineLimit(1).help(status.text)
-          .padding(5).background(AtlasPalette.paper, in: Capsule())
+          .padding(5).background(AtlasPalette.paper, in: Capsule(style: .circular))
           .padding(7).padding(.trailing, 116)
       }
     }

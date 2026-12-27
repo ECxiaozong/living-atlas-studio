@@ -74,7 +74,7 @@ struct GitHubSyncPill: View {
             Link(String(cursor.lastCommitSHA.prefix(8)), destination: repo.appendingPathComponent("commit/" + cursor.lastCommitSHA))
               .font(AtlasTypeface.code.font(11)).foregroundStyle(AtlasPalette.blueInk)
               .padding(.horizontal, 6).padding(.vertical, 2)
-              .background(AtlasPalette.paperInset, in: Capsule())
+              .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
               .fixedSize()
           }
         } else {

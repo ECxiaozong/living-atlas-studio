@@ -326,7 +326,7 @@ struct SketchPenInspector: View {
         ForEach([0.5, 1.0, 2.0, 4.0, 8.0, 14.0], id: \.self) { width in
           Button { style.width = width } label: {
             VStack(spacing: 2) {
-              Capsule().fill(style.displayColor).frame(width: 24, height: width).frame(height: 16)
+              Capsule(style: .circular).fill(style.displayColor).frame(width: 24, height: width).frame(height: 16)
               Text(String(format: "%.1f", width)).monospacedDigit()
             }
             .frame(maxWidth: .infinity, minHeight: 38)

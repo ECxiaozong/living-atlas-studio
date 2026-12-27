@@ -90,8 +90,8 @@ struct CardRelationsPopover: View {
           }.buttonStyle(AssistantGhostStyle(pill: true)).accessibilityLabel(AtlasL10n.CardLinks.clearTarget)
         }
         .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 3)
-        .background(AtlasPalette.gold.opacity(0.12), in: Capsule())
-        .overlay(Capsule().strokeBorder(AtlasPalette.gold.opacity(0.38)))
+        .background(AtlasPalette.gold.opacity(0.12), in: Capsule(style: .circular))
+        .overlay(Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.38)))
       } else if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         if matches.isEmpty {
           Text(AtlasL10n.CardLinks.noMatches).font(.subheadline).foregroundStyle(AtlasPalette.umber)
@@ -169,8 +169,8 @@ struct CardRelationsPopover: View {
         .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
         .foregroundStyle(AtlasPalette.umber)
         .padding(.horizontal, 6.5).padding(.vertical, 1.5)
-        .background(AtlasPalette.paperInset, in: Capsule())
-        .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.65) }
+        .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+        .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.65) }
     }.accessibilityElement(children: .combine)
   }
 
@@ -184,7 +184,7 @@ struct CardRelationsPopover: View {
               Text(source.sourceCardTitle).foregroundStyle(AtlasPalette.blueInk)
               if !source.isCurrentCanvas {
                 Text(source.sourceCanvasTitle).font(.caption).foregroundStyle(AtlasPalette.umber)
-                  .padding(.horizontal, 6).background(AtlasPalette.paperInset, in: Capsule())
+                  .padding(.horizontal, 6).background(AtlasPalette.paperInset, in: Capsule(style: .circular))
               }
             }
             Text(source.snippet).font(.caption).foregroundStyle(AtlasPalette.umber)
@@ -229,8 +229,8 @@ struct CardRelationsPopover: View {
         Button { jump(board.canvasID, board.placementID) } label: {
           Label(board.canvasTitle, systemImage: "rectangle.on.rectangle").lineLimit(1)
             .foregroundStyle(AtlasPalette.umber).padding(.horizontal, 10).padding(.vertical, 5)
-            .background(AtlasPalette.gold.opacity(0.12), in: Capsule())
-            .overlay(Capsule().strokeBorder(AtlasPalette.gold.opacity(0.4)))
+            .background(AtlasPalette.gold.opacity(0.12), in: Capsule(style: .circular))
+            .overlay(Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.4)))
         }.buttonStyle(.plain).accessibilityIdentifier("card.presence." + board.placementID)
       }
     }
@@ -255,7 +255,7 @@ struct CardRelationsPopover: View {
           Text(heading).font(.caption.weight(.semibold))
           Text(verbatim: String(links.count)).font(.caption).monospacedDigit()
             .padding(.horizontal, 6)
-            .background(AtlasPalette.paperInset, in: Capsule())
+            .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
         }
         .foregroundStyle(AtlasPalette.umber)
         .accessibilityElement(children: .combine)
@@ -382,7 +382,7 @@ private extension CardRelationsPopover {
               if let badge = node.boardTitle {
                 Text(badge).font(.system(size: 9.5, weight: .medium)).foregroundStyle(AtlasPalette.linkGold)
                   .padding(.horizontal, 5).padding(.vertical, 1)
-                  .background(AtlasPalette.gold.opacity(0.16), in: Capsule())
+                  .background(AtlasPalette.gold.opacity(0.16), in: Capsule(style: .circular))
               }
             }.lineLimit(1).frame(maxWidth: 84).padding(.horizontal, 7).padding(.vertical, 4.5)
               .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8, style: .continuous))

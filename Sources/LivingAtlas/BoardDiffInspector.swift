@@ -332,16 +332,16 @@ struct BoardDiffInspector: View {
             .font(.caption.weight(choice == selected ? .semibold : .regular)).monospacedDigit()
             .foregroundStyle(choice == selected ? AtlasPalette.ink : AtlasPalette.umber)
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .background { if choice == selected { Capsule().fill(AtlasPalette.paper) } }
-            .contentShape(Capsule())
+            .background { if choice == selected { Capsule(style: .circular).fill(AtlasPalette.paper) } }
+            .contentShape(Capsule(style: .circular))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(choice == selected ? .isSelected : [])
       }
     }
     .padding(3)
-    .background(AtlasPalette.paperInset, in: Capsule())
-    .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+    .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+    .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
   }
 
   private func section<T: View>(_ title: String, @ViewBuilder content: () -> T) -> some View {

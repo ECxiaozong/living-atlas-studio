@@ -381,7 +381,7 @@ struct BoardShareSheet: View {
                 .font(.system(size: 10.5, weight: .semibold))
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .foregroundStyle(active ? AtlasPalette.shadowInk : AtlasPalette.blueInk)
-                .background(active ? AtlasPalette.gold : AtlasPalette.paperHeader, in: Capsule())
+                .background(active ? AtlasPalette.gold : AtlasPalette.paperHeader, in: Capsule(style: .circular))
             }
           }
           Text(label.1).font(.caption).lineLimit(2)

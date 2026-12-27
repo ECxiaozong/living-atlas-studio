@@ -517,7 +517,7 @@ struct BlackboardSimpleBar: View {
         Text(stage.isFrozen ? C.frozen : C.live).font(.caption.weight(.medium))
           .accessibilityIdentifier("blackboard.studentStage.status")
       }.padding(.horizontal, 7).frame(height: 22)
-        .background((stage.isFrozen ? AtlasPalette.gold : AtlasPalette.sage).opacity(0.14), in: Capsule())
+        .background((stage.isFrozen ? AtlasPalette.gold : AtlasPalette.sage).opacity(0.14), in: Capsule(style: .circular))
       Button { board.classroomAction(.toggleFreeze, source: .bar) } label: {
         Image(systemName: stage.isFrozen ? "play.fill" : "pause.fill")
       }.help(stage.isFrozen ? C.resumeStage : C.freezeStage)

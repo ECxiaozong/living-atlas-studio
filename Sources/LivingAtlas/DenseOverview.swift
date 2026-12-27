@@ -74,7 +74,7 @@ struct DenseOverview: View {
         layer.fill(path, with: .color(AtlasPalette.stickyPaper))
         let tab = CGRect(x: rect.midX - 23 * zoom, y: rect.minY + 2 * zoom,
           width: 46 * zoom, height: max(1, 3 * zoom))
-        layer.fill(Capsule().path(in: tab), with: .color(AtlasPalette.stickyLine.opacity(0.74)))
+        layer.fill(Capsule(style: .circular).path(in: tab), with: .color(AtlasPalette.stickyLine.opacity(0.74)))
       case .branch:
         layer.fill(path, with: branchPaper)
         layer.fill(path, with: .color(style.stroke.opacity(0.065)))
@@ -87,7 +87,7 @@ struct DenseOverview: View {
         let binding = CGRect(x: rect.minX + 3 * zoom, y: rect.minY + inset,
           width: level == .root ? max(1.8, 3.5 * zoom) : max(1.5, 3 * zoom),
           height: max(0, rect.height - 2 * inset))
-        layer.fill(Capsule().path(in: binding), with: .color(style.stroke.opacity(level == .root ? 0.82 : 0.76)))
+        layer.fill(Capsule(style: .circular).path(in: binding), with: .color(style.stroke.opacity(level == .root ? 0.82 : 0.76)))
       }
       layer.stroke(shape.inset(by: paper.borderWidth / 2).path(in: rect),
         with: .color(paper.borderColor), lineWidth: paper.borderWidth)

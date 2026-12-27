@@ -104,8 +104,8 @@ struct CanvasFollowUpChips: View {
           ForEach(words, id: \.self) { word in
             Button(word) { insert(word) }
               .buttonStyle(AtlasChipButtonStyle())
-              .background(AtlasPalette.paperInset.opacity(0.7), in: Capsule())
-              .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.75).allowsHitTesting(false) }
+              .background(AtlasPalette.paperInset.opacity(0.7), in: Capsule(style: .circular))
+              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.75).allowsHitTesting(false) }
           }
         }
       }

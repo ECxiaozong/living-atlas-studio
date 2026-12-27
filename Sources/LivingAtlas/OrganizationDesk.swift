@@ -369,7 +369,7 @@ struct OrganizationDesk: View {
                 .foregroundStyle(AtlasPalette.umber)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2)
-                .background(AtlasPalette.paperInset.opacity(0.75), in: Capsule())
+                .background(AtlasPalette.paperInset.opacity(0.75), in: Capsule(style: .circular))
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 7)

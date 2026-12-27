@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.57.0（2026-12-27）
+
+### 全应用 48 个视图 161 处微胶囊描边像素级精修 / App-Wide Pixel-Precision Pill Craft Across 48 Views (161 Capsules Upgraded)
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 全应用胶囊像素级精修 / System-Wide `Capsule(style: .circular)` Upgrade | 在 2× Retina 实景视觉审查中定位 macOS 26/27 SwiftUI 连续曲线胶囊描边的左右微毛刺，统一升级 48 个界面文件、161 处状态胶囊、卡片徽章、知识锁芯片、批处理浮栏、快速建卡与表格/看板标签为标准圆弧胶囊，呈现珠宝级无毛刺描边。 | Audited and upgraded 161 pill badges across 48 views (canvas cards, batch toolbar, Quick Capture, Table/Kanban, Knowledge Locks, Graph Radar, and popovers) to `Capsule(style: .circular)`, eliminating macOS 26/27 continuous-capsule stroke overshoot artifacts. |
+| 像素工艺防回归守护与文档刷新 / Pill Craft Regression Guard & README Sync | 新增 `WaveAMArchivalPillCraftTests` 静态防回归测试确保后续迭代不再引入毛刺胶囊，并同步刷新中英双语 README 的涌现式 CLI/MCP 工具与离线 HTML「填空自测」说明。 | Added `WaveAMArchivalPillCraftTests` to guard against future continuous-capsule regressions and refreshed bilingual README highlights for `board table`, offline HTML Study Cloze, and Obsidian recall metadata. |
+
 ## v0.56.0（2026-12-27）
 
 ### 只读表格投影命令行与 MCP（`board table`），及网课提词器典藏精修 / Headless Table Projection CLI & MCP (`board table`), Plus Lecture Teleprompter Craft

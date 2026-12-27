@@ -514,7 +514,7 @@ extension MapOverview {
                 .frame(width: frame.width, height: frame.height)
                 .overlay(alignment: .topLeading) {
                   Text("\(index + 1)").font(.caption.bold()).padding(5)
-                    .foregroundStyle(AtlasPalette.paper).background(AtlasPalette.blueInk, in: Capsule())
+                    .foregroundStyle(AtlasPalette.paper).background(AtlasPalette.blueInk, in: Capsule(style: .circular))
                 }
                 .offset(x: frame.minX, y: frame.minY)
             }

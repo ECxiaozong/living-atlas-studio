@@ -116,8 +116,8 @@ struct BoardOutlineSheet: View {
             Text(disclosure.allCollapsed(in: outline) ? AtlasL10n.Outline.expandAll : AtlasL10n.Outline.collapseAll)
               .font(.caption).foregroundStyle(AtlasPalette.umber)
               .fixedSize().padding(.horizontal, 9).frame(minHeight: 26)
-              .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
-              .contentShape(Capsule())
+              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+              .contentShape(Capsule(style: .circular))
           }
           .buttonStyle(.plain)
           .disabled(outline.sections.allSatisfy { $0.regionID == nil || $0.cards.isEmpty })
@@ -196,9 +196,9 @@ struct BoardOutlineSheet: View {
       }
       .font(.caption.weight(.medium)).foregroundStyle(active ? AtlasPalette.terracotta : AtlasPalette.umber)
       .fixedSize().padding(.horizontal, 10).frame(minHeight: 28)
-      .background(active ? AtlasPalette.terracotta.opacity(0.12) : AtlasPalette.paperInset, in: Capsule())
-      .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
-      .contentShape(Capsule())
+      .background(active ? AtlasPalette.terracotta.opacity(0.12) : AtlasPalette.paperInset, in: Capsule(style: .circular))
+      .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+      .contentShape(Capsule(style: .circular))
     }
     .buttonStyle(.plain)
     .accessibilityLabel(AtlasL10n.Outline.reviews(count))
@@ -414,8 +414,8 @@ private struct OutlineResults: View {
         .foregroundStyle(AtlasPalette.ink).lineLimit(1)
       Text(verbatim: String(section.cards.count))
         .font(.caption).monospacedDigit().foregroundStyle(AtlasPalette.umber)
-        .padding(.horizontal, 6).background(AtlasPalette.paper, in: Capsule())
-        .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+        .padding(.horizontal, 6).background(AtlasPalette.paper, in: Capsule(style: .circular))
+        .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
         .accessibilityLabel(AtlasL10n.Share.cards(section.cards.count))
       Spacer(minLength: 4)
       reviews(section.openReviewCount)
@@ -427,7 +427,7 @@ private struct OutlineResults: View {
       Label(String(count), systemImage: "pin")
         .font(.caption2).monospacedDigit().foregroundStyle(AtlasPalette.terracotta)
         .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(AtlasPalette.terracotta.opacity(0.09), in: Capsule())
+        .background(AtlasPalette.terracotta.opacity(0.09), in: Capsule(style: .circular))
         .accessibilityLabel(AtlasL10n.Outline.reviews(count))
     }
   }

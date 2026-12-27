@@ -473,8 +473,8 @@ struct DistantCanvas: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(AtlasPalette.paper.opacity(0.96), in: Capsule())
-            .overlay { Capsule().strokeBorder(style.stroke.opacity(0.45), lineWidth: 0.9) }
+            .background(AtlasPalette.paper.opacity(0.96), in: Capsule(style: .circular))
+            .overlay { Capsule(style: .circular).strokeBorder(style.stroke.opacity(0.45), lineWidth: 0.9) }
             .shadow(color: Color.brown.opacity(0.11), radius: 4, y: 1.5)
           }
           .buttonStyle(.plain)

@@ -447,7 +447,7 @@ private struct PresenterView: View {
                 } label: {
                   Text(section.shortLabel).font(.caption.weight(.medium)).lineLimit(1)
                     .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(active == section.id ? Color.white.opacity(0.18) : .white.opacity(0.09), in: Capsule())
+                    .background(active == section.id ? Color.white.opacity(0.18) : .white.opacity(0.09), in: Capsule(style: .circular))
                 }
                 .buttonStyle(.plain).help(section.heading).accessibilityLabel(section.heading).id(section.id)
               }
@@ -562,7 +562,7 @@ private struct PresenterView: View {
         if showFontSize {
           Text(AtlasL10n.Lecture.fontPoints(controls.fontSize.formatted()))
             .font(.callout.monospacedDigit()).padding(.horizontal, 9).padding(.vertical, 4)
-            .foregroundStyle(.white).background(.black.opacity(0.78), in: Capsule())
+            .foregroundStyle(.white).background(.black.opacity(0.78), in: Capsule(style: .circular))
             .padding(12).allowsHitTesting(false).accessibilityIdentifier("presenter.fontSize")
             .task(id: controls.fontSize) {
               do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -613,7 +613,7 @@ private struct PresenterView: View {
           resume()
         }
         .buttonStyle(PresenterPillButtonStyle())
-        .background(.mint.opacity(0.16), in: Capsule())
+        .background(.mint.opacity(0.16), in: Capsule(style: .circular))
         .help(AtlasL10n.Classroom.reveal + " (U)")
         .accessibilityIdentifier("presenter.revealAnswer")
       }

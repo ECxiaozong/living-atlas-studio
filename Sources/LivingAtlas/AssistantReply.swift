@@ -100,7 +100,7 @@ struct AssistantProposal: View {
             VStack(alignment: .leading, spacing: 5) {
               let ink = edit.op == .update ? AtlasPalette.terracotta : AtlasPalette.sage
               Text(kind(edit.op)).font(.system(size: 10, weight: .semibold)).foregroundStyle(ink)
-                .padding(.horizontal, 6).frame(height: 17).background(ink.opacity(0.09), in: Capsule())
+                .padding(.horizontal, 6).frame(height: 17).background(ink.opacity(0.09), in: Capsule(style: .circular))
               if edit.op == .connect,
                 let from = preview.context.cards.first(where: { $0.id == edit.from }),
                 let to = preview.context.cards.first(where: { $0.id == edit.to }) {

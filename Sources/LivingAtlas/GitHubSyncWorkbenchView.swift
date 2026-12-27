@@ -331,8 +331,8 @@ struct GitHubSyncWorkbenchView: View {
         AtlasFlowLayout {
           ForEach(Array(boards.enumerated()), id: \.offset) { _, board in
             Text(board).padding(.horizontal, 8).padding(.vertical, 3)
-              .background(AtlasPalette.gold.opacity(0.14), in: Capsule())
-              .overlay { Capsule().strokeBorder(AtlasPalette.gold.opacity(0.35)).allowsHitTesting(false) }
+              .background(AtlasPalette.gold.opacity(0.14), in: Capsule(style: .circular))
+              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.35)).allowsHitTesting(false) }
           }
         }
       }
@@ -446,7 +446,7 @@ struct GitHubSyncWorkbenchView: View {
             .padding(.top, 6).accessibilityHidden(true)
           Link(String(item.sha.prefix(8)), destination: item.htmlURL).font(AtlasTypeface.code.font(11))
             .foregroundStyle(AtlasPalette.blueInk).padding(.horizontal, 7).padding(.vertical, 2)
-            .background(AtlasPalette.paperInset, in: Capsule())
+            .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
           VStack(alignment: .leading, spacing: 3) {
             Text(item.message).font(AtlasTypeface.reading.font(13)).foregroundStyle(AtlasPalette.ink).lineLimit(2)
             Text("\(item.author) · \(gitHubDisplayDate(item.date))").font(.caption).foregroundStyle(AtlasPalette.umber)

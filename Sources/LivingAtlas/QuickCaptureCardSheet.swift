@@ -202,11 +202,11 @@ struct QuickCaptureCardSheet: View {
         Text(tag.displayName).font(.caption.weight(.medium)).foregroundStyle(AtlasPalette.ink)
       }
       .padding(.horizontal, 9).padding(.vertical, 5)
-      .background(selected ? tint.opacity(0.15) : AtlasPalette.paperInset, in: Capsule())
+      .background(selected ? tint.opacity(0.15) : AtlasPalette.paperInset, in: Capsule(style: .circular))
       .overlay {
-        Capsule().strokeBorder(selected ? tint.opacity(0.55) : AtlasPalette.line.opacity(0.5), lineWidth: selected ? 1.1 : 0.75)
+        Capsule(style: .circular).strokeBorder(selected ? tint.opacity(0.55) : AtlasPalette.line.opacity(0.5), lineWidth: selected ? 1.1 : 0.75)
       }
-      .contentShape(Capsule())
+      .contentShape(Capsule(style: .circular))
     }
     .buttonStyle(.plain)
     .accessibilityLabel(tag.displayName)
@@ -236,14 +236,14 @@ struct QuickCaptureCardSheet: View {
         }
       }
       .padding(.horizontal, 9).padding(.vertical, 5)
-      .background(active ? AtlasPalette.gold.opacity(0.14) : AtlasPalette.paperInset, in: Capsule())
+      .background(active ? AtlasPalette.gold.opacity(0.14) : AtlasPalette.paperInset, in: Capsule(style: .circular))
       .overlay {
-        Capsule().strokeBorder(
+        Capsule(style: .circular).strokeBorder(
           active ? AtlasPalette.gold.opacity(0.58) : AtlasPalette.line.opacity(0.48),
           lineWidth: active ? 1.0 : 0.7
         )
       }
-      .contentShape(Capsule())
+      .contentShape(Capsule(style: .circular))
     }
     .buttonStyle(.plain)
     .help(AtlasL10n.Lens.lock)

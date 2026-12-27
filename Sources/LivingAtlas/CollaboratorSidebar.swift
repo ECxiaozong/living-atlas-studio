@@ -179,7 +179,7 @@ struct CollaboratorSidebar: View {
                       Text(L.generating).font(.system(size: 12)).foregroundStyle(AtlasPalette.umber)
                     }
                     .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(AtlasPalette.paperHeader.opacity(0.8), in: Capsule())
+                    .background(AtlasPalette.paperHeader.opacity(0.8), in: Capsule(style: .circular))
                   }
                   if let proposal = message.proposal {
                     AssistantProposal(preview: proposal, toggle: { i in
@@ -333,7 +333,7 @@ struct CollaboratorSidebar: View {
           .font(.system(size: 10.5, weight: .medium))
           .foregroundStyle(AtlasPalette.umber)
           .padding(.horizontal, 8).frame(height: 24)
-          .background(AtlasPalette.paperHeader.opacity(0.7), in: Capsule())
+          .background(AtlasPalette.paperHeader.opacity(0.7), in: Capsule(style: .circular))
           .lineLimit(1).fixedSize(horizontal: true, vertical: false)
         }
         Button { session.openSettings(.models) } label: {
@@ -498,7 +498,7 @@ private struct PupuUsageBadge: View {
   var body: some View {
     Button(message.cachePercent.map(L.cacheHit) ?? L.usage) { expanded.toggle() }
       .buttonStyle(.plain).font(.caption2).foregroundStyle(AtlasPalette.umber)
-      .padding(.horizontal, 6).padding(.vertical, 3).background(AtlasPalette.paperHeader, in: Capsule())
+      .padding(.horizontal, 6).padding(.vertical, 3).background(AtlasPalette.paperHeader, in: Capsule(style: .circular))
       .help(L.usage)
       .popover(isPresented: $expanded) {
         let turn = BoardConversation.UsageSummary([message])

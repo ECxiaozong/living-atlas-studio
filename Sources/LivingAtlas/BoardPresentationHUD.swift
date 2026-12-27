@@ -203,8 +203,8 @@ struct BoardPresentationHUD: View {
           let progress = CGFloat(tour.index + 1) / CGFloat(max(1, tour.route.stops.count))
           GeometryReader { geo in
             ZStack(alignment: .leading) {
-              Capsule().fill(AtlasPalette.line.opacity(0.22))
-              Capsule().fill(AtlasPalette.gold.opacity(0.85))
+              Capsule(style: .circular).fill(AtlasPalette.line.opacity(0.22))
+              Capsule(style: .circular).fill(AtlasPalette.gold.opacity(0.85))
                 .frame(width: max(8, geo.size.width * min(1, max(0, progress))))
             }
           }

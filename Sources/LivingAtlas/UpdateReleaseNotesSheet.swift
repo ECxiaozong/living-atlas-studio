@@ -257,8 +257,8 @@ struct UpdateReadyBanner: View {
         .buttonStyle(.plain)
         .font(.system(size: 12, weight: .medium))
         .foregroundStyle(AtlasPalette.blueInk)
-        .background(AtlasPalette.stickyPaper, in: Capsule())
-        .overlay { Capsule().strokeBorder(AtlasPalette.brass, lineWidth: 0.85).allowsHitTesting(false) }
+        .background(AtlasPalette.stickyPaper, in: Capsule(style: .circular))
+        .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.brass, lineWidth: 0.85).allowsHitTesting(false) }
         .fixedSize()
       }
     }

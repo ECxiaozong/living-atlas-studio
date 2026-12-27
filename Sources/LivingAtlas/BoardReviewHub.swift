@@ -394,16 +394,16 @@ struct BoardReviewHub: View {
             .font(.caption.weight(selected ? .semibold : .regular)).monospacedDigit()
             .foregroundStyle(selected ? AtlasPalette.ink : AtlasPalette.umber)
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .background { if selected { Capsule().fill(AtlasPalette.paper) } }
-            .contentShape(Capsule())
+            .background { if selected { Capsule(style: .circular).fill(AtlasPalette.paper) } }
+            .contentShape(Capsule(style: .circular))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
       }
     }
     .padding(3)
-    .background(AtlasPalette.paperInset, in: Capsule())
-    .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
+    .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+    .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
   }
 
   @ViewBuilder private func decisions(_ report: BoardHealthReport) -> some View {

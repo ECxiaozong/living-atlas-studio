@@ -145,14 +145,14 @@ struct BoardMediaCardFace: View {
           .font(.system(size: 10.5, weight: .medium))
           .foregroundStyle(hasCover ? .white.opacity(0.92) : AtlasPalette.umber)
           .padding(.horizontal, 8).padding(.vertical, 4)
-          .background(hasCover ? AnyShapeStyle(.black.opacity(0.56)) : AnyShapeStyle(AtlasPalette.paper.opacity(0.88)), in: Capsule())
+          .background(hasCover ? AnyShapeStyle(.black.opacity(0.56)) : AnyShapeStyle(AtlasPalette.paper.opacity(0.88)), in: Capsule(style: .circular))
           .padding(9)
           .allowsHitTesting(false)
       }
       .overlay(alignment: .bottomTrailing) {
         Text(boardMediaTime(duration)).font(.system(size: 11, weight: .semibold, design: .monospaced))
           .padding(.horizontal, 7.5).padding(.vertical, 4)
-          .foregroundStyle(.white).background(.black.opacity(0.72), in: Capsule()).padding(9)
+          .foregroundStyle(.white).background(.black.opacity(0.72), in: Capsule(style: .circular)).padding(9)
           .allowsHitTesting(false)
       }
       Text(title).font(AtlasTypeface.reading.font(15, weight: .semibold))
@@ -299,7 +299,7 @@ struct BoardMediaCardFace: View {
           .font(.system(size: 10.5, weight: .medium))
           .foregroundStyle(hasCover ? .white.opacity(0.92) : AtlasPalette.umber)
           .padding(.horizontal, 8).padding(.vertical, 4)
-          .background(hasCover ? AnyShapeStyle(.black.opacity(0.56)) : AnyShapeStyle(AtlasPalette.paper.opacity(0.88)), in: Capsule())
+          .background(hasCover ? AnyShapeStyle(.black.opacity(0.56)) : AnyShapeStyle(AtlasPalette.paper.opacity(0.88)), in: Capsule(style: .circular))
           .padding(9)
           .allowsHitTesting(false)
       }
@@ -310,9 +310,9 @@ struct BoardMediaCardFace: View {
               .font(.system(size: 11.5, weight: .semibold))
               .foregroundStyle(hasCover ? .white : AtlasPalette.ink)
               .padding(.horizontal, 10).padding(.vertical, 5)
-              .background(hasCover ? AnyShapeStyle(.black.opacity(0.68)) : AnyShapeStyle(AtlasPalette.paper.opacity(0.95)), in: Capsule())
+              .background(hasCover ? AnyShapeStyle(.black.opacity(0.68)) : AnyShapeStyle(AtlasPalette.paper.opacity(0.95)), in: Capsule(style: .circular))
               .overlay {
-                Capsule().strokeBorder(hasCover ? .white.opacity(0.28) : AtlasPalette.line.opacity(0.8), lineWidth: 0.75)
+                Capsule(style: .circular).strokeBorder(hasCover ? .white.opacity(0.28) : AtlasPalette.line.opacity(0.8), lineWidth: 0.75)
               }
           }
           .buttonStyle(.plain)
@@ -388,10 +388,10 @@ struct BoardMediaCardFace: View {
     func body(content: Content) -> some View {
       content
         .foregroundStyle(overCover ? .white : AtlasPalette.ink)
-        .background((overCover ? Color.black.opacity(0.65) : AtlasPalette.paper.opacity(0.76)), in: Capsule())
-        .background(.regularMaterial, in: Capsule())
+        .background((overCover ? Color.black.opacity(0.65) : AtlasPalette.paper.opacity(0.76)), in: Capsule(style: .circular))
+        .background(.regularMaterial, in: Capsule(style: .circular))
         .overlay {
-          Capsule().strokeBorder(overCover ? .white.opacity(0.28) : AtlasPalette.line.opacity(0.8), lineWidth: 0.75)
+          Capsule(style: .circular).strokeBorder(overCover ? .white.opacity(0.28) : AtlasPalette.line.opacity(0.8), lineWidth: 0.75)
         }
     }
   }

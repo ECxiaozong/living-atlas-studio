@@ -37,8 +37,8 @@ struct CanvasSwitcher: View {
       }
     }
     .padding(3).frame(height: 32)
-    .background(AtlasPalette.paperHeader.opacity(0.93), in: Capsule())
-    .overlay { Capsule().strokeBorder(AtlasPalette.gold.opacity(0.46), lineWidth: 0.7) }
+    .background(AtlasPalette.paperHeader.opacity(0.93), in: Capsule(style: .circular))
+    .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.46), lineWidth: 0.7) }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("canvas-switcher")
   }
@@ -56,9 +56,9 @@ struct CanvasSwitcher: View {
       Text(board.title).font(AtlasTypeface.reading.font(13)).lineLimit(1)
         .padding(.horizontal, 10).frame(height: 25).frame(maxWidth: 160, alignment: .center).fixedSize(horizontal: true, vertical: false)
         .foregroundStyle(board.id == active ? AtlasPalette.blueInk : AtlasPalette.umber)
-        .background(board.id == active ? AtlasPalette.blueInk.opacity(0.08) : .clear, in: Capsule())
-        .overlay { if board.id == active { Capsule().strokeBorder(AtlasPalette.gold.opacity(0.56), lineWidth: 0.8) } }
-        .contentShape(Capsule())
+        .background(board.id == active ? AtlasPalette.blueInk.opacity(0.08) : .clear, in: Capsule(style: .circular))
+        .overlay { if board.id == active { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.56), lineWidth: 0.8) } }
+        .contentShape(Capsule(style: .circular))
     }.buttonStyle(.plain).accessibilityAddTraits(board.id == active ? .isSelected : [])
       .contextMenu {
         Button(AtlasL10n.Boards.rename) { session.canvasEditor = .rename(board) }

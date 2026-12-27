@@ -339,16 +339,16 @@ struct CanvasOrganizationOverlay: View {
           .padding(.horizontal, 10)
           .padding(.vertical, 4.5)
           .background {
-            Capsule(style: .continuous)
+            Capsule(style: .circular)
               .fill(badge.focused ? AtlasPalette.blueInk : AtlasPalette.paper.opacity(0.97))
           }
           .overlay {
             if !badge.focused {
-              Capsule(style: .continuous)
+              Capsule(style: .circular)
                 .stroke(AtlasPalette.gold.opacity(0.82), lineWidth: 1.0)
             }
           }
-          .contentShape(Capsule(style: .continuous))
+          .contentShape(Capsule(style: .circular))
           .shadow(color: Color(red: 0.22, green: 0.17, blue: 0.11).opacity(0.14), radius: 5, y: 2)
           .onTapGesture { onFocusEdit(badge.id) }
           .accessibilityAddTraits(.isButton)
@@ -421,7 +421,7 @@ struct CanvasOrganizationControlBar: View {
                           .padding(.vertical, 1.5)
                           .background(
                             (edit.action == .relate ? AtlasPalette.gold : AtlasPalette.blueInk).opacity(0.12),
-                            in: Capsule()
+                            in: Capsule(style: .circular)
                           )
                         Text(targetTitle)
                           .font(AtlasTypeface.reading.font(13).weight(.medium))

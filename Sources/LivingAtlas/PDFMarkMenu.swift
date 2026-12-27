@@ -220,8 +220,8 @@ struct PDFCitationPill: View {
       }
       .font(.system(size: 11, weight: .semibold)).foregroundStyle(AtlasPalette.umber)
       .padding(.horizontal, 7).padding(.vertical, 3)
-      .background(AtlasPalette.gold.opacity(0.13), in: Capsule())
-      .overlay { Capsule().strokeBorder(AtlasPalette.line) }
+      .background(AtlasPalette.gold.opacity(0.13), in: Capsule(style: .circular))
+      .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line) }
       .fixedSize()
     }
     .buttonStyle(.plain).help(AtlasL10n.Library.返回原句)

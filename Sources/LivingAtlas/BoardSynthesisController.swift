@@ -169,7 +169,7 @@ struct BoardSynthesisPromptSheet: View {
         Spacer()
         Text(AtlasL10n.Synthesis.sources(prompt.sourceIDs.count)).font(.caption.monospacedDigit())
           .foregroundStyle(AtlasPalette.umber).padding(.horizontal, 9).padding(.vertical, 4)
-          .background(AtlasPalette.gold.opacity(0.13), in: Capsule())
+          .background(AtlasPalette.gold.opacity(0.13), in: Capsule(style: .circular))
       }
       TextField(AtlasL10n.Synthesis.placeholder, text: $question)
         .textFieldStyle(.plain).focused($focused).padding(10)

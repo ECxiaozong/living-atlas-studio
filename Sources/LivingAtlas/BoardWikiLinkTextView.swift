@@ -499,13 +499,13 @@ private struct SelectionFormatBar: View {
       Divider().frame(height: 15)
       Button(action: ai) {
         Text(verbatim: AtlasL10n.InlineAI.entry).padding(.horizontal, 8).frame(height: 24)
-          .background(AtlasPalette.gold.opacity(0.14), in: Capsule())
+          .background(AtlasPalette.gold.opacity(0.14), in: Capsule(style: .circular))
       }.buttonStyle(.plain).focusable(false).help(AtlasL10n.InlineAI.entry + " ⌘J")
         .accessibilityIdentifier("editor.selection.ai")
     }
     .font(.system(size: 13, weight: .medium)).foregroundStyle(AtlasPalette.ink)
-    .padding(4).background(AtlasPalette.paper, in: Capsule())
-    .overlay { Capsule().strokeBorder(AtlasPalette.line).allowsHitTesting(false) }
+    .padding(4).background(AtlasPalette.paper, in: Capsule(style: .circular))
+    .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line).allowsHitTesting(false) }
     .shadow(color: .black.opacity(0.15), radius: 6, y: 2).padding(12).fixedSize()
   }
 

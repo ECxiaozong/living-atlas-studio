@@ -422,7 +422,7 @@ struct LectureAssistantView<Script: View>: View {
           }.frame(width: 64)
         }
       }
-      .padding(3).background(.white.opacity(0.08), in: Capsule())
+      .padding(3).background(.white.opacity(0.08), in: Capsule(style: .circular))
       Spacer(minLength: 0)
       Image(systemName: "macwindow").foregroundStyle(.white.opacity(0.72))
         .overlay(alignment: .bottomTrailing) {

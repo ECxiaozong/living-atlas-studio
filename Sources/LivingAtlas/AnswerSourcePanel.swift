@@ -27,8 +27,8 @@ struct AnswerSourcePanel: View {
                 .foregroundStyle(AtlasPalette.umber)
                 .padding(.horizontal, 6.5)
                 .padding(.vertical, 2)
-                .background(AtlasPalette.umber.opacity(0.11), in: Capsule())
-                .overlay { Capsule().strokeBorder(AtlasPalette.umber.opacity(0.28), lineWidth: 0.65) }
+                .background(AtlasPalette.umber.opacity(0.11), in: Capsule(style: .circular))
+                .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.umber.opacity(0.28), lineWidth: 0.65) }
             }
           }
           Text(page.historical ? AtlasL10n.Library.核对提问时的回答原文 : AtlasL10n.Library.拖选这次追问所依据的原句)

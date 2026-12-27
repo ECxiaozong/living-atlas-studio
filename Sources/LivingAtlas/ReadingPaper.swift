@@ -80,7 +80,7 @@ struct ReadingPaper: View {
                   .multilineTextAlignment(.leading).foregroundStyle(AtlasPalette.ink)
                 Text(AtlasL10n.Library.pdfVersion(String(file.ordinal)))
                   .font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
-                  .padding(.horizontal, 5).padding(.vertical, 1).background(AtlasPalette.paperInset, in: Capsule())
+                  .padding(.horizontal, 5).padding(.vertical, 1).background(AtlasPalette.paperInset, in: Capsule(style: .circular))
               }
               .padding(8).frame(maxWidth: .infinity, alignment: .leading)
               .background(active ? AtlasPalette.blueInk.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 7))
@@ -305,7 +305,7 @@ private struct PDFReaderTools: View {
           Image(systemName: "list.bullet.indent")
           if !controller.outlineItems.isEmpty {
             Text(verbatim: "\(controller.outlineItems.count)").font(.caption2.monospacedDigit())
-              .padding(.horizontal, 4).background(AtlasPalette.paperInset, in: Capsule())
+              .padding(.horizontal, 4).background(AtlasPalette.paperInset, in: Capsule(style: .circular))
           }
         }
       }
@@ -319,7 +319,7 @@ private struct PDFReaderTools: View {
       } label: {
         Text(AtlasL10n.Studio.page(min(controller.pageCount, controller.currentPageIndex + 1), controller.pageCount))
           .font(.caption.monospacedDigit()).foregroundStyle(AtlasPalette.blueInk)
-          .padding(.horizontal, 9).padding(.vertical, 4).background(AtlasPalette.paperInset, in: Capsule())
+          .padding(.horizontal, 9).padding(.vertical, 4).background(AtlasPalette.paperInset, in: Capsule(style: .circular))
       }
       .buttonStyle(.plain).disabled(controller.pageCount == 0)
       .help(AtlasL10n.Studio.jump).accessibilityIdentifier("pdf.page.pill")

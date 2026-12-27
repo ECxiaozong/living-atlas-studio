@@ -136,7 +136,7 @@ struct ChatArchiveImportView: View {
         HStack(spacing: 6) {
           ForEach([AtlasL10n.Library.zip, AtlasL10n.Library.json, AtlasL10n.Library.txt, AtlasL10n.Media.folder], id: \.self) { format in
             Text(format).font(.system(size: 11, weight: .medium)).foregroundStyle(AtlasPalette.umber)
-              .padding(.horizontal, 8).padding(.vertical, 3).background(AtlasPalette.paperInset, in: Capsule())
+              .padding(.horizontal, 8).padding(.vertical, 3).background(AtlasPalette.paperInset, in: Capsule(style: .circular))
           }
         }
         HStack {

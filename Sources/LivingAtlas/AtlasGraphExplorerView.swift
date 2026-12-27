@@ -438,7 +438,7 @@ struct AtlasGraphExplorerView: View {
         .foregroundStyle(AtlasPalette.umber)
         .lineLimit(1)
         .padding(.horizontal, 7).padding(.vertical, 2.5)
-        .background(AtlasPalette.paperInset, in: Capsule())
+        .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
     }
   }
 
@@ -465,8 +465,8 @@ struct AtlasGraphExplorerView: View {
                 .foregroundStyle(AtlasPalette.sage)
                 .lineLimit(1)
                 .padding(.horizontal, 8).padding(.vertical, 3.5)
-                .background(AtlasPalette.sage.opacity(0.14), in: Capsule())
-                .overlay { Capsule().strokeBorder(AtlasPalette.sage.opacity(0.32), lineWidth: 0.65) }
+                .background(AtlasPalette.sage.opacity(0.14), in: Capsule(style: .circular))
+                .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.sage.opacity(0.32), lineWidth: 0.65) }
                 .accessibilityIdentifier("atlas.graph.semanticBadge." + pair.id)
             }
             ForEach(pair.sharedSignals.prefix(pair.semanticSimilarity == nil ? 3 : 2), id: \.self) { signal in
@@ -475,8 +475,8 @@ struct AtlasGraphExplorerView: View {
                 .foregroundStyle(AtlasPalette.linkGold)
                 .lineLimit(1)
                 .padding(.horizontal, 8).padding(.vertical, 3.5)
-                .background(AtlasPalette.gold.opacity(0.18), in: Capsule())
-                .overlay { Capsule().strokeBorder(AtlasPalette.gold.opacity(0.35), lineWidth: 0.65) }
+                .background(AtlasPalette.gold.opacity(0.18), in: Capsule(style: .circular))
+                .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.35), lineWidth: 0.65) }
             }
           }
           nodeLabel(pair.right)

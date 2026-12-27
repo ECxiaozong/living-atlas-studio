@@ -1,3 +1,6 @@
+"changelog.0.57.0.headline" = "App-Wide Pixel-Precision Pill Craft Across 48 Views (161 Capsules Upgraded)";
+"changelog.0.57.0.circularPills" = "Audited and upgraded all 161 stroked pill badges across 48 SwiftUI views (canvas cards, batch toolbar, Quick Capture, Table/Kanban, Knowledge Locks, Graph Radar, and popovers) to `Capsule(style: .circular)`, eliminating macOS 26/27 continuous-capsule border overshoot artifacts.";
+"changelog.0.57.0.regressionGuard" = "Added an automated UI craft regression guard to prevent future bare continuous capsules and refreshed the bilingual README showcase.";
 "changelog.0.56.0.headline" = "Headless Table Projection CLI & MCP (`board table`), Plus Lecture Teleprompter Craft";
 "changelog.0.56.0.boardTableCLI" = "Added read-only CLI & MCP tool `atlas board table` (`board_table`) sharing the exact ⌥⌘B Table/Kanban projection engine, with status, tag, due-recall, and sort filters exporting structured JSON, GFM Markdown tables (with [[WikiLinks]]), or RFC 4180 CSV.";
 "changelog.0.56.0.teleprompterCraft" = "Refined the floating dark-glass STEM lecture teleprompter with a clipped antique-brass top hairline, warm-gold framed stop counter, delicate header rule, and gold-trimmed reading controls while keeping pen-friendly non-activating ergonomics.";

@@ -228,7 +228,7 @@ struct CanvasCommandPalette: View {
                   )
                   .overlay(alignment: .leading) {
                     if active {
-                      Capsule()
+                      Capsule(style: .circular)
                         .fill(AtlasPalette.gold.opacity(0.9))
                         .frame(width: 2.5, height: 18)
                         .padding(.leading, 2)

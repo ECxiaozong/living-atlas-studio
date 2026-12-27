@@ -258,12 +258,12 @@ extension MapOverview {
           .padding(.horizontal, 8.5)
           .padding(.vertical, 3)
           .background {
-            Capsule(style: .continuous)
+            Capsule(style: .circular)
               .fill(isSelected ? ink : AtlasPalette.paper.opacity(line.direct ? 0.96 : 0.88))
           }
           .overlay {
             if !isSelected {
-              Capsule(style: .continuous)
+              Capsule(style: .circular)
                 .stroke(ink.opacity(line.direct ? 0.46 : 0.28), lineWidth: 0.8)
             }
           }
@@ -675,8 +675,8 @@ extension MapOverview {
         }
         .font(.system(size: 11, weight: .semibold))
         .padding(.horizontal, 6).frame(minWidth: 24, minHeight: 24)
-        .background(folded ? AtlasPalette.gold : AtlasPalette.paper, in: Capsule())
-        .overlay { Capsule().strokeBorder(AtlasPalette.umber.opacity(0.52), lineWidth: 0.75) }
+        .background(folded ? AtlasPalette.gold : AtlasPalette.paper, in: Capsule(style: .circular))
+        .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.umber.opacity(0.52), lineWidth: 0.75) }
       }
       .buttonStyle(.plain).foregroundStyle(AtlasPalette.ink)
       .accessibilityLabel(label).help(label).accessibilityIdentifier("canvas.fold." + entry.id)

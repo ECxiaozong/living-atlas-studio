@@ -270,7 +270,7 @@ struct CanvasDirectConnectOverlay: View {
             .fixedSize()
             .padding(.horizontal, 9)
             .padding(.vertical, 3.5)
-            .background { Capsule(style: .continuous).fill(AtlasPalette.blueInk) }
+            .background { Capsule(style: .circular).fill(AtlasPalette.blueInk) }
             .shadow(color: Color(red: 0.22, green: 0.17, blue: 0.11).opacity(0.16), radius: 4, y: 1.5)
             .position(x: targetRect.midX, y: targetRect.minY - 16)
             .allowsHitTesting(false)

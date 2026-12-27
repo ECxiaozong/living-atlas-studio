@@ -89,8 +89,8 @@ struct EndOfClassSheet: View {
           .font(.system(size: 12, weight: .medium).monospacedDigit())
           .foregroundStyle(AtlasPalette.umber)
           .padding(.horizontal, 9).padding(.vertical, 4)
-          .background(AtlasPalette.paperInset, in: Capsule())
-          .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7) }
+          .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+          .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7) }
           .help(C.duration)
       }
       PaperRule()

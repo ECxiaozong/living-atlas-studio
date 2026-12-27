@@ -47,8 +47,8 @@ struct GlobalInboxView: View {
                   .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                   .foregroundStyle(AtlasPalette.umber)
                   .padding(.horizontal, 8).padding(.vertical, 3)
-                  .background(AtlasPalette.paperInset, in: Capsule())
-                  .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.7) }
+                  .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+                  .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.7) }
               }
             }
             Spacer()

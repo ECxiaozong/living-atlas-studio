@@ -141,8 +141,8 @@ struct BoardTableKanbanView: View {
             .font(.system(size: 11, weight: .semibold, design: .monospaced))
             .foregroundStyle(AtlasPalette.umber)
             .padding(.horizontal, 7).padding(.vertical, 2.5)
-            .background(AtlasPalette.paperInset, in: Capsule())
-            .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.7) }
+            .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+            .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.7) }
         }
         Picker(L.view, selection: $kanban) {
           Text(L.table).tag(false)
@@ -203,8 +203,8 @@ struct BoardTableKanbanView: View {
             .font(.system(size: 11.5, weight: .medium))
             .foregroundStyle(AtlasPalette.sage)
             .padding(.horizontal, 9).padding(.vertical, 4)
-            .background(AtlasPalette.sage.opacity(0.12), in: Capsule())
-            .overlay { Capsule().strokeBorder(AtlasPalette.sage.opacity(0.32), lineWidth: 0.7) }
+            .background(AtlasPalette.sage.opacity(0.12), in: Capsule(style: .circular))
+            .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.sage.opacity(0.32), lineWidth: 0.7) }
         }
         if !visible.isEmpty {
           Menu {
@@ -265,8 +265,8 @@ struct BoardTableKanbanView: View {
     .font(.system(size: 12, weight: .medium))
     .foregroundStyle(ink)
     .padding(.horizontal, 10).padding(.vertical, 4.5)
-    .background(ink.opacity(0.11), in: Capsule())
-    .overlay { Capsule().strokeBorder(ink.opacity(0.24), lineWidth: 0.7) }
+    .background(ink.opacity(0.11), in: Capsule(style: .circular))
+    .overlay { Capsule(style: .circular).strokeBorder(ink.opacity(0.24), lineWidth: 0.7) }
   }
 
   private func tagPill(_ text: String, active: Bool = false, showChevron: Bool = false) -> some View {
@@ -280,8 +280,8 @@ struct BoardTableKanbanView: View {
     .font(.system(size: 12, weight: .medium))
     .foregroundStyle(ink)
     .padding(.horizontal, 10).padding(.vertical, 4.5)
-    .background(ink.opacity(active ? 0.12 : 0.08), in: Capsule())
-    .overlay { Capsule().strokeBorder(ink.opacity(active ? 0.28 : 0.18), lineWidth: 0.7) }
+    .background(ink.opacity(active ? 0.12 : 0.08), in: Capsule(style: .circular))
+    .overlay { Capsule(style: .circular).strokeBorder(ink.opacity(active ? 0.28 : 0.18), lineWidth: 0.7) }
   }
 
   private func statusTitle(_ name: String?) -> String {
@@ -471,7 +471,7 @@ struct BoardTableKanbanView: View {
                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundStyle(accent)
                 .padding(.horizontal, 7).padding(.vertical, 2)
-                .background(accent.opacity(0.12), in: Capsule())
+                .background(accent.opacity(0.12), in: Capsule(style: .circular))
             }
             .padding(.horizontal, 2)
             ScrollView {
@@ -557,8 +557,8 @@ struct BoardTableKanbanView: View {
               .foregroundStyle(AtlasPalette.umber)
               .lineLimit(1)
               .padding(.horizontal, 6.5).padding(.vertical, 2.5)
-              .background(AtlasPalette.paperInset, in: Capsule())
-              .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.6) }
+              .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.6) }
           }
         }
       }

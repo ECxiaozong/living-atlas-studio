@@ -27,7 +27,7 @@ struct LectureCircleOverlay: View {
           Text(ai.failure ?? AtlasL10n.LectureAI.circleGuide)
             .font(.callout.weight(.medium)).foregroundStyle(.white)
             .padding(.horizontal, 14).padding(.vertical, 7)
-            .background(.black.opacity(0.76), in: Capsule()).padding(.top, 10)
+            .background(.black.opacity(0.76), in: Capsule(style: .circular)).padding(.top, 10)
             .allowsHitTesting(false)
         }
       }

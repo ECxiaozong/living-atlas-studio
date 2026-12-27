@@ -678,8 +678,8 @@ struct MapOverview: View {
         let anchor = camera.screen(resizeFeedback.corner)
         Text(verbatim: String(format: "%.0f × %.0f", resizeFeedback.size.width, resizeFeedback.size.height))
           .font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(AtlasPalette.ink)
-          .padding(.horizontal, 9).padding(.vertical, 4).background(AtlasPalette.paper, in: Capsule())
-          .overlay(Capsule().strokeBorder(AtlasPalette.gold)).fixedSize()
+          .padding(.horizontal, 9).padding(.vertical, 4).background(AtlasPalette.paper, in: Capsule(style: .circular))
+          .overlay(Capsule(style: .circular).strokeBorder(AtlasPalette.gold)).fixedSize()
           .position(x: max(55, min(paneSize.width - 55, anchor.x - 34)),
                     y: max(14, min(paneSize.height - 14, anchor.y + 20)))
           .accessibilityIdentifier("canvas.resize.dimensions").allowsHitTesting(false).zIndex(12)
@@ -896,8 +896,8 @@ struct MapOverview: View {
               .foregroundStyle(AtlasPalette.blueInk)
               .padding(.horizontal, 8)
               .padding(.vertical, 3)
-              .background(AtlasPalette.paper.opacity(0.96), in: Capsule())
-              .overlay { Capsule().strokeBorder(AtlasPalette.blueInk.opacity(0.35), lineWidth: 0.8) }
+              .background(AtlasPalette.paper.opacity(0.96), in: Capsule(style: .circular))
+              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.blueInk.opacity(0.35), lineWidth: 0.8) }
               .shadow(color: Color.brown.opacity(0.08), radius: 2, y: 1)
               .fixedSize()
               .offset(x: 8, y: -12)

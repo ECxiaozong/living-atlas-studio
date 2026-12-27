@@ -140,8 +140,8 @@ extension MapOverview {
       }
       .foregroundStyle(style.badgeInk)
       .padding(.horizontal, 5).padding(.vertical, 1.5)
-      .background(style.badgeBg, in: Capsule())
-      .overlay { Capsule().strokeBorder(style.stroke.opacity(0.48), lineWidth: 0.75) }
+      .background(style.badgeBg, in: Capsule(style: .circular))
+      .overlay { Capsule(style: .circular).strokeBorder(style.stroke.opacity(0.48), lineWidth: 0.75) }
       .fixedSize(horizontal: false, vertical: true)
       .frame(width: max(120, rect.width - 12), height: 0, alignment: .bottomLeading)
       .offset(x: rect.minX + 10, y: rect.minY - 6)

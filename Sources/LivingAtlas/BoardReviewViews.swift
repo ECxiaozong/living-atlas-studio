@@ -41,8 +41,8 @@ struct BoardReviewBadge: View {
       }
       .foregroundStyle(kind.reviewInk)
       .padding(.horizontal, 6).frame(height: 18)
-      .background(AtlasPalette.paper, in: Capsule())
-      .overlay { Capsule().strokeBorder(kind.reviewInk.opacity(0.38), lineWidth: 0.7) }
+      .background(AtlasPalette.paper, in: Capsule(style: .circular))
+      .overlay { Capsule(style: .circular).strokeBorder(kind.reviewInk.opacity(0.38), lineWidth: 0.7) }
       .shadow(color: kind.reviewInk.opacity(0.12), radius: 3, y: 1)
     }
     .buttonStyle(.plain)
@@ -205,8 +205,8 @@ struct ReviewBubble: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(option.reviewInk)
                 .padding(.horizontal, 8).frame(height: 22)
-                .background(option.reviewInk.opacity(kind == option ? 0.16 : 0.05), in: Capsule())
-                .overlay { Capsule().strokeBorder(option.reviewInk.opacity(kind == option ? 0.62 : 0.18), lineWidth: 0.8) }
+                .background(option.reviewInk.opacity(kind == option ? 0.16 : 0.05), in: Capsule(style: .circular))
+                .overlay { Capsule(style: .circular).strokeBorder(option.reviewInk.opacity(kind == option ? 0.62 : 0.18), lineWidth: 0.8) }
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(kind == option ? .isSelected : [])

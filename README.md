@@ -11,7 +11,7 @@
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#本地优先开放生态与-cli--mcp)
 [![Tests](https://img.shields.io/badge/Tests-180%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
 
-[English](README.en.md) · [下载最新版 (v0.56.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
+[English](README.en.md) · [下载最新版 (v0.57.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
 
 <br/>
 
@@ -91,8 +91,8 @@ flowchart LR
 ### 3. 零冗余多视角透镜、主动回忆与学术导出
 - **表格与看板双视图（`⌥⌘B`）**：对画板真实卡片提供 6 维排序、即时搜索筛选、行内改状态、按状态/分组拖拽看板、列尾快速建卡，以及按当前筛选结果一键复制 **GFM Markdown 表格**或 **RFC 4180 CSV**。
 - **知识锁主动回忆（`⌥⌘R`）**：内置离线 SM-2+ / FSRS-lite 间隔调度，支持 `⌥⌘C` 速记卡片自动识别 `{{填空}}` 一键入锁、批量锁定，以及一键导出折叠式 **Markdown 复习单**与 **Anki 2.1+ `.tsv` 闪卡组**（同步支持 `atlas board recall --format markdown|anki`）。
-- **全图谱桥接雷达（`⇧⌘G`）**：后台毫秒级布局整个图谱的全部画板（360 节点仅 1.54 ms），交互画布配合「桥接发现 / 核心枢纽 / 孤岛卡片」三栏雷达，并对外开放只读 CLI / MCP 工具 `atlas board bridges`、`atlas board recall` 与 `atlas board essay`。
-- **学术引用与多格式分享（`⇧⌘E`）**：自动读取 PDF 元数据（含已解锁加密 PDF 与摘录卡去重）、冻结网页与笔记，一键生成 **APA / MLA / Chicago / BibTeX** 并导出 `references.bib`；另支持独立离线交互式 HTML、Obsidian Markdown 库（含 YAML 与 `[[WikiLinks]]`）、PNG/PDF 图集、演示模式 `G` 键总览网格及局域网手机扫码预览。
+- **全图谱桥接雷达（`⇧⌘G`）**：后台毫秒级布局整个图谱的全部画板（360 节点仅 1.54 ms），交互画布配合「桥接发现 / 核心枢纽 / 孤岛卡片」三栏雷达，并对外开放全套只读 CLI / MCP 涌现工具：`atlas board bridges`、`atlas board recall`（支持 `--format json|markdown|anki`）、`atlas board essay` 与 `atlas board table`（支持 `--format json|markdown|csv`）。
+- **学术引用与多格式分享（`⇧⌘E`）**：自动读取 PDF 元数据（含已解锁加密 PDF 与摘录卡去重）、冻结网页与笔记，一键生成 **APA / MLA / Chicago / BibTeX** 并导出 `references.bib`；另支持独立离线交互式 HTML（含 `{{填空}}` 一键 **「填空自测」(`C`)** 翻牌复习与 `[mm:ss]` 时间戳排版）、Obsidian Markdown 库（含 `recall_locked: true` 与 `[[WikiLinks]]`）、PNG/PDF 图集、演示模式 `G` 键总览网格及局域网手机扫码预览。
 
 ### 4. 可控 AI 协作、隐私透明与插件生态
 - **多模型直连与本机 Ollama 零密钥**：内置免配模型即可探索的**示例图谱**；提供 **DeepSeek / OpenAI / Anthropic / Gemini / Ollama（本机回环地址免密直连）** 一键预设与「测试并保存」，支持 ChatGPT 账户与本机 Codex CLI，密钥仅存于此 Mac 钥匙串。
@@ -126,7 +126,7 @@ flowchart LR
 | **300 卡片画布平移帧间隔 (p95)** | **16.73 ms**（CPU 绘制中位数 14.07 ms） | 贴合 60 Hz 垂直同步，平移输入处理 p95 `0.32 ms` |
 | **全图谱 360 节点后台布局** | **1.54 ms** | 脱离 `@MainActor` 计算，自适应防标签重叠，主线程零卡顿 |
 | **离线中文混合语义检索（留出集）** | **Top-1 83.3% · MRR 0.8981 · 34.3 ms** | FTS5 + CoreML 多窗口最大池化 RRF，Top-5 命中率 100% |
-| **代码与自动化验证规模** | **322 源文件（104,000+ 行）· 180 测试文件（44,400+ 行）** | 中英双语 3,721 词条 100% 键对齐，CLI/MCP 100% 命令对齐，深浅主题 WCAG AA/AAA 校验通过 |
+| **代码与自动化验证规模** | **322 源文件（105,000+ 行）· 185+ 测试文件（45,000+ 行）** | 中英双语 3,730 词条 100% 键对齐，CLI/MCP 100% 命令对齐，深浅主题 WCAG AA/AAA 校验通过 |
 
 ---
 

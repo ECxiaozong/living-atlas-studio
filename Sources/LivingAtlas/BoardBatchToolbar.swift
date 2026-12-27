@@ -68,9 +68,9 @@ struct BoardBatchToolbar: View {
       .foregroundStyle(AtlasPalette.blueInk)
       .padding(.horizontal, 7.5)
       .padding(.vertical, 3.5)
-      .background(AtlasPalette.blueInk.opacity(0.10), in: Capsule())
+      .background(AtlasPalette.blueInk.opacity(0.10), in: Capsule(style: .circular))
       .overlay {
-        Capsule().strokeBorder(AtlasPalette.blueInk.opacity(0.28), lineWidth: 0.65)
+        Capsule(style: .circular).strokeBorder(AtlasPalette.blueInk.opacity(0.28), lineWidth: 0.65)
       }
   }
 

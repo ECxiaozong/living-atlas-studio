@@ -235,13 +235,13 @@ struct KnowledgeRecallSheet: View {
             .monospacedDigit()
             .foregroundStyle(AtlasPalette.linkGold)
             .padding(.horizontal, 9).padding(.vertical, 3.5)
-            .background(AtlasPalette.gold.opacity(0.16), in: Capsule())
-            .overlay { Capsule().strokeBorder(AtlasPalette.gold.opacity(0.38), lineWidth: 0.75) }
+            .background(AtlasPalette.gold.opacity(0.16), in: Capsule(style: .circular))
+            .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.38), lineWidth: 0.75) }
         }
         GeometryReader { proxy in
           ZStack(alignment: .leading) {
-            Capsule().fill(AtlasPalette.line.opacity(0.35))
-            Capsule().fill(AtlasPalette.sage.opacity(0.85))
+            Capsule(style: .circular).fill(AtlasPalette.line.opacity(0.35))
+            Capsule(style: .circular).fill(AtlasPalette.sage.opacity(0.85))
               .frame(width: max(0, proxy.size.width * masteryRatio))
           }
         }
@@ -253,16 +253,16 @@ struct KnowledgeRecallSheet: View {
           .font(.system(size: 11.5, weight: .medium))
           .foregroundStyle(AtlasPalette.sage)
           .padding(.horizontal, 9).padding(.vertical, 4)
-          .background(AtlasPalette.sage.opacity(0.12), in: Capsule())
-          .overlay { Capsule().strokeBorder(AtlasPalette.sage.opacity(0.32), lineWidth: 0.7) }
+          .background(AtlasPalette.sage.opacity(0.12), in: Capsule(style: .circular))
+          .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.sage.opacity(0.32), lineWidth: 0.7) }
       }
       Text(L.stats(stats.total, stats.mastered, stats.reviewedToday))
         .font(.system(size: 12))
         .monospacedDigit()
         .foregroundStyle(AtlasPalette.umber)
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(AtlasPalette.paper.opacity(0.72), in: Capsule())
-        .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.5), lineWidth: 0.7) }
+        .background(AtlasPalette.paper.opacity(0.72), in: Capsule(style: .circular))
+        .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.5), lineWidth: 0.7) }
       if stats.total > 0 {
         Menu {
           Button { copyStudySheet() } label: {
@@ -415,13 +415,13 @@ struct KnowledgeRecallSheet: View {
               .font(.system(size: 11, weight: .semibold))
               .foregroundStyle(AtlasPalette.linkGold)
               .padding(.horizontal, 8).padding(.vertical, 3)
-              .background(AtlasPalette.gold.opacity(0.14), in: Capsule())
+              .background(AtlasPalette.gold.opacity(0.14), in: Capsule(style: .circular))
             if let source = card.pdfExcerpt {
               Label(L.pdf(source.pageIndex + 1), systemImage: "doc.text")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(AtlasPalette.blueInk)
                 .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(AtlasPalette.blueInk.opacity(0.10), in: Capsule())
+                .background(AtlasPalette.blueInk.opacity(0.10), in: Capsule(style: .circular))
             }
             Spacer()
             Text(verbatim: "\(board.recallQueue.count)")
@@ -441,7 +441,7 @@ struct KnowledgeRecallSheet: View {
 
           if board.recallRevealed {
             HStack(spacing: 10) {
-              Capsule()
+              Capsule(style: .circular)
                 .fill(AtlasPalette.gold.opacity(0.75))
                 .frame(width: 24, height: 2)
               PaperRule(opacity: 0.4)

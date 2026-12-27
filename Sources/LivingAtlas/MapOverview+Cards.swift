@@ -724,8 +724,8 @@ extension MapOverview {
                 .fixedSize()
                 .padding(.horizontal, 5.5)
                 .padding(.vertical, 1.5)
-                .background(AtlasPalette.umber.opacity(0.11), in: Capsule())
-                .overlay { Capsule().strokeBorder(AtlasPalette.umber.opacity(0.28), lineWidth: 0.65) }
+                .background(AtlasPalette.umber.opacity(0.11), in: Capsule(style: .circular))
+                .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.umber.opacity(0.28), lineWidth: 0.65) }
             }
             Spacer(minLength: 2)
           }
@@ -760,8 +760,8 @@ extension MapOverview {
               .foregroundStyle(AtlasPalette.umber)
               .padding(.horizontal, 6.5)
               .padding(.vertical, 2)
-              .background(AtlasPalette.gold.opacity(0.14), in: Capsule())
-              .overlay { Capsule().strokeBorder(AtlasPalette.gold.opacity(0.45), lineWidth: 0.65) }
+              .background(AtlasPalette.gold.opacity(0.14), in: Capsule(style: .circular))
+              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.45), lineWidth: 0.65) }
               .help(AtlasL10n.Canvas.此页没有文字层)
             } else if !skippedHints && (s.defaults.integer(forKey: CanvasHint.seenKey) & CanvasHint.quotation.rawValue) == 0 && (hoveredEntry == e.id || focusedReader == e.id) {
               Text(AtlasL10n.Canvas.拖选原文可追问).font(.system(size: 11))
@@ -1038,8 +1038,8 @@ extension MapOverview {
               .foregroundStyle(AtlasPalette.umber)
               .padding(.horizontal, 5.5)
               .padding(.vertical, 1.5)
-              .background(AtlasPalette.gold.opacity(0.18), in: Capsule())
-              .overlay { Capsule().strokeBorder(AtlasPalette.gold.opacity(0.48), lineWidth: 0.65) }
+              .background(AtlasPalette.gold.opacity(0.18), in: Capsule(style: .circular))
+              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.48), lineWidth: 0.65) }
           }
           if isPreviewRemoved {
             Text(AtlasL10n.Canvas.将移出画布)
@@ -1047,16 +1047,16 @@ extension MapOverview {
               .foregroundStyle(AtlasPalette.terracotta)
               .padding(.horizontal, 5.5)
               .padding(.vertical, 1.5)
-              .background(AtlasPalette.terracotta.opacity(0.12), in: Capsule())
-              .overlay { Capsule().strokeBorder(AtlasPalette.terracotta.opacity(0.45), lineWidth: 0.65) }
+              .background(AtlasPalette.terracotta.opacity(0.12), in: Capsule(style: .circular))
+              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.terracotta.opacity(0.45), lineWidth: 0.65) }
           } else if hasPreviewRewrite {
             Text(AtlasL10n.Canvas.有修订提案)
               .font(.system(size: 10, weight: .medium))
               .foregroundStyle(AtlasPalette.blueInk)
               .padding(.horizontal, 5.5)
               .padding(.vertical, 1.5)
-              .background(AtlasPalette.blueInk.opacity(0.10), in: Capsule())
-              .overlay { Capsule().strokeBorder(AtlasPalette.blueInk.opacity(0.32), lineWidth: 0.65) }
+              .background(AtlasPalette.blueInk.opacity(0.10), in: Capsule(style: .circular))
+              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.blueInk.opacity(0.32), lineWidth: 0.65) }
           }
           if historical {
             Text(AtlasL10n.Canvas.历史版本)
@@ -1064,8 +1064,8 @@ extension MapOverview {
               .foregroundStyle(AtlasPalette.umber)
               .padding(.horizontal, 5.5)
               .padding(.vertical, 1.5)
-              .background(AtlasPalette.umber.opacity(0.11), in: Capsule())
-              .overlay { Capsule().strokeBorder(AtlasPalette.umber.opacity(0.28), lineWidth: 0.65) }
+              .background(AtlasPalette.umber.opacity(0.11), in: Capsule(style: .circular))
+              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.umber.opacity(0.28), lineWidth: 0.65) }
           }
           if let version, let latestOrdinal {
             Text("v" + String(latestOrdinal))
@@ -1947,9 +1947,9 @@ struct CardLinkPill: View {
       }
       .foregroundStyle(AtlasPalette.umber)
       .padding(.horizontal, 6).padding(.vertical, 2)
-      .background(AtlasPalette.paperInset, in: Capsule())
-      .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.65) }
-      .contentShape(Capsule())
+      .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+      .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.65) }
+      .contentShape(Capsule(style: .circular))
     }
     .buttonStyle(.plain).fixedSize().help(detail).accessibilityLabel(label)
     .accessibilityIdentifier("card.links.pill.\(cardID)")

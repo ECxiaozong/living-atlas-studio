@@ -85,18 +85,18 @@ struct BoardNodePaper: View {
       case .root:
         shape.fill(LinearGradient(colors: [mineral.badgeBg, mineral.root],
           startPoint: .topLeading, endPoint: .bottomTrailing))
-        Capsule().fill(mineral.stroke.opacity(0.82)).frame(width: max(1.8, 3.5 * scale))
+        Capsule(style: .circular).fill(mineral.stroke.opacity(0.82)).frame(width: max(1.8, 3.5 * scale))
           .padding(.vertical, 5 * scale).padding(.leading, 3 * scale)
       case .sticky:
         shape.fill(AtlasPalette.stickyPaper)
           .overlay(alignment: .top) {
-            Capsule().fill(AtlasPalette.stickyLine.opacity(0.74))
+            Capsule(style: .circular).fill(AtlasPalette.stickyLine.opacity(0.74))
               .frame(width: 46 * scale, height: max(1, 3 * scale)).padding(.top, 2 * scale)
           }
       case .branch:
         shape.fill(AtlasPalette.adaptive(0xFFFDF9, WarmObsidian.paper))
           .overlay { shape.fill(mineral.stroke.opacity(0.065)) }
-        Capsule().fill(mineral.stroke.opacity(0.76)).frame(width: max(1.5, 3 * scale))
+        Capsule(style: .circular).fill(mineral.stroke.opacity(0.76)).frame(width: max(1.5, 3 * scale))
           .padding(.vertical, 6 * scale).padding(.leading, 3 * scale)
       case .leaf:
         shape.fill(AtlasPalette.paper)
@@ -619,7 +619,7 @@ struct BoardPaperCard: View {
             .font(.system(size: 9.5, weight: .bold, design: .rounded))
             .foregroundStyle(.white)
             .padding(.horizontal, 6).padding(.vertical, 2.5)
-            .background(.black.opacity(0.66), in: Capsule())
+            .background(.black.opacity(0.66), in: Capsule(style: .circular))
             .padding(8)
             .allowsHitTesting(false)
         }

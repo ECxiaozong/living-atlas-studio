@@ -365,7 +365,7 @@ struct BoardWebPreviewSheet: View {
           if let host = browser.location?.host, !host.isEmpty {
             Text(host).font(.system(size: 11)).foregroundStyle(AtlasPalette.umber)
               .padding(.horizontal, 7).padding(.vertical, 3)
-              .background(AtlasPalette.paperInset, in: Capsule())
+              .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
               .lineLimit(1)
           }
         }
