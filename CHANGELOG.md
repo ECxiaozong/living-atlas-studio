@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.65.0（2026-12-27 · 里程碑版本 / Milestone）
+
+### 只读全图谱反链 CLI/MCP 工具（`board backlinks`）与全栈零瑕疵里程碑 / Headless `board.backlinks` CLI/MCP Tool & Full-Stack Milestone
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 全图谱反链 CLI/MCP 工具 / Headless `board.backlinks` (`board_backlinks`) | 新增只读命令行与 MCP 工具 `atlas board backlinks`（`board_backlinks`），支持按画板卡片（`--card`）或笔记文档（`--writing` / `--title`）返回显式卡片连线、跨画板 `[[双链]]` 反向链接与上下文摘录、跨画板出现位置及未链接提及，补齐 7 项只读涌现代理工具矩阵，同步更新内置 Agent Skill 与命令面板映射。 | Added read-only CLI & MCP tool `atlas board backlinks` (`board_backlinks`) for both canvas cards (`--card`) and Markdown notes (`--writing` / `--title`), returning explicit edges, Atlas-wide `[[WikiLink]]` backlinks with snippets, cross-board presences, and unlinked mentions — completing 7 read-only emergent CLI/MCP tools. |
+| v0.65.0 全栈健康巡检 / Full-Stack Milestone Verification | 全量核心测试与涌现/美学/CLI/MCP 回归套件 100% 通过（191 个测试文件、4.6 万余行测试代码），Apple Silicon Release 构建零警告，3,762 组双语词条零违例。 | Full-stack milestone verification passing across `AtlasCoreTests`, `LivingAtlasTests`, and all Wave V–AU emergent/craft/CLI/MCP suites (191 test suites, 0 Release warnings, 3,762 aligned bilingual L10n keys). |
+
 ## v0.64.0（2026-12-27）
 
 ### 笔记工作台全图谱反向链接浮窗与分屏双卷轴典藏工艺 / Atlas-Wide Backlinks in `WritingDesk` & Matched Twin-Folio Craft

@@ -105,7 +105,12 @@ extension AtlasCommandCatalog {
       local("board.journal", "Preview a day's Daily Journal digest (today's Global Inbox captures, cross-board due Knowledge Locks, and existing journal card content) in JSON or Markdown.", [
         Field("canvas", name: "canvas_id"),
         Field("date"),
-        Field("format", choices: ["json", "markdown"])], read: true)
+        Field("format", choices: ["json", "markdown"])], read: true),
+      local("board.backlinks", "Inspect explicit card links, Atlas-wide [[WikiLink]] backlinks, cross-board presences, and unlinked mentions for a card placement or Markdown note.", [
+        Field("canvas", name: "canvas_id"),
+        Field("card", name: "card_id"),
+        Field("writing", name: "writing_id"),
+        Field("title")], read: true)
     ]
   }
 }

@@ -13,6 +13,7 @@ extension AtlasAgentService {
       case "board.table": return try boardTable(req, store)
       case "board.citations": return try boardCitations(req, store)
       case "board.journal": return try boardJournal(req, store)
+      case "board.backlinks": return try boardBacklinks(req, store)
       default: return try report(req, store)
       }
     case "plugin","widget": value = try pluginCommand(req, store)
@@ -345,6 +346,111 @@ extension AtlasAgentService {
       "capture_count": .number(Double(preview.captureCount)),
       "due_recall_count": .number(Double(preview.dueRecallCount)),
       "markdown": .string(preview.markdown)
+    ])
+  }
+
+  private func boardBacklinks(_ req: AgentRequest, _ store: AtlasStore) throws -> AgentValue {
+    let p = req.params
+    let canvasID: String
+    if let requestedCanvas = p["canvas"]?.text, !requestedCanvas.isEmpty {
+      guard try store.canvasViews().contains(where: { $0.id == requestedCanvas }) else { throw AgentFault.invalid }
+      canvasID = requestedCanvas
+    } else {
+      canvasID = try store.activeCanvasID()
+    }
+    let scoped = store.canvas(canvasID)
+
+    func encodeBacklink(_ item: BoardBacklink) -> AgentValue {
+      .object([
+        "id": .string(item.id),
+        "source_canvas_id": .string(item.sourceCanvasID),
+        "source_canvas_title": .string(item.sourceCanvasTitle),
+        "source_card_id": .string(item.sourceCardID),
+        "source_card_title": .string(item.sourceCardTitle),
+        "snippet": .string(item.snippet),
+        "is_current_canvas": .bool(item.isCurrentCanvas)
+      ])
+    }
+
+    if let cardID = p["card"]?.text, !cardID.isEmpty {
+      let summary = try scoped.cardGraphSummary(cardID: cardID)
+      let links = summary.links.map { link -> AgentValue in
+        .object([
+          "id": .string(link.id),
+          "from_card_id": .string(link.fromCardID),
+          "to_card_id": .string(link.toCardID),
+          "relation": .string(link.relation.rawValue),
+          "note": .string(link.note)
+        ])
+      }
+      let presences = summary.otherBoards.map { presence -> AgentValue in
+        .object([
+          "canvas_id": .string(presence.canvasID),
+          "canvas_title": .string(presence.canvasTitle),
+          "placement_id": .string(presence.placementID)
+        ])
+      }
+      let unlinked = summary.unlinkedMentions.map { mention -> AgentValue in
+        .object([
+          "id": .string(mention.id),
+          "source_canvas_id": .string(mention.sourceCanvasID),
+          "source_canvas_title": .string(mention.sourceCanvasTitle),
+          "source_card_id": .string(mention.sourceCardID),
+          "source_card_title": .string(mention.sourceCardTitle),
+          "matched_text": .string(mention.matchedText),
+          "snippet": .string(mention.snippet),
+          "is_current_canvas": .bool(mention.isCurrentCanvas)
+        ])
+      }
+      return .object([
+        "mode": .string("card"),
+        "canvas_id": .string(canvasID),
+        "card_id": .string(cardID),
+        "counts": .object([
+          "links": .number(Double(summary.links.count)),
+          "backlinks": .number(Double(summary.backlinks.count)),
+          "other_boards": .number(Double(summary.otherBoards.count)),
+          "unlinked_mentions": .number(Double(summary.unlinkedMentions.count))
+        ]),
+        "links": .list(links),
+        "backlinks": .list(summary.backlinks.map(encodeBacklink)),
+        "other_boards": .list(presences),
+        "unlinked_mentions": .list(unlinked)
+      ])
+    }
+
+    let writingID = p["writing"]?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let requestedTitle = p["title"]?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard !writingID.isEmpty || !requestedTitle.isEmpty else { throw AgentFault.invalid }
+
+    let writings = try scoped.writings()
+    let resolvedItem: WritingItem?
+    if !writingID.isEmpty {
+      resolvedItem = writings.first { $0.id == writingID }
+      if resolvedItem == nil { throw AgentFault.invalid }
+    } else {
+      let targetKey = BoardConnectionIndex.normalized(requestedTitle)
+      resolvedItem = writings.first { BoardConnectionIndex.normalized($0.displayTitle) == targetKey }
+    }
+
+    let docID = resolvedItem?.id ?? ""
+    let docTitle = resolvedItem?.displayTitle ?? requestedTitle
+    let backlinks = try scoped.writingBacklinks(documentID: docID, title: docTitle)
+    return .object([
+      "mode": .string("writing"),
+      "canvas_id": .string(canvasID),
+      "writing_id": .optional(resolvedItem?.id),
+      "title": .string(docTitle),
+      "counts": .object([
+        "links": .number(0),
+        "backlinks": .number(Double(backlinks.count)),
+        "other_boards": .number(0),
+        "unlinked_mentions": .number(0)
+      ]),
+      "links": .list([]),
+      "backlinks": .list(backlinks.map(encodeBacklink)),
+      "other_boards": .list([]),
+      "unlinked_mentions": .list([])
     ])
   }
 

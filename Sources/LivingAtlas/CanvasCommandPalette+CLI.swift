@@ -43,7 +43,7 @@ extension CanvasCommandPalette {
     "cmd.github.sync": "sync.run",
     "cmd.help": "ui.command",
     "cmd.idea": "ui.command",
-    "cmd.inspect-card-links": "board.link.list",
+    "cmd.inspect-card-links": "board.backlinks",
     "cmd.knowledge-locks": "board.recall",
     "cmd.laser": "ui.command",
     "cmd.lock-board-clozes": "ui.command",

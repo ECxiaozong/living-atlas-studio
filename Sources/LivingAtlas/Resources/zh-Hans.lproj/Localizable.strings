@@ -1,3 +1,6 @@
+"changelog.0.65.0.headline" = "v0.65.0 里程碑：只读全图谱反链 CLI/MCP 工具（board backlinks）与全栈健康巡检";
+"changelog.0.65.0.backlinksCLI" = "新增只读命令行与 MCP 工具 atlas board backlinks（board_backlinks），支持按卡片（--card）或笔记（--writing / --title）直接输出显式连线、跨画板 [[双链]] 反链摘录、多画板出现记录与未链接提及，补齐第 7 项只读涌现 CLI/MCP 工具并升级内置 Agent Skill。";
+"changelog.0.65.0.milestoneSweep" = "完成 v0.65.0 里程碑全栈健康巡检（AtlasCoreTests + LivingAtlasTests + Wave V–AU 全套涌现/美学/CLI/MCP 套件 100% 通过，Release 零警告，3,762 组双语词条零违例）。";
 "changelog.0.64.0.headline" = "笔记工作台全图谱反向链接浮窗与分屏双卷轴典藏工艺";
 "changelog.0.64.0.writingBacklinks" = "新增 AtlasStore.writingBacklinks 全图谱反链解析并在笔记工作台底部牌记栏呈现暖金反链徽章（← N）：点击展开典藏反链浮窗，即刻阅览所有画板中通过 [[双链]] 提及本笔记的卡片与上下文摘录，一键回跳对应画板卡片。";
 "changelog.0.64.0.twinFolioCraft" = "为笔记工作台左侧目录、独立写作卷轴及大纲/反链浮窗补齐 1.5pt 古铜顶线，使分屏深读（⌥⌘S）中的原文阅读器与笔记台呈现对称统一的双卷轴典藏质感。";
