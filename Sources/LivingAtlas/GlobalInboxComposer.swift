@@ -40,9 +40,26 @@ struct GlobalInboxComposer: View {
 
       GlobalInboxImageStrip(images: $images, compact: compact)
       let tags = GlobalInboxTags.extract(from: bodyText)
-      if !tags.isEmpty {
+      let clozeCount = RecallClozeParse.utf16Spans(in: bodyText).count
+      if !tags.isEmpty || clozeCount > 0 {
         ScrollView(.horizontal) {
-          HStack(spacing: 5) { ForEach(tags, id: \.self) { InboxPill(title: "#" + $0) } }
+          HStack(spacing: 5) {
+            if clozeCount > 0 {
+              HStack(spacing: 4) {
+                Image(systemName: "lock.shield.fill")
+                  .font(.system(size: 9.5, weight: .semibold))
+                  .foregroundStyle(AtlasPalette.ochre)
+                Text(verbatim: "{{\(clozeCount)}}")
+                  .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                  .foregroundStyle(AtlasPalette.linkGold)
+              }
+              .padding(.horizontal, 8).padding(.vertical, 3.5)
+              .background(AtlasPalette.gold.opacity(0.14), in: Capsule(style: .circular))
+              .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.45), lineWidth: 0.7) }
+              .accessibilityIdentifier("inbox.composer.clozeBadge")
+            }
+            ForEach(tags, id: \.self) { InboxPill(title: "#" + $0) }
+          }
         }.scrollIndicators(.hidden)
       }
       ViewThatFits(in: .horizontal) {
@@ -63,8 +80,19 @@ struct GlobalInboxComposer: View {
       }
     }
     .padding(compact ? 12 : 16)
-    .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 10))
-    .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(AtlasPalette.line.opacity(0.7), lineWidth: 0.75).allowsHitTesting(false) }
+    .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+    .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(AtlasPalette.line.opacity(0.7), lineWidth: 0.75).allowsHitTesting(false) }
     .dropDestination(for: URL.self) { urls, _ in addFiles(urls) }
     .task(id: saved) {
       guard saved != nil else { return }

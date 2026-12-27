@@ -328,6 +328,9 @@ public final class GlobalInboxStore: @unchecked Sendable {
         }
         entry = try store.captureInboxCards(title: note.cardTitle, body: note.body, tags: note.tags,
           images: images, regionID: regionID, at: point, firstEntryID: entryID, agentBatch: agentBatch)[0]
+        if RecallClozeParse.parse(note.body) != nil {
+          _ = try? store.lockCardForRecall(placementID: entry.id)
+        }
       }
       if existing == nil || note.archivedTo?.entryID != entry.id || note.archivedTo?.workspaceID != store.workspaceID {
         let date = Self.timestamp()

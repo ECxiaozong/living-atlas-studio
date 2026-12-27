@@ -86,11 +86,18 @@ struct QuickCaptureCardSheet: View {
               .strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7)
           }
       }
-      HStack(spacing: 5) {
-        destinationButton(.board, title: AtlasL10n.Inbox.currentBoard)
-        destinationButton(.inbox, title: AtlasL10n.Inbox.globalDestination)
-      }
-      .accessibilityElement(children: .contain)
+      AtlasSegmentedControl(
+        selection: Binding(
+          get: { destination },
+          set: { next in destination = next; error = nil }
+        ),
+        options: [
+          .init(value: Destination.board, title: AtlasL10n.Inbox.currentBoard, icon: "rectangle.3.group", accessibilityID: "board.capture.dest.board"),
+          .init(value: Destination.inbox, title: AtlasL10n.Inbox.globalDestination, icon: "tray.and.arrow.down", accessibilityID: "board.capture.dest.inbox")
+        ],
+        compact: true
+      )
+      .frame(width: 248)
       .accessibilityLabel(AtlasL10n.Inbox.destination)
 
       TextField(AtlasL10n.Inbox.optionalTitle, text: $title)
@@ -181,14 +188,6 @@ struct QuickCaptureCardSheet: View {
       if let titlePasteMonitor { NSEvent.removeMonitor(titlePasteMonitor) }
       titlePasteMonitor = nil
     }
-  }
-
-  private func destinationButton(_ value: Destination, title: String) -> some View {
-    Button { destination = value; error = nil } label: {
-      InboxPill(title: title, selected: destination == value)
-    }
-    .buttonStyle(.plain)
-    .accessibilityAddTraits(destination == value ? .isSelected : [])
   }
 
   private func statusPill(_ tag: BoardTag) -> some View {

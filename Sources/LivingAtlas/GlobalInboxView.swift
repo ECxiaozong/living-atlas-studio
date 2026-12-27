@@ -9,7 +9,7 @@ struct GlobalInboxView: View {
   var draft: String = ""
   var draftImages: [GlobalInboxDraftImage] = []
 
-  enum Filter: CaseIterable {
+  enum Filter: String, CaseIterable {
     case all, images, pinned
 
     var title: String {
@@ -17,6 +17,14 @@ struct GlobalInboxView: View {
       case .all: AtlasL10n.Inbox.all
       case .images: AtlasL10n.Inbox.images
       case .pinned: AtlasL10n.Inbox.pinned
+      }
+    }
+
+    var icon: String {
+      switch self {
+      case .all: "tray.full"
+      case .images: "photo"
+      case .pinned: "pin"
       }
     }
   }
@@ -210,11 +218,14 @@ struct GlobalInboxView: View {
         .padding(.horizontal, 10).padding(.vertical, 7)
         .modifier(AtlasInputWell(border: (AtlasPalette.line.opacity(0.65), 0.75)))
 
-        ForEach(Filter.allCases, id: \.self) { item in
-          Button { filter = item } label: { InboxPill(title: item.title, selected: filter == item) }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(filter == item ? .isSelected : [])
-        }
+        AtlasSegmentedControl(
+          selection: $filter,
+          options: Filter.allCases.map { item in
+            .init(value: item, title: item.title, icon: item.icon, accessibilityID: "inbox.filter." + item.rawValue)
+          },
+          compact: true
+        )
+        .frame(width: 248)
       }
       if !controller.tagCounts.isEmpty {
         ScrollView(.horizontal) {
@@ -304,6 +315,21 @@ private struct GlobalInboxFeedCard: View {
         }
         if let date = GlobalInboxStore.date(note.createdAt) {
           Text(date, format: .dateTime.month(.abbreviated).day().hour().minute())
+        }
+        let clozeCount = RecallClozeParse.utf16Spans(in: note.body).count
+        if clozeCount > 0 {
+          HStack(spacing: 3) {
+            Image(systemName: "lock.shield.fill")
+              .font(.system(size: 9, weight: .semibold))
+              .foregroundStyle(AtlasPalette.ochre)
+            Text(verbatim: "{{\(clozeCount)}}")
+              .font(.system(size: 10, weight: .semibold, design: .monospaced))
+              .foregroundStyle(AtlasPalette.linkGold)
+          }
+          .padding(.horizontal, 6.5).padding(.vertical, 2)
+          .background(AtlasPalette.gold.opacity(0.14), in: Capsule(style: .circular))
+          .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.40), lineWidth: 0.65) }
+          .accessibilityIdentifier("inbox.card.cloze.\(note.id)")
         }
         Spacer()
         if let target = note.archivedTo {

@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.67.0（2026-12-27）
+
+### 随手记 `{{填空}}` 自动入锁与随手记/速记典藏分段升级 / Cloze-Aware Global Inbox Promotion & Archival Segmented Craft
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 随手记 `{{填空}}` 自动入锁 / Cloze-Aware Inbox → Board Promotion | 通过「发送到画板」或 `atlas inbox promote` 将含 `{{填空}}` 的随手记推送到画板时，自动将新卡片登记为知识锁复习卡（普通笔记不受影响），并在随手记输入框与动态卡片上实时显示暖金 `{{N}}` 填空盾徽。 | Promoting any Global Inbox note containing valid `{{cloze}}` spans (`Send to Board` or `atlas inbox promote`) automatically arms the created board card into Knowledge Locks, paired with live warm-gold `{{N}}` badges in `GlobalInboxComposer` and feed cards. |
+| 随手记与速记典藏分段升级 / Archival Segmented Controls & Brass Composer | 将随手记筛选栏（全部 / 含图 / 置顶）与速记弹窗（`⌥⌘C`）去向切换升级为定制 `AtlasSegmentedControl`，并为随手记主输入卡补齐 1.5pt 古铜顶线。 | Upgraded `GlobalInboxView`'s filter bar and `QuickCaptureCardSheet`'s destination switcher to `AtlasSegmentedControl`, and added a clipped 1.5pt antique-brass top hairline to `GlobalInboxComposer`. |
+
 ## v0.66.0（2026-12-27）
 
 ### 表格全选批量联动与看板标签快筛，及图谱雷达 CoreML 离线语义徽章与典藏分段轨 / Table Select-All & Tag Filter Craft + Graph Radar CoreML Badge & Segmented Rail

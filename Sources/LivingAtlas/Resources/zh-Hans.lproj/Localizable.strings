@@ -1,3 +1,6 @@
+"changelog.0.67.0.headline" = "随手记 {{填空}} 自动入锁链路与随手记/速记典藏分段工艺升级";
+"changelog.0.67.0.inboxClozePromotion" = "将含 {{填空}} 的随手记发送到画板（或通过 atlas inbox promote 推送）时自动武装为知识锁复习卡，并在随手记输入框与动态卡片实时呈现暖金 {{N}} 填空盾徽。";
+"changelog.0.67.0.captureSegmentedCraft" = "将随手记筛选栏（全部 / 含图 / 置顶）与速记弹窗去向切换（当前画板 / 随手记）统一升级为定制典藏分段控件（AtlasSegmentedControl），并为随手记主输入卡补齐 1.5pt 古铜顶线。";
 "changelog.0.66.0.headline" = "表格全选批量联动与看板标签快筛，及图谱雷达 CoreML 离线语义徽章与典藏分段轨";
 "changelog.0.66.0.tableBatchSelectAll" = "在表格与看板视图（⌥⌘B）新增表头「全选当前结果」复选框、一键重置筛选按钮、看板卡片可点击 #标签 快筛胶囊，并为底部多选浮栏升级古铜顶线与快捷清除按钮。";
 "changelog.0.66.0.graphRadarCraft" = "将全图谱桥接雷达（⇧⌘G）侧栏切换条升级为定制典藏分段控件（AtlasSegmentedControl），补齐节点所属画板微胶囊细边，并在端侧 CoreML 句向量完成离线语义增强后呈现青灰「CoreML 语义已增强」徽章。";
