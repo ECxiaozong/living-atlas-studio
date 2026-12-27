@@ -1,5 +1,7 @@
+import AppKit
 import AtlasCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension MapOverview {
   @ViewBuilder var lensOverlay: some View {
@@ -175,6 +177,7 @@ extension MapOverview {
 struct KnowledgeRecallSheet: View {
   typealias L = AtlasL10n.Lens
   let board: MapOverview
+  @ViewState private var exportNotice: String?
   private var stats: RecallStats { board.recallStats }
 
   private var masteryRatio: Double {
@@ -200,6 +203,20 @@ struct KnowledgeRecallSheet: View {
     .padding(.horizontal, 28).padding(.vertical, 24)
     .foregroundStyle(AtlasPalette.ink)
     .background(AtlasPalette.paperInset)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
+    .task(id: exportNotice) {
+      guard exportNotice != nil else { return }
+      do { try await Task.sleep(for: .seconds(2.2)); exportNotice = nil } catch {}
+    }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("recall.sheet")
   }
@@ -231,6 +248,14 @@ struct KnowledgeRecallSheet: View {
         .frame(width: 180, height: 3.5)
       }
       Spacer()
+      if let exportNotice {
+        Label(exportNotice, systemImage: "checkmark.circle.fill")
+          .font(.system(size: 11.5, weight: .medium))
+          .foregroundStyle(AtlasPalette.sage)
+          .padding(.horizontal, 9).padding(.vertical, 4)
+          .background(AtlasPalette.sage.opacity(0.12), in: Capsule())
+          .overlay { Capsule().strokeBorder(AtlasPalette.sage.opacity(0.32), lineWidth: 0.7) }
+      }
       Text(L.stats(stats.total, stats.mastered, stats.reviewedToday))
         .font(.system(size: 12))
         .monospacedDigit()
@@ -238,6 +263,27 @@ struct KnowledgeRecallSheet: View {
         .padding(.horizontal, 10).padding(.vertical, 5)
         .background(AtlasPalette.paper.opacity(0.72), in: Capsule())
         .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.5), lineWidth: 0.7) }
+      if stats.total > 0 {
+        Menu {
+          Button { copyStudySheet() } label: {
+            Label(L.exportMarkdown, systemImage: "doc.text")
+          }
+          Button { copyAnkiTSV() } label: {
+            Label(L.exportAnkiCopy, systemImage: "rectangle.stack")
+          }
+          Divider()
+          Button { saveAnkiTSVFile() } label: {
+            Label(L.exportAnkiFile, systemImage: "square.and.arrow.down")
+          }
+        } label: {
+          AtlasMenuPillLabel(title: L.exportDeck, icon: "square.and.arrow.up", compact: true)
+        }
+        .menuStyle(.button).menuIndicator(.hidden)
+        .buttonStyle(AtlasMenuButtonStyle(compact: true))
+        .fixedSize()
+        .accessibilityLabel(L.exportDeck)
+        .accessibilityIdentifier("recall.exportMenu")
+      }
       Button(action: board.closeLens) {
         Image(systemName: "xmark")
           .font(.system(size: 12, weight: .medium))
@@ -245,6 +291,39 @@ struct KnowledgeRecallSheet: View {
       .accessibilityLabel(AtlasL10n.Canvas.关闭)
       .keyboardShortcut(.cancelAction)
     }
+  }
+
+  private func allDeckCards() -> [RecallCard] {
+    (try? board.store.recallCards()) ?? board.recallQueue
+  }
+
+  private func copyStudySheet() {
+    let cards = allDeckCards()
+    let md = RecallDeckExporter.markdown(cards: cards, isChinese: !AtlasL10n.language.hasPrefix("en"))
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(md, forType: .string)
+    exportNotice = L.exportCopied
+  }
+
+  private func copyAnkiTSV() {
+    let cards = allDeckCards()
+    let tsv = RecallDeckExporter.ankiTSV(cards: cards)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(tsv, forType: .string)
+    exportNotice = L.exportCopied
+  }
+
+  private func saveAnkiTSVFile() {
+    let cards = allDeckCards()
+    let tsv = RecallDeckExporter.ankiTSV(cards: cards)
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [.tabSeparatedText, .plainText]
+    panel.nameFieldStringValue = "Living-Atlas-Recall-Deck.tsv"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    do {
+      try Data(tsv.utf8).write(to: url, options: .atomic)
+      exportNotice = L.exportSaved
+    } catch {}
   }
 
   private var emptyState: some View {

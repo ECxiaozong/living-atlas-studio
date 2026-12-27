@@ -80,10 +80,11 @@ extension AtlasCommandCatalog {
       local("board.bridges", "Inspect the Atlas-wide knowledge graph, hubs, orphans and cross-cluster analogy bridges.", [
         Field("semantic", .toggle),
         Field("limit", .integer)], read: true),
-      local("board.recall", "Inspect Knowledge Locks spaced-repetition statistics and due recall cards.", [
+      local("board.recall", "Inspect Knowledge Locks spaced-repetition statistics and due recall cards, or export them as Markdown or Anki TSV.", [
         Field("due-only", .toggle),
         Field("canvas", name: "canvas_id"),
-        Field("limit", .integer)], read: true),
+        Field("limit", .integer),
+        Field("format", choices: ["json", "markdown", "anki"])], read: true),
       local("board.essay", "Assemble a topologically ordered Markdown essay from a canvas or specific card IDs, preserving WikiLinks, clozes and APA citations.", [
         Field("canvas", name: "canvas_id"),
         Field("cards", name: "card_ids"),

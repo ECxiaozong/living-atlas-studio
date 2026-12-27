@@ -436,3 +436,94 @@ extension AtlasStore {
     }
   }
 }
+
+/// Zero-duplication portable deck exporter projecting live `RecallCard` schedules into Markdown study sheets
+/// or Anki 2.1+ UTF-8 tab-separated decks (`#separator:tab`, `#html:true`).
+public enum RecallDeckExporter {
+  public static func markdown(
+    cards: [RecallCard],
+    title: String = "",
+    isChinese: Bool = false,
+    asOf now: Date = .now
+  ) -> String {
+    let stats = RecallStats(cards: cards, asOf: now)
+    let heading = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      ? (isChinese ? "知识锁主动回忆复习单" : "Knowledge Locks Study Sheet")
+      : title.trimmingCharacters(in: .whitespacesAndNewlines)
+    var lines: [String] = [
+      "# \(heading)",
+      "",
+      isChinese
+        ? "> 共 **\(stats.total)** 张 · 待复习 **\(stats.dueNow)** 张 · 已掌握 **\(stats.mastered)** 张"
+        : "> **\(stats.total)** cards · **\(stats.dueNow)** due · **\(stats.mastered)** mastered",
+      ""
+    ]
+    let ordered = cards.sorted { ($0.dueAt, $0.id) < ($1.dueAt, $1.id) }
+    for (idx, card) in ordered.enumerated() {
+      let cleanTitle = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
+      let displayTitle = cleanTitle.isEmpty ? "#\(idx + 1)" : cleanTitle
+      let isDue = card.dueAt <= now
+      let statusBadge = isChinese
+        ? (isDue ? "待复习" : "已排期")
+        : (isDue ? "Due" : "Scheduled")
+      let clozeBadge = card.clozeSource != nil ? (isChinese ? " · 填空" : " · Cloze") : ""
+      lines.append("## \(idx + 1). \(displayTitle) (`\(statusBadge)\(clozeBadge)`)")
+      lines.append("")
+      let prompt = card.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !prompt.isEmpty && prompt != displayTitle {
+        lines.append(prompt)
+        lines.append("")
+      }
+      let answer = card.answer.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !answer.isEmpty {
+        let summaryLabel = isChinese ? "查看参考答案" : "Reveal Answer"
+        lines.append("<details>")
+        lines.append("<summary>\(summaryLabel)</summary>")
+        lines.append("")
+        lines.append(answer)
+        lines.append("")
+        lines.append("</details>")
+        lines.append("")
+      }
+      if !cleanTitle.isEmpty {
+        let linkLabel = isChinese ? "来源卡片" : "Source"
+        lines.append("— \(linkLabel): [[\(cleanTitle)]]")
+        lines.append("")
+      }
+    }
+    return lines.joined(separator: "\n")
+  }
+
+  public static func ankiTSV(cards: [RecallCard]) -> String {
+    var lines: [String] = [
+      "#separator:tab",
+      "#html:true",
+      "#columns:Front\tBack\tTags"
+    ]
+    let ordered = cards.sorted { ($0.dueAt, $0.id) < ($1.dueAt, $1.id) }
+    for card in ordered {
+      let frontRaw = card.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        ? card.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        : card.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+      let backRaw = card.answer.trimmingCharacters(in: .whitespacesAndNewlines)
+      let front = escapeAnkiHTML(frontRaw)
+      let back = escapeAnkiHTML(backRaw)
+      var tags = ["living-atlas"]
+      if card.clozeSource != nil { tags.append("cloze") }
+      if card.pdfExcerpt != nil { tags.append("pdf-excerpt") }
+      lines.append("\(front)\t\(back)\t\(tags.joined(separator: " "))")
+    }
+    return lines.joined(separator: "\n") + "\n"
+  }
+
+  private static func escapeAnkiHTML(_ raw: String) -> String {
+    raw
+      .replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\r", with: "\n")
+      .replacingOccurrences(of: "\t", with: "    ")
+      .replacingOccurrences(of: "&", with: "&amp;")
+      .replacingOccurrences(of: "<", with: "&lt;")
+      .replacingOccurrences(of: ">", with: "&gt;")
+      .replacingOccurrences(of: "\n", with: "<br>")
+  }
+}

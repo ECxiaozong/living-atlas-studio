@@ -1,3 +1,12 @@
+"changelog.0.50.0.headline" = "v0.50.0 Milestone: Portable Knowledge Locks Study Sheet & Anki Deck Export (UI + CLI/MCP)";
+"changelog.0.50.0.recallExport" = "Added a 1-click Export Deck menu (Markdown study sheet with collapsible answers, Anki 2.1+ UTF-8 TSV copy & .tsv file export) and antique-brass hairline to ⌥⌘R Knowledge Locks, plus `--format markdown|anki` on `atlas board recall` / MCP `board_recall`.";
+"changelog.0.50.0.milestoneBaseline" = "Milestone v0.50.0 verified across 246/246 AtlasCoreTests + 17/17 LivingAtlasTests, 100% CLI/MCP command parity, 3,700+ aligned bilingual keys, and full-app Warm Parchment / Warm Obsidian archival craft.";
+"lens.exportDeck" = "Export Deck";
+"lens.exportMarkdown" = "Copy Markdown Study Sheet";
+"lens.exportAnkiCopy" = "Copy Anki TSV Deck";
+"lens.exportAnkiFile" = "Export Anki .tsv File…";
+"lens.exportCopied" = "Deck Copied";
+"lens.exportSaved" = "Saved .tsv";
 "changelog.0.49.0.headline" = "STEM Lecture Recap, Function Plotter & Ink Desk Archival Craft, Plus Storefront Docs Refresh";
 "changelog.0.49.0.lectureInkCraft" = "Elevated the End-of-Class Recap & Handout sheet (compass medallion, framed duration pill & mineral progress plaques), Math Function Plotter (double-rimmed brass coordinate plate), and Ink Annotation Desk to our unified archival craft.";
 "changelog.0.49.0.storefrontThesisSync" = "Refreshed the bilingual README storefront with up-to-date metrics, CLI/MCP tool references (`board bridges`, `board recall`, `board essay`), cloze-aware Quick Capture, and interactive colophon navigation.";

@@ -35,6 +35,12 @@ enum AtlasL10n {
     static func semantic(_ percent: Int) -> String { tr("lens.semantic", percent) }
     static let composeEssay = tr("lens.composeEssay")
     static func essayCreated(_ title: String) -> String { tr("lens.essayCreated", title) }
+    static let exportDeck = tr("lens.exportDeck")
+    static let exportMarkdown = tr("lens.exportMarkdown")
+    static let exportAnkiCopy = tr("lens.exportAnkiCopy")
+    static let exportAnkiFile = tr("lens.exportAnkiFile")
+    static let exportCopied = tr("lens.exportCopied")
+    static let exportSaved = tr("lens.exportSaved")
   }
 
   enum Table {
@@ -1039,6 +1045,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0500Headline = tr("changelog.0.50.0.headline")
+    static let v0500RecallExport = tr("changelog.0.50.0.recallExport")
+    static let v0500MilestoneBaseline = tr("changelog.0.50.0.milestoneBaseline")
     static let v0490Headline = tr("changelog.0.49.0.headline")
     static let v0490LectureInkCraft = tr("changelog.0.49.0.lectureInkCraft")
     static let v0490StorefrontThesisSync = tr("changelog.0.49.0.storefrontThesisSync")

@@ -106,8 +106,21 @@ extension AtlasAgentService {
     let stats = RecallStats(cards: scoped, asOf: now)
     let filtered = (dueOnly ? scoped.filter { $0.dueAt <= now } : scoped)
       .sorted { ($0.dueAt, $0.id) < ($1.dueAt, $1.id) }
+    let limited = Array(filtered.prefix(rawLimit))
+    if let format = p["format"]?.text {
+      switch format {
+      case "markdown":
+        return .string(RecallDeckExporter.markdown(cards: limited, isChinese: CoreL10n.language == "zh", asOf: now))
+      case "anki":
+        return .string(RecallDeckExporter.ankiTSV(cards: limited))
+      case "json":
+        break
+      default:
+        throw AgentFault.invalid
+      }
+    }
     let iso = ISO8601DateFormatter()
-    let cards = filtered.prefix(rawLimit).map { card -> AgentValue in
+    let cards = limited.map { card -> AgentValue in
       .object([
         "id": .string(card.id),
         "canvas_id": .string(card.canvasID),

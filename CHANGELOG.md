@@ -1,5 +1,42 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.50.0（2026-12-27）
+
+### 半百里程碑：知识锁复习单与 Anki 卡组零冗余导出（UI + CLI/MCP） / v0.50.0 Milestone: Portable Knowledge Locks Study Sheet & Anki Deck Export (UI + CLI/MCP)
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 知识锁复习单与 Anki `.tsv` 导出 / Knowledge Locks Markdown & Anki 2.1+ TSV Export (`RecallDeckExporter`) | `⌥⌘R` 知识锁复习面板新增「导出卡组」菜单，支持一键复制带折叠答案与 `[[双链]]` 溯源的 Markdown 复习单、复制或导出标准 Anki 2.1+ UTF-8 `.tsv` 闪卡组（自动保留 `living-atlas` / `cloze` / `pdf-excerpt` 标签并安全转义 HTML），同时补齐古铜顶线。 | Added a 1-click **Export Deck** menu to `⌥⌘R` Knowledge Locks (Copy Markdown Study Sheet with collapsible answers & `[[WikiLinks]]`, Copy Anki 2.1+ UTF-8 TSV, or Save `.tsv` file with automatic `living-atlas` / `cloze` / `pdf-excerpt` tags) plus an antique-brass top hairline. |
+| 命令行与 MCP 复习卡组导出 / CLI & MCP `board.recall --format markdown\|anki` | `atlas board recall` 与 MCP `board_recall` 新增 `--format json\|markdown\|anki` 选项，让外部智能体与自动化脚本直接拉取结构化复习队列或生成可导入 Anki 的闪卡（MCP 服务升级至 `0.50.0`）。 | Extended `atlas board recall` and MCP `board_recall` with `--format json\|markdown\|anki` (bumping MCP server to `0.50.0`), backed by full core regression verification (246/246 `AtlasCoreTests` + 17/17 `LivingAtlasTests`, 3,703 aligned bilingual keys). |
+
+## v0.49.0（2026-12-27）
+
+### 授课结课总结、数学函数绘图仪与手写批注台典藏精修，及双语门面文档全面同步 / STEM Lecture Recap, Function Plotter & Ink Desk Archival Craft, Plus Storefront Docs Refresh
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 理工科教学与手写批注典藏统一 / STEM Recap, Function Plotter & Ink Desk Archival Craft | 以典藏罗盘徽章、古铜顶线与精装度量卡片全面升级课后总结导出面板（授课时长药丸、进度徽章与多行提示保护）、数学函数绘图仪（双环古铜坐标画板）及手写批注工作台，完成教学与探究全链路 100% 美学闭环。 | Elevated `EndOfClassSheet` (compass graduation medallion, framed duration pill, mineral progress plaques & multiline wrap), `BlackboardFunctionPlotSheet` (compass `f(x)` medallion & double-rimmed brass coordinate plate), and `InkDesk` across Warm Parchment and Warm Obsidian. |
+| 双语旗舰门面文档同步 / Bilingual Storefront README Refresh | 同步刷新 `README.md` 与 `README.en.md` 最新实测规模与特性矩阵，覆盖无头 `board.essay`、速记自动入锁与笔记交互牌记等近期里程碑。 | Refreshed bilingual `README.md` and `README.en.md` with verified codebase/test metrics and CLI/MCP guides. |
+
+## v0.48.0（2026-12-27）
+
+### 速记卡片自动识别 `{{填空}}` 一键入锁，以及命令面板、批量浮栏与菜单栏速记典藏精修 / Cloze-Aware 1-Keystroke Quick Capture Recall Locking & Archival Floating Craft
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 速记卡片 `{{填空}}` 自动入锁 / Cloze-Aware 1-Keystroke Quick Capture Locking (`⌥⌘C`) | `⌥⌘C` 速记卡片弹窗新增「锁定为知识锁」护盾开关：输入 `{{填空}}` 时自动点亮暖金护盾与 `{{N}}` 计数，按 `⌘↩` 一步落板并登记间隔复习（亦支持手动覆写）。 | Added a tactile **Lock for Recall** shield toggle to `⌥⌘C` Quick Capture that automatically detects `{{cloze}}` spans, shows a live warm-gold `{{N}}` badge, and arms spaced repetition in a single `⌘↩` keystroke. |
+| 悬浮交互层典藏美学统一 / Command Palette, Batch Toolbar & Menu Bar Inbox Craft | 统一 `⌘K` 命令面板（古铜顶线与微缩键帽提示栏）、画板多选批量浮栏（古铜顶线、精装计数胶囊与矿物蓝星芒）及系统菜单栏全局速记浮窗（罗盘徽章、衬线标头与精装缩略槽）。 | Unified `⌘K` Command Palette, the Canvas Multi-Select Batch Toolbar, and the macOS Menu Bar Global Inbox popover with clipped antique-brass hairlines, compass emblems, and miniature keycaps. |
+
+## v0.47.0（2026-12-27）
+
+### CLI / MCP 拓扑路径成文工具、笔记牌记一键循环跳转与聚光灯筛选栏典藏精修 / CLI / MCP Trail-to-Essay Tool, Interactive Colophon Token Jump & Archival Spotlight Bar
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 无头 CLI / MCP 拓扑路径成文 / Headless CLI & MCP `atlas board essay` (`board_essay`) | 新增只读命令行与 MCP 工具 `atlas board essay`（`board_essay`），支持按有向语义连线与父子层级将整张画板或指定卡片子集无损拼装为带过渡引文、`[[双链]]`、`{{填空}}` 与去重 APA 参考文献的 Markdown 长文。 | Added read-only CLI & MCP tool `atlas board essay` (`board_essay`) to assemble any canvas or card subset into a topologically ordered Markdown essay preserving transitions, `[[WikiLinks]]`, `{{cloze}}` spans, and deduplicated APA citations. |
+| 笔记牌记词元一键循环跳转 / Interactive Colophon Token Cycle-Jump (`WritingDesk`) | 笔记工作台底部牌记栏的 `[[双链]]`、`{{填空}}` 与 `[mm:ss]` 时间戳微标升级为交互式循环跳转按钮，点击即按精确 UTF-16 词元偏移定位并触发 macOS 原生高亮提示。 | Turned `WritingDesk`'s colophon `[[WikiLink]]`, `{{cloze}}`, and `[mm:ss]` badges into clickable cycle-jump navigators highlighting each exact UTF-16 token span. |
+| 画板聚光灯筛选栏典藏精修 / Archival Spotlight Filter Bar (`BoardSpotlightBar`) | 为画板聚光灯筛选栏加入古铜顶线（完整保留悬浮阴影）、矿物色状态圆点、金边聚焦搜索槽（含一键清空）与鎏金命中计数胶囊。 | Elevated `BoardSpotlightBar` with a clipped antique-brass top hairline (preserving floating shadow), mineral status dots, a gold-focus search well with inline clear, and a framed match-counter pill. |
+
 ## v0.46.0（2026-12-27）
 
 ### 笔记工作台标题大纲一键精准跳转与关系/聊天导入面板典藏收官 / Interactive Writing Studio Heading Jump & Relation/Chat Import Archival Polish
