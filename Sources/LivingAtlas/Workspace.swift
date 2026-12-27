@@ -201,8 +201,12 @@ struct Workspace: View {
                           .foregroundStyle(AtlasPalette.umber.opacity(0.55))
                       }
                       .padding(.horizontal, 11)
-                      .padding(.vertical, 7)
-                      .background(AtlasPalette.paperInset.opacity(0.55), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                      .padding(.vertical, 7.5)
+                      .background(AtlasPalette.paperInset.opacity(0.60), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                      .overlay {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                          .strokeBorder(AtlasPalette.line.opacity(0.38), lineWidth: 0.7)
+                      }
                     }
                     .buttonStyle(.plain)
                   }
@@ -231,12 +235,20 @@ struct Workspace: View {
     .overlay(alignment: .topTrailing) {
       if zen {
         Button(action: s.toggleZenFocusMode) {
-          Text(AtlasL10n.Studio.exit + "  ⇧⌘\\")
-            .font(.system(size: 12, weight: .medium))
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .background(.thinMaterial, in: Capsule())
-            .background(AtlasPalette.paper.opacity(0.72), in: Capsule())
-            .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.48)) }
+          HStack(spacing: 7) {
+            Circle().fill(AtlasPalette.gold).frame(width: 5.5, height: 5.5)
+            Text(AtlasL10n.Studio.exit)
+              .font(.system(size: 12, weight: .medium))
+            Text("⇧⌘\\")
+              .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+              .foregroundStyle(AtlasPalette.umber)
+              .padding(.horizontal, 5.5).padding(.vertical, 1.5)
+              .background(AtlasPalette.paperInset.opacity(0.8), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+          }
+          .padding(.horizontal, 12).padding(.vertical, 5.5)
+          .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+          .background(AtlasPalette.paper.opacity(0.76), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+          .overlay { RoundedRectangle(cornerRadius: 99, style: .continuous).strokeBorder(AtlasPalette.gold.opacity(0.45), lineWidth: 0.85) }
         }
         .buttonStyle(.plain).padding(.top, 6).padding(.trailing, 12)
         .accessibilityIdentifier("workspace.zen.exit")

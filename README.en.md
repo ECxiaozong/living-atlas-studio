@@ -7,11 +7,11 @@
 
 [![Release](https://img.shields.io/github/v/release/ECxiaozong/living-atlas-studio?style=flat-square&color=2C4A5E)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-5C6B73?style=flat-square&logo=apple&logoColor=white)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest)
-[![Swift](https://img.shields.io/badge/Swift-6%20%7C%20101k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#architecture)
+[![Swift](https://img.shields.io/badge/Swift-6%20%7C%20102k%20LOC%20Native-B86B4B?style=flat-square&logo=swift&logoColor=white)](#architecture)
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#local-first-open-ecosystem--cli--mcp)
-[![Tests](https://img.shields.io/badge/Tests-170%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
+[![Tests](https://img.shields.io/badge/Tests-174%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
 
-[简体中文](README.md) · [Latest Release (v0.44.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
+[简体中文](README.md) · [Latest Release (v0.45.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
 
 <br/>
 
@@ -78,17 +78,20 @@ flowchart LR
 
 ### 2. Deep Reading & Everyday Writing Studio
 - **Split-View PDF + Notes Studio (`⌥⌘S`)** — Pair a power PDF reader (**`PDFDocument.outlineRoot` TOC sidebar**, **non-blocking async `⌘F` find**, **page-jump pill**) beside your active Markdown note. Press `⌥⌘E` to create a linked spatial excerpt card with clickable `p.N` return, or `⌥⌘I` to insert a formatted blockquote + page citation straight into your note.
-- **Craft-Grade Markdown & Inline AI Writing Partner (`⌘J`)** — Every editor shares a 120 Hz smooth caret, 15 `/` slash blocks (callouts, LaTeX, Mermaid, tables, toggles), `⌘B/I/E/⇧⌘X/⇧⌘T` shortcuts, smart list continuation, and native image paste/drop into content-addressed storage. Press `⌘J` or click `✨ AI` for 6 one-click rewrites + custom instructions with an explicit **Local vs. Cloud destination badge**, word/CJK inline LCS diff preview, and single-undo Replace or Insert Below.
-- **Zen Focus Mode (`⇧⌘\`)** — Hide the window bar, sidebar rail, and side lists with a minimal floating exit pill for distraction-free reading and writing, paired with **Trail-to-Essay** long-form drafting and automatic `[@citeKey]` references.
+- **Craft-Grade Markdown, Live Colophon & Inline AI Writing Partner (`⌘J`)** — Every editor shares a 120 Hz smooth caret, 15 `/` slash blocks (callouts, LaTeX, Mermaid, tables, toggles), `⌘B/I/E/⇧⌘X/⇧⌘T` shortcuts, smart list continuation, and native image paste into content-addressed storage. Standalone WritingDesk includes a quiet **Archival Colophon Bar** (live CJK/English word count, reading time, `[[WikiLink]]`, `{{cloze}}`, and `[mm:ss]` tallies + 1-click heading outline). Press `⌘J` for 8 one-click Inline AI actions (Polish, Concise, Expand, Translate, Explain, Fix Grammar, **Make Cloze `{{term}}`**, **Key Points**) + custom prompts with a **Local vs. Cloud privacy badge**, LCS diff preview, and single-undo Replace or Insert Below.
+- **Zen Focus Mode (`⇧⌘\`) & Media Timestamps (`[04:12]` / `⌘T`)** — Hide window chrome and side rails with a sleek brass exit pill; pin `[mm:ss]` timestamped note cards directly from inline audio cards or Video Theater (`⌘T`) and click any timestamp chip to jump straight to that exact second.
 
 <div align="center">
 <img src="docs/screenshots/split-reading-studio.png" alt="Split-View PDF and Trail-to-Essay Notes Studio" width="960" />
+<br/><br/>
+<img src="docs/screenshots/writing-studio-colophon.png" alt="Writing Studio live archival colophon bar and heading outline" width="474" />
+<img src="docs/screenshots/template-gallery.png" alt="Blueprint Board Template Gallery with visual region chips" width="474" />
 </div>
 
 ### 3. Zero-Duplication Lenses, Active Recall & Academic Publishing
 - **Table & Kanban View (`⌥⌘B`)** — Sortable 6-column table and drag-and-drop Kanban (by Status or Region) over your live spatial cards, complete with instant search, inline status pickers, column quick-capture, and due-recall filtering.
-- **Knowledge Locks Active Recall (`⌥⌘R`)** — Offline SM-2+ / FSRS-lite spaced repetition bound directly to spatial cards, PDF excerpts, Analogy Spark cards, and inline `{{cloze}}` spans (`Space` reveal, `1–4` interval ratings, subtle amber due badge on canvas, `⌘O` jump to source).
-- **Atlas-Wide Graph & Bridge Radar (`⇧⌘G`)** — Interactive pan/zoom workspace graph computed off `@MainActor` (360-node layout in 4.3 ms) with a 3-tab discovery rail (**Bridges**, **Hubs**, **Orphans**) wired directly into cross-board **Analogy Spark**.
+- **Knowledge Locks Active Recall (`⌥⌘R`)** — Offline SM-2+ / FSRS-lite spaced repetition bound directly to spatial cards, PDF excerpts, Analogy Spark cards, and inline `{{cloze}}` spans — with 1-click **batch locking** from canvas multi-select, Table/Kanban, and `⌘K` (`Space` reveal, `1–4` interval ratings, amber due badge, `⌘O` jump to source).
+- **Atlas-Wide Graph & Bridge Radar (`⇧⌘G`)** — Interactive pan/zoom workspace graph computed off `@MainActor` (360-node layout in 1.54 ms) with a 3-tab discovery rail (**Bridges**, **Hubs**, **Orphans**) wired directly into cross-board **Analogy Spark**, plus read-only CLI/MCP tools `atlas board bridges` and `atlas board recall`.
 - **Academic Citations & Portable Export (`⇧⌘E`)** — Auto-extract metadata from PDFs (including unlocked password PDFs and deduplicated excerpt cards), frozen web pages, and notes into **APA / MLA / Chicago / BibTeX** (`references.bib`), alongside offline interactive HTML, Obsidian Markdown vaults, PNG/PDF albums, Presentation Mode `G` Slide Grid, and QR-paired Phone LAN preview.
 
 ### 4. Governed AI Collaboration & Privacy Transparency
@@ -123,7 +126,7 @@ All figures below were measured directly in automated test suites on Apple Silic
 | **300-Card Canvas Pan Frame Gap (p95)** | **16.73 ms** (CPU draw median 14.07 ms) | Locked to 60 Hz VSync; pan input cost p95 `0.32 ms` |
 | **360-Node Atlas-Wide Graph Layout** | **1.54 ms** | Off-`@MainActor` adaptive collision-free layout with zero UI hitch |
 | **Offline Chinese Hybrid Search (Holdout)** | **83.3% Top-1 · 0.8981 MRR · 34.3 ms** | FTS5 + CoreML multi-window max-pool RRF; 100% Top-5 |
-| **Native Codebase & Test Scale** | **321 source files (102,000+ LOC) · 170 test files (43,000+ LOC)** | 3,658 bilingual keys 100% aligned; WCAG AA/AAA verified |
+| **Native Codebase & Test Scale** | **322 source files (102,800+ LOC) · 174 test files (43,600+ LOC)** | 3,678 bilingual keys 100% aligned; 100% CLI/MCP parity; WCAG AA/AAA verified |
 
 ---
 

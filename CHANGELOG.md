@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.45.0（2026-12-27）
+
+### 命令面板一键锁定知识锁、欢迎卡与专注微标精修及旗舰门面画廊更新 / `⌘K` Lock for Recall Command, Welcome & Zen HUD Polish, and Storefront Gallery Refresh
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| `⌘K` 命令面板锁定知识锁 / `⌘K` Lock for Recall (`cmd.lock-selected-recall`) | 在画板选中任意单张或多张卡片后，可直接通过 `⌘K` 命令面板搜索「加入知识锁 / Lock for Recall」一键登记主动回忆（同步 100% 纳入 `CLIParityGateTests` 门控）。 | Enroll any single or multi-card selection into **Knowledge Locks** straight from the `⌘K` Command Palette (`cmd.lock-selected-recall`, 100% verified by `CLIParityGateTests`). |
+| 欢迎页、专注微标与门面画廊升级 / Welcome Card, Zen HUD & Storefront Gallery Refresh | 欢迎页最近图谱卡片补齐精致边框层次，专注模式退出微标升级为古铜指示点与键帽胶囊；更新双语门面 README，新增笔记工作台实时牌记与蓝图模板库 2× Retina 实景展示并同步最新工程基准数据。 | Refined Welcome recent-atlas framing and upgraded the Zen Focus exit pill with antique-brass keycap styling; refreshed bilingual storefront READMEs with 2× Retina Writing Studio Colophon & Blueprint Template Gallery screenshots and verified benchmark counts. |
+
 ## v0.44.0（2026-12-27）
 
 ### 视频剧场 `⌘T` 快捷记时间戳，及灯箱、媒体、PDF 预览与协作者侧栏典藏收官 / Video Theater `⌘T` Timestamp Pinning & Gallery Lightbox, PDF & Sidebar Craft

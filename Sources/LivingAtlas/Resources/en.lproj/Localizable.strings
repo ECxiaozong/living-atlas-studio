@@ -1,3 +1,6 @@
+"changelog.0.45.0.headline" = "⌘K Lock for Recall Command, Welcome & Zen HUD Polish, and Storefront Gallery Refresh";
+"changelog.0.45.0.paletteRecall" = "Added Lock for Recall directly to the ⌘K Command Palette for single or multi-card canvas selections (with 100% CLI/MCP parity), enabling keyboard-first spaced-repetition enrollment.";
+"changelog.0.45.0.welcomeStorefront" = "Refined Welcome screen recent-atlas rows with crisp hairline framing, upgraded the Zen Focus exit pill with antique-brass keycap detailing, and refreshed the bilingual README showcase gallery with 2× Retina screenshots.";
 "changelog.0.44.0.headline" = "Video Theater ⌘T Timestamp Pinning & Gallery Lightbox, PDF & Sidebar Craft";
 "changelog.0.44.0.videoShortcut" = "Added ⌘T keyboard shortcut and antique-brass badge styling to Video Theater's Pin Timestamp control so learners can anchor timestamped notes while watching lectures without leaving the keyboard.";
 "changelog.0.44.0.galleryMediaCraft" = "Unified the full-screen Image Lightbox, Video Theater, Quick PDF Preview, and Collaborator Sidebar with our archival compass medallion, serif headers, and antique-brass hairline design language.";

@@ -111,6 +111,12 @@ extension MapOverview {
         subtitle: nil, icon: "list.bullet.indent", shortcut: "⇧⌘O", keywords: "画板大纲 board outline",
         run: openBoardOutline))
     }
+    if !selection.isEmpty && allowsCardStudio {
+      items.append(.init(id: "cmd.lock-selected-recall", group: .command, title: AtlasL10n.Lens.lock,
+        subtitle: nil, icon: "lock.shield", shortcut: nil,
+        keywords: "知识锁 锁定 记忆 复习 填空 lock recall srs cloze",
+        run: { lockCardsForRecall(selection) }))
+    }
     if selection.count >= 2 {
       items.append(.init(id: "cmd.synthesize", group: .command, title: AtlasL10n.Synthesis.command, subtitle: nil,
         icon: "sparkles", shortcut: nil, keywords: "综合 对比 综述 synthesize compare merge",
