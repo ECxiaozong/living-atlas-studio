@@ -1,3 +1,6 @@
+"changelog.0.56.0.headline" = "只读表格投影命令行与 MCP（board table），及网课提词器典藏精修";
+"changelog.0.56.0.boardTableCLI" = "新增只读命令行与 MCP 工具 atlas board table（board_table），与 ⌥⌘B 表格/看板透镜共享同一投影引擎，支持按状态、标签、待复习与排序条件直接输出结构化 JSON、带 [[双链]] 的 GFM Markdown 表格或 RFC 4180 CSV。";
+"changelog.0.56.0.teleprompterCraft" = "为网课暗色磨砂提词器补齐古铜顶线、暖金精装页码胶囊、顶栏微渐分隔线与工具抽屉金边细节，在保持免激活手写流畅与纯净讲稿排版的同时实现全应用美学闭环。";
 "changelog.0.55.0.headline" = "卡片连接与迷你图浮窗、记录归档页及随手记时间轴典藏收官";
 "changelog.0.55.0.relationsHistory" = "为卡片连接与反链浮窗补齐典藏罗盘徽章、衬线标头、古铜顶线、精装计数胶囊与金边聚焦搜索框；同步升级「记录」页典藏卷宗顶线与衬线层次。";
 "changelog.0.55.0.inboxFolio" = "为「随手记」30 天活动热力卡补齐古铜顶线细节，完成侧栏全部顶层页面与核心浮窗的 100% 典藏视觉收官。";

@@ -70,7 +70,7 @@ extension CanvasCommandPalette {
     "cmd.spotlight.pending": "ui.spotlight",
     "cmd.spotlight.risk": "ui.spotlight",
     "cmd.spotlight.unresolved": "ui.spotlight",
-    "cmd.table-kanban": "ui.command",
+    "cmd.table-kanban": "board.table",
     "cmd.thread": "ui.command",
     "cmd.tidy": "ui.command",
     "cmd.toggleOverview": "ui.camera",

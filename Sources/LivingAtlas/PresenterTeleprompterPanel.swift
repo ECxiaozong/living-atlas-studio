@@ -360,9 +360,9 @@ struct PresenterPillButtonStyle: ButtonStyle {
       .font(.callout.weight(.medium)).lineLimit(1)
       .padding(.horizontal, 9).frame(minHeight: 25)
       .foregroundStyle(.white.opacity(enabled ? 0.94 : 0.45))
-      .background(.white.opacity(configuration.isPressed ? 0.22 : 0.09), in: Capsule())
-      .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.75))
-      .contentShape(Capsule())
+      .background(.white.opacity(configuration.isPressed ? 0.22 : 0.09), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.15), lineWidth: 0.75))
+      .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
   }
 }
 
@@ -479,8 +479,15 @@ private struct PresenterView: View {
   @ViewBuilder private var stopCounter: some View {
     if !playback.route.stops.isEmpty {
       Text(AtlasL10n.Lecture.stopCounter(playback.index + 1, playback.route.stops.count))
-        .font(.system(size: 12, weight: .medium, design: .monospaced))
-        .foregroundStyle(.white.opacity(0.82)).fixedSize()
+        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+        .foregroundStyle(AtlasPalette.gold.opacity(0.95))
+        .padding(.horizontal, 7.5).padding(.vertical, 3)
+        .background(AtlasPalette.gold.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay {
+          RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .strokeBorder(AtlasPalette.gold.opacity(0.36), lineWidth: 0.75)
+        }
+        .fixedSize()
         .accessibilityIdentifier("presenter.position")
     }
   }
@@ -530,8 +537,23 @@ private struct PresenterView: View {
         }.allowsHitTesting(false)
       }
       .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+      .overlay {
+        VStack(spacing: 0) {
+          Rectangle()
+            .fill(
+              LinearGradient(
+                colors: [AtlasPalette.gold.opacity(0.06), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.06)],
+                startPoint: .leading, endPoint: .trailing
+              )
+            )
+            .frame(height: 1.5)
+          Spacer(minLength: 0)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .allowsHitTesting(false)
+      }
       .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-        .strokeBorder(.white.opacity(0.23), lineWidth: 1).allowsHitTesting(false))
+        .strokeBorder(.white.opacity(0.22), lineWidth: 0.9).allowsHitTesting(false))
       .foregroundStyle(Color.white.opacity(0.94))
       .tint(.mint)
       .environment(\.colorScheme, .dark)
@@ -577,6 +599,14 @@ private struct PresenterView: View {
         headerButton(AtlasL10n.Blackboard.peek, icon: "rectangle.compress.vertical") { compact(true) }
         headerButton(AtlasL10n.Canvas.关闭, icon: "xmark", identifier: "presenter.close", action: closePanel)
       }
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [.white.opacity(0.03), .white.opacity(0.14), .white.opacity(0.03)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 0.75)
       if playback.covered {
         Button(AtlasL10n.Classroom.reveal, systemImage: "eye") {
           remote.reveal()
@@ -614,6 +644,11 @@ private struct PresenterView: View {
       }
     }
     .padding(.horizontal, 10).padding(.vertical, 6)
-    .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+    .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .strokeBorder(AtlasPalette.gold.opacity(0.22), lineWidth: 0.75)
+        .allowsHitTesting(false)
+    }
   }
 }

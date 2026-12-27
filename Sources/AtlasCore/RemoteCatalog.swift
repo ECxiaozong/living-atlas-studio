@@ -88,7 +88,16 @@ extension AtlasCommandCatalog {
       local("board.essay", "Assemble a topologically ordered Markdown essay from a canvas or specific card IDs, preserving WikiLinks, clozes and APA citations.", [
         Field("canvas", name: "canvas_id"),
         Field("cards", name: "card_ids"),
-        Field("title")], read: true)
+        Field("title")], read: true),
+      local("board.table", "Project the active or specified canvas into a structured table (JSON, GFM Markdown, or RFC 4180 CSV) with optional status, tag, query, sort, and due-only recall filters.", [
+        Field("canvas", name: "canvas_id"),
+        Field("query"),
+        Field("status"),
+        Field("tag"),
+        Field("due-only", .toggle),
+        Field("sort", choices: ["title", "status", "region", "links", "reviews", "words"]),
+        Field("descending", .toggle),
+        Field("format", choices: ["json", "markdown", "csv"])], read: true)
     ]
   }
 }

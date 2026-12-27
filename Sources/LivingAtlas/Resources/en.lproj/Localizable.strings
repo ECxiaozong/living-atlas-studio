@@ -1,3 +1,6 @@
+"changelog.0.56.0.headline" = "Headless Table Projection CLI & MCP (`board table`), Plus Lecture Teleprompter Craft";
+"changelog.0.56.0.boardTableCLI" = "Added read-only CLI & MCP tool `atlas board table` (`board_table`) sharing the exact ⌥⌘B Table/Kanban projection engine, with status, tag, due-recall, and sort filters exporting structured JSON, GFM Markdown tables (with [[WikiLinks]]), or RFC 4180 CSV.";
+"changelog.0.56.0.teleprompterCraft" = "Refined the floating dark-glass STEM lecture teleprompter with a clipped antique-brass top hairline, warm-gold framed stop counter, delicate header rule, and gold-trimmed reading controls while keeping pen-friendly non-activating ergonomics.";
 "changelog.0.55.0.headline" = "Card Relations Popover, History Folio & Inbox Timeline Archival Finale";
 "changelog.0.55.0.relationsHistory" = "Elevated CardRelationsPopover with a compass graph medallion, serif header, antique-brass top hairline, framed count pills, and gold-focus search well, alongside a clipped brass hairline on the History folio.";
 "changelog.0.55.0.inboxFolio" = "Added a subtle clipped antique-brass hairline to the 30-day Global Inbox timeline folio, completing 100% Warm Parchment / Warm Obsidian archival craft across every sidebar view and popover.";

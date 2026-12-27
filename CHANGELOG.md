@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.56.0（2026-12-27）
+
+### 只读表格投影命令行与 MCP（`board table`），及网课提词器典藏精修 / Headless Table Projection CLI & MCP (`board table`), Plus Lecture Teleprompter Craft
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 只读表格投影 CLI & MCP / Headless `atlas board table` (`board_table`) | 新增只读命令行与 MCP 工具 `atlas board table`（`board_table`），与 `⌥⌘B` 表格/看板透镜共享 `BoardTableProjection` 引擎，支持 `--canvas`、`--query`、`--status`、`--tag`、`--due-only`、`--sort`、`--descending` 及 `--format json\|markdown\|csv`，并升级命令面板映射与内置 Agent Skill。 | Added read-only CLI & MCP tool `atlas board table` (`board_table`) sharing the exact `⌥⌘B` Table/Kanban `BoardTableProjection` engine, with `--canvas`, `--query`, `--status`, `--tag`, `--due-only`, `--sort`, `--descending`, and `--format json\|markdown\|csv`, plus Command Palette & Agent Skill sync. |
+| 网课提词器典藏精修 / Floating STEM Teleprompter Archival Craft | 为暗色磨砂悬浮提词器补齐 1.5pt 古铜顶线、暖金精装页码胶囊、顶栏渐变分隔线与工具抽屉微金边，在保持免激活手写流畅性与纯净无勾选框讲稿的同时实现全应用美学统一。 | Refined the floating dark-glass STEM lecture teleprompter with a clipped 1.5pt antique-brass top hairline, warm-gold framed stop counter, delicate header rule, and gold-trimmed reading controls while preserving pen-friendly non-activating ergonomics. |
+
 ## v0.55.0（2026-12-27）
 
 ### 卡片连接与迷你图浮窗、记录归档页及随手记时间轴典藏收官 / Card Relations Popover, History Folio & Inbox Timeline Archival Finale

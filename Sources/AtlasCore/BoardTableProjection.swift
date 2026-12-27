@@ -68,6 +68,60 @@ public enum BoardTableProjection {
     }
   }
 
+  /// Builds table projection rows directly from an `AtlasStore` (scoped to `store.canvasID`)
+  /// so headless CLI/MCP and the live Table/Kanban lens share the exact same projection engine.
+  public static func rows(in store: AtlasStore, asOf: Date = .now) throws -> [BoardTableRow] {
+    let snapshot = try store.atlasMap()
+    let regions = try store.canvasRegions()
+    let cards = try store.boardCards()
+    let marks = try store.boardReviewMarks(viewID: store.canvasID)
+    let dueRecallIDs = Set(
+      ((try? store.recallCards()) ?? [])
+        .filter { $0.canvasID == store.canvasID && $0.dueAt <= asOf }
+        .map(\.placementID)
+    )
+    let writings = Dictionary(
+      ((try? store.writings()) ?? []).map { ($0.id, $0) },
+      uniquingKeysWith: { first, _ in first }
+    )
+    var webPages = [String: FrozenWebPage]()
+    for entry in snapshot.entries where entry.kind == "document" && writings[entry.target] == nil {
+      if let page = try? store.frozenWeb(document: entry.target) {
+        webPages[entry.target] = page
+      }
+    }
+    let endpoint = Dictionary(snapshot.entries.map { ($0.target, $0) }, uniquingKeysWith: { first, _ in first })
+    var linkCounts = [String: Int]()
+    var counted = Set<String>()
+    for edge in snapshot.edges {
+      guard let (from, to) = edge.entrances(defaults: endpoint) else { continue }
+      if edge.relationKind != nil && counted.insert(edge.id).inserted {
+        linkCounts[from.id, default: 0] += 1
+        if to.id != from.id { linkCounts[to.id, default: 0] += 1 }
+      }
+    }
+    return rows(
+      entries: snapshot.entries,
+      regions: regions,
+      cards: cards,
+      linkCounts: linkCounts,
+      marks: marks,
+      title: { entry in
+        cards[entry.target]?.title
+          ?? webPages[entry.target]?.title
+          ?? writings[entry.target]?.displayTitle
+          ?? entry.id
+      },
+      body: { entry in
+        cards[entry.target]?.body
+          ?? webPages[entry.target]?.body
+          ?? writings[entry.target]?.draft
+          ?? ""
+      },
+      dueRecallCardIDs: dueRecallIDs
+    )
+  }
+
   public static func filterAndSort(_ rows: [BoardTableRow], query: String, statusFilter: String?, tagFilter: String?,
                                    sort: BoardTableSort, ascending: Bool) -> [BoardTableRow] {
     let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)

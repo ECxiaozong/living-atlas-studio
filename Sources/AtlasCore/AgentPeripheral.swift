@@ -10,6 +10,7 @@ extension AtlasAgentService {
       case "board.bridges": return try boardBridges(req, store)
       case "board.recall": return try boardRecall(req, store)
       case "board.essay": return try boardEssay(req, store)
+      case "board.table": return try boardTable(req, store)
       default: return try report(req, store)
       }
     case "plugin","widget": value = try pluginCommand(req, store)
@@ -177,6 +178,68 @@ extension AtlasAgentService {
       "card_count": .number(Double(preview.orderedCardIDs.count)),
       "ordered_card_ids": .list(preview.orderedCardIDs.map(AgentValue.string)),
       "citation_count": .number(Double(preview.citationCount))
+    ])
+  }
+
+  private func boardTable(_ req: AgentRequest, _ store: AtlasStore) throws -> AgentValue {
+    let p = req.params
+    let canvasID: String
+    if let requestedCanvas = p["canvas"]?.text, !requestedCanvas.isEmpty {
+      guard try store.canvasViews().contains(where: { $0.id == requestedCanvas }) else { throw AgentFault.invalid }
+      canvasID = requestedCanvas
+    } else {
+      canvasID = try store.activeCanvasID()
+    }
+    let query = p["query"]?.text ?? ""
+    let statusFilter = p["status"]?.text
+    let tagFilter = p["tag"]?.text
+    let dueOnly = p["due-only"] == .bool(true)
+    let sortKey = p["sort"]?.text ?? "title"
+    guard let sort = BoardTableSort(rawValue: sortKey) else { throw AgentFault.invalid }
+    let ascending = p["descending"] != .bool(true)
+
+    let allRows = try BoardTableProjection.rows(in: store.canvas(canvasID))
+    let filtered = BoardTableProjection.filterAndSort(
+      allRows, query: query, statusFilter: statusFilter, tagFilter: tagFilter, sort: sort, ascending: ascending
+    )
+    let rows = dueOnly ? filtered.filter(\.isRecallDue) : filtered
+    let isChinese = CoreL10n.language == "zh"
+
+    if let format = p["format"]?.text {
+      switch format {
+      case "markdown":
+        return .string(BoardTableProjection.markdownTable(rows, isChinese: isChinese))
+      case "csv":
+        return .string(BoardTableProjection.csv(rows, isChinese: isChinese))
+      case "json":
+        break
+      default:
+        throw AgentFault.invalid
+      }
+    }
+
+    let items = rows.map { row -> AgentValue in
+      .object([
+        "id": .string(row.id),
+        "target": .string(row.target),
+        "title": .string(row.title),
+        "kind": .string(row.kindLabel),
+        "region_id": .optional(row.regionID),
+        "region_title": .optional(row.regionTitle),
+        "status": .optional(row.primaryStatus),
+        "tags": .list(row.customTags.map(AgentValue.string)),
+        "link_count": .number(Double(row.linkCount)),
+        "unresolved_review_count": .number(Double(row.unresolvedReviewCount)),
+        "word_count": .number(Double(row.wordCount)),
+        "is_synthesis": .bool(row.isSynthesis),
+        "has_pdf_source": .bool(row.hasPDFSource),
+        "is_recall_due": .bool(row.isRecallDue)
+      ])
+    }
+    return .object([
+      "canvas_id": .string(canvasID),
+      "total_count": .number(Double(rows.count)),
+      "rows": .list(items)
     ])
   }
 
