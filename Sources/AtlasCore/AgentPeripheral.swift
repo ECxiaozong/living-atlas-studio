@@ -5,7 +5,12 @@ extension AtlasAgentService {
   func peripheral(_ req: AgentRequest, _ store: AtlasStore) throws -> AgentValue {
     let value: AgentValue
     switch req.method.split(separator: ".").first {
-    case "board": return try report(req, store)
+    case "board":
+      switch req.method {
+      case "board.bridges": return try boardBridges(req, store)
+      case "board.recall": return try boardRecall(req, store)
+      default: return try report(req, store)
+      }
     case "plugin","widget": value = try pluginCommand(req, store)
     case "config": value = try configuration(req)
     case "sync": value = try syncCommand(req, store)
@@ -39,6 +44,96 @@ extension AtlasAgentService {
         language: CoreL10n.language))
     default: return .string(BoardReviewSummaryMarkdown.render(report, decisionsOnly: kind == "decision-list"))
     }
+  }
+
+  private func boardBridges(_ req: AgentRequest, _ store: AtlasStore) throws -> AgentValue {
+    let p = req.params
+    let warmSemantic = p["semantic"] == .bool(true)
+    let rawLimit = p["limit"]?.integer ?? 20
+    guard rawLimit >= 1 && rawLimit <= 100 else { throw AgentFault.invalid }
+    let semanticEmbeddings = warmSemantic ? try store.atlasGraphSemanticEmbeddings(limit: 48) : nil
+    let snap = try store.atlasGraphSnapshot(semanticEmbeddings: semanticEmbeddings)
+    func nodeJSON(_ node: AtlasGraphNode) -> AgentValue {
+      .object([
+        "card_id": .string(node.cardID),
+        "canvas_id": .string(node.canvasID),
+        "canvas_title": .string(node.canvasTitle),
+        "title": .string(node.title),
+        "region_id": .optional(node.regionID),
+        "region_title": .optional(node.regionTitle),
+        "degree": .number(Double(node.degree)),
+        "is_recall_due": .bool(node.isRecallDue),
+        "tags": .list(node.tags.map(AgentValue.string))
+      ])
+    }
+    let bridges = snap.bridgePairs.prefix(rawLimit).map { pair -> AgentValue in
+      .object([
+        "left": nodeJSON(pair.left),
+        "right": nodeJSON(pair.right),
+        "shared_signals": .list(pair.sharedSignals.map(AgentValue.string)),
+        "graph_distance": pair.graphDistance.map { .number(Double($0)) } ?? .null,
+        "score": .number((pair.score * 1000).rounded() / 1000),
+        "semantic_similarity": pair.semanticSimilarity.map { .number(($0 * 1000).rounded() / 1000) } ?? .null
+      ])
+    }
+    let hubs = snap.hubs.prefix(rawLimit).map(nodeJSON)
+    let orphans = snap.orphans.prefix(rawLimit).map(nodeJSON)
+    return .object([
+      "node_count": .number(Double(snap.nodes.count)),
+      "edge_count": .number(Double(snap.edges.count)),
+      "bridge_count": .number(Double(snap.bridgePairs.count)),
+      "hub_count": .number(Double(snap.hubs.count)),
+      "orphan_count": .number(Double(snap.orphans.count)),
+      "bridges": .list(bridges),
+      "hubs": .list(hubs),
+      "orphans": .list(orphans)
+    ])
+  }
+
+  private func boardRecall(_ req: AgentRequest, _ store: AtlasStore) throws -> AgentValue {
+    let p = req.params
+    let dueOnly = p["due-only"] == .bool(true)
+    let canvasFilter = p["canvas"]?.text
+    let rawLimit = p["limit"]?.integer ?? 50
+    guard rawLimit >= 1 && rawLimit <= 200 else { throw AgentFault.invalid }
+    if let canvasFilter {
+      guard try store.canvasViews().contains(where: { $0.id == canvasFilter }) else { throw AgentFault.invalid }
+    }
+    let now = Date()
+    let allCards = try store.recallCards()
+    let scoped = canvasFilter.map { id in allCards.filter { $0.canvasID == id } } ?? allCards
+    let stats = RecallStats(cards: scoped, asOf: now)
+    let filtered = (dueOnly ? scoped.filter { $0.dueAt <= now } : scoped)
+      .sorted { ($0.dueAt, $0.id) < ($1.dueAt, $1.id) }
+    let iso = ISO8601DateFormatter()
+    let cards = filtered.prefix(rawLimit).map { card -> AgentValue in
+      .object([
+        "id": .string(card.id),
+        "canvas_id": .string(card.canvasID),
+        "placement_id": .string(card.placementID),
+        "title": .string(card.title),
+        "prompt": .string(card.prompt),
+        "answer": .string(card.answer),
+        "is_cloze": .bool(card.clozeSource != nil),
+        "is_due": .bool(card.dueAt <= now),
+        "interval_days": .number((card.intervalDays * 100).rounded() / 100),
+        "stability": .number((card.stability * 100).rounded() / 100),
+        "difficulty": .number((card.difficulty * 100).rounded() / 100),
+        "repetitions": .number(Double(card.repetitions)),
+        "lapses": .number(Double(card.lapses)),
+        "due_at": .string(iso.string(from: card.dueAt)),
+        "last_reviewed_at": card.lastReviewedAt.map { .string(iso.string(from: $0)) } ?? .null
+      ])
+    }
+    return .object([
+      "stats": .object([
+        "total": .number(Double(stats.total)),
+        "due_now": .number(Double(stats.dueNow)),
+        "mastered": .number(Double(stats.mastered)),
+        "reviewed_today": .number(Double(stats.reviewedToday))
+      ]),
+      "cards": .list(cards)
+    ])
   }
 
   private func pluginCommand(_ req: AgentRequest, _ store: AtlasStore) throws -> AgentValue {

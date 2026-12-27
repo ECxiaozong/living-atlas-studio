@@ -11,7 +11,7 @@
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#本地优先开放生态与-cli--mcp)
 [![Tests](https://img.shields.io/badge/Tests-170%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#实测工程指标)
 
-[English](README.en.md) · [下载最新版 (v0.39.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
+[English](README.en.md) · [下载最新版 (v0.40.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [完整更新日志](CHANGELOG.md) · [跨平台与 Android](cross-platform/README.md)
 
 <br/>
 
@@ -182,6 +182,8 @@ open -n 'dist/Living Atlas.app' --args -AppleLanguages '(en)'
 ```sh
 atlas workspace list
 atlas board outline --format markdown
+atlas board bridges --semantic --limit 10
+atlas board recall --due-only
 atlas search --query "状态恢复" --format markdown
 atlas card create --title "新观察" --apply
 atlas batch rollback --id <batch-id>

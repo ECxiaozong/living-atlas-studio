@@ -76,7 +76,14 @@ extension AtlasCommandCatalog {
          Field("smooth-cursor", .boolean), Field("agent-enabled", .boolean)], [.full]),
       local("board.report", "Render board Markdown to standard output.", [
         Field("kind", required: true, choices: ["full-markdown","action-brief","review-summary","decision-list","unresolved-todos","health-todos"]),
-        Field("canvas", name: "canvas_id"),Field("board", name: "board_id")], read: true)
+        Field("canvas", name: "canvas_id"),Field("board", name: "board_id")], read: true),
+      local("board.bridges", "Inspect the Atlas-wide knowledge graph, hubs, orphans and cross-cluster analogy bridges.", [
+        Field("semantic", .toggle),
+        Field("limit", .integer)], read: true),
+      local("board.recall", "Inspect Knowledge Locks spaced-repetition statistics and due recall cards.", [
+        Field("due-only", .toggle),
+        Field("canvas", name: "canvas_id"),
+        Field("limit", .integer)], read: true)
     ]
   }
 }

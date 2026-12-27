@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.40.0（2026-12-27）
+
+### 100% CLI / MCP 命令对齐、图谱桥接与知识锁 Agent 工具及评审历史搜索典藏统一 / 100% CLI / MCP Parity, Agent Graph Bridges & Recall Tools, and Final Archival Craft Unification
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 外部 Agent 桥接与知识锁只读命令 / Agent Graph Bridges & Recall CLI/MCP (`board.bridges`, `board.recall`) | 新增一等只读 CLI 与 MCP 工具 `atlas board bridges [--semantic] [--limit N]`（暴露全图谱跨板/跨簇桥接对、离线 CoreML 语义相似度、枢纽与孤岛）与 `atlas board recall [--due-only] [--canvas ID]`（暴露知识锁统计与待复习卡片队列），补齐全部 8 项近期命令面板动作实现 100% CLI/MCP 对齐并将 MCP 服务端升级至 `0.40.0`。 | Added first-class read-only CLI & MCP tools `atlas board bridges [--semantic] [--limit N]` (exposing Atlas-wide cross-cluster bridges, CoreML semantic similarity, hubs & orphans) and `atlas board recall [--due-only] [--canvas ID]` (exposing Knowledge Locks stats & due queue), achieving 100% Command Palette–CLI/MCP parity and bumping MCP server to `0.40.0`. |
+| 评审、变更历史与搜索面板典藏收官 / Review Hub, Revision History & Search Archival Unification | 以暖羊皮纸与暖黑曜石双主题典藏罗盘设计语言完成最后三大高频面板精修：评审与健康体检（黄铜顶线、罗盘清单徽章、矿物色状态圆点胶囊与精装索引行）、画板变更历史（罗盘时钟衬线标头、批次计数徽章与柔和回滚胶囊）以及图谱搜索面板（黄铜顶线与计数徽标）。 | Completed full-app Warm Parchment & Warm Obsidian archival craft unification across Board Review Hub (brass hairline, compass checklist emblem, mineral status dots & framed index rows), Revision History (compass ledger cards & refined rollback pills), and Atlas Search. |
+
 ## v0.39.0（2026-12-27）
 
 ### 音频卡一键记时间戳与导出、大纲、快捷键面板典藏级视觉统一 / Inline Audio Timestamp Pinning & Utility Sheet Archival Unification

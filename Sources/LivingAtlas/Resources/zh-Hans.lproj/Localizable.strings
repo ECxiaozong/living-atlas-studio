@@ -1,3 +1,6 @@
+"changelog.0.40.0.headline" = "100% CLI / MCP 命令对齐、图谱桥接与知识锁 Agent 工具及评审历史搜索典藏统一";
+"changelog.0.40.0.agentBridgesRecall" = "新增只读命令行与 MCP 工具 atlas board bridges（支持 --semantic 离线 CoreML 跨簇桥接雷达）与 atlas board recall（支持 --due-only 知识锁复习队列与统计），补齐全部 8 项近期命令面板动作并升级 MCP 服务至 0.40.0。";
+"changelog.0.40.0.archivalUnification" = "以暖羊皮纸与暖黑曜石双主题典藏罗盘工艺收官评审与健康体检面板（矿物色状态微标与精装索引卡片）、画板变更历史（罗盘衬线标头与精细回滚胶囊）以及图谱搜索面板，实现全应用视觉语言 100% 统一。";
 "changelog.0.39.0.headline" = "音频卡一键记时间戳与导出、大纲、快捷键面板典藏级视觉统一";
 "changelog.0.39.0.audioPin" = "画板内嵌音频卡播放栏新增一键「记时间戳」按钮，试听讲座或语音备忘时随手生成关联原音频的 [mm:ss] 时间戳笔记卡，并与知识锁与路径成文无缝联动。";
 "changelog.0.39.0.utilitySheets" = "以暖羊皮纸 / 暖黑曜石典藏罗盘设计语言统一分享导出（对称 2×2 出版网格与学术引用精装预览）、画板大纲、快捷键铭牌（补齐时间戳与路径成文）及关系迷你星图双环焦点胶囊。";

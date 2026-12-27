@@ -39,7 +39,18 @@ struct AtlasSearchPanel: View {
     VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 10) {
         AtlasCompassEmblem(size: 36, icon: "magnifyingglass")
-        Text(AtlasL10n.Organize.搜索图谱).font(AtlasTypeface.reading.font(21).weight(.medium)).foregroundStyle(AtlasPalette.ink)
+        Text(AtlasL10n.Organize.搜索图谱)
+          .font(.system(size: 21, weight: .semibold, design: .serif))
+          .foregroundStyle(AtlasPalette.ink)
+        if !items.isEmpty {
+          Text(items.count.formatted())
+            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+            .foregroundStyle(AtlasPalette.umber)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2.5)
+            .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 99, style: .continuous).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7) }
+        }
         Spacer()
         Button(AtlasL10n.Organize.关闭) { dismiss() }.buttonStyle(PaperButton(compact: true)).keyboardShortcut(.cancelAction)
       }
@@ -209,9 +220,13 @@ struct AtlasSearchPanel: View {
                 .foregroundStyle(AtlasPalette.umber).multilineTextAlignment(.center)
                 .frame(maxWidth: 260)
             }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
-              .background(AtlasPalette.paperInset.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
+              .background(AtlasPalette.paperInset.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+              .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                  .strokeBorder(AtlasPalette.line.opacity(0.36), lineWidth: 0.7)
+              }
           }
-        }.padding(8).frame(
+        }.padding(10).frame(
           minWidth: 230, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       }
       HStack {
@@ -227,7 +242,18 @@ struct AtlasSearchPanel: View {
           }.buttonStyle(AtlasChipButtonStyle())
         }
       }
-    }.padding(18).paperSheet().frame(
+    }.padding(18).paperSheet()
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
+    .frame(
       minWidth: 730, idealWidth: 880, minHeight: 480, idealHeight: 620
     )
     .onAppear {

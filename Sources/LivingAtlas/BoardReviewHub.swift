@@ -96,6 +96,14 @@ struct BoardReviewHub: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
       header
       if let snapshot {
         atAGlance(snapshot)
@@ -169,9 +177,7 @@ struct BoardReviewHub: View {
   private var header: some View {
     let copiedSummary = copied == .summary
     return HStack(spacing: 10) {
-      Image(systemName: "tray")
-        .foregroundStyle(AtlasPalette.blueInk)
-        .accessibilityHidden(true)
+      AtlasCompassEmblem(size: 28, icon: "checklist")
       Text(AtlasL10n.ReviewHub.title)
         .font(.system(size: 17, weight: .semibold, design: .serif))
         .lineLimit(1)
@@ -285,16 +291,31 @@ struct BoardReviewHub: View {
       .fontWeight(.medium)
   }
 
+  private func pillTint(_ preset: BoardSpotlightFilter.Preset) -> Color {
+    switch preset {
+    case .pending: AtlasPalette.ochre
+    case .risk, .unresolved: AtlasPalette.terracotta
+    case .finalized: AtlasPalette.sage
+    case .core: AtlasPalette.blueInk
+    case .cut: AtlasPalette.umber
+    case .all: AtlasPalette.umber
+    }
+  }
+
   @ViewBuilder private func statusButtons(_ pills: [(preset: BoardSpotlightFilter.Preset, count: Int)]) -> some View {
     ForEach(pills, id: \.preset) { pill in
+      let tint = pillTint(pill.preset)
       Button { spotlight(pill.preset) } label: {
-        Text("\(pill.preset.label) \(pill.count.formatted())")
-          .font(.caption.weight(.medium)).monospacedDigit()
-          .foregroundStyle(AtlasPalette.ink)
-          .fixedSize().padding(.horizontal, 9).padding(.vertical, 4)
-          .background(AtlasPalette.paperInset, in: Capsule())
-          .overlay { Capsule().strokeBorder(AtlasPalette.line.opacity(0.55), lineWidth: 0.8) }
-          .contentShape(Capsule())
+        HStack(spacing: 5) {
+          Circle().fill(tint).frame(width: 6, height: 6)
+          Text("\(pill.preset.label) \(pill.count.formatted())")
+            .font(.caption.weight(.medium)).monospacedDigit()
+            .foregroundStyle(AtlasPalette.ink)
+        }
+        .fixedSize().padding(.horizontal, 9).padding(.vertical, 4)
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 99, style: .continuous).strokeBorder(tint.opacity(0.32), lineWidth: 0.75) }
+        .contentShape(RoundedRectangle(cornerRadius: 99, style: .continuous))
       }
       .buttonStyle(.plain)
       .help(AtlasL10n.ReviewHub.showInSpotlight(pill.preset.label))
@@ -460,8 +481,12 @@ struct BoardReviewHub: View {
       }
       actions()
     }
-    .padding(9)
-    .background(AtlasPalette.paperInset.opacity(0.64), in: RoundedRectangle(cornerRadius: 8))
+    .padding(10)
+    .background(AtlasPalette.paperInset.opacity(0.62), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .strokeBorder(AtlasPalette.line.opacity(0.38), lineWidth: 0.7)
+    }
   }
 
   private struct LocateHover: ViewModifier {

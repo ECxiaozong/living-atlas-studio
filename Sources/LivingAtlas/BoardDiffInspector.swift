@@ -17,9 +17,23 @@ struct BoardRevisionHistory: View {
   private let pageSize = 30
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(AtlasL10n.RevisionDiff.history).font(AtlasTypeface.reading.font(16).weight(.medium))
-        .foregroundStyle(AtlasPalette.ink)
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 9) {
+        AtlasCompassEmblem(size: 26, icon: "clock.arrow.circlepath")
+        Text(AtlasL10n.RevisionDiff.history)
+          .font(.system(size: 16, weight: .semibold, design: .serif))
+          .foregroundStyle(AtlasPalette.ink)
+        if !batches.isEmpty {
+          Text(batches.count.formatted())
+            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+            .foregroundStyle(AtlasPalette.umber)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2.5)
+            .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 99, style: .continuous).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7) }
+        }
+        Spacer(minLength: 0)
+      }
       if listFailed {
         Text(AtlasL10n.RevisionDiff.loadFailed).foregroundStyle(AtlasPalette.terracotta)
       } else if batches.isEmpty {
@@ -75,7 +89,13 @@ struct BoardRevisionHistory: View {
             Text(batch.summary.isEmpty ? AtlasL10n.RevisionDiff.untitledChange : batch.summary)
               .foregroundStyle(AtlasPalette.ink)
             if batch.status == "rolled_back" {
-              Text(AtlasL10n.RevisionDiff.rolledBack).foregroundStyle(AtlasPalette.terracotta)
+              Text(AtlasL10n.RevisionDiff.rolledBack)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(AtlasPalette.terracotta)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(AtlasPalette.terracotta.opacity(0.11), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 99, style: .continuous).strokeBorder(AtlasPalette.terracotta.opacity(0.32), lineWidth: 0.7) }
             }
             Spacer(minLength: 4)
             if let date = BoardRevisionDateParser.parse(batch.appliedAt) {
@@ -87,7 +107,11 @@ struct BoardRevisionHistory: View {
         .tint(AtlasPalette.blueInk)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(AtlasPalette.paperInset.opacity(0.50), in: RoundedRectangle(cornerRadius: 8))
+        .background(AtlasPalette.paperInset.opacity(0.55), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay {
+          RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.75)
+        }
       }
       if hasMore {
         Button(AtlasL10n.RevisionDiff.moreHistory) { loadPage() }
@@ -293,7 +317,11 @@ struct BoardDiffInspector: View {
     }
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 6))
+    .background(AtlasPalette.paper, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.75)
+    }
   }
 
   private func filterBar(_ choices: [BoardDiffFilter], selected: BoardDiffFilter) -> some View {

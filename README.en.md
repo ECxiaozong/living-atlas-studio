@@ -11,7 +11,7 @@
 [![Local-First](https://img.shields.io/badge/Storage-Local--First%20SQLite%20%2B%20CoreML-4A6B5D?style=flat-square)](#local-first-open-ecosystem--cli--mcp)
 [![Tests](https://img.shields.io/badge/Tests-170%20Suites%20%7C%2060%20Hz%20300--Card-C59A45?style=flat-square)](#verified-engineering-benchmarks)
 
-[简体中文](README.md) · [Latest Release (v0.39.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
+[简体中文](README.md) · [Latest Release (v0.40.0)](https://github.com/ECxiaozong/living-atlas-studio/releases/latest) · [Full Changelog](CHANGELOG.md) · [Cross-Platform & Android](cross-platform/README.en.md)
 
 <br/>
 
@@ -182,6 +182,8 @@ Every atlas is a self-contained folder (`workspace.sqlite` + content-addressed `
 ```sh
 atlas workspace list
 atlas board outline --format markdown
+atlas board bridges --semantic --limit 10
+atlas board recall --due-only
 atlas search --query "state recovery" --format markdown
 atlas card create --title "New observation" --apply
 atlas batch rollback --id <batch-id>
