@@ -487,13 +487,17 @@ extension BoardShareExporter {
       """
     let ridge = Bundle.module.url(forResource: "top-mountains", withExtension: "png", subdirectory: "Art")
     let art = try ridge.map { try Data(contentsOf: $0).base64EncodedString() } ?? ""
+    let hasCloze = content.contains("atlas-cloze")
+    let clozeStudyButton = hasCloze
+      ? "<button type=\"button\" id=\"cloze-study\" aria-pressed=\"false\" aria-keyshortcuts=\"C\">\(escape(AtlasL10n.Share.clozeStudy))</button>"
+      : ""
     return """
       <!doctype html><html class="\(phonePreview ? "phone-preview" : "")" lang="\(AtlasL10n.language)"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
       <title>\(title)</title><style>\(try resource("BoardShare", "css"))
       .bar{background-image:var(--bar-gradient),url(data:image/png;base64,\(art));background-size:auto,auto 100%;background-position:right;background-repeat:no-repeat}</style></head><body>
       <header class="bar"><button id="menu" aria-label="\(AtlasL10n.Share.directory)" aria-expanded="true">☰</button><em>Living Atlas</em><strong>\(title)</strong>
-      <div class="bar-actions"><button type="button" id="frame-matches" aria-keyshortcuts="F" hidden>\(frameMatches)</button>
+      <div class="bar-actions"><button type="button" id="frame-matches" aria-keyshortcuts="F" hidden>\(frameMatches)</button>\(clozeStudyButton)
       <button id="fit" aria-keyshortcuts="0">\(AtlasL10n.Canvas.全图)</button></div></header>
       <main><aside><div class="sidebar-head"><h2>\(AtlasL10n.Share.directory)</h2>
       <div class="sidebar-tools">

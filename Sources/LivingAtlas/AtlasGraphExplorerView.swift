@@ -105,6 +105,16 @@ struct AtlasGraphExplorerView: View {
     }
     .padding(.horizontal, 24).padding(.vertical, 20)
     .foregroundStyle(AtlasPalette.ink).background(AtlasPalette.paper)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
     .buttonStyle(AtlasChipButtonStyle())
     .accessibilityElement(children: .contain).accessibilityIdentifier("atlas.graph.explorer")
     .task(id: board.store.canvasID) {

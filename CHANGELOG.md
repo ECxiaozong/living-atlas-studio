@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.52.0（2026-12-27）
+
+### 离线分享 HTML 新增交互式「填空自测」模式与全图谱雷达典藏收官 / Interactive Offline HTML Study Cloze Mode & Atlas Graph Archival Hairline
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 离线分享 HTML「填空自测」模式 / Offline HTML Interactive Study Cloze Mode (`BoardShare.js`, `BoardShare.css`) | 导出含 `{{填空}}` 的单文件离线交互式 HTML 分享板或手机预览时，顶栏自动浮现「填空自测」开关（快捷键 `C`，无填空画板保持零按钮干扰）：开启后将全部填空遮罩为暖金胶囊，点击画板或阅读弹窗内任意词条即可原地翻牌揭示答案，且打印时自动还原全部正文。 | Exported offline HTML boards and Phone LAN previews containing `{{cloze}}` spans automatically surface a **Study Cloze** toggle (shortcut `C`; omitted when no clozes exist) that masks every cloze into a warm-gold chip you can click to flip and reveal in place — while printing cleanly. |
+| 全图谱桥接雷达古铜顶线 / Atlas Graph & Bridge Radar Archival Hairline (`⇧⌘G`) | 为 `⇧⌘G` 全图谱桥接雷达补齐 1.5pt 古铜顶线，与 `⌥⌘R` 知识锁共同达成双全屏涌现透镜的典藏工艺收官。 | Completed antique-brass top hairline unification on `⇧⌘G` Atlas Graph & Bridge Radar, matching `⌥⌘R` Knowledge Locks across both full-screen emergent lenses. |
+
 ## v0.51.0（2026-12-27）
 
 ### 离线分享 HTML 与阅读器 `{{填空}}`/`[mm:ss]` 典藏排版、Obsidian 知识锁元数据及 Agent Skill 升级 / Archival `{{Cloze}}` & `[mm:ss]` Styling in Shared HTML, Obsidian Recall Metadata & Agent Skill Sync

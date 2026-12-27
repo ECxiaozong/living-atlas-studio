@@ -1,3 +1,7 @@
+"changelog.0.52.0.headline" = "Interactive Offline HTML Study Cloze Mode & Atlas Graph Archival Hairline";
+"changelog.0.52.0.offlineClozeStudy" = "Exported offline HTML boards and Phone LAN previews containing {{cloze}} spans now automatically surface a Study Cloze toggle (shortcut C) that masks every cloze into a warm-gold chip you can click to flip and reveal in place — while printing cleanly.";
+"changelog.0.52.0.graphHairline" = "Completed antique-brass top hairline unification on ⇧⌘G Atlas Graph & Bridge Radar, matching ⌥⌘R Knowledge Locks across both full-screen emergent lenses.";
+"share.clozeStudy" = "Study Cloze";
 "changelog.0.51.0.headline" = "Archival {{Cloze}} & [mm:ss] Styling in Shared HTML, Obsidian Recall Metadata & Agent Skill Sync";
 "changelog.0.51.0.htmlClozeTime" = "Styled {{cloze}} spans (antique-gold dotted archival highlight), [mm:ss] media timestamps (monospaced mineral pills), and brass-trimmed card reader modals in offline interactive HTML exports, Phone LAN preview, and Markdown answer previews.";
 "changelog.0.51.0.obsidianSkill" = "Obsidian Vault export now emits `recall_locked: true` in YAML frontmatter for Knowledge-Locked cards (ready for Dataview queries, zero change to unlocked cards), and bundled Agent Skills now document `board bridges`, `board recall` (Markdown/Anki), and `board essay`.";

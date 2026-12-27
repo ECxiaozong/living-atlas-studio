@@ -67,6 +67,24 @@
     };
   }
   $('#fit').onclick = fit;
+  const clozeStudy = $('#cloze-study');
+  function toggleClozeStudy() {
+    if (!clozeStudy) return;
+    const next = document.documentElement.classList.toggle('cloze-study');
+    clozeStudy.setAttribute('aria-pressed', String(next));
+    if (next) document.querySelectorAll('mark.atlas-cloze.revealed').forEach(el => el.classList.remove('revealed'));
+  }
+  if (clozeStudy) {
+    clozeStudy.onclick = toggleClozeStudy;
+    document.addEventListener('click', e => {
+      if (!document.documentElement.classList.contains('cloze-study')) return;
+      const cloze = e.target.closest('mark.atlas-cloze');
+      if (!cloze) return;
+      e.preventDefault();
+      e.stopPropagation();
+      cloze.classList.toggle('revealed');
+    }, true);
+  }
   zoomReadout.onclick = () => {
     // Fit can itself land at 100% on a small board.
     if (!fitted && Math.abs(scale - 1) < .01) fit();
@@ -531,6 +549,9 @@
       e.preventDefault();
       if (sidebar.hidden) $('#menu').click();
       search.focus();
+    } else if (!e.shiftKey && (e.key === 'c' || e.key === 'C') && clozeStudy) {
+      e.preventDefault();
+      toggleClozeStudy();
     } else if (e.key === '0') {
       e.preventDefault();
       fit();

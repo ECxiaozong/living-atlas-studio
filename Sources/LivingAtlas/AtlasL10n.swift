@@ -918,6 +918,7 @@ enum AtlasL10n {
   }
 
   enum Share {
+    static let clozeStudy = tr("share.clozeStudy")
     static func copyBoardOutline(language: String?) -> String {
       let tr: (String) -> String = { catalog.text($0, language: language) }
       return tr("share.copyBoardOutline")
@@ -1045,6 +1046,9 @@ enum AtlasL10n {
     static func dismissBanner(_ a: String) -> String { tr("updates.dismissBanner", a) }
   }
   enum Changelog {
+    static let v0520Headline = tr("changelog.0.52.0.headline")
+    static let v0520OfflineClozeStudy = tr("changelog.0.52.0.offlineClozeStudy")
+    static let v0520GraphHairline = tr("changelog.0.52.0.graphHairline")
     static let v0510Headline = tr("changelog.0.51.0.headline")
     static let v0510HTMLClozeTime = tr("changelog.0.51.0.htmlClozeTime")
     static let v0510ObsidianSkill = tr("changelog.0.51.0.obsidianSkill")

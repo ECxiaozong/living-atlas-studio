@@ -1,3 +1,7 @@
+"changelog.0.52.0.headline" = "离线分享 HTML 新增交互式「填空自测」模式与全图谱雷达典藏收官";
+"changelog.0.52.0.offlineClozeStudy" = "导出含 {{填空}} 的离线交互式 HTML 分享板或手机预览时，顶栏自动浮现「填空自测」（快捷键 C）：开启后将全部填空遮罩为暖金胶囊，点击任意词条即可原地翻牌揭示答案且打印自动还原全文。";
+"changelog.0.52.0.graphHairline" = "为 ⇧⌘G 全图谱桥接雷达补齐古铜顶线，与 ⌥⌘R 知识锁共同完成双全屏涌现透镜的典藏视觉收官。";
+"share.clozeStudy" = "填空自测";
 "changelog.0.51.0.headline" = "离线分享 HTML 与阅读器 {{填空}}/[mm:ss] 典藏排版、Obsidian 知识锁元数据及 Agent Skill 升级";
 "changelog.0.51.0.htmlClozeTime" = "为离线交互式 HTML 分享板、手机预览与 Markdown 正文预览补齐 {{填空}} 古铜点线高亮、[mm:ss] 矿物蓝等宽时间戳胶囊与卡片阅读弹窗古铜顶线，彻底告别浏览器默认亮黄高亮。";
 "changelog.0.51.0.obsidianSkill" = "Obsidian 仓库导出为已锁定知识锁卡片自动写入 recall_locked: true（兼容 Dataview 检索且未锁定卡片零改动）；内置 Agent Skill 同步收录 board bridges、board recall（含 Markdown/Anki）与 board essay 工具文档。";
