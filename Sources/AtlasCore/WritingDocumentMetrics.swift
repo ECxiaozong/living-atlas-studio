@@ -6,11 +6,13 @@ public struct WritingDocumentMetrics: Equatable, Sendable {
     public let id: Int
     public let level: Int
     public let title: String
+    public let utf16Offset: Int
 
-    public init(id: Int, level: Int, title: String) {
+    public init(id: Int, level: Int, title: String, utf16Offset: Int = 0) {
       self.id = id
       self.level = level
       self.title = title
+      self.utf16Offset = utf16Offset
     }
   }
 
@@ -57,7 +59,8 @@ public struct WritingDocumentMetrics: Equatable, Sendable {
                 .replacing(#/\s+#+\s*$/#, with: "")
             ).trimmingCharacters(in: .whitespacesAndNewlines)
             if !clean.isEmpty {
-              extractedHeadings.append(Heading(id: lineIndex, level: hashes.count, title: clean))
+              let offset = rawLine.startIndex.utf16Offset(in: markdown)
+              extractedHeadings.append(Heading(id: lineIndex, level: hashes.count, title: clean, utf16Offset: offset))
             }
           }
         }

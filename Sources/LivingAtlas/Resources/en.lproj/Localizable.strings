@@ -1,3 +1,6 @@
+"changelog.0.46.0.headline" = "Interactive Writing Studio Heading Jump & Relation/Chat Import Archival Polish";
+"changelog.0.46.0.headingJump" = "Clicking any heading inside WritingDesk's colophon outline now jumps the caret to its exact UTF-16 offset, scrolls the section into view, and flashes macOS's native find highlight for effortless long-form editing.";
+"changelog.0.46.0.sheetsFinal" = "Completed archival brass-hairline unification across the Relation Evidence panel and Chat Archive Import sheet, achieving 100% design-system consistency across every window and modal.";
 "changelog.0.45.0.headline" = "⌘K Lock for Recall Command, Welcome & Zen HUD Polish, and Storefront Gallery Refresh";
 "changelog.0.45.0.paletteRecall" = "Added Lock for Recall directly to the ⌘K Command Palette for single or multi-card canvas selections (with 100% CLI/MCP parity), enabling keyboard-first spaced-repetition enrollment.";
 "changelog.0.45.0.welcomeStorefront" = "Refined Welcome screen recent-atlas rows with crisp hairline framing, upgraded the Zen Focus exit pill with antique-brass keycap detailing, and refreshed the bilingual README showcase gallery with 2× Retina screenshots.";

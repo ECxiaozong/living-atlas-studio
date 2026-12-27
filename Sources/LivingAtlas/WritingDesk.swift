@@ -53,6 +53,7 @@ struct WritingDesk: View {
   @ViewState private var editingMark: AtlasTextMark?
   @ViewState private var listingMarks = false
   @ViewState private var showingOutline = false
+  @ViewState private var editorJump: (id: UUID, utf16Offset: Int)?
   @ViewState private var problem: String?
   @ViewState private var unsaved = false
 
@@ -254,7 +255,7 @@ struct WritingDesk: View {
             } else {
               AtlasPlainTextEditor(text: source, accessibilityLabel: AtlasL10n.Library.Markdown源码, wikiLinkTargets: {
                 try? .init(regions: store.canvasRegions(), cards: store.atlasMap().entries, titles: store.boardCards())
-              }, onInsertImageData: insertImage, onEdit: saveDraft)
+              }, onInsertImageData: insertImage, jumpRequest: editorJump, onEdit: saveDraft)
               .id(current.id)
             }
           } else if let questionPrompt, let promptText {
@@ -980,17 +981,28 @@ private extension WritingDesk {
                 ScrollView {
                   VStack(alignment: .leading, spacing: 4) {
                     ForEach(metrics.headings) { heading in
-                      HStack(spacing: 6) {
-                        Circle()
-                          .fill(heading.level == 1 ? AtlasPalette.gold : AtlasPalette.umber.opacity(0.45))
-                          .frame(width: heading.level == 1 ? 5.5 : 4, height: heading.level == 1 ? 5.5 : 4)
-                        Text(heading.title)
-                          .font(.system(size: heading.level == 1 ? 13 : 12, weight: heading.level == 1 ? .semibold : .regular))
-                          .foregroundStyle(heading.level == 1 ? AtlasPalette.ink : AtlasPalette.umber)
-                          .lineLimit(1)
+                      Button {
+                        showingOutline = false
+                        if history == nil { editing = true }
+                        editorJump = (UUID(), heading.utf16Offset)
+                      } label: {
+                        HStack(spacing: 6) {
+                          Circle()
+                            .fill(heading.level == 1 ? AtlasPalette.gold : AtlasPalette.umber.opacity(0.45))
+                            .frame(width: heading.level == 1 ? 5.5 : 4, height: heading.level == 1 ? 5.5 : 4)
+                          Text(heading.title)
+                            .font(.system(size: heading.level == 1 ? 13 : 12, weight: heading.level == 1 ? .semibold : .regular))
+                            .foregroundStyle(heading.level == 1 ? AtlasPalette.ink : AtlasPalette.umber)
+                            .lineLimit(1)
+                          Spacer(minLength: 4)
+                        }
+                        .padding(.leading, CGFloat(max(0, heading.level - 1)) * 12)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
                       }
-                      .padding(.leading, CGFloat(max(0, heading.level - 1)) * 12)
-                      .padding(.vertical, 2)
+                      .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 2))
+                      .accessibilityIdentifier("writing.colophon.heading.\(heading.id)")
                     }
                   }
                 }

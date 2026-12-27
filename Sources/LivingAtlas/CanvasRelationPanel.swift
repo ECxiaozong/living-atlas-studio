@@ -49,6 +49,16 @@ struct CanvasRelationPanel: View {
         }
       }
     }.padding(20).frame(minWidth: opened == nil ? 480 : 580, minHeight: opened == nil ? 320 : 440).background(AtlasPalette.paper)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
     .onAppear {
       guard locate != nil else { return }
       do { entrances = try store.relationEntrances(source) }

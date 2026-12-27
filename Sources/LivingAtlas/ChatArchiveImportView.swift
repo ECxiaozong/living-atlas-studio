@@ -77,6 +77,16 @@ struct ChatArchiveImportView: View {
         }.frame(maxWidth: .infinity, alignment: .leading).padding(3)
       }
     }.padding(22).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.paper)
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1.5)
+      }
       .frame(minWidth: 450, idealWidth: 740, minHeight: 420, idealHeight: 500)
       .task {
         refreshArchives()

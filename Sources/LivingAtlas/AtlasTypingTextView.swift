@@ -309,10 +309,12 @@ struct AtlasPlainTextEditor: NSViewRepresentable {
   var accessibilityLabel: String = AtlasL10n.Canvas.Markdown源码
   var wikiLinkTargets: (() -> BoardWikiLinkAutocomplete.Targets?)? = nil
   var onInsertImageData: ((Data, String) -> String?)? = nil
+  var jumpRequest: (id: UUID, utf16Offset: Int)? = nil
   let onEdit: (String) -> Void
 
   final class Coordinator: NSObject, NSTextViewDelegate {
     var onEdit: ((String) -> Void)?
+    var lastJumpID: UUID?
     func textDidChange(_ notification: Notification) {
       guard let field = notification.object as? NSTextView, !field.hasMarkedText() else { return }
       onEdit?(field.string)
@@ -366,6 +368,16 @@ struct AtlasPlainTextEditor: NSViewRepresentable {
       let oldRange = field.selectedRange()
       field.string = text
       field.setSelectedRange(NSRange(location: min(oldRange.location, field.string.utf16.count), length: 0))
+    }
+    if let jump = jumpRequest, jump.id != context.coordinator.lastJumpID {
+      context.coordinator.lastJumpID = jump.id
+      let ns = field.string as NSString
+      let clamped = min(max(0, jump.utf16Offset), ns.length)
+      let lineRange = ns.lineRange(for: NSRange(location: clamped, length: 0))
+      field.window?.makeFirstResponder(field)
+      field.setSelectedRange(NSRange(location: clamped, length: 0))
+      field.scrollRangeToVisible(lineRange)
+      field.showFindIndicator(for: lineRange)
     }
   }
 }

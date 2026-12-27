@@ -61,6 +61,10 @@ struct WaveXWritingMetricsAndDeskCraftTests {
     #expect(metrics.timestampCount == 2)
     #expect(metrics.headings.map(\.level) == [1, 2, 3])
     #expect(metrics.headings.map(\.title) == ["箱庭与知识锁机制", "架构设计", "实验结论"])
+    let ns = markdown as NSString
+    #expect(metrics.headings[0].utf16Offset == ns.range(of: "# 箱庭与知识锁机制").location)
+    #expect(metrics.headings[1].utf16Offset == ns.range(of: "## 架构设计").location)
+    #expect(metrics.headings[2].utf16Offset == ns.range(of: "### 实验结论").location)
   }
 
   @Test func captureWaveXArtworksWhenRequested() async throws {

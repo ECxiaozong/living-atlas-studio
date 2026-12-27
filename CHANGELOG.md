@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.46.0（2026-12-27）
+
+### 笔记工作台标题大纲一键精准跳转与关系/聊天导入面板典藏收官 / Interactive Writing Studio Heading Jump & Relation/Chat Import Archival Polish
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 笔记工作台大纲一键跳转 / Interactive Writing Studio Heading Jump | 点击独立笔记工作台底部牌记大纲中的任意 `#`/`##`/`###` 章节标题，自动按精确 UTF-16 偏移定位光标、平滑滚动至目标章节并触发 macOS 原生高亮提示，长文写作与「路径成文」导航一气呵成。 | Clicking any `#`/`##`/`###` heading inside WritingDesk's colophon outline jumps the caret to its exact UTF-16 offset, scrolls the section into view, and flashes macOS's native find indicator for effortless long-form editing. |
+| 关系核验与聊天导入面板典藏收官 / Relation Evidence & Chat Archive Import Craft | 为关系依据核验面板与旧聊天归档导入面板补齐古铜顶线与典藏纸面层次，完成全应用所有弹窗与工作台的 100% 视觉语言统一。 | Completed antique-brass hairline unification across the Relation Evidence panel and Chat Archive Import sheet, bringing 100% design-system consistency to every window and modal. |
+
 ## v0.45.0（2026-12-27）
 
 ### 命令面板一键锁定知识锁、欢迎卡与专注微标精修及旗舰门面画廊更新 / `⌘K` Lock for Recall Command, Welcome & Zen HUD Polish, and Storefront Gallery Refresh
