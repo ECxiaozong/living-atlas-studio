@@ -48,8 +48,8 @@ struct AtlasSearchPanel: View {
             .foregroundStyle(AtlasPalette.umber)
             .padding(.horizontal, 8)
             .padding(.vertical, 2.5)
-            .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 99, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 99, style: .continuous).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7) }
+            .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+            .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7) }
         }
         Spacer()
         Button(AtlasL10n.Organize.关闭) { dismiss() }.buttonStyle(PaperButton(compact: true)).keyboardShortcut(.cancelAction)

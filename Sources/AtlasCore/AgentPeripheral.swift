@@ -12,6 +12,7 @@ extension AtlasAgentService {
       case "board.essay": return try boardEssay(req, store)
       case "board.table": return try boardTable(req, store)
       case "board.citations": return try boardCitations(req, store)
+      case "board.journal": return try boardJournal(req, store)
       default: return try report(req, store)
       }
     case "plugin","widget": value = try pluginCommand(req, store)
@@ -296,6 +297,54 @@ extension AtlasAgentService {
       "canvas_id": .string(canvasID),
       "count": .number(Double(sources.count)),
       "sources": .list(items)
+    ])
+  }
+
+  private func boardJournal(_ req: AgentRequest, _ store: AtlasStore) throws -> AgentValue {
+    let p = req.params
+    let canvasID: String
+    if let requestedCanvas = p["canvas"]?.text, !requestedCanvas.isEmpty {
+      guard try store.canvasViews().contains(where: { $0.id == requestedCanvas }) else { throw AgentFault.invalid }
+      canvasID = requestedCanvas
+    } else {
+      canvasID = try store.activeCanvasID()
+    }
+    let targetDate: Date
+    if let rawDate = p["date"]?.text, !rawDate.isEmpty {
+      let formatter = DateFormatter()
+      formatter.locale = Locale(identifier: "en_US_POSIX")
+      formatter.dateFormat = "yyyy-MM-dd"
+      guard let parsed = formatter.date(from: rawDate) else { throw AgentFault.invalid }
+      // Include every Knowledge Lock due through the end of the requested calendar day.
+      let cal = Calendar.current
+      let start = cal.startOfDay(for: parsed)
+      targetDate = cal.date(byAdding: .day, value: 1, to: start)?.addingTimeInterval(-1) ?? parsed
+    } else {
+      targetDate = .now
+    }
+    let captures = (try? GlobalInboxStore().list()) ?? []
+    let preview = try store.canvas(canvasID).previewDailyJournal(
+      date: targetDate,
+      captures: captures,
+      isChinese: CoreL10n.language == "zh"
+    )
+    if let format = p["format"]?.text {
+      switch format {
+      case "markdown":
+        return .string(preview.markdown)
+      case "json":
+        break
+      default:
+        throw AgentFault.invalid
+      }
+    }
+    return .object([
+      "date": .string(preview.dateKey),
+      "canvas_id": .string(preview.canvasID),
+      "existing_card_id": .optional(preview.existingCardID),
+      "capture_count": .number(Double(preview.captureCount)),
+      "due_recall_count": .number(Double(preview.dueRecallCount)),
+      "markdown": .string(preview.markdown)
     ])
   }
 

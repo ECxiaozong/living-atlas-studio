@@ -246,9 +246,9 @@ struct Workspace: View {
               .background(AtlasPalette.paperInset.opacity(0.8), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
           }
           .padding(.horizontal, 12).padding(.vertical, 5.5)
-          .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 99, style: .continuous))
-          .background(AtlasPalette.paper.opacity(0.76), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
-          .overlay { RoundedRectangle(cornerRadius: 99, style: .continuous).strokeBorder(AtlasPalette.gold.opacity(0.45), lineWidth: 0.85) }
+          .background(.thinMaterial, in: Capsule(style: .circular))
+          .background(AtlasPalette.paper.opacity(0.76), in: Capsule(style: .circular))
+          .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.gold.opacity(0.45), lineWidth: 0.85) }
         }
         .buttonStyle(.plain).padding(.top, 6).padding(.trailing, 12)
         .accessibilityIdentifier("workspace.zen.exit")

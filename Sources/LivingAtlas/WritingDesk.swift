@@ -93,8 +93,8 @@ struct WritingDesk: View {
                 .foregroundStyle(AtlasPalette.umber)
                 .padding(.horizontal, 6.5)
                 .padding(.vertical, 2)
-                .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 99, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 99, style: .continuous).strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.65) }
+                .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+                .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.65) }
             }
             Spacer(minLength: 2)
             Menu {

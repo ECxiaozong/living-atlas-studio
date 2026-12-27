@@ -66,7 +66,7 @@ enum SocketIO {
   static func responseLimit(for method: String?) -> Int {
     // Board reports and full Markdown notes can exceed the default one-frame limit.
     switch method {
-    case "board.report", "board.bridges", "board.recall", "board.essay", "board.table", "board.citations", "plugin.run", "inquiry.list", "inquiry.get", "doc.get", "doc.annotations", "chat.messages", "chat.preview", "chat.project", "organize.inspect", "pupu.list", "inbox.list", "card.get", "workspace.trash", "board.doctor", "board.tags", AgentBoardTour.method, AgentBoardSketch.method, AgentBoardOutline.method, AgentBoardDiff.method, AgentObsidianCardExport.method: return 32 * maximum
+    case "board.report", "board.bridges", "board.recall", "board.essay", "board.table", "board.citations", "board.journal", "plugin.run", "inquiry.list", "inquiry.get", "doc.get", "doc.annotations", "chat.messages", "chat.preview", "chat.project", "organize.inspect", "pupu.list", "inbox.list", "card.get", "workspace.trash", "board.doctor", "board.tags", AgentBoardTour.method, AgentBoardSketch.method, AgentBoardOutline.method, AgentBoardDiff.method, AgentObsidianCardExport.method: return 32 * maximum
     default: return maximum
     }
   }

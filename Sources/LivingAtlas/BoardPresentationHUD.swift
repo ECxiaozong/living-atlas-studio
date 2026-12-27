@@ -543,9 +543,9 @@ struct BoardPresentationGridOverlay: View {
           .foregroundStyle(AtlasPalette.gold)
           .padding(.horizontal, 8)
           .padding(.vertical, 3)
-          .background(AtlasPalette.gold.opacity(0.16), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+          .background(AtlasPalette.gold.opacity(0.16), in: Capsule(style: .circular))
           .overlay {
-            RoundedRectangle(cornerRadius: 99, style: .continuous)
+            Capsule(style: .circular)
               .strokeBorder(AtlasPalette.gold.opacity(0.45), lineWidth: 0.8)
           }
         Spacer()

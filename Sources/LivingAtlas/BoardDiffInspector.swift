@@ -29,8 +29,8 @@ struct BoardRevisionHistory: View {
             .foregroundStyle(AtlasPalette.umber)
             .padding(.horizontal, 8)
             .padding(.vertical, 2.5)
-            .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 99, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 99, style: .continuous).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7) }
+            .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
+            .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7) }
         }
         Spacer(minLength: 0)
       }
@@ -94,8 +94,8 @@ struct BoardRevisionHistory: View {
                 .foregroundStyle(AtlasPalette.terracotta)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2)
-                .background(AtlasPalette.terracotta.opacity(0.11), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
-                .overlay { RoundedRectangle(cornerRadius: 99, style: .continuous).strokeBorder(AtlasPalette.terracotta.opacity(0.32), lineWidth: 0.7) }
+                .background(AtlasPalette.terracotta.opacity(0.11), in: Capsule(style: .circular))
+                .overlay { Capsule(style: .circular).strokeBorder(AtlasPalette.terracotta.opacity(0.32), lineWidth: 0.7) }
             }
             Spacer(minLength: 4)
             if let date = BoardRevisionDateParser.parse(batch.appliedAt) {

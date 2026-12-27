@@ -1,3 +1,6 @@
+"changelog.0.59.0.headline" = "Headless Daily Journal Brief CLI & MCP (`board journal`), Plus 100% Modal & Pill Craft Closure";
+"changelog.0.59.0.journalCLI" = "Added read-only CLI & MCP tool `atlas board journal` (`board_journal`) to preview any day's Daily Journal digest (Global Inbox captures, cross-board due Knowledge Locks, and existing journal card) in JSON or Markdown, upgrading Command Palette parity and Agent Skills.";
+"changelog.0.59.0.finalCraftClosure" = "Completed antique-brass top hairlines on Share/Export and Board Outline sheets and upgraded the final 26 `cornerRadius: 99` continuous pills across 11 views to `Capsule(style: .circular)` for 100% artifact-free archival craft.";
 "changelog.0.58.0.headline" = "Headless Academic Citations CLI & MCP (`board citations`), Plus Presentation HUD & Shortcuts Craft";
 "changelog.0.58.0.citationsCLI" = "Added read-only CLI & MCP tool `atlas board citations` (`board_citations`) to export deduplicated board or workspace bibliographies in JSON, APA, MLA, Chicago, or BibTeX formats, synced with bundled Agent Skills.";
 "changelog.0.58.0.presentationShortcuts" = "Added clipped antique-brass top hairlines to the Presentation Mode floating HUD, speaker note card, and ⌘/ Shortcuts Sheet, and added ⌥⌘C Quick Capture and ⇧⌘E Academic Citations to the shortcut reference.";

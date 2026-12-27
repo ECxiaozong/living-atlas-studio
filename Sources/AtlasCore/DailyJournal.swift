@@ -88,7 +88,63 @@ public enum DailyJournalBuilder {
   }
 }
 
+public struct DailyJournalPreview: Equatable, Sendable {
+  public let dateKey: String
+  public let canvasID: String
+  public let existingCardID: String?
+  public let captureCount: Int
+  public let dueRecallCount: Int
+  public let markdown: String
+}
+
 extension AtlasStore {
+  /// Read-only preview of a day's Daily Journal (reusing the existing journal card if present,
+  /// or assembling fresh Markdown with that day's inbox captures and cross-board due Knowledge Locks).
+  public func previewDailyJournal(date: Date = .now, captures: [GlobalInboxNote] = [], isChinese: Bool,
+                                  calendar: Calendar = .current) throws -> DailyJournalPreview {
+    let dateKey = DailyJournalBuilder.title(for: date, calendar: calendar)
+    let text = CoreL10n.Journal(isChinese: isChinese)
+    return try canvasDatabase.read { db in
+      let cards = try Self.boardCards(db)
+      let entries = try Self.mapEntries(db)
+      let tags = [text.tag, CoreL10n.Journal(isChinese: !isChinese).tag]
+      let existing = entries.first { $0.board?.journalDate == dateKey } ?? entries.first { entry in
+        guard let board = entry.board, board.journalDate == nil, let name = cards[entry.target]?.title else { return false }
+        return name.hasPrefix(dateKey) && board.tags.contains { tags.contains($0.name) }
+      }
+      let dueCards = try Self.dueLocks(db, date)
+      let dayCaptures = GlobalInboxTimeline.notes(in: captures, onDayKey: dateKey, calendar: calendar)
+      if let existing, let existingBody = cards[existing.target]?.body {
+        return DailyJournalPreview(
+          dateKey: dateKey,
+          canvasID: canvasID,
+          existingCardID: existing.id,
+          captureCount: dayCaptures.count,
+          dueRecallCount: dueCards.count,
+          markdown: "# \(cards[existing.target]?.title ?? dateKey)\n\n" + existingBody
+        )
+      }
+      let boardTitles = Dictionary(uniqueKeysWithValues: try Self.canvasViews(db).map { ($0.id, $0.title) })
+      let body = DailyJournalBuilder.initialMarkdown(
+        date: date,
+        captures: dayCaptures,
+        isChinese: isChinese,
+        calendar: calendar,
+        dueRecallCards: dueCards,
+        currentCanvasID: canvasID,
+        canvasTitles: boardTitles
+      )
+      return DailyJournalPreview(
+        dateKey: dateKey,
+        canvasID: canvasID,
+        existingCardID: nil,
+        captureCount: dayCaptures.count,
+        dueRecallCount: dueCards.count,
+        markdown: "# \(dateKey)\n\n" + body
+      )
+    }
+  }
+
   public func openOrCreateDailyJournal(date: Date = .now, captures: [GlobalInboxNote] = [], isChinese: Bool,
                                        at point: CGPoint? = nil, calendar: Calendar = .current) throws
     -> (entry: MapEntry, created: Bool, appendedCount: Int) {

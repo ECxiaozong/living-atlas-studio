@@ -30,9 +30,9 @@ struct BoardPDFPreviewSheet: View {
             .font(.system(size: 11, weight: .medium)).monospacedDigit().fixedSize()
             .foregroundStyle(AtlasPalette.umber)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+            .background(AtlasPalette.paperInset, in: Capsule(style: .circular))
             .overlay {
-              RoundedRectangle(cornerRadius: 99, style: .continuous)
+              Capsule(style: .circular)
                 .strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.7)
             }
         }

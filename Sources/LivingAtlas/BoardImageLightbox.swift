@@ -429,9 +429,9 @@ struct BoardImageLightboxOverlay: View {
     Text(label).monospacedDigit().font(.system(size: 11, weight: accent ? .semibold : .regular))
       .foregroundStyle(accent ? AtlasPalette.gold : .white.opacity(0.82))
       .padding(.horizontal, 8).padding(.vertical, 3.5)
-      .background(accent ? AtlasPalette.gold.opacity(0.14) : .white.opacity(0.09), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+      .background(accent ? AtlasPalette.gold.opacity(0.14) : .white.opacity(0.09), in: Capsule(style: .circular))
       .overlay {
-        RoundedRectangle(cornerRadius: 99, style: .continuous)
+        Capsule(style: .circular)
           .strokeBorder(accent ? AtlasPalette.gold.opacity(0.42) : .white.opacity(0.16), lineWidth: 0.7)
       }
       .fixedSize()

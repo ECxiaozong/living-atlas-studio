@@ -16,16 +16,18 @@ struct WaveAMArchivalPillCraftTests {
 
     let bareCapsule = try NSRegularExpression(pattern: #"\bCapsule\(\)"#)
     let continuousCapsule = try NSRegularExpression(pattern: #"\bCapsule\(style:\s*\.continuous\)"#)
+    let continuous99Pill = try NSRegularExpression(pattern: #"RoundedRectangle\(cornerRadius:\s*99,\s*style:\s*\.continuous\)"#)
 
     var offenders: [String] = []
     for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
       let content = try String(contentsOf: file, encoding: .utf8)
       let range = NSRange(content.startIndex..<content.endIndex, in: content)
       if bareCapsule.firstMatch(in: content, range: range) != nil
-        || continuousCapsule.firstMatch(in: content, range: range) != nil {
+        || continuousCapsule.firstMatch(in: content, range: range) != nil
+        || continuous99Pill.firstMatch(in: content, range: range) != nil {
         offenders.append(file.lastPathComponent)
       }
     }
-    #expect(offenders.isEmpty, "Found Capsule() / Capsule(style: .continuous) which triggers stroke overshoot artifacts on macOS 26/27: \(offenders.joined(separator: ", "))")
+    #expect(offenders.isEmpty, "Found bare/continuous Capsule or cornerRadius:99 continuous pill which triggers stroke overshoot artifacts on macOS 26/27: \(offenders.joined(separator: ", "))")
   }
 }

@@ -313,9 +313,9 @@ struct BoardReviewHub: View {
             .foregroundStyle(AtlasPalette.ink)
         }
         .fixedSize().padding(.horizontal, 9).padding(.vertical, 4)
-        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 99, style: .continuous).strokeBorder(tint.opacity(0.32), lineWidth: 0.75) }
-        .contentShape(RoundedRectangle(cornerRadius: 99, style: .continuous))
+        .background(tint.opacity(0.08), in: Capsule(style: .circular))
+        .overlay { Capsule(style: .circular).strokeBorder(tint.opacity(0.32), lineWidth: 0.75) }
+        .contentShape(Capsule(style: .circular))
       }
       .buttonStyle(.plain)
       .help(AtlasL10n.ReviewHub.showInSpotlight(pill.preset.label))

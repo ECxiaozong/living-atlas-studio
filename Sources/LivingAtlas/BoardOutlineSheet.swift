@@ -165,6 +165,17 @@ struct BoardOutlineSheet: View {
         .padding(.horizontal, 16).padding(.vertical, 9)
     }
     .background(AtlasPalette.paper)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+        .allowsHitTesting(false)
+    }
     .onAppear { filterFocused = true }
     .onDisappear {
       copyReset?.cancel()

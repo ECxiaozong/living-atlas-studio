@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.59.0（2026-12-27）
+
+### 只读每日日志简报 CLI/MCP（`board journal`），及全应用弹窗与微胶囊 100% 典藏闭环 / Headless Daily Journal Brief CLI & MCP (`board journal`), Plus 100% Modal & Pill Craft Closure
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 只读每日日志简报 CLI & MCP / Headless `atlas board journal` (`board_journal`) | 新增只读命令行与 MCP 工具 `atlas board journal`（`board_journal`），聚合当日随手记捕获、跨画板到期知识锁与现有日志卡，支持 `--date YYYY-MM-DD` 与 `--format json\|markdown` 零写入预览，同步升级命令面板映射与内置 Agent Skill。 | Added read-only CLI & MCP tool `atlas board journal` (`board_journal`) combining daily Global Inbox captures, cross-board due Knowledge Locks, and existing journal cards in `json` or `markdown`, upgrading Command Palette & Agent Skill parity. |
+| 100% 典藏弹窗与圆弧微胶囊收官 / 100% Modal Brass & Artifact-Free Pill Closure | 为分享导出面板与 `⇧⌘O` 画板大纲补齐 1.5pt 古铜顶线，并将剩余 11 个视图中 26 处 `cornerRadius: 99` 连续胶囊全部升级为标准圆弧胶囊（同步纳入自动化防回归守护测试），达成全应用零毛刺典藏工艺闭环。 | Added 1.5pt antique-brass top hairlines to `BoardShareSheet` and `BoardOutlineSheet`, upgraded the remaining 26 `cornerRadius: 99` continuous pills across 11 views to `Capsule(style: .circular)`, and extended the automated pill-craft regression guard. |
+
 ## v0.58.0（2026-12-27）
 
 ### 只读学术引用命令行与 MCP（`board citations`），及演示浮栏/快捷键速查典藏升级 / Headless Academic Citations CLI & MCP (`board citations`), Plus Presentation HUD & Shortcuts Craft

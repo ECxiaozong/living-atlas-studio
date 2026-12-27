@@ -96,9 +96,9 @@ struct BoardTemplatePickerSheet: View {
             .font(.system(size: 10.5, weight: .medium)).monospacedDigit()
             .foregroundStyle(AtlasPalette.umber)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(AtlasPalette.paperHeader, in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+            .background(AtlasPalette.paperHeader, in: Capsule(style: .circular))
             .overlay {
-              RoundedRectangle(cornerRadius: 99, style: .continuous)
+              Capsule(style: .circular)
                 .strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.65)
             }
           Image(systemName: picked ? "checkmark.circle.fill" : "circle")

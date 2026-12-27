@@ -205,9 +205,9 @@ struct BoardVideoPlayerSheet: View {
                 .foregroundStyle(.white.opacity(0.62))
             }
             .padding(.horizontal, 10).padding(.vertical, 4.5)
-            .background(AtlasPalette.gold.opacity(0.16), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+            .background(AtlasPalette.gold.opacity(0.16), in: Capsule(style: .circular))
             .overlay {
-              RoundedRectangle(cornerRadius: 99, style: .continuous)
+              Capsule(style: .circular)
                 .strokeBorder(AtlasPalette.gold.opacity(0.45), lineWidth: 0.8)
             }
           }

@@ -38,7 +38,7 @@ extension CanvasCommandPalette {
     "cmd.copy-full-board-markdown": "board.report",
     "cmd.copy-meeting-brief": "board.report",
     "cmd.copy-review-summary": "board.report",
-    "cmd.daily-journal": "ui.command",
+    "cmd.daily-journal": "board.journal",
     "cmd.fit": "ui.camera",
     "cmd.github.sync": "sync.run",
     "cmd.help": "ui.command",

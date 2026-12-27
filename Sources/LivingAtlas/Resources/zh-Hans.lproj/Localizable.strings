@@ -1,3 +1,6 @@
+"changelog.0.59.0.headline" = "只读每日日志简报 CLI/MCP（board journal），及全应用弹窗与微胶囊 100% 典藏闭环";
+"changelog.0.59.0.journalCLI" = "新增只读命令行与 MCP 工具 atlas board journal（board_journal），支持按日期直接输出当日随手记捕获、跨画板到期知识锁与现有日志卡的 JSON/Markdown 每日简报，并升级命令面板映射与内置 Agent Skill。";
+"changelog.0.59.0.finalCraftClosure" = "为分享导出面板与画板大纲弹窗补齐古铜顶线，并将剩余 11 个视图中 26 处大圆角连续胶囊同步升级为标准圆弧胶囊，实现全应用 100% 零毛刺典藏美学闭环。";
 "changelog.0.58.0.headline" = "只读学术引用命令行与 MCP（board citations），及演示浮栏/快捷键速查典藏升级";
 "changelog.0.58.0.citationsCLI" = "新增只读命令行与 MCP 工具 atlas board citations（board_citations），支持直接按画板或全图谱去重导出 JSON、APA、MLA、Chicago 与 BibTeX（references.bib）参考文献，同步更新内置 Agent Skill 文档。";
 "changelog.0.58.0.presentationShortcuts" = "为演示模式底部浮栏、演讲者备注卡与 ⌘/ 快捷键速查面板补齐古铜顶线，并在快捷键速查中增补 ⌥⌘C 快速建卡与 ⇧⌘E 学术引用速查项。";

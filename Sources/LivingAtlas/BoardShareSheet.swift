@@ -102,6 +102,17 @@ struct BoardShareSheet: View {
       }
       if busy || !status.isEmpty { feedback }
     }.padding(22).frame(width: 566).frame(minHeight: 420, idealHeight: 584, maxHeight: 620).foregroundStyle(AtlasPalette.ink).background(AtlasPalette.cream)
+      .overlay(alignment: .top) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1.5)
+          .allowsHitTesting(false)
+      }
       .disabled(busy).interactiveDismissDisabled(busy)
       .sheet(isPresented: $phoneShare) {
         BoardLANShareSheet(session: session, store: store, center: CGPoint(x: viewport.midX, y: viewport.midY))

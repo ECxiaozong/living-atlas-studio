@@ -101,7 +101,11 @@ extension AtlasCommandCatalog {
       local("board.citations", "Extract deduplicated academic citations (PDFs, frozen web pages, notes) from a canvas or the whole workspace in JSON, APA, MLA, Chicago, or BibTeX format.", [
         Field("canvas", name: "canvas_id"),
         Field("workspace-all", .toggle),
-        Field("format", choices: ["json", "apa", "mla", "chicago", "bibtex"])], read: true)
+        Field("format", choices: ["json", "apa", "mla", "chicago", "bibtex"])], read: true),
+      local("board.journal", "Preview a day's Daily Journal digest (today's Global Inbox captures, cross-board due Knowledge Locks, and existing journal card content) in JSON or Markdown.", [
+        Field("canvas", name: "canvas_id"),
+        Field("date"),
+        Field("format", choices: ["json", "markdown"])], read: true)
     ]
   }
 }

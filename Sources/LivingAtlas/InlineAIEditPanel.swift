@@ -247,9 +247,9 @@ private struct InlineAIContent: View {
           }
           .foregroundStyle(ink)
           .padding(.horizontal, 8.5).padding(.vertical, 3.5)
-          .background(ink.opacity(0.11), in: RoundedRectangle(cornerRadius: 99, style: .continuous))
+          .background(ink.opacity(0.11), in: Capsule(style: .circular))
           .overlay {
-            RoundedRectangle(cornerRadius: 99, style: .continuous)
+            Capsule(style: .circular)
               .strokeBorder(ink.opacity(0.28), lineWidth: 0.7)
           }
           .accessibilityIdentifier("editor.inlineAI.privacy")
