@@ -1,3 +1,6 @@
+"changelog.0.48.0.headline" = "Cloze-Aware 1-Keystroke Quick Capture Recall Locking & Archival Floating Craft";
+"changelog.0.48.0.quickCaptureRecall" = "Added a tactile Lock for Recall shield toggle to ⌥⌘C Quick Capture that automatically detects {{cloze}} spans, shows a live {{N}} gold badge, and arms the card for spaced repetition in a single ⌘↩ keystroke.";
+"changelog.0.48.0.floatingCraft" = "Unified ⌘K Command Palette (clipped antique-brass hairline & miniature keycap hints), the Canvas Multi-Select Batch Toolbar (brass hairline & framed selection pill), and the macOS Menu Bar Inbox popover (compass emblem, serif header & framed recent plaques).";
 "changelog.0.47.0.headline" = "CLI / MCP Trail-to-Essay Tool, Interactive Colophon Token Jump & Archival Spotlight Bar";
 "changelog.0.47.0.boardEssayCLI" = "Added read-only CLI & MCP tool `atlas board essay` (`board_essay`) so external agents can assemble any canvas or card subset into a topologically ordered Markdown essay preserving transitions, [[WikiLinks]], {{cloze}} spans, and deduplicated APA references, bumping MCP server to 0.47.0.";
 "changelog.0.47.0.colophonJump" = "Turned WritingDesk's colophon [[WikiLink]], {{cloze}}, and [mm:ss] timestamp chips into interactive cycle-jump navigators that leap to each exact UTF-16 token span with macOS's native find highlight.";

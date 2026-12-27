@@ -267,9 +267,15 @@ struct CanvasCommandPalette: View {
 
       PaperRule()
 
-      HStack(spacing: 14) {
-        Label(AtlasL10n.Canvas.选择, systemImage: "arrow.up.arrow.down")
-        Label(AtlasL10n.Canvas.执行, systemImage: "return")
+      HStack(spacing: 12) {
+        HStack(spacing: 4) {
+          paletteKeycap("↑↓")
+          Text(AtlasL10n.Canvas.选择)
+        }
+        HStack(spacing: 4) {
+          paletteKeycap("↩")
+          Text(AtlasL10n.Canvas.执行)
+        }
         Spacer()
         if let openFullSearch {
           Button(AtlasL10n.Canvas.全文检索F) { close(); openFullSearch(query) }
@@ -277,13 +283,28 @@ struct CanvasCommandPalette: View {
         }
       }
       .font(.system(size: 11))
-      .foregroundStyle(AtlasPalette.umber.opacity(0.78))
+      .foregroundStyle(AtlasPalette.umber.opacity(0.84))
       .padding(.horizontal, 14)
       .padding(.vertical, 8)
       .background(AtlasPalette.paperHeader.opacity(0.55))
     }
     .frame(width: 520)
     .paperSheet(cornerRadius: 14, elevated: true)
+    .overlay {
+      VStack(spacing: 0) {
+        Rectangle()
+          .fill(
+            LinearGradient(
+              colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.58), AtlasPalette.gold.opacity(0.08)],
+              startPoint: .leading, endPoint: .trailing
+            )
+          )
+          .frame(height: 1.5)
+        Spacer(minLength: 0)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .allowsHitTesting(false)
+    }
     .onAppear {
       highlightedID = nil
       searchFocused = true
@@ -304,5 +325,18 @@ struct CanvasCommandPalette: View {
       close()
       return .handled
     }
+  }
+
+  private func paletteKeycap(_ label: String) -> some View {
+    Text(verbatim: label)
+      .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+      .foregroundStyle(AtlasPalette.umber)
+      .padding(.horizontal, 5)
+      .padding(.vertical, 1.5)
+      .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+      .overlay {
+        RoundedRectangle(cornerRadius: 4, style: .continuous)
+          .strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.65)
+      }
   }
 }

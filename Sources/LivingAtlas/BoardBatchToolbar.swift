@@ -26,6 +26,7 @@ struct BoardBatchToolbar: View {
         clearButton
       }
       .fixedSize().atlasFloatingBar()
+      .overlay { brassTopHairline }
 
       VStack(spacing: 2) {
         HStack(spacing: 5) {
@@ -39,18 +40,38 @@ struct BoardBatchToolbar: View {
         }
       }
       .fixedSize().atlasFloatingBar()
+      .overlay { brassTopHairline }
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("board.batch.toolbar")
+  }
+
+  private var brassTopHairline: some View {
+    VStack(spacing: 0) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+      Spacer(minLength: 0)
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    .allowsHitTesting(false)
   }
 
   private var countBadge: some View {
     Text(AtlasL10n.BoardBatch.selected(cards.count))
       .font(.system(size: 11, weight: .semibold).monospacedDigit())
       .foregroundStyle(AtlasPalette.blueInk)
-      .padding(.horizontal, 6)
-      .padding(.vertical, 4)
-      .background(AtlasPalette.blueInk.opacity(0.09), in: Capsule())
+      .padding(.horizontal, 7.5)
+      .padding(.vertical, 3.5)
+      .background(AtlasPalette.blueInk.opacity(0.10), in: Capsule())
+      .overlay {
+        Capsule().strokeBorder(AtlasPalette.blueInk.opacity(0.28), lineWidth: 0.65)
+      }
   }
 
   private var divider: some View {
@@ -91,7 +112,10 @@ struct BoardBatchToolbar: View {
     Menu {
       synthesisActions
     } label: {
-      Label(AtlasL10n.Synthesis.menu, systemImage: "sparkles").foregroundStyle(AtlasPalette.umber)
+      HStack(spacing: 4) {
+        Image(systemName: "sparkles").font(.system(size: 11, weight: .semibold)).foregroundStyle(AtlasPalette.blueInk)
+        Text(AtlasL10n.Synthesis.menu).foregroundStyle(AtlasPalette.ink)
+      }
     }
     .menuStyle(.button).menuIndicator(.hidden)
     .buttonStyle(AtlasChipButtonStyle(horizontalPadding: 6))

@@ -25,8 +25,10 @@ struct GlobalInboxPopoverView<OpenInbox: View>: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack(spacing: 8) {
-        Text(AtlasL10n.Inbox.title).font(AtlasTypeface.reading.font(21).weight(.medium))
+      HStack(spacing: 9) {
+        AtlasCompassEmblem(size: 26, icon: "tray.and.arrow.down")
+        Text(AtlasL10n.Inbox.title)
+          .font(.system(size: 18, weight: .semibold, design: .serif))
           .accessibilityAddTraits(.isHeader)
         InboxPill(title: GlobalInboxHotKey.label)
         Spacer(minLength: 4)
@@ -50,6 +52,16 @@ struct GlobalInboxPopoverView<OpenInbox: View>: View {
     .padding(14)
     .frame(width: 380)
     .background(AtlasPalette.cream)
+    .overlay(alignment: .top) {
+      Rectangle()
+        .fill(
+          LinearGradient(
+            colors: [AtlasPalette.gold.opacity(0.08), AtlasPalette.gold.opacity(0.55), AtlasPalette.gold.opacity(0.08)],
+            startPoint: .leading, endPoint: .trailing
+          )
+        )
+        .frame(height: 1.5)
+    }
     .foregroundStyle(AtlasPalette.ink)
     .tint(AtlasPalette.blueInk)
     .onAppear { controller.reload() }
@@ -68,6 +80,11 @@ private struct GlobalInboxRecentRow: View {
         Image(systemName: "text.alignleft").font(.system(size: 11))
           .foregroundStyle(AtlasPalette.umber)
           .frame(width: 38, height: 29)
+          .background(AtlasPalette.paperInset, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+              .strokeBorder(AtlasPalette.line.opacity(0.45), lineWidth: 0.65)
+          }
       }
       Text(note.firstLine).font(.system(size: 12)).lineLimit(1)
       Spacer()
