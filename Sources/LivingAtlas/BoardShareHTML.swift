@@ -540,6 +540,7 @@ extension BoardShareExporter {
       <div><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>\(escape(Reader.previousNextCard))</dd></div>
       <div><dt><kbd>G</kbd></dt><dd>\(escape(Reader.locate))</dd></div>
       <div><dt><kbd>T</kbd></dt><dd>\(backToTop)</dd></div>
+      \(hasCloze ? "<div><dt><kbd>C</kbd></dt><dd>\(escape(AtlasL10n.Share.clozeStudy))</dd></div>" : "")
       <div><dt><kbd>?</kbd></dt><dd>\(shortcutsTitle)</dd></div>
       </dl></dialog>
       <script>\(try resource("BoardShare", "js"))</script></body></html>

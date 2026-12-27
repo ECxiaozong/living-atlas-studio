@@ -1,3 +1,6 @@
+"changelog.0.69.0.headline" = "Offline HTML Study Cloze Progress Counter, Reader-Modal Toggle & Archival Brass Bar";
+"changelog.0.69.0.offlineClozeProgress" = "Upgraded offline exported HTML boards' Study Cloze (`C`) mode with a live `revealed/total` progress counter, a sage-green completion state once every blank is revealed, in-dialog `C` toggling while reading a card, and `<kbd>C</kbd>` documented in the `?` shortcuts guide.";
+"changelog.0.69.0.htmlBrassCraft" = "Added a subtle antique-brass top hairline to the exported HTML masthead so shared offline boards carry the exact same archival signature as the native macOS studio.";
 "changelog.0.68.0.headline" = "Menu Bar Inbox 1-Click Send to Board (Cloze-Aware) & Storefront Gallery Refresh";
 "changelog.0.68.0.menuBarQuickSend" = "Added 1-click Send to Board (`↗`) and warm-gold `{{cloze}}` shield indicators directly on recent rows inside the macOS Menu Bar Inbox popover — promoting cloze thoughts onto your active spatial board and auto-arming Knowledge Locks without even opening the Inbox page.";
 "changelog.0.68.0.storefrontRefresh" = "Refreshed bilingual Storefront READMEs and 2× Retina showcase screenshots featuring our bespoke `AtlasSegmentedControl` Graph Radar rail, Table Select-All, twin-folio Split Reading Studio, and 7 read-only emergent CLI/MCP tools.";

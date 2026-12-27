@@ -68,11 +68,26 @@
   }
   $('#fit').onclick = fit;
   const clozeStudy = $('#cloze-study');
+  const clozeBaseLabel = clozeStudy ? clozeStudy.textContent.trim() : '';
+  function updateClozeProgress() {
+    if (!clozeStudy) return;
+    if (!document.documentElement.classList.contains('cloze-study')) {
+      clozeStudy.textContent = clozeBaseLabel;
+      clozeStudy.classList.remove('cloze-complete');
+      return;
+    }
+    const scope = dialog.open && body.querySelector('mark.atlas-cloze') ? body : world;
+    const all = scope.querySelectorAll('mark.atlas-cloze');
+    const revealed = scope.querySelectorAll('mark.atlas-cloze.revealed').length;
+    clozeStudy.textContent = all.length ? `${clozeBaseLabel} · ${revealed}/${all.length}` : clozeBaseLabel;
+    clozeStudy.classList.toggle('cloze-complete', all.length > 0 && revealed === all.length);
+  }
   function toggleClozeStudy() {
     if (!clozeStudy) return;
     const next = document.documentElement.classList.toggle('cloze-study');
     clozeStudy.setAttribute('aria-pressed', String(next));
     if (next) document.querySelectorAll('mark.atlas-cloze.revealed').forEach(el => el.classList.remove('revealed'));
+    updateClozeProgress();
   }
   if (clozeStudy) {
     clozeStudy.onclick = toggleClozeStudy;
@@ -83,6 +98,7 @@
       e.preventDefault();
       e.stopPropagation();
       cloze.classList.toggle('revealed');
+      updateClozeProgress();
     }, true);
   }
   zoomReadout.onclick = () => {
@@ -504,6 +520,11 @@
     }
     if (dialog.open) {
       if (editing) return;
+      if (!e.shiftKey && (e.key === 'c' || e.key === 'C') && clozeStudy) {
+        e.preventDefault();
+        toggleClozeStudy();
+        return;
+      }
       if (!e.shiftKey && (e.key === 't' || e.key === 'T')) {
         e.preventDefault();
         scrollReaderToTop();

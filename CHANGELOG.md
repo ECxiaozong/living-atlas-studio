@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.69.0（2026-12-27）
+
+### 离线 HTML 分享板填空自测进度计数与典藏古铜顶线 / Offline HTML Study Cloze Progress Counter & Archival Brass Masthead
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 离线 HTML 填空自测进度与完成态 / Live Study Cloze Progress (`revealed/total`) | 离线导出的交互式 HTML 分享板开启「填空自测（`C`）」后，顶栏按钮实时显示揭示进度（如 `填空自测 · 2/5`），全部翻出后亮起青灰完成态；同时支持在卡片精读弹窗内直按 `C` 切换自测，并在 `?` 快捷键弹窗补全 `<kbd>C</kbd>` 说明。 | Exported offline HTML boards' Study Cloze (`C`) button now displays live `revealed/total` progress and transitions to a sage-green completion state once every blank is revealed; also supports pressing `C` inside the card reader dialog and documents `<kbd>C</kbd>` in `?` Shortcuts Help. |
+| 离线分享板古铜顶线印记 / Archival Brass Masthead | 为离线导出 HTML 顶栏注入细腻的 1.5px 古铜顶线，使分享出的独立单文件网页与原生 macOS 工作台保持一致的典藏美学气质。 | Added a subtle 1.5px antique-brass top hairline to exported offline HTML boards so shared standalone pages mirror the native macOS archival craft. |
+
 ## v0.68.0（2026-12-27）
 
 ### 菜单栏随手记浮窗一键上板（含填空自动入锁）与开源展柜全景刷新 / Menu Bar Inbox 1-Click Send to Board & Storefront Gallery Refresh
