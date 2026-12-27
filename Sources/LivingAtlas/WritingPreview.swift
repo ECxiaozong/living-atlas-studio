@@ -17,6 +17,7 @@ struct WritingPreview: NSViewRepresentable {
   var onFailure: ((String) -> Void)? = nil
   var imageLinks: [String: String] = [:]
   var zoom: Double = 1
+  var clozeStudy: Bool = false
   let page: WrittenPage
   let marks: [Mark]
   let focus: [WritingSelection]?
@@ -43,6 +44,10 @@ struct WritingPreview: NSViewRepresentable {
     document.addEventListener('click',clearIfCollapsed);
     document.addEventListener('keyup',clearIfCollapsed);
     root.addEventListener('click', e=>{
+      if(document.body.classList.contains('cloze-study')){
+        const cloze=e.target.closest('mark.atlas-cloze');
+        if(cloze){e.preventDefault(); e.stopPropagation(); cloze.classList.toggle('revealed'); return;}
+      }
       const a=e.target.closest('a');
       if(a){e.preventDefault(); window.webkit.messageHandlers.openLink.postMessage(a.getAttribute('href')||'');}
     });
@@ -133,6 +138,11 @@ struct WritingPreview: NSViewRepresentable {
       restored=true;
       getSelection().setBaseAndExtent(...(saved.backward ? end : start),...(saved.backward ? start : end));
     }
+    window.setClozeStudy=(enabled)=>{
+      const on=!!enabled;
+      document.body.classList.toggle('cloze-study',on);
+      if(on)document.querySelectorAll('mark.atlas-cloze.revealed').forEach(el=>el.classList.remove('revealed'));
+    };
     window.decorate=(marks,focus,title)=>{
       // Keep the original block numbers and reveal the heading for marks and source jumps.
       const heading=root.querySelector(':scope > section:first-child > h1:first-child');
@@ -189,6 +199,7 @@ struct WritingPreview: NSViewRepresentable {
     var onRestoreSelection: (([WritingSelection]) -> Void)?
     var onGesture: ((Bool) -> Void)?
     var headerTitle: String?
+    var clozeStudy = false
     var markup: String?, marks: [Mark] = [], focus: [WritingSelection]?
     var navigation: WKNavigation?
     var ready = false
@@ -237,7 +248,8 @@ struct WritingPreview: NSViewRepresentable {
         let focusArray = try? JSONSerialization.jsonObject(with: selection)
       else { return }
       web.callAsyncJavaScript(
-        "window.decorate(marks,focus,title)", arguments: ["marks": markArray, "focus": focusArray, "title": headerTitle ?? ""],
+        "window.decorate(marks,focus,title); window.setClozeStudy?.(clozeStudy);",
+        arguments: ["marks": markArray, "focus": focusArray, "title": headerTitle ?? "", "clozeStudy": clozeStudy],
         in: nil, in: .defaultClient, completionHandler: nil)
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -389,8 +401,9 @@ struct WritingPreview: NSViewRepresentable {
     c.onSelect = onSelect
     c.onRestoreSelection = onRestoreSelection
     c.onGesture = onGesture
-    let changed = c.marks != marks || c.focus != focus || c.headerTitle != headerTitle
+    let changed = c.marks != marks || c.focus != focus || c.headerTitle != headerTitle || c.clozeStudy != clozeStudy
     c.headerTitle = headerTitle
+    c.clozeStudy = clozeStudy
     c.marks = marks
     c.focus = focus
     let key = readingVersion.flatMap { $0 == "draft" ? nil : "markdown." + $0 }

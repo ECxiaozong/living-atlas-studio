@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.60.0（2026-12-27 · 里程碑版本 / Milestone）
+
+### 笔记预览原生交互式「填空自测」与全栈零瑕疵里程碑 / Native In-App Study Cloze in Writing Preview & Full-Stack Milestone
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 笔记预览原生「填空自测」 / Native In-App **Study Cloze** (`WritingPreview` + `WritingDesk`) | 笔记工作台预览模式遇到含 `{{填空}}` 的长文或路径成文草稿时，顶栏自动浮现暖金「填空自测」开关（无填空笔记零打扰）：开启后原地将全部填空遮罩为暖金胶囊，点击单个词条翻牌揭示，再点复原，与应用外离线 HTML 分享板保持 100% 一致的交互手感。 | Notes & Trail Essays containing `{{cloze}}` spans in `WritingDesk` Preview automatically surface a warm-gold **Study Cloze** toggle that masks every cloze into a click-to-reveal archival chip in place (zero clutter when no clozes exist), unifying in-app reading with offline HTML Study Cloze. |
+| v0.60.0 里程碑全栈验证 / Milestone Full-Stack Verification | 完成 `AtlasCoreTests` + `LivingAtlasTests` + Wave V–AP 全栈回归验证，集齐 6 项只读涌现 CLI/MCP 工具（`bridges`/`recall`/`essay`/`table`/`citations`/`journal`）、100% 弹窗/浮栏古铜典藏美学与 187 处圆弧微胶囊零毛刺像素精修。 | Full-stack verification across `AtlasCoreTests`, `LivingAtlasTests`, and Wave V–AP emergent/craft/CLI/MCP suites — uniting 6 read-only emergent CLI/MCP lenses (`bridges`, `recall`, `essay`, `table`, `citations`, `journal`), 100% antique-brass framing, and 187 artifact-free circular pills. |
+
 ## v0.59.0（2026-12-27）
 
 ### 只读每日日志简报 CLI/MCP（`board journal`），及全应用弹窗与微胶囊 100% 典藏闭环 / Headless Daily Journal Brief CLI & MCP (`board journal`), Plus 100% Modal & Pill Craft Closure

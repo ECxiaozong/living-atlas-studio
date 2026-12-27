@@ -173,9 +173,9 @@ article pre{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 article del{opacity:.6}
 article a,dialog a{color:var(--link)}
 a.atlas-jump{color:var(--link);padding:.03em .28em;border-radius:.38em;background:color-mix(in srgb,currentColor 10%,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone}
-mark.atlas-cloze{color:var(--ink);background:color-mix(in srgb,var(--highlight) 20%,transparent);border-bottom:1.5px dotted color-mix(in srgb,var(--highlight) 82%,var(--accent));padding:.03em .28em;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-.cloze-study mark.atlas-cloze{cursor:pointer;transition:color .16s,background .16s}
-.cloze-study mark.atlas-cloze:not(.revealed){color:transparent;background:color-mix(in srgb,var(--highlight) 30%,var(--paper));border-bottom:1.5px solid color-mix(in srgb,var(--highlight) 85%,var(--accent));user-select:none}
+mark.atlas-cloze{color:var(--ink);-webkit-text-fill-color:var(--ink);background:color-mix(in srgb,var(--highlight) 20%,transparent);border-bottom:1.5px dotted color-mix(in srgb,var(--highlight) 82%,var(--accent));padding:.03em .28em;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.cloze-study mark.atlas-cloze{cursor:pointer}
+.cloze-study mark.atlas-cloze:not(.revealed){color:transparent !important;-webkit-text-fill-color:transparent !important;background:color-mix(in srgb,var(--highlight) 30%,var(--paper));border-bottom:1.5px solid color-mix(in srgb,var(--highlight) 85%,var(--accent));user-select:none;-webkit-user-select:none}
 .cloze-study mark.atlas-cloze:not(.revealed):hover{background:color-mix(in srgb,var(--highlight) 42%,var(--paper))}
 span.atlas-time{display:inline-flex;align-items:center;font:500 .88em/1.25 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;color:var(--link);background:color-mix(in srgb,var(--link) 11%,transparent);border:1px solid color-mix(in srgb,var(--link) 28%,transparent);padding:.05em .36em;border-radius:5px;vertical-align:baseline}
 a.bookmark-url{display:block;margin-top:6px;font-size:11px;color:var(--link);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -302,7 +302,7 @@ dialog img{width:100%;max-height:60vh;margin-top:8px}
   }
   #world article,#world .region,#world .region header{box-shadow:none;outline:0}
   #world article{opacity:1;border:1px solid var(--line)}
-  .cloze-study mark.atlas-cloze:not(.revealed){color:var(--ink) !important;background:color-mix(in srgb,var(--highlight) 16%,transparent)}
+  .cloze-study mark.atlas-cloze:not(.revealed){color:var(--ink) !important;-webkit-text-fill-color:var(--ink) !important;background:color-mix(in srgb,var(--highlight) 16%,transparent)}
   #world .region{border-color:var(--line)}
   .region-num{opacity:1}
 }

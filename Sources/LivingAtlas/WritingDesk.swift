@@ -53,6 +53,7 @@ struct WritingDesk: View {
   @ViewState private var editingMark: AtlasTextMark?
   @ViewState private var listingMarks = false
   @ViewState private var showingOutline = false
+  @ViewState private var clozeStudy = false
   @ViewState private var editorJump: AtlasEditorJump?
   @ViewState private var linkJumpIndex = 0
   @ViewState private var clozeJumpIndex = 0
@@ -201,6 +202,7 @@ struct WritingDesk: View {
                   try preview()
                 } else {
                   editing = true
+                  clozeStudy = false
                   selection = []
                   target = nil
                 }
@@ -208,6 +210,31 @@ struct WritingDesk: View {
               }
             }
             .buttonStyle(AtlasChipButtonStyle())
+            if !editing, current.kind == .markdown, !RecallClozeParse.utf16Spans(in: source).isEmpty {
+              Button {
+                clozeStudy.toggle()
+              } label: {
+                HStack(spacing: 4.5) {
+                  Image(systemName: clozeStudy ? "eye.slash.fill" : "eye.slash")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(clozeStudy ? AtlasPalette.ochre : AtlasPalette.umber)
+                  Text(AtlasL10n.Share.clozeStudy)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(clozeStudy ? AtlasPalette.ink : AtlasPalette.umber)
+                }
+                .padding(.horizontal, 8.5).padding(.vertical, 4)
+                .background(clozeStudy ? AtlasPalette.gold.opacity(0.16) : AtlasPalette.paperInset, in: Capsule(style: .circular))
+                .overlay {
+                  Capsule(style: .circular).strokeBorder(
+                    clozeStudy ? AtlasPalette.gold.opacity(0.62) : AtlasPalette.line.opacity(0.5),
+                    lineWidth: clozeStudy ? 1.0 : 0.75
+                  )
+                }
+              }
+              .buttonStyle(.plain)
+              .accessibilityIdentifier("writing.desk.clozeStudy")
+              .accessibilityAddTraits(clozeStudy ? .isSelected : [])
+            }
             if history == nil && (placementID == nil || current.draft != nil) {
               Button(AtlasL10n.Library.保存为版本) { publish() }
                 .buttonStyle(PaperButton(primary: true, compact: true))
@@ -278,7 +305,9 @@ struct WritingDesk: View {
               readingVersion: version ?? (placementID == nil ? nil : "draft"),
               placementID: placementID,
               headerTitle: placementID == nil ? current.displayTitle : nil,
-              onFailure: { problem = $0 }, imageLinks: imageLinks, zoom: placementID == nil ? 1 : canvasZoom, page: page, marks: visibleMarks,
+              onFailure: { problem = $0 }, imageLinks: imageLinks, zoom: placementID == nil ? 1 : canvasZoom,
+              clozeStudy: clozeStudy,
+              page: page, marks: visibleMarks,
               focus: target, onReady: { previewWeb = $0 }, onGesture: { selecting = $0 },
               onRestoreSelection: { selectionWasRestored = true; selection = $0 },
               onSelect: { next in
@@ -696,6 +725,7 @@ struct WritingDesk: View {
     versions = try store.writingVersions(fresh)
     history = nil
     editorActive = false
+    clozeStudy = false
     composing = false
     selecting = false
     editing = fresh.draft != nil

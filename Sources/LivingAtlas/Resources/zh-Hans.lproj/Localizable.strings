@@ -1,3 +1,6 @@
+"changelog.0.60.0.headline" = "v0.60.0 里程碑：笔记预览原生交互式「填空自测」与全栈零瑕疵验证";
+"changelog.0.60.0.writingClozeStudy" = "在笔记工作台（WritingDesk）预览模式中，只要正文含 {{填空}} 词条即自动浮现暖金「填空自测」开关：一键遮罩全部填空为暖金翻牌胶囊，点击原地揭示或复原，打通应用内深读与离线分享 HTML 同一套主动回忆体验。";
+"changelog.0.60.0.milestoneHealth" = "v0.60.0 里程碑全量核心测试通过（AtlasCoreTests + LivingAtlasTests + 全套 Wave V–AP 涌现/美学/CLI/MCP 套件），达成 6 项只读涌现 CLI/MCP 工具、100% 典藏弹窗顶线与 0 毛刺圆弧微胶囊收官。";
 "changelog.0.59.0.headline" = "只读每日日志简报 CLI/MCP（board journal），及全应用弹窗与微胶囊 100% 典藏闭环";
 "changelog.0.59.0.journalCLI" = "新增只读命令行与 MCP 工具 atlas board journal（board_journal），支持按日期直接输出当日随手记捕获、跨画板到期知识锁与现有日志卡的 JSON/Markdown 每日简报，并升级命令面板映射与内置 Agent Skill。";
 "changelog.0.59.0.finalCraftClosure" = "为分享导出面板与画板大纲弹窗补齐古铜顶线，并将剩余 11 个视图中 26 处大圆角连续胶囊同步升级为标准圆弧胶囊，实现全应用 100% 零毛刺典藏美学闭环。";
