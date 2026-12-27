@@ -311,26 +311,46 @@ struct Workspace: View {
     .sheet(item:$panel){id in if let store=s.store {tool(id,store:store)}}
     .sheet(item:$s.searchOrigin){item in
       VStack(alignment:.leading,spacing:12){
-        HStack{
-          Text(item.source.hit.title).font(.system(.title2, design: .serif))
+        HStack(spacing:10){
+          AtlasCompassEmblem(size:30,icon:"doc.text.magnifyingglass")
+          Text(item.source.hit.title).font(.system(size:19,weight:.medium,design:.serif))
           Spacer()
-          Button(AtlasL10n.Navigation.关闭){s.searchOrigin=nil}.buttonStyle(PaperButton(compact: true))
+          Button(AtlasL10n.Navigation.关闭){s.searchOrigin=nil}.buttonStyle(PaperButton(compact: true)).keyboardShortcut(.cancelAction)
         }
-        PaperRule()
+        PaperRule(opacity:0.5)
         SourceText(bodyText:item.source.fullText,initial:item.source.matchRange ?? item.source.range,changed:{_ in})
-      }.padding(22).frame(minWidth:520,minHeight:390).background(AtlasPalette.paper)
+          .padding(8)
+          .background(AtlasPalette.paperInset.opacity(0.55), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+          .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.75) }
+      }.padding(22).frame(minWidth:540,minHeight:410).background(AtlasPalette.paper)
+        .overlay(alignment:.top){
+          Rectangle()
+            .fill(LinearGradient(colors:[AtlasPalette.gold.opacity(0.08),AtlasPalette.gold.opacity(0.58),AtlasPalette.gold.opacity(0.08)],startPoint:.leading,endPoint:.trailing))
+            .frame(height:1.5)
+        }
     }
     .sheet(item:$s.webSource){page in
-      VStack(alignment:.leading,spacing:10){
-        HStack {
-          Text(page.title).font(.system(.title2, design: .serif))
+      VStack(alignment:.leading,spacing:12){
+        HStack(spacing:10) {
+          AtlasCompassEmblem(size:30,icon:"globe")
+          VStack(alignment:.leading,spacing:2){
+            Text(page.title).font(.system(size:19,weight:.medium,design:.serif))
+            Text(page.url+" · "+page.captured).font(.caption).foregroundStyle(AtlasPalette.umber).textSelection(.enabled)
+          }
           Spacer()
-          Button(AtlasL10n.Navigation.关闭){s.webSource=nil}.buttonStyle(PaperButton(compact: true))
+          Button(AtlasL10n.Navigation.关闭){s.webSource=nil}.buttonStyle(PaperButton(compact: true)).keyboardShortcut(.cancelAction)
         }
-        Text(page.url+" · "+page.captured).font(.caption).foregroundStyle(AtlasPalette.umber).textSelection(.enabled)
-        PaperRule()
+        PaperRule(opacity:0.5)
         SourceText(bodyText:page.body,initial:page.selectedRange,changed:{_ in})
-      }.padding(22).frame(minWidth:550,minHeight:420).background(AtlasPalette.paper)
+          .padding(8)
+          .background(AtlasPalette.paperInset.opacity(0.55), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+          .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(AtlasPalette.line.opacity(0.42), lineWidth: 0.75) }
+      }.padding(22).frame(minWidth:560,minHeight:430).background(AtlasPalette.paper)
+        .overlay(alignment:.top){
+          Rectangle()
+            .fill(LinearGradient(colors:[AtlasPalette.gold.opacity(0.08),AtlasPalette.gold.opacity(0.58),AtlasPalette.gold.opacity(0.08)],startPoint:.leading,endPoint:.trailing))
+            .frame(height:1.5)
+        }
     }
     .sheet(isPresented: $s.settings) { SettingsCenterView().environmentObject(s) }
     .boardInlineAI(session: s, store: s.store)

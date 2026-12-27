@@ -1,3 +1,6 @@
+"changelog.0.74.0.headline" = "多画板切换栏待复习角标与画板管理/来源精读弹窗典藏精修";
+"changelog.0.74.0.switcherDueBadges" = "为多画板切换栏（CanvasSwitcher）标签新增实时暖金知识锁待复习计数微标，跨画板切换时一眼掌握各画板主动回忆进度。";
+"changelog.0.74.0.archivalBoardSheets" = "全面升级新建/重命名/删除画板弹窗及搜索原件、冻结网页来源弹窗的典藏视觉工艺：统一 1.5pt 古铜顶线、罗盘徽章、定制拨动开关、暖金焦点输入框与内凹精读容器。";
 "changelog.0.73.0.headline" = "第 8 项只读涌现 CLI/MCP 工具 `board.summary` 与画板大纲知识锁筛选";
 "changelog.0.73.0.boardSummaryCLI" = "新增第 8 项只读外部智能体 CLI/MCP 工具 `atlas board summary`（`board_summary`），单次调用即可返回全图谱与当前画板的卡片/区域/连线/未解决批注/填空覆盖率/知识锁待复习与掌握度/高频标签汇总（支持 JSON 与 Markdown）。";
 "changelog.0.73.0.outlineRecallFilter" = "为画板大纲（⇧⌘O）新增暖金知识锁盾徽与一键「知识锁」筛选胶囊（支持仅复制筛选后的知识锁大纲 Markdown），并在快捷键面板（⌘/）补齐图谱搜索（⇧⌘F）。";

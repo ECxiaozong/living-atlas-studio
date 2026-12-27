@@ -1,3 +1,6 @@
+"changelog.0.74.0.headline" = "Multi-Board Due-Recall Badges & Archival Board / Source Sheets Craft";
+"changelog.0.74.0.switcherDueBadges" = "Added live warm-gold Knowledge Locks due-count badges right on multi-board `CanvasSwitcher` tabs so you can spot boards awaiting active recall across your entire Atlas at a glance.";
+"changelog.0.74.0.archivalBoardSheets" = "Elevated `CanvasEditorSheet` (Create/Rename/Delete Board) and the Search Origin & Frozen Web Source reader sheets with `AtlasCompassEmblem` headers, 1.5pt antique-brass top hairlines, bespoke `AtlasSwitchStyle`, gold-focused inputs, and recessed reading wells.";
 "changelog.0.73.0.headline" = "Headless `board.summary` Dashboard CLI/MCP Tool & Outline Knowledge Locks Filter";
 "changelog.0.73.0.boardSummaryCLI" = "Added the 8th read-only emergent CLI/MCP tool `atlas board summary` (`board_summary`), delivering a unified JSON or Markdown digest of boards, cards, regions, links, open reviews, cloze coverage, Knowledge Locks due/mastered stats, and top tags.";
 "changelog.0.73.0.outlineRecallFilter" = "Upgraded Board Outline (`⇧⌘O`) with warm-gold Knowledge Lock shield badges on locked cards, a 1-click Locked filter pill (preserving filtered Markdown copy), and documented `⇧⌘F` Atlas Search in the `⌘/` shortcuts sheet.";

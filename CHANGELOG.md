@@ -1,5 +1,14 @@
 # Living Atlas · 更新记录 / Changelog
 
+## v0.74.0（2026-12-27）
+
+### 多画板切换栏待复习角标与画板管理/来源精读弹窗典藏精修 / Multi-Board Due-Recall Badges & Archival Board / Source Sheets Craft
+
+| 功能 / Feature | 简体中文 | English |
+| --- | --- | --- |
+| 多画板切换栏待复习微标 / Multi-Board `CanvasSwitcher` Due-Recall Badges | 多画板切换栏（`CanvasSwitcher`）为存在待复习知识锁的画板标签实时叠加暖金数字微标，跨画板切换时一眼识别哪些画板有知识锁等待主动回忆。 | Added live warm-gold Knowledge Locks due-count badges directly on multi-board `CanvasSwitcher` tabs so you can spot boards awaiting active recall across your Atlas at a glance. |
+| 画板管理与来源精读弹窗典藏精修 / Archival Craft for `CanvasEditorSheet` & Source Reader Sheets | 全面升级新建/重命名/删除画板弹窗以及搜索原件、冻结网页来源精读弹窗：引入 `AtlasCompassEmblem` 徽章、1.5pt 古铜顶线、定制 `AtlasSwitchStyle` 拨动开关（彻底告别系统蓝勾选框）、暖金焦点输入槽、赤陶危险确认按钮与内凹精读容器。 | Upgraded `CanvasEditorSheet` (Create/Rename/Delete) plus the Search Origin and Frozen Web Source reader sheets with `AtlasCompassEmblem` headers, 1.5pt antique-brass top hairlines, bespoke `AtlasSwitchStyle`, gold-focused inputs, terracotta destructive confirmations, and recessed reading wells. |
+
 ## v0.73.0（2026-12-27）
 
 ### 第 8 项只读涌现 CLI/MCP 工具 `board.summary` 与画板大纲知识锁筛选 / Headless `board.summary` Dashboard Tool & Outline Knowledge Locks Filter
